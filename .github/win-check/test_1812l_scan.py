@@ -36,7 +36,7 @@ def meth(fn):
 
 
 ck("nút 🔎 Dò bo mất tích", "🔎 Dò bo mất tích" in CM and "def act_usb_scan" in CM)
-ck("gọi romtool --usb-scan", '"--usb-scan"' in meth("act_usb_scan"))
+ck("gọi romtool --usb-scan", '"--usb-scan"' in meth("_run_usb_scan") and "_run_usb_scan(" in meth("act_usb_scan"))
 ck("cb-gen >= 2026121812", int(re.search(r"# cb-gen: (\d+)", CM).group(1)) >= 2026121812)
 
 d = tempfile.mkdtemp()
@@ -48,12 +48,15 @@ with open(os.path.join(d, "romtool.py"), "w", encoding="utf-8") as f:
 
 env = {"os": os, "json": json, "subprocess": subprocess, "threading": threading, "PY": sys.executable, "NOWIN": 0,
        "svc_env": lambda: dict(os.environ), "find_romtool_dir": lambda c: "", "ensure_romtool_latest": lambda *a, **k: {}}
-exec("class FakeApp:\n" + textwrap.indent(textwrap.dedent(meth("act_usb_scan")), "    ") + "\n", env)
+exec("class FakeApp:\n" + textwrap.indent(textwrap.dedent(meth("act_usb_scan")), "    ") + "\n"
+     + textwrap.indent(textwrap.dedent(meth("_run_usb_scan")), "    ") + "\n", env)
 app = env["FakeApp"]()
 app.romtool_dir = d
 app.c = {}
 msgs, boxes = [], []
 app.say = msgs.append
+PUSHED = []
+app._push_usb_scan = lambda lab="", data=None: PUSHED.append((lab, data))
 
 
 class R:
@@ -79,6 +82,7 @@ for _ in range(100):
 ck("hiện hộp kết quả", bool(boxes))
 ck("liệt kê 2 bo bất thường, bỏ qua bo bình thường",
    boxes and "DOWNLOAD MODE" in boxes[0] and "ADB TẮT" in boxes[0] and "AAA" not in boxes[0])
+ck("#321: gửi kết quả dò về kho", PUSHED and PUSHED[0][0] == "bấm 🔎" and len(PUSHED[0][1]["rows"]) == 3)
 ck("ghi nhật ký số bo cần xem", any("2 bo cần xem" in m for m in msgs))
 
 print("\nOK - 0 loi" if not fails else f"\nXX - {fails} loi")

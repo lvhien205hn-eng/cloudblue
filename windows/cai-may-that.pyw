@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121818
+# cb-gen: 2026121819
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -9,6 +9,7 @@ cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Sa
   • Không bao giờ in khoá dịch vụ / token / IP từ cloudphone.conf
 """
 import ctypes
+import datetime
 import json
 import os
 import re
@@ -446,6 +447,35 @@ def romtool_status_text(st: dict) -> str:
 
 
 ROMTOOL_KEY_RE = re.compile(r"Odin|FAIL|PASS|Download|🔎|Chẩn đoán|chẩn đoán|lỗi|Lỗi|✗|⚠|✅|binar|Auth|SECURE|KG|RMM|serial")
+
+
+def usb_scan_summary(data: dict, known=None) -> dict:
+    """18/12 #321: tóm tắt kết quả `romtool.py --usb-scan` (🔎 Dò bo mất tích) để gửi về kho — xem TỪ XA bo nạp xong
+    không lên lại đang ở đâu (Download mode / Android nhưng ADB tắt / chưa cho phép ADB / serial MỚI chưa có trong kho)."""
+    rows = [x for x in ((data or {}).get("rows") or []) if isinstance(x, dict)]
+    known_l = {str(k).lower() for k in (known or []) if k}
+    cnt = {"download": 0, "adb_ok": 0, "unauthorized": 0, "adb_off": 0, "other": 0, "new_serial": 0}
+    slim = []
+    for x in rows:
+        sr = str(x.get("serial") or "")
+        mode = str(x.get("mode") or "")
+        adb = str(x.get("adb") or "")
+        if mode == "download":
+            cnt["download"] += 1
+        elif adb == "device":
+            cnt["adb_ok"] += 1
+        elif adb == "unauthorized":
+            cnt["unauthorized"] += 1
+        elif mode == "android":
+            cnt["adb_off"] += 1
+        else:
+            cnt["other"] += 1
+        new = bool(sr) and mode != "download" and ":" not in sr and sr.lower() not in known_l
+        if new:
+            cnt["new_serial"] += 1
+        slim.append({"serial": sr[:40], "pid": x.get("pid"), "mode": mode, "adb": adb,
+                     "why": str(x.get("why") or "")[:120], "new": new})
+    return {"at": vn_iso_now(), "count": cnt, "rows": slim[:40]}
 
 
 def romtool_job_report(status_path: str, log_path: str, lab: str = "", max_lines: int = 30) -> dict:
@@ -1674,6 +1704,11 @@ class App:
 
         self.say(f"Mở công cụ Nhận diện & Cài máy thật {VER} · nút={self.db.node or '?'}")
         threading.Thread(target=self._push_recent_romtool_logs, daemon=True).start()   # #310
+
+        def _scan_later():                                                              # #321
+            time.sleep(30)
+            self._push_usb_scan("lúc mở công cụ")
+        threading.Thread(target=_scan_later, daemon=True).start()
         if not self.db.ok():
             self.say("⚠ cloudphone.conf thiếu cấu hình kho dữ liệu — các nút kho sẽ tạm khoá.")
         if self.romtool_dir:
@@ -2996,6 +3031,54 @@ class App:
         self.r.after(0, self._update_detail)
         threading.Thread(target=self._multi_loop, daemon=True).start()
 
+    def _run_usb_scan(self, rt_dir) -> dict:
+        """#303/#321: chạy `romtool.py --usb-scan` → dict {rows: [...]} (không hiện hộp thoại)."""
+        r = subprocess.run([PY, "-X", "utf8", os.path.join(rt_dir, "romtool.py"), "--usb-scan"], cwd=rt_dir,
+                           capture_output=True, timeout=90, creationflags=NOWIN, env=svc_env())
+        out = (r.stdout or b"").decode("utf-8", "replace").strip().splitlines()
+        data = json.loads(out[-1]) if out else {}
+        return data if isinstance(data, dict) else {}
+
+    def _push_usb_scan(self, lab="", data=None):
+        """18/12 #321: gửi kết quả 🔎 Dò bo mất tích về kho — gắn vào info.usb_scan của các bo MẤT KẾT NỐI > 10 phút
+        (không đụng bo đang chạy / đang cho thuê) để xem từ xa bo nạp xong không lên lại đang ở trạng thái nào."""
+        try:
+            if not self.db.ok() or not self.db.node:
+                return None
+            if data is None:
+                rt_dir = self.romtool_dir or find_romtool_dir(self.c)
+                if not rt_dir:
+                    return None
+                data = self._run_usb_scan(rt_dir)
+            q = urllib.parse.quote(str(self.db.node), safe="")
+            rows = self.db.req("GET", f"real_devices?node=eq.{q}&select=serial,last_seen") or []
+            known = [str(x.get("serial") or "") for x in rows if isinstance(x, dict)]
+            summ = usb_scan_summary(data, known)
+            summ["lab"] = str(lab or "")[:40]
+            now_t = time.time()
+            n = 0
+            for x in rows:
+                if not isinstance(x, dict) or not x.get("serial"):
+                    continue
+                age = 10 ** 9
+                try:
+                    ls = str(x.get("last_seen") or "").replace("Z", "+00:00")
+                    age = now_t - datetime.datetime.fromisoformat(ls).timestamp()
+                except Exception:
+                    pass
+                if age >= 600 and self.db.merge_info_serial(str(x["serial"]), "usb_scan", summ):
+                    n += 1
+            c = summ["count"]
+            self.say(f"🔎 Gửi về kho kết quả dò USB ({lab}): {c['download']} Download · {c['adb_ok']} ADB tốt · "
+                     f"{c['adb_off']} ADB tắt · {c['unauthorized']} chưa cho phép · {c['new_serial']} serial mới → {n} bo mất tích")
+            return summ
+        except Exception as e:
+            try:
+                self.say(f"⚠ Gửi kết quả dò USB lỗi: {e}")
+            except Exception:
+                pass
+            return None
+
     def act_usb_scan(self):
         """18/12 #303: dò bo đã nạp mà không lên ADB — đọc USB Samsung (Windows) + ADB qua `romtool.py --usb-scan`,
         cho biết từng bo đang ở Download mode / Android nhưng ADB tắt / chưa cho phép ADB… KHÔNG cần cắm màn."""
@@ -3011,13 +3094,11 @@ class App:
                     ensure_romtool_latest(rt_dir, log=self.say)
                 except Exception:
                     pass
-                r = subprocess.run([PY, "-X", "utf8", os.path.join(rt_dir, "romtool.py"), "--usb-scan"], cwd=rt_dir,
-                                   capture_output=True, timeout=90, creationflags=NOWIN, env=svc_env())
-                out = (r.stdout or b"").decode("utf-8", "replace").strip().splitlines()
-                data = json.loads(out[-1]) if out else {}
+                data = self._run_usb_scan(rt_dir)
             except Exception as e:
                 self.say(f"✗ Dò bo lỗi: {e}")
                 return
+            self._push_usb_scan("bấm 🔎", data=data)                                    # #321: gửi về kho
             rows = data.get("rows") or []
             bad = [x for x in rows if "bình thường" not in str(x.get("why") or "")]
             self.say(f"🔎 Thấy {len(rows)} bo Samsung trên USB/ADB · {len(bad)} bo cần xem:")
@@ -3218,6 +3299,13 @@ class App:
         last_line = ""
         hold = {"t": 0.0, "sr": ""}
         freeing = {"t": time.time(), "on": False}
+        scan = {"t": time.time(), "on": False}                                      # #321
+
+        def _scan_bg():
+            try:
+                self._push_usb_scan("làm nhiều bo")
+            finally:
+                scan["on"] = False
 
         def _free_bg():
             try:
@@ -3230,6 +3318,10 @@ class App:
                     freeing["t"] = time.time()
                     freeing["on"] = True
                     threading.Thread(target=_free_bg, daemon=True).start()
+                if not scan["on"] and time.time() - scan["t"] >= 600:              # #321: 10 phút/lần
+                    scan["t"] = time.time()
+                    scan["on"] = True
+                    threading.Thread(target=_scan_bg, daemon=True).start()
                 while m["pending"] and len(m["running"]) < m["par"] and not m["stop"]:
                     sr = m["pending"].pop(0)
                     if sr not in self.devices:
@@ -3285,6 +3377,7 @@ class App:
             self.say(f"🚀 Xong « Làm nhiều bo »: {len(m['done'])} bo root xong (đang lần lượt làm nốt → lên web), "
                      f"{len(m['fail'])} bo lỗi{(': ' + ', '.join(m['fail'])) if m['fail'] else ''}.")
             self.set_progress(f"🚀 Nhiều bo xong: {len(m['done'])} ✅ · {len(m['fail'])} ✗", OK if not m["fail"] else WARN)
+            threading.Thread(target=self._push_usb_scan, args=("xong nhiều bo",), daemon=True).start()   # #321
             self.multi = None
             self.r.after(0, self._update_detail)
 

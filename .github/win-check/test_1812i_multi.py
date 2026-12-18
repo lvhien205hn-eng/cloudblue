@@ -123,6 +123,7 @@ app.auto_queue = []
 app._update_detail = lambda: None
 PUSHED = []
 ORPH = []
+app._push_usb_scan = lambda *a, **k: None          # #321
 app._stop_orphan_jobs = lambda serials, rt_dir="": ORPH.append(list(serials)) or 0
 app._push_romtool_report = lambda sr, st, lg, lab="": PUSHED.append((sr, lab))
 msgs = []
