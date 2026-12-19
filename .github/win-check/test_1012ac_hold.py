@@ -77,7 +77,7 @@ CONST = ("MIN_KBPS", "CEIL_S", "RATE_HOLD_MIN", "RATE_HOLD_MAX", "RATE_DOWN_GAP"
 
 
 def mk_globals(conf=None):
-    g = {"collections": collections, "time": types.SimpleNamespace(time=lambda: T[0]), "log": LOGS.append, "ScrcpyVideo": SV,
+    g = {"rtc_mob": lambda s: getattr(s, "net", "") == "c", "collections": collections, "time": types.SimpleNamespace(time=lambda: T[0]), "log": LOGS.append, "ScrcpyVideo": SV,
          "vt_note": lambda k, now=None: VTS.append(k), "C": dict(conf or {})}
     g["_int_conf"] = lambda k, d: int(float(str(g["C"].get(k, d)).strip() or d))
     g["_float_conf"] = lambda k, d: float(str(g["C"].get(k, d)).strip() or d)

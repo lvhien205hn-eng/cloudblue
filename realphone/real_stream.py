@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121903 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121953 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -4385,6 +4385,13 @@ RTC_ON = WIN and str(C.get("STREAM_RTC", "1")).strip().lower() not in ("0", "off
 RTC_UDP_PORT = _int_conf("STREAM_RTC_PORT", PORT)
 RTC_AUTO_KBPS = max(1500, _int_conf("STREAM_RTC_AUTO_KBPS", 12000))    # 14/12c: trần của Tự động khi hình đi UDP lên 12 Mbps (nét Full HD / 2K ngay)
 RTC_START_KBPS = max(800, _int_conf("STREAM_RTC_START_KBPS", 3000))   # vừa lên UDP mà đang ở mức khởi đầu thấp → tăng 1 lần tới mức này
+def rtc_mob(s):
+    """19/12d: khách đang (hoặc CÓ THỂ đang) đi 4G/5G → dùng đúng thông số đường UDP của 14/12b, bản cuối cùng đo thật trên 5G còn mượt.
+       net "c" = 4G/5G · "w" = Wi-Fi. iPhone / iPad (và vài trình duyệt Android) KHÔNG báo được loại mạng: 14/12c xếp nhầm vào Wi-Fi → đệm chống
+       giật 0..20 ms + nhảy thẳng 8000 kbps trên sóng di động = khựng liên tục. Máy tính không báo mạng → vẫn như Wi-Fi."""
+    net = getattr(s, "net", "") or ""
+    if net: return net == "c"
+    return str(getattr(s, "cos", "") or "").startswith(("ios", "ipados", "android"))
 def rtc_pd(v):
     """06/12k: "min,max" ms (STREAM_RTC_PD) → [min, max] gửi cbrtc (playout-delay: bộ đệm chống giật của trình duyệt / app Android
        ≥ min và ≤ max ms). "off" / sai → None (cbrtc không gắn, như 06/12b). Mặc định 10,35 (4G/5G) · Wi-Fi 0,20 (không đệm)."""
@@ -4393,10 +4400,12 @@ def rtc_pd(v):
     except (TypeError, ValueError):
         return None
     return [a, b] if 0 <= a <= b <= 1000 else None
-RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,35"))
+RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,50"))                       # 19/12d: trả về 14/12b (14/12c rút còn 35 ms → sóng 4G/5G rung là khựng)
 RTC_PD_WIFI = rtc_pd(C.get("STREAM_RTC_PD_WIFI", "0,20"))              # 14/12c: Wi-Fi / LAN dùng đệm 0..20 ms (gần 0 độ trễ, không chờ jitter buffer)
-RTC_ON_BOOST_CELL = max(1500, _int_conf("STREAM_RTC_ON_BOOST_CELL", 5000))  # 14/12c: vừa vào UDP trên 4G/5G → nhảy ngay 5000 kbps (60 FPS nét ngay)
+RTC_ON_BOOST_CELL = max(1500, _int_conf("STREAM_RTC_ON_BOOST_CELL", 3500))  # 19/12d: trả về 14/12b (14/12c nhảy 5000 → tràn hàng chờ trạm)
 RTC_ON_BOOST_WIFI = max(1500, _int_conf("STREAM_RTC_ON_BOOST_WIFI", 8000))  # 14/12c: vừa vào UDP trên Wi-Fi → nhảy ngay 8000 kbps (nét 2K tức thì)
+RTC_ON_BOOST_MOB = max(1500, _int_conf("STREAM_RTC_ON_BOOST_MOB", 4800))    # 19/12d: điện thoại không báo loại mạng (iPhone) — mức 14/12b
+RTC_AUTO_MOB_KBPS = max(1500, _int_conf("STREAM_RTC_AUTO_MOB_KBPS", 6000))  # 19/12d: trần Tự động cho 4G/5G + iPhone — mức 14/12b (Wi-Fi / máy tính giữ 12000)
 RTC_PLI_CONG_GAP = max(1.0, float(C.get("STREAM_RTC_PLI_CONG_GAP", "4.0") or 4.0))  # 14/12b: giãn 2 lần hạ vì R_CONG "pli" ≥ 4 giây
 RTC_BLOAT_MS = max(40, _int_conf("STREAM_RTC_BLOAT_MS", 100))   # 06/12k: RTT vượt mức thấp nhất 30 giây qua chừng này ms = hàng chờ trạm 4G/5G đang dồn → hạ
 RTC_RTT_WIN = 30.0
@@ -4854,10 +4863,11 @@ class RtcHub:
         fut = asyncio.get_running_loop().create_future()
         self.pend[sid] = fut; self.sess[sid] = s
         o = {"sdp": sdp, "kbps": int(kbps or 0)}
-        is_cell = getattr(s, "net", "") == "c"
+        _mob = globals().get("rtc_mob")
+        is_cell = _mob(s) if _mob else getattr(s, "net", "") == "c"      # 19/12d: + iPhone không báo loại mạng
         _pd_w = globals().get("RTC_PD_WIFI")
         pd_use = RTC_PD if is_cell else (_pd_w if (RTC_PD is not None and _pd_w is not None) else RTC_PD)
-        if pd_use: o["pd"] = pd_use                       # 06/12k + 14/12c: Wi-Fi 0..20 ms (không đệm) · 4G/5G 10..35 ms
+        if pd_use: o["pd"] = pd_use                       # 06/12k + 14/12c: Wi-Fi 0..20 ms (không đệm) · 4G/5G + iPhone 10..50 ms
         if vps and "vpsrelay" in self.caps: o["vps"] = True  # 13/12b: khách 4G/5G → ưu tiên TURN VPS (ICETransportPolicyRelay)
         self._send(self.T_OFFER, sid, json.dumps(o).encode())
         try:
@@ -5135,6 +5145,7 @@ class Session:
         self.rtc_csth = collections.deque(maxlen=6)           # 06/12g: vài nhịp số liệu UDP gần nhất của app (nhật ký lúc về TCP)
         self.rtc_sth = collections.deque(maxlen=6)            # 06/12g: … và của cbrtc (gửi bao nhiêu kbps, hàng chờ)
         self._dims_due = 0.0                                  # 06/12g: đã hạ bitrate tại chỗ, giữ cỡ hình — tới lúc này mạng vẫn yếu mới đổi cỡ (bật lại)
+        self.cos = str(hello.get("os") or "").strip().lower()[:16]           # 19/12d: "ios 18.7" / "android 14" / "win"… (web báo) → rtc_mob()
         self.net = str(hello.get("net") or "")[:2]           # app điện thoại báo loại mạng: w = wifi · c = 4G/5G
         try: self.dl = max(0, min(10 ** 6, int(float(hello.get("dl") or 0))))      # app / web báo tốc độ tải ước lượng (kbps) — chỉ để bắt đầu nhẹ
         except (TypeError, ValueError, OverflowError): self.dl = 0
@@ -5343,7 +5354,7 @@ class Session:
             ri = globals().get("RTC_INIT_KBPS", 0)
             if (getattr(self, "want_rtc", False) and RTC_HUB.ready and not getattr(self, "rtc_on", False)
                     and not getattr(self, "_rtc_hs_off", False) and ri > 0):
-                ri_use = ri if self.net == "c" else max(ri, 3500)      # 14/12c: Wi-Fi bắt đầu 3500 kbps (nét ngay khung đầu, không phải khởi động lại bộ nén)
+                ri_use = ri if rtc_mob(self) else max(ri, 3500)      # 14/12c: Wi-Fi bắt đầu 3500 kbps (nét ngay khung đầu, không phải khởi động lại bộ nén)
                 k = min(k or ri_use, ri_use)
         return k
 
@@ -5465,7 +5476,7 @@ class Session:
         except (TypeError, ValueError): pass
         if self.kbps_req: kbps = max(300, min(20000, self.kbps_req))
         elif self.rtc_on and self.q == "auto":
-            kbps = max(kbps, RTC_AUTO_KBPS)   # 06/12a + 14/12c: đường UDP chịu tải tốt → Tự động lên tới 12 Mbps + mở cỡ Full HD / 2K (hết mờ 592p)
+            kbps = max(kbps, RTC_AUTO_MOB_KBPS if rtc_mob(self) else RTC_AUTO_KBPS)   # 19/12d: 4G/5G + iPhone trần 6000 như 14/12b · 06/12a + 14/12c: đường UDP chịu tải tốt → Tự động lên tới 12 Mbps + mở cỡ Full HD / 2K (hết mờ 592p)
             if not self.a9:
                 maxh = max(maxh, REAL_UHD_MAXH if (self.phone or {}).get("real") else 1920)
         self.kbps_cap = kbps
@@ -5854,7 +5865,7 @@ class Session:
                 while not self.aq.empty(): items.append(self.aq.get_nowait())
                 items = [x for x in items if x[0] == self.gen]
                 if not items: continue
-                if time.monotonic() - items[0][5] > (A9_QWAIT if self._a9slow() else (0.045 if self.rtc_on else 0.15)):     # 14/12c: UDP bỏ khung chờ > 45 ms (không tích trễ 150 ms)
+                if time.monotonic() - items[0][5] > (A9_QWAIT if self._a9slow() else (0.045 if self.rtc_on and not rtc_mob(self) else 0.15)):     # 14/12c: UDP bỏ khung chờ > 45 ms · 19/12d: 4G/5G + iPhone lại chịu 150 ms
                     ki = max((i for i, x in enumerate(items) if x[2] and x[1] is not None), default=None)
                     if ki is None:
                         self.drop += len(items); self._dropx("q", len(items)); self.wait_key = True; self._congested(hard=True); continue
@@ -6074,7 +6085,7 @@ class Session:
             self.inflight.clear(); self.ack_pts = None              # hình không còn đi TCP → bỏ sổ ACK (không bỏ khung oan vì "app chậm")
             # 14/12b · #145: lúc bắt tay TCP bị kìm ở RTC_INIT_KBPS (1500 kbps) để tránh dội ping → vừa lên UDP xong nhảy ngay lên mức mượt (60 FPS nét ngay, hết 12 giây đầu 15 FPS)
             if not self.is_preview and not self.kbps_req and not self.last_cong and self.kbps_cap:
-                boost = RTC_ON_BOOST_CELL if getattr(self, "net", "") == "c" else RTC_ON_BOOST_WIFI
+                boost = RTC_ON_BOOST_CELL if getattr(self, "net", "") == "c" else RTC_ON_BOOST_MOB if rtc_mob(self) else RTC_ON_BOOST_WIFI
                 cur_k = int(self.kbps_cur or 0)
                 want_k = int(min(self.kbps_cap, boost))
                 if cur_k > 0 and want_k >= cur_k * 1.15:
@@ -6340,7 +6351,8 @@ class Session:
                 if len(f["cuts"]) >= 3: self._rtc_hold(f, now)            # 10/12ac: < 3 lần hạ → như cũ
             return True
         cap = int(self.kbps_cap or 0)
-        step, every = (1.25, 3.0) if self.net == "c" else (1.35, 2.5)
+        mob = rtc_mob(self)                                             # 19/12d: 4G/5G + iPhone leo chậm + nhớ trần 60 giây như 14/12b (14/12c leo gấp → răng cưa lên/xuống)
+        step, every = (1.15, 5.0) if self.net == "c" else (1.25, 4.0) if mob else (1.35, 2.5)
         # 14/12b: thoát sớm chế độ giữ trần / dò chậm 5 phút nếu đường đã yên tuyệt đối ≥ 15 giây liên tục (0% mất, trễ dồn < 15 ms)
         if d < 15 and loss < 0.005:
             f["clean_s"] = int(f.get("clean_s") or 0) + 1
@@ -6348,9 +6360,9 @@ class Session:
                 f["hold_u"] = 0.0
         else:
             f["clean_s"] = 0
-        if cap and cur < cap and f["good"] >= every and gap >= every and now - f["drop_t"] >= 8:
+        if cap and cur < cap and f["good"] >= every and gap >= every and now - f["drop_t"] >= (10 if mob else 8):
             new = int(min(cap, cur * step + 50))
-            if f["ceil"] and now - f["ceil_t"] < 20: new = int(min(new, max(cur, f["ceil"] * 0.95)))
+            if f["ceil"] and now - f["ceil_t"] < (60 if mob else 20): new = int(min(new, max(cur, f["ceil"] * 0.95)))
             hu = float(f.get("hold_u") or 0.0); probe = False
             if now < hu: new = min(new, int(f.get("hold_c") or new))       # 10/12ac: đang giữ trần (đường lên chập chờn) → không vượt
             elif hu and now - hu < 300:                                      # 10/12ac: hết giữ chưa quá 5 phút → dò chậm: +5% mỗi 20 giây (mốc riêng up_t)

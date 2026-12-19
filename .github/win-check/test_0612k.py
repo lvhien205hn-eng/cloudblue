@@ -271,7 +271,7 @@ ADJ = jsfn("rtcAdjJB")
 CAPM = re.search(r"^const RTC_JB_CAP = (\d+), RTC_JB_CAP_HI = (\d+);", PH, re.M)
 ck("RTC_JB_CAP ≤ 60 · RTC_JB_CAP_HI ≤ 100 · rtcAdjJB kẹp theo cap (hết 150 / 250) · hạ nhanh sau ổn định",
    CAPM and CAPM.groups() in (("60", "100"), ("35", "70")) and "lossRate > 0.03 ? 250 : 150" not in ADJ and ADJ.count("Math.min(cap,") == 2
-   and ("RT.jbGood >= 5)" in ADJ or "RT.jbGood >= 3)" in ADJ), (CAPM and CAPM.group(0), ADJ[:300]))
+   and ("RT.jbGood >= 5)" in ADJ or "RT.jbGood >= 3)" in ADJ or "RT.jbGood >= (mob ? 5 : 3))" in ADJ), (CAPM and CAPM.group(0), ADJ[:300]))
 ck("đổi phiên UDP → xoá sổ đứng hình (RT.frzAt = []) + mốc khung tới muộn (RT.fAt / fTs / lateT)",
    PH.count("RT.jb = 0; RT.jbGood = 0; RT.frzAt = []; RT.fAt = 0; RT.fTs = NaN; RT.lateT = 0; RT.lossT = 0;") == 2)
 FRM = jsfn("rtcFrame"); STS = PH[PH.index("async function rtcStats("):PH.index("function rtcLine(")]
@@ -387,7 +387,7 @@ gen = lambda s: int(re.search(r"cb-gen: (\d+)", s).group(1))
 sua = load_mod("sua_0612k", os.path.join("windows", "sua-tat-ca.py"))
 grd = load_mod("grd_0612k", os.path.join(".github", "guard", "check.py"))
 SUA = rd("windows", "sua-tat-ca.py")
-ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
+ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
 ck("bluestream cb-gen ≥ 2026120610 · dấu FILES (BS_SUB 06/12g) + MARK_RUN khớp",
    gen(BSS) >= 2026120610 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS)
