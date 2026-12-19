@@ -405,7 +405,7 @@ def test_t8_markers_versions_and_ui():
     assert _gen_of(SUA_SRC) >= 2026121714, f"sua-may-that.py cb-gen sai: {_gen_of(SUA_SRC)}"
 
     sua = _load_mod("sua_may_that_r14", SUA_P)
-    assert sua.VER in ("17/12r14", "17/12r15", "17/12r16"), f"sua-may-that.py VER sai: {sua.VER!r}"
+    assert sua.VER in ("17/12r14", "17/12r15", "17/12r16", "19/12r1"), f"sua-may-that.py VER sai: {sua.VER!r}"
     assert "def real_box_calib(" in sua.MUST.get("cpapi.py", ())
     assert "def real_box_locate(" in sua.MUST.get("cpapi.py", ())
     assert "def real_locate_run(" in sua.MUST.get("realtools.py", ())

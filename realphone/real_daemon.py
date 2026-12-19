@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121816 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -1871,11 +1871,54 @@ def sw_tune(st):
                  "gpu": [{k: c.get(k) for k in ("name", "drv", "stuck", "why", "vram_full")} for c in cards[:2] if isinstance(c, dict)]}) if iv else None
     return t2, i2
 
+# 19/12 #381/#384: điện thoại cài ở máy này cắm sang máy chủ máy thật khác là nhận ngay, không cần màn hình bấm « Cho phép gỡ lỗi USB »:
+# mỗi máy chủ máy thật báo khoá ADB CÔNG KHAI (adbkey.pub — không phải khoá bí mật) ở metrics.sw.adb_pub; máy cài đọc về PEER_KEYS_F,
+# ROM Tool nạp sẵn vào điện thoại lúc root.
+PEER_KEYS_F = os.path.join(HOME, "logs", "peer-adb-keys.txt")
+_ADB_PUB_RX = re.compile(r"[A-Za-z0-9+/]{600,800}={0,2}")
+_peer_keys_t = [0.0]
+def adb_pubs(paths=None):
+    """Khoá ADB công khai có trên máy chủ này (bỏ tên máy đi kèm), tối đa 4."""
+    if paths is None:
+        paths = [os.path.join(os.path.expanduser("~"), ".android", "adbkey.pub"), os.path.join(HOME, ".android", "adbkey.pub")]
+        ub = os.path.join(os.environ.get("SystemDrive", "C:") + os.sep, "Users")
+        try: paths += [os.path.join(ub, u, ".android", "adbkey.pub") for u in sorted(os.listdir(ub))]
+        except OSError: pass
+        paths.append(os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "config", "systemprofile", ".android", "adbkey.pub"))
+    out = []
+    for f in paths:
+        try:
+            with open(f, encoding="utf-8", errors="replace") as h: w = (h.read(4000).split() or [""])[0]
+        except OSError: continue
+        if _ADB_PUB_RX.fullmatch(w) and w not in out: out.append(w)
+    return out[:4]
+def peer_keys_text(rows, me=None):
+    """Hàm thuần: các dòng cloud_nodes → nội dung tệp khoá của máy chủ MÁY THẬT khác (khoá sai dạng thì bỏ)."""
+    out = []
+    for r in rows or []:
+        sw = r.get("sw") if isinstance(r, dict) else None
+        if not isinstance(sw, dict) or r.get("id") == me: continue
+        if str(r.get("engine") or "").lower() != "none" and str(sw.get("channel") or "").lower() != "real": continue
+        nid = re.sub(r"[^A-Za-z0-9_-]", "", str(r.get("id") or ""))[:32]
+        for k in (sw.get("adb_pub") if isinstance(sw.get("adb_pub"), list) else [])[:4]:
+            if isinstance(k, str) and _ADB_PUB_RX.fullmatch(k): out.append(f"{k} cloudblue@{nid}")
+    return "\n".join(out) + ("\n" if out else "")
+def peer_keys_sync(every=600):
+    """10 phút / lần: lấy khoá của các máy chủ máy thật khác. Lỗi mạng / chưa ai báo → giữ tệp cũ."""
+    if time.time() - _peer_keys_t[0] < every: return
+    _peer_keys_t[0] = time.time()
+    try:
+        txt = peer_keys_text(sb("GET", "cloud_nodes?select=id,engine,sw:metrics->sw") or [], NODE_ID)
+        if txt:
+            with open(PEER_KEYS_F + ".tmp", "w", encoding="utf-8") as h: h.write(txt)
+            os.replace(PEER_KEYS_F + ".tmp", PEER_KEYS_F)
+    except Exception as e: print("lỗi lấy khoá ADB máy chủ khác:", repr(e)[:120])
+
 def sw_info():
     """Phần báo lên web (metrics.sw): bản đang chạy, lúc cài, cập nhật sạch không, đang cập nhật không (+ 27/11k: tối ưu như ISO, phần mềm trên máy)."""
     st = sw_state(); last = st.get("last") if isinstance(st.get("last"), dict) else None
     tu, iv = sw_tune(st)
-    return {"ver": st.get("ver"), "at": st.get("at"), "upd": bool(st.get("upd")), "ok": bool(st.get("ok")), "auto": bool(st.get("auto")),
+    return {"adb_pub": adb_pubs(), "ver": st.get("ver"), "at": st.get("at"), "upd": bool(st.get("upd")), "ok": bool(st.get("ok")), "auto": bool(st.get("auto")),
             "run": sw_running(st), "last": last, "cpd": CPD_VER, "channel": "real", "follow": FOLLOW_ON, "first": False, "real_first": True, "win": WIN, "tune": tu, "inv": iv,
             "home": home_info(), "brand": brand_info(), "feat": (_small(st.get("feat"), 700) if isinstance(st.get("feat"), dict) else None)}   # 03/12h: công tắc chức năng (sua-tat-ca tự bật lại)
 
@@ -3850,6 +3893,7 @@ def _usb_topo_refresh(serials):
 def real_tick():
     """30 giây / lần (luồng riêng): quét Box P30 LAN (nếu bật) + báo máy thật đang cắm + cập nhật lần thấy / pin máy trong kho · máy đang thuê mất kết nối → báo admin."""
     if not REAL_ON or time.time() < _real["off"]: return
+    peer_keys_sync()
     _rlm = globals().get("reallan")
     if _rlm is not None and globals().get("REAL_LAN"):
         try:
@@ -5661,7 +5705,8 @@ def _real_take_reqs(devs):
                 if not is_force and d.get("phone_id") and not _real_admin_rent(d):
                     print(f"[máy thật] ✋ {sr}: khách thật đang thuê → không chuẩn bị lại"); continue
                 _rl["prep_try"][sr] = time.time()
-                real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr))
+                if not real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr)):
+                    _rt.real_req_add(REAL_REQ_F, sr, "prep", force=is_force)      # 19/12 #381: máy đang bận việc khác → giữ yêu cầu, lượt sau làm
             elif act == "pif":
                 if not is_force and d.get("phone_id") and not _real_admin_rent(d):
                     print(f"[máy thật] ✋ {sr}: khách thật đang thuê → không cài Ẩn root / Play Integrity"); continue
@@ -5811,6 +5856,10 @@ def real_do_prep(d, sr):
         if realphone and realphone.root_supported(model) and not dev.has_root():
             issues.append("máy chưa có root (Magisk)")
         v = dev.verify(r["baseline"], keep=REAL_KEEP)
+        if v.get("issues") and hasattr(dev, "fix_issues"):       # 19/12 #381: lỗi nào công cụ sửa được thì tự sửa rồi kiểm lại, khỏi chờ admin bấm
+            print(f"[máy thật] 🔧 {lb}: tự sửa {'; '.join(v['issues'])[:200]}")
+            dev.fix_issues(v["issues"], launcher_apk=real_launcher_apk(), files_apk=real_files_apk())
+            v = dev.verify(r["baseline"], keep=REAL_KEEP)
         for it in (v.get("issues") or []):
             if it not in issues:
                 issues.append(it)

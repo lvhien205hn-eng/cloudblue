@@ -112,7 +112,7 @@ ck("3b. play.html ?rd=<id> đọc qua RPC admin_real_state trước để tránh
 print("\n== 4. sua-tat-ca.py (15/12c) & guard/check.py ==")
 m_gen_sua = re.search(r"cb-gen:\s*(\d+)", sua_src)
 ck("4a. sua-tat-ca.py VER = 15/12c & cb-gen >= 2026121503 & MUST có resolve_real_lan_target",
-   ('VER = "15/12c"' in sua_src or 'VER = "15/12d"' in sua_src or 'VER = "15/12e"' in sua_src or 'VER = "15/12f"' in sua_src or 'VER = "15/12r1"' in sua_src or 'VER = "15/12r2"' in sua_src or 'VER = "17/12r3"' in sua_src or 'VER = "17/12r4"' in sua_src or 'VER = "17/12r5"' in sua_src or 'VER = "17/12r6"' in sua_src or 'VER = "17/12r7"' in sua_src or 'VER = "17/12r9"' in sua_src or 'VER = "17/12r11"' in sua_src or 'VER = "17/12r12"' in sua_src or 'VER = "17/12r13"' in sua_src or 'VER = "17/12r14"' in sua_src or 'VER = "17/12r15"' in sua_src or 'VER = "17/12r16"' in sua_src)
+   ('VER = "15/12c"' in sua_src or 'VER = "15/12d"' in sua_src or 'VER = "15/12e"' in sua_src or 'VER = "15/12f"' in sua_src or 'VER = "15/12r1"' in sua_src or 'VER = "15/12r2"' in sua_src or 'VER = "17/12r3"' in sua_src or 'VER = "17/12r4"' in sua_src or 'VER = "17/12r5"' in sua_src or 'VER = "17/12r6"' in sua_src or 'VER = "17/12r7"' in sua_src or 'VER = "17/12r9"' in sua_src or 'VER = "17/12r11"' in sua_src or 'VER = "17/12r12"' in sua_src or 'VER = "17/12r13"' in sua_src or 'VER = "17/12r14"' in sua_src or 'VER = "17/12r15"' in sua_src or 'VER = "17/12r16"' in sua_sr or 'VER = "19/12r1"' in sua_src or 'VER = "19/12r1"' in sua_src)
    and bool(m_gen_sua and int(m_gen_sua.group(1)) >= 2026121503)
    and '"def resolve_real_lan_target("' in sua_src)
 ck("4b. guard/check.py MUST['windows/bluestream.py'] có resolve_real_lan_target",

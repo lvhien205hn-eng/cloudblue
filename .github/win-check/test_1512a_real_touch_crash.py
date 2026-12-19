@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """15/12a · Kiểm thử tự động #184 — Sửa triệt để máy thật liệt cảm ứng lặp lại & văng game (KHÔNG đụng CloudPhone):
-  1. bluestream.real_touch_screen() & Control.screen(): giữ đúng cỡ màn thật (1080x2220 Exynos 9810, 1080x2340…) không cắt & ~7; CloudPhone giữ nguyên & ~7.
+  1. bluestream.real_touch_screen() & Control.screen(): làm tròn xuống bội số 8 đúng như scrcpy 2.4 (19/12 #383 đo thật trên SM-G965F: 2220 bị bỏ, 2216 được nhận).
   2. bluestream.Control.touch() trên máy thật: lọc gói MOVE mồ côi từ kênh UDP in_fast + tự nhả ngón dính khi nhận DOWN trùng pointer; CloudPhone giữ nguyên.
   3. bluestream.Control._reader() / _retry_loop() / Session.run(): phát hiện chết scrcpy control tức thì, retry nhanh 0.8–6s, tắt dfix & _gfx_watch cho máy thật, giãn restart_video 8s khi không có lệnh tại chỗ.
   4. realphone.game_stability_cmds() & optimize_game_stability() & cbguard 15.12a: tắt Phantom Process Killer, Cached Apps Freezer, Adaptive Battery, Doze, Samsung GOS, whitelist Doze/RUN_ANY_IN_BACKGROUND; giãn hide_root_apps 5 phút.
@@ -64,22 +64,22 @@ bs = load_mod("bluestream_1512a", "realphone", "real_stream.py")
 rp = load_mod("realphone_1512a", "windows", "realphone.py")
 sua = load_mod("sua_1512a", "realphone", "sua-may-that.py")
 
-print("== 1. bluestream: real_touch_screen & Control.screen() (Exynos 9810 1080x2220 không bị cắt & ~7) ==")
-ck("1a. real_touch_screen dọc (1080x2220) giữ nguyên 1080x2220",
-   bs.real_touch_screen((1080, 2220), 720, 1480) == (1080, 2220),
+print("== 1. bluestream: real_touch_screen & Control.screen() (Exynos 9810 1080x2220 → 1080x2216 như scrcpy 2.4) ==")
+ck("1a. real_touch_screen dọc 1080x2220 → 1080x2216",
+   bs.real_touch_screen((1080, 2220), 720, 1480) == (1080, 2216),
    bs.real_touch_screen((1080, 2220), 720, 1480))
-ck("1b. real_touch_screen ngang (1080x2220 + video 1480x720) → đúng 2220x1080 (KHÔNG cắt 2216)",
-   bs.real_touch_screen((1080, 2220), 1480, 720) == (2220, 1080),
+ck("1b. real_touch_screen ngang (1080x2220 + video 1480x720) → 2216x1080",
+   bs.real_touch_screen((1080, 2220), 1480, 720) == (2216, 1080),
    bs.real_touch_screen((1080, 2220), 1480, 720))
-ck("1c. real_touch_screen 1080x2340 ngang → đúng 2340x1080 (KHÔNG cắt 2336)",
-   bs.real_touch_screen((1080, 2340), 1920, 888) == (2340, 1080),
+ck("1c. real_touch_screen 1080x2340 ngang → 2336x1080",
+   bs.real_touch_screen((1080, 2340), 1920, 888) == (2336, 1080),
    bs.real_touch_screen((1080, 2340), 1920, 888))
 
 ctl_real = bs.Control("eba9f524ce4477", lambda _t: None, dfix=False, real=True)
 ctl_real.nat = (1080, 2220)
 ctl_real.set_view(1480, 720)
-ck("1d. Control(real=True).screen() trả đúng (2220, 1080) khi chơi game ngang",
-   ctl_real.screen() == (2220, 1080), ctl_real.screen())
+ck("1d. Control(real=True).screen() trả đúng (2216, 1080) khi chơi game ngang",
+   ctl_real.screen() == (2216, 1080), ctl_real.screen())
 
 ctl_cloud = bs.Control("127.0.0.1:16384", lambda _t: None, dfix=True, real=False)
 ctl_cloud.nat = (1080, 2220)
@@ -319,7 +319,7 @@ for gp, local, mark, _svc in sua.FILES:
         if m.encode("utf-8") not in data:
             miss.append(f"must:{local}:{m}")
 ck("6b. sua-tat-ca.py VER == '15/12a' · cb-gen >= 2026121501 · mọi FILES mark & MUST khớp 100%",
-   sua.VER in ("15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12r1", "17/12r2", "17/12r3", "17/12r4", "17/12r5", "17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16") and sua.gen_of(sua_src.encode()) >= 2026121501 and not miss, miss)
+   sua.VER in ("15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12r1", "17/12r2", "17/12r3", "17/12r4", "17/12r5", "17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1") and sua.gen_of(sua_src.encode()) >= 2026121501 and not miss, miss)
 
 print(f"\nTổng kết 15/12a: {OK} đạt · {FAIL} lỗi")
 sys.exit(0 if FAIL == 0 else 1)

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121722
+# cb-gen: 2026121901
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -1115,7 +1115,11 @@ def parse_magisk_uids(out: str) -> list:
 
 def parse_wm_size_override(out: str) -> bool:
     """05/12 · True nếu `wm size` đang có `Override size:`."""
-    return bool(re.search(r"Override\s+size:\s*\d+x\d+", out or "", re.IGNORECASE))
+    o = re.search(r"Override\s+size:\s*(\d+)x(\d+)", out or "", re.IGNORECASE)
+    p = re.search(r"Physical\s+size:\s*(\d+)x(\d+)", out or "", re.IGNORECASE)
+    if o and p and int(p[1]) == 1440 and int(o[1]) == 1080 and int(o[2]) * 4 == int(p[2]) * 3:
+        return False                      # 19/12 #381: FHD+ mặc định của chính Samsung (S9+/S10: 1440×2960 → 1080×2220), không phải khách chỉnh
+    return bool(o)
 
 
 def parse_wm_density_override(out: str, default_dpi: int = 0) -> bool:
@@ -3610,12 +3614,13 @@ class Dev:
         _, out_all = self._sh("pm list packages")
         _, out_dis = self._sh("pm list packages -d")
         _, out_third = self._sh("pm list packages -3")
-        return plan_disable(
+        shown = set(parse_launcher_pkgs(out_launch))             # 19/12 #381: chỉ tính app CÓ biểu tượng (game.gos không có, Samsung tự bật lại hoài → báo oan)
+        return [p for p in plan_disable(
             parse_launcher_pkgs(out_launch),
             parse_pkgs(out_all),
             parse_pkgs(out_dis),
             third_pkgs=parse_pkgs(out_third),
-        )
+        ) if p in shown]
 
     def hide_extra_apps(self) -> dict:
         """Tắt (pm disable-user) mọi app có biểu tượng trừ Chrome + CH Play (+ gói hệ thống); có root thì ẩn luôn biểu tượng Magisk.
