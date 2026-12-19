@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121704 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121950 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -3169,59 +3169,18 @@ def for_sdk(fname, path, sdk):
 # ---------- 🛍 KHO APP: app hay dùng (Termux, MT Manager, ZArchiver…) — máy chủ tự tải TỪ TRANG CHÍNH CHỦ, lưu ở ~/kho-app, khách cài 1 chạm ----------
 # KHÔNG lấy ở trang mirror. Mỗi app: nguồn chính chủ + tên gói phải khớp (file tải về mà tên gói khác → bỏ, không cài).
 # Tải lần đầu (vài giây – 1 phút), máy sau cài ngay từ bản đã lưu; 12 giờ xem lại nguồn 1 lần để lấy bản mới. Admin vẫn bỏ thêm app riêng vào ~/apk-cai-san.
-# 17/12e · #198: Mở rộng Kho app chính chủ + phân nhóm + bộ cơ bản (chỉ tải từ trang chính chủ / GitHub Releases, CẤM mirror).
-KHO_GROUPS = [
-    {"id": "tool", "name": "Công cụ", "name_en": "Tools", "icon": "🧰"},
-    {"id": "util", "name": "Tiện ích", "name_en": "Utilities", "icon": "🗂️"},
-    {"id": "net", "name": "Mạng", "name_en": "Network", "icon": "🌐"},
-    {"id": "browser", "name": "Trình duyệt", "name_en": "Browser", "icon": "🧭"},
-]
 KHO_APPS = [
-    {"id": "termux", "name": "Termux", "pkg": "com.termux", "icon": "⌨️", "grp": "tool", "basic": True,
+    {"id": "termux", "name": "Termux", "pkg": "com.termux", "icon": "⌨️",
      "desc": "Dòng lệnh Linux: pkg, python, git, ssh… (dùng chung với Root)", "desc_en": "Linux terminal: pkg, python, git, ssh…",
      "src": "github", "repo": "termux/termux-app", "asset": r"^termux-app_v[\w.\-]+\+(?:apt-android-7-)?github-debug_({abi})\.apk$", "sums": r"sha256sums$",
      "home": "https://github.com/termux/termux-app"},
-    {"id": "mt", "name": "MT Manager", "pkg": "bin.mt.plus", "icon": "🗂️", "grp": "util", "basic": True,
+    {"id": "mt", "name": "MT Manager", "pkg": "bin.mt.plus", "icon": "🗂️",
      "desc": "Quản lý file 2 cửa sổ, sửa file, giải nén, xem APK", "desc_en": "Dual-pane file manager, editor, archives",
      "src": "page", "page": "https://mt.cc/download/", "link": r"https://pan\.mt2\.cn/apk/(\d+)(?![\w/])", "home": "https://mt.cc"},
-    {"id": "zarchiver", "name": "ZArchiver", "pkg": "ru.zdevs.zarchiver", "icon": "🗜️", "grp": "util", "basic": True,
+    {"id": "zarchiver", "name": "ZArchiver", "pkg": "ru.zdevs.zarchiver", "icon": "🗜️",
      "desc": "Giải nén / nén zip, rar, 7z, cài file .xapk / .apks", "desc_en": "Extract / create zip, rar, 7z; install .xapk / .apks",
      "src": "page", "page": "https://zdevs.ru/en/za/apk.html", "link": r"(?:https://zdevs\.ru)?/files/za/ZArchiver_(\d+(?:_\d+)*)_({abi})_release\.apk",   # 10/12z: trang đổi sang link tương đối
      "home": "https://zdevs.ru"},
-    {"id": "sai", "name": "SAI (Split APKs Installer)", "pkg": "com.aefyr.sai", "icon": "📦", "grp": "tool", "basic": True,
-     "desc": "Cài file .apks / .xapk nhiều mảnh và sao lưu APK", "desc_en": "Install split .apks / .xapk bundles and export APKs",
-     "src": "github", "repo": "Aefyr/SAI", "asset": r"^SAI-[\w.\-]+\.apk$",
-     "home": "https://github.com/Aefyr/SAI"},
-    {"id": "materialfiles", "name": "Material Files", "pkg": "me.zhanghai.android.files", "icon": "📁", "grp": "util", "basic": True,
-     "desc": "Trình quản lý file mã nguồn mở, hỗ trợ lưu trữ, FTP/SMB/SFTP", "desc_en": "Open-source file manager with archives, FTP/SMB/SFTP",
-     "src": "github", "repo": "zhanghai/MaterialFiles", "asset": r"^app-release-universal\.apk$",
-     "home": "https://github.com/zhanghai/MaterialFiles"},
-    {"id": "termux_api", "name": "Termux:API", "pkg": "com.termux.api", "icon": "🔌", "grp": "tool", "basic": False,
-     "desc": "Tiện ích mở rộng cho Termux truy cập bộ nhớ tạm, thông báo, cảm biến", "desc_en": "Termux add-on exposing clipboard, notifications, sensors",
-     "src": "github", "repo": "termux/termux-api", "asset": r"^termux-api-app_v[\w.\-]+\+github\.debug\.apk$", "sums": r"checksums-sha256\.txt$",
-     "home": "https://github.com/termux/termux-api"},
-    {"id": "appmanager", "name": "App Manager", "pkg": "io.github.muntashirakon.AppManager", "icon": "🛠️", "grp": "tool", "basic": False,
-     "desc": "Quản lý gói ứng dụng chuyên sâu, xem quyền, sao lưu APK", "desc_en": "Full-featured Android package manager and inspector",
-     "src": "github", "repo": "MuntashirAkon/AppManager", "asset": r"^AppManager_v[\w.\-]+\.apk$",
-     "home": "https://github.com/MuntashirAkon/AppManager"},
-    {"id": "fdroid", "name": "F-Droid", "pkg": "org.fdroid.fdroid", "icon": "🏪", "grp": "util", "basic": False,
-     "desc": "Kho ứng dụng Android mã nguồn mở chính thức từ f-droid.org", "desc_en": "Official open-source Android app catalogue from f-droid.org",
-     "src": "page", "page": "https://f-droid.org/en/", "link": r"https://f-droid\.org/F-Droid\.apk",
-     "home": "https://f-droid.org"},
-    {"id": "localsend", "name": "LocalSend", "pkg": "org.localsend.localsend_app", "icon": "📡", "grp": "net", "basic": False,
-     "desc": "Chia sẻ file, chữ nhanh trong mạng nội bộ không cần tài khoản", "desc_en": "Share files and text across devices on local network",
-     "src": "github", "repo": "localsend/localsend", "asset": r"^LocalSend-[\w.\-]+-android-({abi})\.apk$",
-     "abi_map": {"x86_64": "x64", "arm64-v8a": "arm64v8", "armeabi-v7a": "arm32v7", "universal": "google-play"},
-     "home": "https://github.com/localsend/localsend"},
-    {"id": "v2rayng", "name": "v2rayNG", "pkg": "com.v2ray.ang", "icon": "🛡️", "grp": "net", "basic": False,
-     "desc": "Ứng dụng mạng proxy V2Ray / Xray chính chủ từ GitHub", "desc_en": "Official V2Ray / Xray proxy client from GitHub",
-     "src": "github", "repo": "2dust/v2rayNG", "asset": r"^v2rayNG_[\d.]+_({abi})\.apk$",
-     "home": "https://github.com/2dust/v2rayNG"},
-    {"id": "brave", "name": "Brave Browser", "pkg": "com.brave.browser", "icon": "🦁", "grp": "browser", "basic": False,
-     "desc": "Trình duyệt Chromium nhanh, chặn quảng cáo tích hợp", "desc_en": "Fast Chromium browser with built-in ad blocker",
-     "src": "github", "repo": "brave/brave-browser", "asset": r"^BraveMono({abi})\.apk$",
-     "abi_map": {"x86_64": "x64", "x86": "x86", "arm64-v8a": "arm64", "armeabi-v7a": "arm"},
-     "home": "https://github.com/brave/brave-browser"},
 ]
 KHO_ABI_ALIAS = {"x86_64": ["x86_64"], "x86": ["x86"], "arm64-v8a": ["arm64-v8a", "arm64"], "armeabi-v7a": ["armeabi-v7a", "armeabi"]}
 KHO_MAX = 300 * 1024 * 1024
@@ -3248,22 +3207,9 @@ def _kho_resolve(app, abis):
     if app["src"] == "github":
         j = json.loads(_kho_get(f"https://api.github.com/repos/{app['repo']}/releases/latest", "application/vnd.github+json").decode())
         assets = j.get("assets") or []
-        pat_tpl = app["asset"]
-        abi_map = app.get("abi_map") or {}
-        if "{abi}" not in pat_tpl:
-            pairs = [("universal", pat_tpl)]
-        else:
-            pairs = []
-            for abi in abis:
-                if abi_map:
-                    mapped = abi_map.get(abi)
-                    if not mapped: continue
-                    pairs.append((abi, pat_tpl.replace("{abi}", re.escape(mapped))))
-                else:
-                    pairs.append((abi, pat_tpl.replace("{abi}", re.escape(abi))))
-        for abi, pat in pairs:
+        for abi in abis:
             for a in assets:
-                if re.match(pat, a.get("name") or ""):
+                if re.match(app["asset"].replace("{abi}", re.escape(abi)), a.get("name") or ""):
                     sha = (a.get("digest") or "").split("sha256:", 1)[-1] if str(a.get("digest") or "").startswith("sha256:") else ""
                     for sm in ([] if sha else [x for x in assets if re.search(app.get("sums") or "^$", x.get("name") or "")]):
                         for ln in _kho_get(sm["browser_download_url"]).decode(errors="ignore").splitlines():   # file tổng sha256 đi kèm bản phát hành
@@ -3272,11 +3218,10 @@ def _kho_resolve(app, abis):
                     return str(j.get("tag_name") or "?"), a["browser_download_url"], sha, abi
         raise RuntimeError("bản phát hành mới nhất không có file hợp loại chip máy")
     html = _kho_get(app["page"]).decode(errors="ignore")
-    if "{abi}" not in app["link"]:
+    if app["id"] == "mt":
         m = re.search(app["link"], html)
         if not m: raise RuntimeError("trang tải không còn link như cũ")
-        ver = m.group(1) if (m.lastindex and m.lastindex >= 1) else "latest"
-        return ver, urllib.parse.urljoin(app["page"], m.group(0)), "", "universal"
+        return m.group(1), m.group(0), "", "universal"
     found = {}
     for m in re.finditer(app["link"].replace("{abi}", r"[\w\-]+"), html):
         ver = tuple(int(x) for x in m.group(1).split("_")); abi = m.group(2)
@@ -3371,337 +3316,6 @@ def kho_fetch(app, abis, say=None):
             except OSError: pass
         log(f"kho: tải {app['name']} {ver} ({abi}, {n // 1024} KB, sha256 {h.hexdigest()[:16]}…) từ {url}")
         return os.path.join(d, fn)
-
-def _store_install_apk(port, fp, name=None):
-    """Cài 1 file APK/APKS/XAPK vào máy (máy thật dùng realtools.install_pkg_direct, Cloud Phone dùng stage_pkg + adb install)."""
-    bn = name or os.path.basename(fp)
-    if isinstance(port, RealSerial) and realtools:   # 05/12: máy thật cài thẳng bằng adb install (không docker cp)
-        return realtools.install_pkg_direct(lambda args, timeout=900: out(adb(port, args, timeout=timeout)), fp, bn, UP_DIR, timeout=900)
-    files, dst = stage_pkg(fp, bn)
-    try:
-        args = (["install", "-r", "-g", files[0]] if len(files) == 1 else ["install-multiple", "-r", "-g"] + files)
-        return out(adb(port, args, timeout=900))
-    finally:
-        subprocess.run(["docker", "exec", WSNAME, "rm", "-rf", dst], capture_output=True, timeout=60)
-
-
-# ---------------- 17/12e · #198 🧪 TỰ KIỂM CÔNG CỤ CLOUD PHONE (admin/cp-selftest) ----------------
-CP_SELFTEST_F = os.path.join(HOME, "logs", "cp-selftest.json")
-CP_SELFTEST_MAX = 50
-CP_SELFTEST_ITEM_T = 18     # hạn giờ riêng từng mục (≤ 20s)
-_CP_SELFTEST_LOCK = threading.Lock()
-
-
-def _cp_parse_iso_ts(s):
-    if not s: return None
-    try:
-        import datetime
-        t = str(s).strip()
-        if t.endswith("Z"): t = t[:-1] + "+00:00"
-        dt = datetime.datetime.fromisoformat(t)
-        if dt.tzinfo is None: dt = dt.replace(tzinfo=datetime.timezone.utc)
-        return dt.timestamp()
-    except Exception:
-        return None
-
-
-def _cp_selftest_rented(p, admin_uid="", is_owner_admin=None, now=None):
-    """True nếu máy Cloud Phone đang có khách thuê dùng (đơn active, chưa hết hạn, không phải máy test/admin)."""
-    if not isinstance(p, dict): return False
-    if p.get("status") != "active": return False
-    if p.get("test_pkg"): return False
-    uid = str(p.get("user_id") or "").strip()
-    if not uid: return False
-    if admin_uid and uid == str(admin_uid): return False
-    if is_owner_admin is True: return False
-    exp = _cp_parse_iso_ts(p.get("expires_at"))
-    now_t = time.time() if now is None else float(now)
-    if exp is not None and exp <= now_t: return False
-    return True
-
-
-def _cp_selftest_owner_admin(uid):
-    if not uid: return False
-    try:
-        rows = sb_get(f"/rest/v1/profiles?id=eq.{urllib.parse.quote(str(uid))}&select=role") or []
-        return bool(rows and str((rows[0] or {}).get("role") or "").lower() == "admin")
-    except Exception:
-        return False
-
-
-def _cp_selftest_summary(items):
-    ok = sum(1 for x in items if x.get("ok") is True)
-    fail = sum(1 for x in items if x.get("ok") is False)
-    na = sum(1 for x in items if x.get("ok") is None)
-    return {"ok": ok, "fail": fail, "na": na}
-
-
-def _cp_selftest_load(path=None):
-    fp = path or CP_SELFTEST_F
-    try:
-        with open(fp, encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, list) else []
-    except Exception:
-        return []
-
-
-def _cp_selftest_save(rec, path=None):
-    fp = path or CP_SELFTEST_F
-    with _CP_SELFTEST_LOCK:
-        rows = _cp_selftest_load(fp)
-        rows.append(rec)
-        if len(rows) > CP_SELFTEST_MAX:
-            rows = rows[-CP_SELFTEST_MAX:]
-        os.makedirs(os.path.dirname(fp), exist_ok=True)
-        tmp = fp + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(rows, f, ensure_ascii=False)
-        os.replace(tmp, fp)
-    return rows
-
-
-def _cp_selftest_http_head(url, timeout=15):
-    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "CloudBlue-Selftest/1.0"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, r.geturl()
-    except urllib.error.HTTPError as e:
-        if e.code == 405:
-            req2 = urllib.request.Request(url, method="GET", headers={"User-Agent": "CloudBlue-Selftest/1.0", "Range": "bytes=0-63"})
-            with urllib.request.urlopen(req2, timeout=timeout) as r2:
-                r2.read(64)
-                return r2.status, r2.geturl()
-        raise
-
-
-def _cp_selftest_http_small(url, timeout=15, limit=65536):
-    req = urllib.request.Request(url, headers={"User-Agent": "CloudBlue-Selftest/1.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        if not r.geturl().lower().startswith("https://"):
-            raise RuntimeError("nguồn chuyển sang http không an toàn")
-        return r.read(limit)
-
-
-def cp_selftest_run(p, deep=False, sh_fn=None, adb_fn=None, head_fn=None, small_fn=None,
-                    restart_fn=None, wait_fn=None, say=None, item_timeout=CP_SELFTEST_ITEM_T):
-    """Chạy tự kiểm toàn bộ công cụ Cloud Phone (chỉ đọc hoặc tự hoàn tác). Mỗi mục có hạn giờ riêng ≤ 20s; lỗi 1 mục không dừng cả lượt."""
-    port = p.get("port")
-    cont = p.get("container") or ""
-    tlim = min(20, max(5, int(item_timeout or CP_SELFTEST_ITEM_T)))
-    sh = sh_fn or (lambda cmd, t=tlim: out(shell(port, cmd, min(tlim, t))))
-    adbf = adb_fn or (lambda args, t=tlim: adb(port, args, min(tlim, t)))
-    hdf = head_fn or _cp_selftest_http_head
-    smf = small_fn or _cp_selftest_http_small
-
-    items = []
-    ctx = {"pkgs": None, "rooted": None}
-
-    def run_one(tool, fn):
-        if say: say(f"Đang kiểm {tool}…")
-        t0 = time.monotonic()
-        try:
-            ok, why = fn()
-        except subprocess.TimeoutExpired:
-            ok, why = False, f"Hết giờ (>{tlim}s)"
-        except Exception as e:
-            ok, why = False, f"Lỗi: {str(e)[:160]}"
-        ms = int((time.monotonic() - t0) * 1000)
-        items.append({"tool": tool, "ok": ok, "ms": ms, "why": str(why or "")[:240]})
-
-    def _pkgs():
-        if ctx["pkgs"] is None:
-            o = sh("pm list packages", tlim)
-            ctx["pkgs"] = set(l.split(":", 1)[1].strip() for l in (o or "").splitlines() if l.startswith("package:"))
-        return ctx["pkgs"]
-
-    def ck_adb():
-        o = (sh("echo ok", min(10, tlim)) or "").strip()
-        return ("ok" in o.splitlines() or o == "ok"), ("ADB phản hồi bình thường" if "ok" in o else f"ADB không trả ok ({o[:60]})")
-
-    def ck_shot():
-        r = adbf(["exec-out", "screencap", "-p"], tlim)
-        raw = getattr(r, "stdout", r) if not isinstance(r, (bytes, bytearray)) else r
-        rc = getattr(r, "returncode", 0)
-        if rc == 0 and isinstance(raw, (bytes, bytearray)) and len(raw) > 0 and raw[:8] == b"\x89PNG\r\n\x1a\n":
-            return True, f"Chụp được ảnh ({max(1, len(raw) // 1024)} KB)"
-        return False, "Không chụp được ảnh màn hình (>0 byte PNG)"
-
-    def ck_rotate():
-        old = (sh("settings get system user_rotation", min(10, tlim)) or "").strip()
-        if old in ("0", "1", "2", "3"):
-            sh(f"settings put system user_rotation {old}", min(10, tlim))
-            cur = (sh("settings get system user_rotation", min(10, tlim)) or "").strip()
-            if cur == old:
-                return True, f"Đọc & giữ nguyên user_rotation={old}"
-            return False, f"Hoàn tác xoay lệch (cũ {old}, hiện {cur})"
-        if old in ("null", ""):
-            return True, "Chưa đặt user_rotation (mặc định hệ thống)"
-        return False, f"Không đọc được user_rotation ({old[:40]})"
-
-    def ck_density():
-        o = sh("wm density; wm size", min(12, tlim)) or ""
-        den = {k: int(v) for k, v in re.findall(r"(Physical|Override) density:\s*(\d+)", o)}
-        d = den.get("Override") or den.get("Physical") or 0
-        if d > 0:
-            return True, f"Mật độ {d} dpi" + (f" (gốc {den.get('Physical')})" if "Override" in den and den.get("Physical") else "")
-        return False, "Không đọc được wm density"
-
-    def ck_display():
-        o = sh("wm size", min(10, tlim)) or ""
-        sz = {k: (int(a), int(b)) for k, a, b in re.findall(r"(Physical|Override) size:\s*(\d+)x(\d+)", o)}
-        w, h = sz.get("Override") or sz.get("Physical") or (0, 0)
-        if w > 0 and h > 0:
-            return True, f"Kích thước {w}x{h}" + (" (override)" if "Override" in sz else "")
-        return False, "Không đọc được wm size"
-
-    def ck_gsf():
-        o = sh("content query --uri content://com.google.android.gsf.gservices --where \"name='android_id'\"", min(15, tlim)) or ""
-        m = re.search(r"value=(\d{6,25})", o)
-        if m:
-            v = m.group(1)
-            return True, f"Có mã GSF ({v[:6]}…{v[-4:]})"
-        return None, "Chưa có mã GSF — máy chưa mở Cửa hàng Play lần nào (không phải lỗi công cụ; mở Play 1 lần là có)"
-
-    def ck_gfix():
-        ps = _pkgs()
-        has_v = "com.android.vending" in ps
-        has_g = "com.google.android.gms" in ps
-        if has_v and has_g:
-            return True, "Đủ gói Google Play (vending + gms)"
-        miss = [x for x, ok_ in (("com.android.vending", has_v), ("com.google.android.gms", has_g)) if not ok_]
-        return False, "Thiếu gói Google Play: " + ", ".join(miss)
-
-    def ck_pif():
-        ps = _pkgs()
-        has_v = "com.android.vending" in ps
-        has_g = "com.google.android.gms" in ps
-        if has_v and has_g:
-            return True, "Đủ điều kiện gói Play (vending + gms)"
-        return False, "Thiếu gói Google Play để kiểm tra chứng nhận"
-
-    def ck_store():
-        if not KHO_APPS:
-            return False, "Danh sách KHO_APPS rỗng"
-        u = KHO_APPS[0]["home"]
-        st, final_u = hdf(u, min(15, tlim))
-        if 200 <= int(st) < 400 and str(final_u).lower().startswith("https://"):
-            return True, f"Kho có {len(KHO_APPS)} app · nguồn chính chủ phản hồi HTTP {st}"
-        return False, f"Nguồn chính chủ phản hồi bất thường (HTTP {st})"
-
-    def ck_fromurl():
-        data = smf("https://www.google.com/robots.txt", min(15, tlim))   # 17/12e3: api.github.com giới hạn 60 lượt/giờ/IP → 403 oan
-        if data and len(data) > 0:
-            return True, f"Máy chủ tải HTTPS ổn ({len(data)} byte)"
-        return False, "Không tải được dữ liệu từ URL HTTPS thử"
-
-    def ck_gps():
-        sdk_s = (sh("getprop ro.build.version.sdk", min(10, tlim)) or "").strip()
-        try: sdk = int(sdk_s)
-        except ValueError: sdk = 0
-        if sdk and sdk < 31:
-            return None, f"Android SDK {sdk} không hỗ trợ cmd location (cần Android 12+)"
-        o = sh("cmd location help 2>&1 | head -n 5", min(12, tlim)) or ""
-        if o and "not found" not in o.lower() and "inaccessible" not in o.lower() and "can't find service" not in o.lower():
-            return True, f"cmd location sẵn sàng (SDK {sdk or '?'})"
-        return False, f"Không chạy được cmd location ({o.strip()[:80]})"
-
-    def ck_clone():
-        o = sh("pm list users", min(12, tlim)) or ""
-        users = re.findall(r"UserInfo\{\d+:", o)
-        try:
-            mx_o = sh("pm get-max-users", min(10, tlim)) or ""
-            m = re.search(r"(\d+)", mx_o)
-            mx = int(m.group(1)) if m else (clone_cap(port) if sh_fn is None else 0)
-        except Exception:
-            mx = 0
-        if users:
-            return True, f"Đang có {len(users)} user · tối đa {mx or '?'}"
-        return False, "Không đọc được pm list users"
-
-    def ck_win():
-        o = (sh("settings get global enable_freeform_support", min(10, tlim)) or "").strip()
-        if o in ("1", "0", "null", ""):
-            st = "đang bật (1)" if o == "1" else f"đang tắt ({o or 'null'})"
-            return True, f"Đọc được freeform: {st}"
-        return False, f"Không đọc được cấu hình cửa sổ tự do ({o[:50]})"
-
-    def ck_root():
-        o = (sh("su -c id 2>&1", min(10, tlim)) or "").strip()
-        if "uid=0" in o:
-            ctx["rooted"] = True
-            return True, "Có quyền root (uid=0)"
-        ctx["rooted"] = False
-        return None, "máy chưa root"
-
-    def ck_rootcfg():
-        if ctx["rooted"] is False:
-            return None, "máy chưa root"
-        if ctx["rooted"] is None:
-            o = (sh("su -c id 2>&1", min(10, tlim)) or "").strip()
-            ctx["rooted"] = "uid=0" in o
-        if not ctx["rooted"]:
-            return None, "máy chưa root"
-        return True, "Sẵn sàng cấu hình root theo từng app"
-
-    def ck_proxy():
-        o = (sh("settings get global http_proxy", min(10, tlim)) or "").strip()
-        if o in ("null", ":0", ""):
-            return True, "Đọc được proxy (đang tắt)"
-        if "error" in o.lower() or "exception" in o.lower():
-            return False, f"Lỗi đọc proxy ({o[:60]})"
-        return True, f"Đang đặt proxy: {o[:60]}"
-
-    def ck_fps():
-        cfg_fps = p.get("fps") or 30
-        o = sh("dumpsys display 2>/dev/null | grep -m1 -E 'mDefaultPeakRefreshRate|renderFrameRate|fps='", min(12, tlim)) or ""
-        hz = [float(x) for x in re.findall(r"(?<![\d.])(\d{2,3}(?:\.\d+)?)(?![\d.])", o) if 1 <= float(x) <= 240]   # bỏ số rác (mDefaultPeakRefreshRate dạng bit)
-        extra = f" · màn {hz[0]:g} Hz" if hz else ""
-        return True, f"FPS đặt: {cfg_fps}{extra}"
-
-    def ck_ime():
-        o = sh("dumpsys input_method | grep -m2 -E 'mInputShown|mShowRequested'", min(12, tlim)) or ""
-        if "mInputShown=" in o or "mShowRequested=" in o:
-            shown = "mInputShown=true" in o or "mShowRequested=true" in o
-            return True, "Bàn phím đang mở" if shown else "Bàn phím đang ẩn (đọc được trạng thái ô nhập)"
-        return False, "Không đọc được dumpsys input_method"
-
-    checks = [
-        ("adb", ck_adb), ("shot", ck_shot), ("rotate", ck_rotate), ("density", ck_density),
-        ("display", ck_display), ("gsf", ck_gsf), ("gfix", ck_gfix), ("pif", ck_pif),
-        ("store", ck_store), ("fromurl", ck_fromurl), ("gps", ck_gps), ("clone", ck_clone),
-        ("win", ck_win), ("root", ck_root), ("rootcfg", ck_rootcfg), ("proxy", ck_proxy),
-        ("fps", ck_fps), ("ime", ck_ime),
-    ]
-    for name, fn in checks:
-        run_one(name, fn)
-
-    if deep:
-        def ck_reboot():
-            if not cont:
-                return False, "Không xác định được tên máy ảo (container)"
-            if restart_fn:
-                r = restart_fn(cont)
-            else:
-                r = subprocess.run(["python3", os.path.join(HOME, "phonectl.py"), "restart", cont], capture_output=True, timeout=PCTL_LONG)
-            if getattr(r, "returncode", 0):
-                return False, "Khởi động lại lỗi: " + out(r)[-120:]
-            ok_up = wait_fn(cont, port) if wait_fn else wait_ready(cont, port)
-            return (True, "Khởi động lại và lên máy thành công") if ok_up else (False, "Khởi động lại quá lâu chưa lên")
-        run_one("reboot", ck_reboot)
-
-    summary = _cp_selftest_summary(items)
-    return {
-        "t": int(time.time()),
-        "phone_id": str(p.get("id") or ""),
-        "phone_name": str(p.get("name") or ""),
-        "node": NODE_ID,
-        "ver": CPAPI_VER,
-        "deep": bool(deep),
-        "items": items,
-        "summary": summary,
-    }
-
 
 def pre_dir():
     import glob
@@ -4397,55 +4011,6 @@ class H(BaseHTTPRequestHandler):
                     return f"Máy thử Android {st.get('android', '?')} đã bật · " + ("đang dùng GTX 1080 ✅" if st.get("on_gpu") else "CHƯA dùng GPU ⚠")
                 run_job(jid, work)
                 return self.send_json(200, {"job": jid})
-            if act == "cp-selftest" and self.command == "GET":      # 17/12e · #198 🧪 lịch sử tự kiểm công cụ Cloud Phone gần nhất theo từng máy
-                runs = _cp_selftest_load()
-                latest = {}
-                for rec in runs:
-                    pid_r = str((rec or {}).get("phone_id") or "")
-                    if pid_r: latest[pid_r] = rec
-                tot_ok = tot_fail = tot_na = 0
-                for rec in latest.values():
-                    sm = rec.get("summary") or _cp_selftest_summary(rec.get("items") or [])
-                    tot_ok += int(sm.get("ok") or 0)
-                    tot_fail += int(sm.get("fail") or 0)
-                    tot_na += int(sm.get("na") or 0)
-                return self.send_json(200, {
-                    "node": NODE_ID, "ver": CPAPI_VER,
-                    "latest": latest,
-                    "summary": {"ok": tot_ok, "fail": tot_fail, "na": tot_na, "phones": len(latest)},
-                    "count": len(runs),
-                })
-            if act == "cp-selftest" and self.command == "POST":     # 17/12e · #198 🧪 chạy tự kiểm công cụ Cloud Phone (chỉ đọc / tự hoàn tác)
-                b = self.jbody()
-                pid_t = str(b.get("phone_id") or "").strip()
-                deep = bool(b.get("deep"))
-                force = bool(b.get("force"))
-                if not UUID.match(pid_t):
-                    return self.send_json(400, {"error": "Thiếu hoặc sai phone_id."})
-                p_t = phone_of(me, pid_t)
-                if not p_t:
-                    return self.send_json(404, {"error": "Không tìm thấy máy trên máy chủ này."})
-                if p_t.get("real_device"):
-                    return self.send_json(400, {"error": "Đây là máy thật — dùng admin/real-selftest."})
-                if p_t.get("status") != "active" or not p_t.get("port"):
-                    return self.send_json(409, {"error": "Máy chưa chạy hoặc chưa có cổng ADB."})
-                own_adm = _cp_selftest_owner_admin(p_t.get("user_id"))
-                rented = _cp_selftest_rented(p_t, admin_uid=me["uid"], is_owner_admin=own_adm)
-                if rented and deep:
-                    return self.send_json(409, {"error": "Máy đang có khách thuê — không chạy kiểm sâu có khởi động lại.", "rented": True})
-                if rented and not force:
-                    return self.send_json(409, {"error": "Máy đang có khách thuê dùng — xác nhận và gửi force:true để chạy kiểm chỉ đọc.", "rented": True})
-                jid = new_job(me["uid"], "Kiểm công cụ · " + str(p_t.get("name") or pid_t[:8]))
-                log("admin cp-selftest:", me["uid"], pid_t, "deep=" + str(deep), "force=" + str(force))
-                def work_st(j):
-                    def say(m): JOBS[j]["msg"] = m
-                    rec = cp_selftest_run(p_t, deep=deep, say=say)
-                    _cp_selftest_save(rec)
-                    JOBS[j]["data"] = rec
-                    sm = rec["summary"]
-                    return f"✅ {sm['ok']} · ❌ {sm['fail']} · — {sm['na']}"
-                run_job(jid, work_st)
-                return self.send_json(200, {"job": jid})
             if act == "preset" and self.command == "GET":
                 d = pre_dir(); fs = sorted(f for f in os.listdir(d) if f.lower().endswith(APK_EXT))
                 return self.send_json(200, {"files": [{"name": f, "size": os.path.getsize(os.path.join(d, f))} for f in fs]})
@@ -4897,37 +4462,10 @@ class H(BaseHTTPRequestHandler):
             apps = []
             for a in KHO_APPS:
                 m = kho_meta(a["id"])
-                apps.append({"id": a["id"], "name": a["name"], "icon": a["icon"], "pkg": a["pkg"],
-                             "grp": a.get("grp") or "tool", "basic": bool(a.get("basic")),
-                             "desc": a["desc_en"] if en else a["desc"],
+                apps.append({"id": a["id"], "name": a["name"], "icon": a["icon"], "pkg": a["pkg"], "desc": a["desc_en"] if en else a["desc"],
                              "installed": a["pkg"] in inst, "ver": m.get("ver") or "", "size": m.get("size") or 0, "home": a["home"]})
-            groups = [{"id": g["id"], "name": g["name_en"] if en else g["name"], "name_vi": g["name"], "name_en": g["name_en"], "icon": g["icon"]} for g in KHO_GROUPS]
-            return self.send_json(200, {"apps": apps, "groups": groups, "files": [{"name": f, "size": os.path.getsize(os.path.join(d, f))} for f in fs], "installed": sorted(inst)})
+            return self.send_json(200, {"apps": apps, "files": [{"name": f, "size": os.path.getsize(os.path.join(d, f))} for f in fs], "installed": sorted(inst)})
         sbody = self.jbody() if act == "store" and self.command == "POST" else {}          # đọc thân yêu cầu 1 lần (đọc lần 2 sẽ rỗng)
-        if act == "store" and self.command == "POST" and sbody.get("basic") is True:       # 17/12e · #198 ⚡ Cài lần lượt bộ app cơ bản chưa cài
-            jid = new_job(me["uid"], "Cài bộ cơ bản")
-            def work_basic(j):
-                def say(m): JOBS[j]["msg"] = m
-                say("Đang kiểm tra app đã cài trên máy…")
-                inst = set(l.split(":", 1)[1].strip() for l in out(shell(port, "pm list packages", 30)).splitlines() if l.startswith("package:"))
-                todo = [a for a in KHO_APPS if a.get("basic") and a["pkg"] not in inst]
-                if not todo:
-                    return "✅ Bộ cơ bản đã cài đủ rồi."
-                abis = _kho_abis(port)
-                total = len(todo); ok_n = 0; fails = []
-                for idx, a in enumerate(todo, 1):
-                    try:
-                        say(f"Đang cài {idx}/{total}: {a['name']}…")
-                        fp = kho_fetch(a, abis, lambda m, idx=idx, a=a: say(f"Đang cài {idx}/{total}: {a['name']} — {m}"))
-                        say(f"Đang cài {idx}/{total}: {a['name']}…")
-                        o = _store_install_apk(port, fp)
-                        if "Success" not in o: raise RuntimeError(install_err(o))
-                        ok_n += 1
-                    except Exception as e:
-                        fails.append(f"{a['name']}: {str(e)[:120]}")
-                return f"✅ {ok_n}/{total}" + ("" if not fails else " · ❌ " + "; ".join(fails))
-            run_job(jid, work_basic)
-            return self.send_json(200, {"job": jid})
         if act == "store" and self.command == "POST" and isinstance(sbody.get("id"), str):   # 🛍 KHO APP: tải chính chủ (lần đầu) + cài
             app = next((a for a in KHO_APPS if a["id"] == sbody.get("id")), None)
             if not app: return self.send_json(404, {"error": "Không có app này trong kho."})
@@ -4937,7 +4475,12 @@ class H(BaseHTTPRequestHandler):
                 say(f"Đang chuẩn bị {app['name']}…")
                 fp = kho_fetch(app, _kho_abis(port), say)
                 say(f"Đang cài {app['name']} vào máy…")
-                o = _store_install_apk(port, fp)
+                if isinstance(port, RealSerial) and realtools:   # 05/12: máy thật cài thẳng bằng adb install (không docker cp)
+                    o = realtools.install_pkg_direct(lambda args, timeout=900: out(adb(port, args, timeout=timeout)), fp, os.path.basename(fp), UP_DIR, timeout=900)
+                else:
+                    files, dst = stage_pkg(fp, os.path.basename(fp))
+                    try: o = out(adb(port, ["install", "-r", "-g", files[0]], timeout=900))
+                    finally: subprocess.run(["docker", "exec", WSNAME, "rm", "-rf", dst], capture_output=True, timeout=60)
                 if "Success" not in o: raise RuntimeError(install_err(o))
                 return f"✅ Đã cài {app['name']} — mở trên màn hình chính của máy."
             run_job(jid, work)
@@ -4948,7 +4491,15 @@ class H(BaseHTTPRequestHandler):
             jid = new_job(me["uid"], "Cài " + n)
             def work(j):
                 JOBS[j]["msg"] = "Đang cài " + n + "…"
-                o = _store_install_apk(port, fp, n)
+                if isinstance(port, RealSerial) and realtools:   # 05/12: máy thật cài thẳng bằng adb install / install-multiple (không docker)
+                    o = realtools.install_pkg_direct(lambda args, timeout=900: out(adb(port, args, timeout=timeout)), fp, n, UP_DIR, timeout=900)
+                else:
+                    files, dst = stage_pkg(fp, n)
+                    try:
+                        args = (["install", "-r", "-g", files[0]] if len(files) == 1 else ["install-multiple", "-r", "-g"] + files)
+                        o = out(adb(port, args, timeout=900))
+                    finally:
+                        subprocess.run(["docker", "exec", WSNAME, "rm", "-rf", dst], capture_output=True, timeout=60)
                 if "Success" not in o: raise RuntimeError(install_err(o))
                 return "✅ Đã cài " + n
             run_job(jid, work)
