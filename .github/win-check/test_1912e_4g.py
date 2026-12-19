@@ -82,5 +82,5 @@ ck("cả 2 file phát hình có đủ dấu", all(d in BS and d in RS for d in D
 ck("không còn phần chỉnh 4G của 19/12d / web-3.75", "def rtc_mob(" not in BS + RS and "function rtcMob(" not in PLAY)
 ck("mức mạng đúng như hôm qua (17/12f)", '"STREAM_RTC_PD", "10,35"' in BS and '"STREAM_RTC_ON_BOOST_CELL", 5000' in BS and "(1.25, 3.0) if self.net" in BS)
 ck("cb-gen ≥ 2026121954", min(gen(BS), gen(RS), gen(SUA), gen(MT)) >= 2026121954, (gen(BS), gen(RS), gen(SUA), gen(MT)))
-ck("VER", 'VER = "19/12e"' in SUA and 'VER = "19/12r9"' in MT and 'const VER = "web-3.76";' in PLAY)
+ck("VER", 'VER = "19/12e"' in SUA and 'VER = "19/12r9"' in MT and ('const VER = "web-3.76";' in PLAY or 'const VER = "web-3.77";' in PLAY))
 print(f"\nTổng kết 19/12e: {OK}/{OK + FAIL} đạt"); sys.exit(1 if FAIL else 0)

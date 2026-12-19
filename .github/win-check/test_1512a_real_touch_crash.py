@@ -304,7 +304,7 @@ ck("5d. cloudphoned.real_tick() bỏ qua auto_tcpip cho máy đang rented & real
 print("\n== 6. play.html (web-3.68) & sua-tat-ca.py (15/12a) & KHÔNG đụng CloudPhone ==")
 play_src = rd("blueroblox-site", "play.html")
 ck("6a. play.html web-3.68 có realPtrReleaseAll + realPtrPruneStale + lostpointercapture/blur/visibilitychange chỉ cho P.real",
-   ('const VER = "web-3.68"' in play_src or 'const VER = "web-3.69"' in play_src or 'const VER = "web-3.70"' in play_src or 'const VER = "web-3.71"' in play_src or 'const VER = "web-3.72"' in play_src or 'const VER = "web-3.73"' in play_src or 'const VER = "web-3.74"' in play_src or 'const VER = "web-3.75"' in play_src or 'const VER = "web-3.76"' in play_src)
+   ('const VER = "web-3.68"' in play_src or 'const VER = "web-3.69"' in play_src or 'const VER = "web-3.70"' in play_src or 'const VER = "web-3.71"' in play_src or 'const VER = "web-3.72"' in play_src or 'const VER = "web-3.73"' in play_src or 'const VER = "web-3.74"' in play_src or 'const VER = "web-3.75"' in play_src or 'const VER = "web-3.76"' in play_src or 'const VER = "web-3.77"' in play_src)
    and "function realPtrReleaseAll()" in play_src
    and "if (!P.real || P.kind === \"pc\" || !ptrs.size) return;" in play_src
    and 'cv.addEventListener("lostpointercapture", e => { if (P.real && ptrs.has(e.pointerId)) ptrEnd(e, 3); });' in play_src)
