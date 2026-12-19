@@ -272,8 +272,10 @@ jobs:
         run: python3 .github/win-check/test_1912d_pinlanh.py
       - name: "19/12r7 — #399 máy thật hết bị khoá OEM Lock sau khi lên web"
         run: python3 .github/win-check/test_1912f_oemlock.py
-      - name: "19/12d — đường 4G/5G về bản ổn 14/12b (khách 4G/5G + iPhone) · TURN VPS riêng 4G/5G"
-        run: python3 .github/win-check/test_1912d_4g.py
+      - name: "19/12e — khách 4G/5G không bị cắt phiên mỗi 15 giây (kênh ctl giữ phiên sống) · phần mạng đúng như 17/12f"
+        run: python3 .github/win-check/test_1912e_4g.py
+      - name: "17/12f — #248 bàn phím Termux"
+        run: python3 .github/win-check/test_1712kb248.py
       - name: "18/12 — Khôi phục ROM gốc + khoá bootloader (KHÔNG root) cho 1 bo máy thật đang rảnh (suggest_stock_firmware · verify_stock_package · real-stock-restore · Admin ROM gốc cần nạp)"
         run: python3 .github/win-check/test_realrom_stock_restore.py
       - name: "19/12 · #351 #352 máy chủ phone thật ở tab Máy thật + bo cắm USB chưa bật gỡ lỗi"

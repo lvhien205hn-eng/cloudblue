@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121953 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121954 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -568,18 +568,20 @@ _IME_T = re.compile(r"\btime=(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)")
 
 def ime_parse(out):
     """Chữ của `dumpsys input_method` (Android 9 → 15) → (on, inputType).
-       on = app đang hiện trên màn chọn 1 ô nhập chữ (inputType ≠ 0, kết nối nhập chữ mServedInputConnection / …Wrapper còn sống)
-       VÀ đang xin hiện bàn phím (mInputShown=true — đúng lúc điện thoại thật hiện bàn phím; game giữ ô ẩn đã cụp bàn phím → tắt).
+       on = kết nối nhập chữ (mServedInputConnection / …Wrapper) còn sống VÀ đang xin hiện bàn phím (mInputShown=true — đúng lúc
+       điện thoại thật hiện bàn phím; game giữ ô ẩn đã cụp bàn phím → tắt), kể cả ô terminal TYPE_NULL (inputType = 0, #248).
        Android 9–12 ghi mCurrentTextBoxAttribute, 13+ ghi mCurrentEditorInfo (dòng ngay sau là "inputType=0x…").
        Không thấy phần của app (bản Android lạ) → theo mInputShown (bàn phím trong máy đang hiện)."""
     out = out or ""
     lines = out.splitlines()
-    it, conn, ed = 0, None, False
+    it, conn, ed, ed_null = 0, None, False, False
     for i, ln in enumerate(lines):
         m = _IME_ED.match(ln)
         if m and not ed:
             ed = True
-            if m.group(1) is None and i + 1 < len(lines):
+            if m.group(1) is not None:
+                ed_null = True
+            elif i + 1 < len(lines):
                 mm = _IME_IT.search(lines[i + 1])
                 if mm: it = int(mm.group(1), 16)
             continue
@@ -589,7 +591,9 @@ def ime_parse(out):
     shown = "mInputShown=true" in out
     if not ed and conn is None: return shown, (1 if shown else 0)
     live = conn is None or (not conn.startswith("null") and "finished=true" not in conn)      # không thấy dòng kết nối (ROM lạ) → không xét
-    return bool(it) and live and (shown or "mInputShown=" not in out), it
+    if it == 0:
+        return live and shown and (conn is not None or not ed_null), 0
+    return live and (shown or "mInputShown=" not in out), it
 
 
 def ime_sig(out):
@@ -3847,9 +3851,40 @@ def _global_ip(host):
 #   lan = trong mạng nhà · pub = IP công khai (cổng modem) · vps = VPS trung chuyển trong nước (frpc đưa vào từ 127.0.0.1) · cf = vòng Cloudflare.
 # Ghi logs/routes.json mỗi phút → cloudphoned gửi web → thẻ máy chủ (admin) hiện. Chỉ ĐẾM — không đổi cách nối / cách phát hình.
 ROUTES_F = os.path.join(B, "logs", "routes.json")
+NOTICE_F = os.path.join(B, "redroid", "notices.json")
 ROUTE_KEEP_S = 7200
 _ROUTES = collections.deque(maxlen=6000)                      # (lúc, "v" khách mở máy, đường)
-_VT = collections.deque(maxlen=6000)                          # 10/12aa: (lúc, khoá kiểm chứng đường hình: turn/frp/direct/udp/fall/cut/cong)
+_VT = collections.deque(maxlen=6000)                          # 10/12aa: (lúc, khoá kiểm chứng đường hình: turn/frp/direct/udp/fall/cut/cong/kdl)
+_OS = collections.deque(maxlen=6000)                          # 17/12a · #205: (lúc, os khách gửi trong HELLO)
+
+
+def os_norm(val):
+    """Chuẩn hoá chuỗi os trong HELLO (≤ 24 ký tự; thiếu → '?')."""
+    s = re.sub(r"[^A-Za-z0-9._ /-]", "", str(val or "").strip())[:24].strip()
+    return s or "?"
+
+
+def os_note(val, now=None):
+    """Ghi 1 lượt mở phiên theo os vào sổ _OS (không bao giờ ném lỗi)."""
+    try:
+        _OS.append((now or time.time(), os_norm(val)))
+    except Exception:
+        pass
+
+
+def notice_for(name):
+    """Đọc thông báo VRAM / hệ thống đang có hiệu lực cho máy tên name (redroid/notices.json)."""
+    try:
+        with open(NOTICE_F, encoding="utf-8") as fh:
+            d = json.load(fh)
+        rec = d.get(name) if isinstance(d, dict) else None
+        if isinstance(rec, dict) and rec.get("msg"):
+            t = float(rec.get("t") or 0); ttl = float(rec.get("ttl") or 360)
+            if 0 <= time.time() - t < ttl:
+                return str(rec["msg"])[:400]
+    except Exception:
+        pass
+    return ""
 
 
 def vt_note(k, now=None):
@@ -3892,13 +3927,20 @@ def route_state(now=None):
     now = now or time.time(); out = {"t": int(now)}
     live = collections.Counter()
     vt = collections.Counter()
+    os_live = collections.Counter()
+    lag_n = lag_slow = 0
     try:
         for x in list(SESSIONS.values()):
             if not getattr(x, "closed", False):
                 live[link_route(x.link) or "?"] += 1
+                if hasattr(x, "os"):
+                    os_live[getattr(x, "os", "?") or "?"] += 1
                 if not getattr(x, "is_preview", False):
                     vt[(getattr(x, "rtc_path", "") or "udp") if getattr(x, "rtc_on", False)
                        else "park" if getattr(x, "kbps_req", 0) else "tcp"] += 1          # 10/12ab: app đậu phiên / ô nhỏ (xin cố định kbps) → "park"
+                    if getattr(x, "_lag_active", False):
+                        lag_n += 1
+                        if getattr(x, "_lag_slow", False): lag_slow += 1
     except Exception: pass
     pc = collections.Counter()
     try:
@@ -3910,11 +3952,15 @@ def route_state(now=None):
     except Exception: pass
     v2h = collections.Counter(r for t, k, r in list(_ROUTES) if k == "v" and 0 <= now - t <= ROUTE_KEEP_S)
     vt2h = collections.Counter(k for t, k in list(globals().get("_VT", ())) if 0 <= now - t <= ROUTE_KEEP_S)
+    os2h = collections.Counter(k for t, k in list(globals().get("_OS", ())) if 0 <= now - t <= ROUTE_KEEP_S)
     if live: out["v"] = dict(live)
     if v2h: out["v2h"] = dict(v2h)
     if pc: out["pc"] = dict(pc)
     if vt: out["vt"] = dict(vt)
     if vt2h: out["vt2h"] = dict(vt2h)
+    if os_live: out["os"] = dict(os_live)
+    if os2h: out["os2h"] = dict(os2h)
+    if lag_n >= 2: out["lag"] = {"n": lag_n, "slow": lag_slow, "pct": round(100.0 * lag_slow / lag_n, 1)}
     if _direct_ok_t > 0: out["dok"] = int(_direct_ok_t)
     try:
         cfb = cf_bw_snapshot(now)
@@ -4104,13 +4150,6 @@ RTC_ON = WIN and str(C.get("STREAM_RTC", "1")).strip().lower() not in ("0", "off
 RTC_UDP_PORT = _int_conf("STREAM_RTC_PORT", PORT)
 RTC_AUTO_KBPS = max(1500, _int_conf("STREAM_RTC_AUTO_KBPS", 12000))    # 14/12c: trần của Tự động khi hình đi UDP lên 12 Mbps (nét Full HD / 2K ngay)
 RTC_START_KBPS = max(800, _int_conf("STREAM_RTC_START_KBPS", 3000))   # vừa lên UDP mà đang ở mức khởi đầu thấp → tăng 1 lần tới mức này
-def rtc_mob(s):
-    """19/12d: khách đang (hoặc CÓ THỂ đang) đi 4G/5G → dùng đúng thông số đường UDP của 14/12b, bản cuối cùng đo thật trên 5G còn mượt.
-       net "c" = 4G/5G · "w" = Wi-Fi. iPhone / iPad (và vài trình duyệt Android) KHÔNG báo được loại mạng: 14/12c xếp nhầm vào Wi-Fi → đệm chống
-       giật 0..20 ms + nhảy thẳng 8000 kbps trên sóng di động = khựng liên tục. Máy tính không báo mạng → vẫn như Wi-Fi."""
-    net = getattr(s, "net", "") or ""
-    if net: return net == "c"
-    return str(getattr(s, "cos", "") or "").startswith(("ios", "ipados", "android"))
 def rtc_pd(v):
     """06/12k: "min,max" ms (STREAM_RTC_PD) → [min, max] gửi cbrtc (playout-delay: bộ đệm chống giật của trình duyệt / app Android
        ≥ min và ≤ max ms). "off" / sai → None (cbrtc không gắn, như 06/12b). Mặc định 10,35 (4G/5G) · Wi-Fi 0,20 (không đệm)."""
@@ -4119,12 +4158,10 @@ def rtc_pd(v):
     except (TypeError, ValueError):
         return None
     return [a, b] if 0 <= a <= b <= 1000 else None
-RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,50"))                       # 19/12d: trả về 14/12b (14/12c rút còn 35 ms → sóng 4G/5G rung là khựng)
+RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,35"))
 RTC_PD_WIFI = rtc_pd(C.get("STREAM_RTC_PD_WIFI", "0,20"))              # 14/12c: Wi-Fi / LAN dùng đệm 0..20 ms (gần 0 độ trễ, không chờ jitter buffer)
-RTC_ON_BOOST_CELL = max(1500, _int_conf("STREAM_RTC_ON_BOOST_CELL", 3500))  # 19/12d: trả về 14/12b (14/12c nhảy 5000 → tràn hàng chờ trạm)
+RTC_ON_BOOST_CELL = max(1500, _int_conf("STREAM_RTC_ON_BOOST_CELL", 5000))  # 14/12c: vừa vào UDP trên 4G/5G → nhảy ngay 5000 kbps (60 FPS nét ngay)
 RTC_ON_BOOST_WIFI = max(1500, _int_conf("STREAM_RTC_ON_BOOST_WIFI", 8000))  # 14/12c: vừa vào UDP trên Wi-Fi → nhảy ngay 8000 kbps (nét 2K tức thì)
-RTC_ON_BOOST_MOB = max(1500, _int_conf("STREAM_RTC_ON_BOOST_MOB", 4800))    # 19/12d: điện thoại không báo loại mạng (iPhone) — mức 14/12b
-RTC_AUTO_MOB_KBPS = max(1500, _int_conf("STREAM_RTC_AUTO_MOB_KBPS", 6000))  # 19/12d: trần Tự động cho 4G/5G + iPhone — mức 14/12b (Wi-Fi / máy tính giữ 12000)
 RTC_PLI_CONG_GAP = max(1.0, float(C.get("STREAM_RTC_PLI_CONG_GAP", "4.0") or 4.0))  # 14/12b: giãn 2 lần hạ vì R_CONG "pli" ≥ 4 giây
 RTC_BLOAT_MS = max(40, _int_conf("STREAM_RTC_BLOAT_MS", 100))   # 06/12k: RTT vượt mức thấp nhất 30 giây qua chừng này ms = hàng chờ trạm 4G/5G đang dồn → hạ
 RTC_RTT_WIN = 30.0
@@ -4582,11 +4619,10 @@ class RtcHub:
         fut = asyncio.get_running_loop().create_future()
         self.pend[sid] = fut; self.sess[sid] = s
         o = {"sdp": sdp, "kbps": int(kbps or 0)}
-        _mob = globals().get("rtc_mob")
-        is_cell = _mob(s) if _mob else getattr(s, "net", "") == "c"      # 19/12d: + iPhone không báo loại mạng
+        is_cell = getattr(s, "net", "") == "c"
         _pd_w = globals().get("RTC_PD_WIFI")
         pd_use = RTC_PD if is_cell else (_pd_w if (RTC_PD is not None and _pd_w is not None) else RTC_PD)
-        if pd_use: o["pd"] = pd_use                       # 06/12k + 14/12c: Wi-Fi 0..20 ms (không đệm) · 4G/5G + iPhone 10..50 ms
+        if pd_use: o["pd"] = pd_use                       # 06/12k + 14/12c: Wi-Fi 0..20 ms (không đệm) · 4G/5G 10..35 ms
         if vps and "vpsrelay" in self.caps: o["vps"] = True  # 13/12b: khách 4G/5G → ưu tiên TURN VPS (ICETransportPolicyRelay)
         self._send(self.T_OFFER, sid, json.dumps(o).encode())
         try:
@@ -4851,7 +4887,9 @@ class Session:
         self.loop = asyncio.get_running_loop()
         self.aq = asyncio.Queue(); self.src = None; self.enc = None; self.ctl = None; self.vlock = asyncio.Lock()
         self.ime_w = False; self.ime_n = 0; self.ime_rep = 0; self.ime_due = 0.0; self.ime_th = None; self.ime_ev = threading.Event()   # 12/12c · #112
-        self.closed = False; self.last_rx = time.time()
+        self.closed = False; self.last_rx = time.time(); self.last_vid_t = 0.0
+        self.os = os_norm(hello.get("os"))                           # 17/12a · #205: OS khách gửi trong HELLO (≤ 24 ký tự; thiếu = "?")
+        self._lag_active = False; self._lag_slow = False             # 17/12a · #203: số đo tụt khung phía máy chủ (không phải mạng khách)
         self.sent = 0; self.bytes = 0; self.drop = 0; self.wait_key = True; self.last_restart = 0.0; self.last_key_sent = 0.0
         self.congest = collections.deque(maxlen=20); self.calm_since = time.time(); self.restart_req = None
         self.vw = self.vh = 0; self.gen = 0; self.fps = 30; self.kbps = 0
@@ -4863,7 +4901,6 @@ class Session:
         self.rtc_csth = collections.deque(maxlen=6)           # 06/12g: vài nhịp số liệu UDP gần nhất của app (nhật ký lúc về TCP)
         self.rtc_sth = collections.deque(maxlen=6)            # 06/12g: … và của cbrtc (gửi bao nhiêu kbps, hàng chờ)
         self._dims_due = 0.0                                  # 06/12g: đã hạ bitrate tại chỗ, giữ cỡ hình — tới lúc này mạng vẫn yếu mới đổi cỡ (bật lại)
-        self.cos = str(hello.get("os") or "").strip().lower()[:16]           # 19/12d: "ios 18.7" / "android 14" / "win"… (web báo) → rtc_mob()
         self.net = str(hello.get("net") or "")[:2]           # app điện thoại báo loại mạng: w = wifi · c = 4G/5G
         try: self.dl = max(0, min(10 ** 6, int(float(hello.get("dl") or 0))))      # app / web báo tốc độ tải ước lượng (kbps) — chỉ để bắt đầu nhẹ
         except (TypeError, ValueError, OverflowError): self.dl = 0
@@ -5072,7 +5109,7 @@ class Session:
             ri = globals().get("RTC_INIT_KBPS", 0)
             if (getattr(self, "want_rtc", False) and RTC_HUB.ready and not getattr(self, "rtc_on", False)
                     and not getattr(self, "_rtc_hs_off", False) and ri > 0):
-                ri_use = ri if rtc_mob(self) else max(ri, 3500)      # 14/12c: Wi-Fi bắt đầu 3500 kbps (nét ngay khung đầu, không phải khởi động lại bộ nén)
+                ri_use = ri if self.net == "c" else max(ri, 3500)      # 14/12c: Wi-Fi bắt đầu 3500 kbps (nét ngay khung đầu, không phải khởi động lại bộ nén)
                 k = min(k or ri_use, ri_use)
         return k
 
@@ -5194,7 +5231,7 @@ class Session:
         except (TypeError, ValueError): pass
         if self.kbps_req: kbps = max(300, min(20000, self.kbps_req))
         elif self.rtc_on and self.q == "auto":
-            kbps = max(kbps, RTC_AUTO_MOB_KBPS if rtc_mob(self) else RTC_AUTO_KBPS)   # 19/12d: 4G/5G + iPhone trần 6000 như 14/12b · 06/12a + 14/12c: đường UDP chịu tải tốt → Tự động lên tới 12 Mbps + mở cỡ Full HD / 2K (hết mờ 592p)
+            kbps = max(kbps, RTC_AUTO_KBPS)   # 06/12a + 14/12c: đường UDP chịu tải tốt → Tự động lên tới 12 Mbps + mở cỡ Full HD / 2K (hết mờ 592p)
             if not self.a9:
                 maxh = max(maxh, REAL_UHD_MAXH if (self.phone or {}).get("real") else 1920)
         self.kbps_cap = kbps
@@ -5393,7 +5430,9 @@ class Session:
         mark_seen(self.phone, write=True)                    # máy có người xem → phonectl idle không cho ngủ
         if old and old is not self: await old.kick()
         _rt = route_note("v", self.link)                     # 03/12m: sổ đường nối (thẻ máy chủ trên web admin)
+        os_note(self.os)                                     # 17/12a · #205: đếm lượt mở theo OS trong logs/routes.json
         log(f"▶ {self.name} ← {self.me['uid'][:8]} ({self.link.kind}, {self.hello.get('client', '?')})" + (f" · đường {_rt}" if _rt else ""))
+        if self.os != "?": log(f"  {self.name}: thiết bị os={self.os}")
         if WAKE_ON_OPEN:
             try: await asyncio.wait_for(asyncio.to_thread(self._wake), 15)
             except Exception: pass
@@ -5507,7 +5546,10 @@ class Session:
                 raise Deny("OFFLINE", MSG_NOVIDEO, fix="reboot")
             if self.phone.get("real"):                         # 28/11e: máy thật — không có giả lập để bật lại
                 raise Deny("OFFLINE", "Máy thật đang mất kết nối với máy chủ (cáp USB / gỡ lỗi USB) — shop đang kiểm tra, thử lại sau ít phút.")
-            rs = await asyncio.to_thread(restarting, getattr(self, "phone", None))
+            rs_info = {}
+            rs = await asyncio.to_thread(restarting, getattr(self, "phone", None), rs_info)
+            if rs is not None:
+                _note_kdl(self.name, "first_video", rs_info.get("why", ""))
             wk = ("kdl", rs) if rs is not None else await asyncio.to_thread(boot_if_off, self.phone)
             if wk[0] in ("bat", "kdl") and not held and str(self.hello.get("client") or "") == "pc":
                 held = True                                    # app PC gặp lỗi là dừng → giữ kết nối tới khi máy lên rồi vào luôn
@@ -5552,7 +5594,7 @@ class Session:
                 while not self.aq.empty(): items.append(self.aq.get_nowait())
                 items = [x for x in items if x[0] == self.gen]
                 if not items: continue
-                if time.monotonic() - items[0][5] > (A9_QWAIT if self._a9slow() else (0.045 if self.rtc_on and not rtc_mob(self) else 0.15)):     # 14/12c: UDP bỏ khung chờ > 45 ms · 19/12d: 4G/5G + iPhone lại chịu 150 ms
+                if time.monotonic() - items[0][5] > (A9_QWAIT if self._a9slow() else (0.045 if self.rtc_on else 0.15)):     # 14/12c: UDP bỏ khung chờ > 45 ms (không tích trễ 150 ms)
                     ki = max((i for i, x in enumerate(items) if x[2] and x[1] is not None), default=None)
                     if ki is None:
                         self.drop += len(items); self._dropx("q", len(items)); self.wait_key = True; self._congested(hard=True); continue
@@ -5598,6 +5640,7 @@ class Session:
                 now_ = time.time()
                 if self.t_au > 0 and now_ - self.t_au > RTC_SGAP_S: self.t_sgap = now_   # 06/12k: máy chủ ngừng gửi (màn đứng yên / bộ nén bật lại)
                 self.sent += 1; self.bytes += len(data); self.t_au = now_
+                self.last_vid_t = now_                       # 17/12a · #208: lúc gửi khung gần nhất (không báo kdl khi vừa có hình)
                 if key: self.key_grace = time.time() + 1.0; self.last_key_sent = time.time()
                 return
         # 13/12b · #142: trong tối đa RTC_TCP_WAIT_S giây chờ bắt tay UDP, chỉ gửi khung khoá đầu qua TCP (không xả 60 FPS làm dội ping TCP > 2000 ms)
@@ -5626,7 +5669,7 @@ class Session:
             except Exception:
                 pass
         await self.link.send(S_VIDEO, struct.pack(">BQ", (1 if key else 0) | (2 if cfg else 0), pts) + data, timeout=10)
-        self.sent += 1; self.bytes += len(data)
+        self.sent += 1; self.bytes += len(data); self.last_vid_t = time.time()
         self.inflight.append((pts, len(data), time.time()))
         if len(self.inflight) > 3000: self.inflight.popleft()
         if key: self.key_grace = time.time() + 1.0; self.last_key_sent = time.time()
@@ -5772,7 +5815,7 @@ class Session:
             self.inflight.clear(); self.ack_pts = None              # hình không còn đi TCP → bỏ sổ ACK (không bỏ khung oan vì "app chậm")
             # 14/12b · #145: lúc bắt tay TCP bị kìm ở RTC_INIT_KBPS (1500 kbps) để tránh dội ping → vừa lên UDP xong nhảy ngay lên mức mượt (60 FPS nét ngay, hết 12 giây đầu 15 FPS)
             if not self.is_preview and not self.kbps_req and not self.last_cong and self.kbps_cap:
-                boost = RTC_ON_BOOST_CELL if getattr(self, "net", "") == "c" else RTC_ON_BOOST_MOB if rtc_mob(self) else RTC_ON_BOOST_WIFI
+                boost = RTC_ON_BOOST_CELL if getattr(self, "net", "") == "c" else RTC_ON_BOOST_WIFI
                 cur_k = int(self.kbps_cur or 0)
                 want_k = int(min(self.kbps_cap, boost))
                 if cur_k > 0 and want_k >= cur_k * 1.15:
@@ -6038,8 +6081,7 @@ class Session:
                 if len(f["cuts"]) >= 3: self._rtc_hold(f, now)            # 10/12ac: < 3 lần hạ → như cũ
             return True
         cap = int(self.kbps_cap or 0)
-        mob = rtc_mob(self)                                             # 19/12d: 4G/5G + iPhone leo chậm + nhớ trần 60 giây như 14/12b (14/12c leo gấp → răng cưa lên/xuống)
-        step, every = (1.15, 5.0) if self.net == "c" else (1.25, 4.0) if mob else (1.35, 2.5)
+        step, every = (1.25, 3.0) if self.net == "c" else (1.35, 2.5)
         # 14/12b: thoát sớm chế độ giữ trần / dò chậm 5 phút nếu đường đã yên tuyệt đối ≥ 15 giây liên tục (0% mất, trễ dồn < 15 ms)
         if d < 15 and loss < 0.005:
             f["clean_s"] = int(f.get("clean_s") or 0) + 1
@@ -6047,9 +6089,9 @@ class Session:
                 f["hold_u"] = 0.0
         else:
             f["clean_s"] = 0
-        if cap and cur < cap and f["good"] >= every and gap >= every and now - f["drop_t"] >= (10 if mob else 8):
+        if cap and cur < cap and f["good"] >= every and gap >= every and now - f["drop_t"] >= 8:
             new = int(min(cap, cur * step + 50))
-            if f["ceil"] and now - f["ceil_t"] < (60 if mob else 20): new = int(min(new, max(cur, f["ceil"] * 0.95)))
+            if f["ceil"] and now - f["ceil_t"] < 20: new = int(min(new, max(cur, f["ceil"] * 0.95)))
             hu = float(f.get("hold_u") or 0.0); probe = False
             if now < hu: new = min(new, int(f.get("hold_c") or new))       # 10/12ac: đang giữ trần (đường lên chập chờn) → không vượt
             elif hu and now - hu < 300:                                      # 10/12ac: hết giữ chưa quá 5 phút → dò chậm: +5% mỗi 20 giây (mốc riêng up_t)
@@ -6173,7 +6215,12 @@ class Session:
 
     async def _receiver(self):
         while not self.closed:
-            t, p = await asyncio.wait_for(self.link.recv(), 15)
+            try:
+                t, p = await asyncio.wait_for(self.link.recv(), 15)
+            except asyncio.TimeoutError:
+                if time.time() - self.last_rx <= 15:        # 17/12a · #205: kênh ctl vẫn nhận PING/chạm → phiên còn sống, không cắt oan
+                    continue
+                raise
             self.last_rx = time.time()
             try:
                 if t in RTC_INPUT:
@@ -6319,9 +6366,12 @@ class Session:
                 now = time.time()
                 self.fail_n = self.fail_n + 1 if now - self.fail_t < 90 else 1; self.fail_t = now
                 log(f"  {self.name}: bật lại hình lỗi (lần {self.fail_n}): {str(e).strip()[:160] or type(e).__name__}")
-                rs = None if self.is_preview else await asyncio.to_thread(restarting, getattr(self, "phone", None))
+                recent_vid = (now - float(getattr(self, "last_vid_t", 0.0) or 0.0)) <= 5.0   # 17/12a · #208: có hình trong 5 giây gần nhất → KHÔNG cắt vì kdl
+                rs_info = {}
+                rs = None if (self.is_preview or recent_vid) else await asyncio.to_thread(restarting, getattr(self, "phone", None), rs_info)
                 if rs is not None:                       # 16/11c: máy đang khởi động lại → báo chờ (app tự vào lại khi máy lên)
-                    self.why = "máy đang khởi động lại"
+                    _note_kdl(self.name, "monitor", rs_info.get("why", ""))
+                    self.why = f"máy đang khởi động lại ({rs_info.get('why', '?')})"
                     self.link.send_nowait(S_ERROR, err_json("OFFLINE", wake_msg(("kdl", rs)), **wake_extra(("kdl", rs))))
                     return
                 if isinstance(e, AdbGone) and self.fail_n >= 2 and not self.is_preview:
@@ -6338,8 +6388,17 @@ class Session:
                 await asyncio.sleep(min(8.0, 1.5 * self.fail_n)); continue
             if time.time() - t_stat >= 2:
                 dt = time.time() - t_stat
+                efps_now = round((self.n_in - i0) / dt, 1)
                 st = {"fps": round((self.sent - s0) / dt, 1), "kbps": int((self.bytes - b0) * 8 / dt / 1000), "drop": self.drop,
                       "enc": self._enc_name(), "q": self.cur_q, "w": self.vw, "h": self.vh, "lag": self.lag_ms}
+                # 17/12a · #203: đo tụt khung phía MÁY CHỦ (chỉ xét phiên đang chuyển động / WGC và mạng khách không nghẽn)
+                is_wgc = isinstance(getattr(self, "src", None), WindowSource)
+                net_ok = (time.time() - float(getattr(self, "last_cong", 0.0) or 0.0) > 10.0) and (self.lag_ms < 250) and (float((self.rtc_st or {}).get("loss") or 0) < 0.05)
+                tgt_fps = max(15, min(int(self.fps or 30), 30))
+                self._lag_active = (not self.is_preview) and net_ok and (is_wgc or efps_now >= 3.0)
+                self._lag_slow = self._lag_active and (efps_now < tgt_fps * 0.45)
+                _ntc = notice_for(self.name) if not self.is_preview else ""
+                if _ntc: st["notice"] = _ntc
                 kc = getattr(self, "kbps_cur", None)
                 if (getattr(self, "q", "") == "auto" and kc and kc < getattr(self, "kbps_cap", 0) * 0.6
                         and time.time() - getattr(self, "last_cong", 0.0) < 900):
@@ -6401,6 +6460,8 @@ class Session:
         try: self._rate_save()
         except Exception: pass
         if self.n_keyfix: log(f"  {self.name}: bật lại bộ nén {self.n_keyfix} lần để lấy khung khoá (chờ quá lâu sau khi bỏ khung)")
+        if getattr(self, "os", "?") and self.os != "?" and f"os={self.os}" not in (self.why or ""):
+            self.why = f"{self.why} · os={self.os}" if self.why else f"os={self.os}"
         log(f"■ {self.name} đóng (gửi {self.sent} khung, bỏ {self.drop}" + (f", {self.kbps_cur} kbps" if self.kbps_cur else "") + ")"
             + f" · {int(time.time() - getattr(self, 't_start', time.time()))} giây" + (f" · {self.why}" if getattr(self, "why", "") else ""))
 
@@ -6443,7 +6504,12 @@ class Preview(Session):
 
     async def _receiver(self):
         while not self.closed:
-            t, p = await asyncio.wait_for(self.link.recv(), 15)
+            try:
+                t, p = await asyncio.wait_for(self.link.recv(), 15)
+            except asyncio.TimeoutError:
+                if time.time() - self.last_rx <= 15:        # 17/12a · #205: kênh ctl vẫn nhận PING/chạm → phiên còn sống, không cắt oan
+                    continue
+                raise
             self.last_rx = time.time()
             try:
                 if t == C_ACK and len(p) >= 8: self._on_ack(struct.unpack(">Q", p[:8])[0])
@@ -6640,16 +6706,32 @@ def _wake_lock_alive(name):
 
 KDL_SLOW_S = 180                   # 16/11e: đang khởi động lại quá chừng này giây → câu báo "máy chủ đang bận nên lâu hơn bình thường"
 RESTART_WIN_S = 300                # phonectl ghi redroid/restart_<tên>.json lúc khởi động lại → trong 5 phút: Android chưa xong = "đang khởi động lại"
+RESTART_RECHECK_S = 3.0            # 17/12a · #208: chỉ coi "đang khởi động lại" khi boot_done sai 2 lần liên tiếp cách ≥ 3 giây
 _RS_OK = {}                        # tên máy → lúc đã thấy Android lên xong sau lần khởi động lại gần nhất
 
 
-def boot_done(serial):
-    """Android đã khởi động XONG (sys.boot_completed = 1)? adb không trả lời → False."""
-    if SELFTEST: return True
+def _note_kdl(name, caller, why=""):
+    """17/12a · #208: mỗi lần gửi kdl ghi vt_note + nhật ký đầy đủ lý do (file dấu nào, ai gọi) để đếm được."""
+    vt_note("kdl")
+    log(f"🔄 kdl {name or '?'} [{caller}] · dấu={why or '?'}")
+
+
+def boot_state(serial):
+    """17/12a · #208: phân biệt 3 trạng thái: 'ok' (boot_completed=1) · 'no' (trả lời rõ chưa xong) · 'unk' (adb hết giờ / lỗi nối)."""
+    if SELFTEST: return "ok"
     adb_connect(serial)
     code, out, _ = adb(serial, "shell", "getprop", "sys.boot_completed", timeout=6)
-    if code == -2: return True                             # không có chương trình adb → không kết luận
-    return code == 0 and out.strip() == "1"
+    if code == -2: return "ok"                             # không có chương trình adb → không kết luận
+    if code != 0: return "unk"                             # adb hết giờ / chập chờn = "không rõ", KHÔNG phải "chưa lên"
+    return "ok" if (out or "").strip() == "1" else "no"
+
+
+def boot_done(serial):
+    """Android đã khởi động XONG (sys.boot_completed = 1)? Giữ tương thích ngược; adb hết giờ → None ('không rõ')."""
+    st = boot_state(serial)
+    if st == "ok": return True
+    if st == "no": return False
+    return None
 
 
 def _op_mark_t(iv):
@@ -6657,38 +6739,59 @@ def _op_mark_t(iv):
     f = os.path.join(B, "redroid", f"op_{iv}.mark")
     try:
         t = os.path.getmtime(f)
-        if time.time() - t > 900: return None
+        if time.time() - t > RESTART_WIN_S: return None
         with open(f) as fh: w = fh.read().split()                # "PID GIỜ_CHẠY" (phonectl 16/11e) · "PID" (bản cũ)
         return t if w and _alive_who(w[0], w[1] if len(w) > 1 else None) else None
     except (OSError, ValueError):
         return None
 
 
-def restarting(phone):
-    """16/11c: máy đang được KHỞI ĐỘNG LẠI (khách / admin bấm, đổi FPS…) → số giây đã chờ; không → None.
-       Trước: khách thoát app rồi mở lại giữa chừng → máy chủ cố lấy hình từ Android chưa lên → báo lỗi "không lấy được hình" + nút
-       Khởi động lại (bấm nữa → càng lâu). Giờ: lệnh khởi động lại còn chạy, hoặc vừa khởi động lại (≤ 5 phút) mà Android chưa xong
-       → báo "đang khởi động lại, tự vào khi máy lên" (app / web tự thử lại, app PC được giữ chờ)."""
+def restarting(phone, detail=None):
+    """16/11c + 17/12a · #208: máy đang được KHỞI ĐỘNG LẠI → số giây đã chờ; không → None.
+       adb hết giờ = 'không rõ' (không coi là chưa lên). Chỉ coi đang khởi động lại khi:
+       (a) tiến trình phonectl restart đang chạy, HOẶC
+       (b) có dấu restart_<tên>.json hoặc op_<iv>.mark thật < 300 giây VÀ boot_done() trả False (sai rõ ràng, không phải hết giờ)
+           2 lần liên tiếp cách nhau ≥ 3 giây."""
     phone = phone if isinstance(phone, dict) else {}
     name = phone.get("container") or ""
     if not name or SELFTEST: return None
     ps = phones_json().get(name) or {}
-    now = time.time(); t0 = None; alive = False
+    now = time.time(); t0 = None; alive = False; mark_why = ""
+    rs_f = f"restart_{name}.json"
     try:
-        with open(os.path.join(B, "redroid", f"restart_{name}.json"), encoding="utf-8") as fh: d = json.load(fh)
+        with open(os.path.join(B, "redroid", rs_f), encoding="utf-8") as fh: d = json.load(fh)
         t = float(d.get("t") or 0)
         if 0 <= now - t < RESTART_WIN_S:
             t0 = t; pid = str(d.get("pid") or "")
             alive = _alive_who(pid, d.get("ct"))
+            mark_why = rs_f
     except (OSError, ValueError, TypeError, AttributeError):
         pass
-    if alive: return max(0, int(now - t0))                 # phonectl restart còn đang tắt / bật máy
+    if alive:
+        if isinstance(detail, dict): detail["why"] = f"{rs_f}:pid"
+        return max(0, int(now - t0))                       # phonectl restart còn đang tắt / bật máy
     port = ps.get("port") or phone.get("port")
     iv = str(ps.get("idx", "")).strip()
-    m = _op_mark_t(iv) if iv.isdigit() else None           # lệnh khác (đổi cấu hình, root…) vừa tắt máy và còn làm dở
+    m = _op_mark_t(iv) if iv.isdigit() else None           # lệnh khác (đổi cấu hình, root…) vừa tắt máy và còn làm dở (< 300s)
+    if m is not None and not mark_why: mark_why = f"op_{iv}.mark"
     if m is None and (t0 is None or _RS_OK.get(name, 0) >= t0): return None
-    if port and not boot_done(f"127.0.0.1:{port}"): return max(0, int(now - min(x for x in (t0, m) if x is not None)))
-    if t0 is not None: _RS_OK[name] = now                   # Android đã lên sau lần khởi động lại này
+    if not port: return None
+    ser = f"127.0.0.1:{port}"
+    b1 = boot_done(ser)
+    if b1 is True:
+        if t0 is not None: _RS_OK[name] = now              # Android đã lên sau lần khởi động lại này
+        return None
+    if b1 is None:
+        return None                                        # adb hết giờ = "không rõ" → KHÔNG báo oan kdl
+    # b1 is False (Android trả lời rõ chưa boot xong) → chờ ≥ 3 giây kiểm lại lần 2
+    if RESTART_RECHECK_S > 0:
+        time.sleep(RESTART_RECHECK_S)
+    b2 = boot_done(ser)
+    if b2 is False:
+        if isinstance(detail, dict): detail["why"] = f"{mark_why or 'mark'}+boot2x"
+        return max(0, int(time.time() - min(x for x in (t0, m) if x is not None)))
+    if b2 is True and t0 is not None:
+        _RS_OK[name] = time.time()
     return None
 
 
@@ -6786,8 +6889,11 @@ def wake_check(phone, start=True):
        start=True (phiên điều khiển): máy đang ngủ → tự gọi bật lại. Xem trước (start=False) không đánh thức máy."""
     name = phone.get("container") or ""
     if not name: return None
-    rs = restarting(phone)                             # 16/11c: đang khởi động lại → chờ, khỏi cố lấy hình rồi báo lỗi
-    if rs is not None: return ("kdl", rs)
+    rs_info = {}
+    rs = restarting(phone, rs_info)                             # 16/11c: đang khởi động lại → chờ, khỏi cố lấy hình rồi báo lỗi
+    if rs is not None:
+        _note_kdl(name, "wake_check", rs_info.get("why", ""))
+        return ("kdl", rs)
     w = _WAKING.get(name)
     if w and not w["done"]:
         return None if w["ready"] else _wk_live(w)
@@ -6882,6 +6988,7 @@ async def serve_ctl_link(link, hello):
     try:
         while not sess.closed and not link.closed:
             t, p = await asyncio.wait_for(link.recv(), 25)
+            sess.last_rx = time.time()                     # 17/12a · #205: mọi gói trên kênh ctl giữ phiên chính sống (hết cắt oan sau 15 giây trên iPhone)
             if t == C_PING:
                 link.send_nowait(S_PONG, p)
             elif t == C_BYE:

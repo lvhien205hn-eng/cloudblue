@@ -68,9 +68,9 @@ if os.name == "nt" and os.path.isfile(cb_path):
     ck("cbrtc.exe -version báo 14.12c", r.returncode == 0 and "14.12c" in r.stdout, r.stdout + r.stderr)
 
 print("2. bluestream 14/12c — Tự động UDP nét Full HD/2K · 0..20 ms Wi-Fi · 10..35 ms 4G · đếm & tự dừng 1.1.1.1")
-ck("RTC_AUTO_KBPS=12000 · RTC_PD=[10,50] (19/12d: 4G/5G về 14/12b) · RTC_PD_WIFI=[0,20] · BOOST 3500/8000",
-   bs.RTC_AUTO_KBPS == 12000 and bs.RTC_PD == [10, 50] and bs.RTC_PD_WIFI == [0, 20]
-   and bs.RTC_ON_BOOST_CELL == 3500 and bs.RTC_ON_BOOST_WIFI == 8000,
+ck("RTC_AUTO_KBPS=12000 · RTC_PD=[10,35] · RTC_PD_WIFI=[0,20] · BOOST 5000/8000",
+   bs.RTC_AUTO_KBPS == 12000 and bs.RTC_PD == [10, 35] and bs.RTC_PD_WIFI == [0, 20]
+   and bs.RTC_ON_BOOST_CELL == 5000 and bs.RTC_ON_BOOST_WIFI == 8000,
    (bs.RTC_AUTO_KBPS, bs.RTC_PD, bs.RTC_PD_WIFI, bs.RTC_ON_BOOST_CELL, bs.RTC_ON_BOOST_WIFI))
 
 # Auto + UDP unlocks crisp Full HD (1920) on Cloud Phone & 2K (2560) on Real Phone
@@ -128,7 +128,7 @@ ck("play.html web-3.62+: đệm 35/70 ms · chạm 4 ms · 2K ≥ 2560px",
 ck("Admin index.html có thẻ #cf-card quản lý 1.1.1.1 + cfCalc/cfAlerts + rvVpsOff (không báo đỏ r1 khi đã tắt VPS thuê ngoài)",
    'id="cf-card"' in IDX and "function rvVpsOff(" in IDX and "function cfCalc(" in IDX and "function cfAlerts(" in IDX and "cf-turn.cloudblue.invalid" in IDX)
 ck("RtcLink.java bật WebRTC-ZeroPlayoutDelay", "WebRTC-ZeroPlayoutDelay/" in RTC_JAVA)
-ck("sua-tat-ca VER == '14/12c'", sua.VER in ("14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d"), sua.VER)
+ck("sua-tat-ca VER == '14/12c'", sua.VER in ("14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e"), sua.VER)
 
 node = shutil.which("node")
 if node:
