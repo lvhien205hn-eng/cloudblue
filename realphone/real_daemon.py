@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121951 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121952 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -5883,6 +5883,9 @@ def real_do_prep(d, sr):
         model = (r.get("baseline") or {}).get("model") or d.get("model") or ""
         if realphone and realphone.root_supported(model) and not dev.has_root():
             issues.append("máy chưa có root (Magisk)")
+        _om = getattr(realphone, "oem_reboot_block", None)                 # 19/12r7 · #400: rút điện cắm lại cũng là khởi động → chưa bật lại thì KHÔNG cho lên bán
+        _om = _om(lambda c: real_adb(sr, "shell", c, timeout=15)[1] or "") if _om else ""
+        if _om: issues.append(_om)
         v = dev.verify(r["baseline"], keep=REAL_KEEP)
         if v.get("issues") and hasattr(dev, "fix_issues"):       # 19/12 #381: lỗi nào công cụ sửa được thì tự sửa rồi kiểm lại, khỏi chờ admin bấm
             print(f"[máy thật] 🔧 {lb}: tự sửa {'; '.join(v['issues'])[:200]}")
