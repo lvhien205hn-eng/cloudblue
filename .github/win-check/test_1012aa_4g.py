@@ -134,7 +134,7 @@ class SV:
 
 gc = {
     "collections": collections, "time": types.SimpleNamespace(time=lambda: T[0]),
-    "log": LOGS.append, "ScrcpyVideo": SV, "vt_note": lambda k, now=None: VTS.append(k),
+    "rtc_mob": lambda s: getattr(s, "net", "") == "c", "log": LOGS.append, "ScrcpyVideo": SV, "vt_note": lambda k, now=None: VTS.append(k),
     "RTC_BLOAT_MS": 100, "RTC_RTT_WIN": 30.0, "RTC_LOSS_BAD": 0.08, "RATE_DOWN_GAP": 8.0,
     "MIN_KBPS": 180, "CEIL_S": 600.0, "RATE_HOLD_MIN": 40.0, "RTC_START_KBPS": 3000,
     "RTC_SGAP_HOLD": 4.5, "C": {}, "_int_conf": lambda k, d: d,

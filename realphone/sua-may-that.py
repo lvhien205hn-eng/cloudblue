@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121952 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121953 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        17/12r16 — 🔄 #245/#247/#253/#256/#258 Tự làm mới CH Play 3 lượt (+2 phút / +1 giờ / +6 giờ) sau khi admin tick Đã đăng ký mã GSF (máy rảnh chạy job rgfix, máy đang thuê chạy kèm rblock và bỏ qua khi khách đang mở CH Play) · real_api gsfclean hỗ trợ force=true khi admin xác nhận · UI admin thêm nút 🌐 Đăng ký, cột Tự làm mới, nút ✅ Đánh dấu tất cả đã đăng ký
 #        17/12r15 — 🔑 #245/#247/#241 Máy thật giữ mã GSF qua mỗi lượt thuê (không pm clear GSF) + app đọc GSF vn.cloudblue.gsfid tự tải/tự cài (khớp sha256) + báo info.gsf · gfix không cài PIF · 🛡 tắt gỡ lỗi không dây, khoá Shizuku/LADB/aShell/Brevent/droidrun, lọc trợ năng (real_block.scan_sec)
+#        19/12r8 — 📶 đường 4G/5G về bản ổn 14/12b cho khách 4G/5G + iPhone (real_stream) · Wi-Fi giữ nguyên
 #        19/12r7 — 🔓 #399 hết « Custom binary blocked by OEM Lock »: cbguard không đặt lệnh cấm khôi phục gốc trên ROM gốc Samsung nữa (Android thấy lệnh đó là tự tắt
 #                 « Mở khoá OEM » → khởi động lại là máy chết), gỡ lệnh cũ, chặn khởi động lại khi « Mở khoá OEM » đang tắt (máy thật; KHÔNG đụng cloud phone).
 #        19/12r5 — ⚡ #390 máy trong Box không có pin nên báo pin −20 °C giả, Samsung bóp CPU còn 65 % → điều khiển trễ: cbguard tự gỡ ghìm (chỉ khi pin báo số giả + CPU < 75 °C)
@@ -437,7 +438,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "19/12r7"
+VER = "19/12r8"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")

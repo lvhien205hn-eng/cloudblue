@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121950 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121953 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        19/12d — 📶 ĐƯỜNG 4G/5G VỀ BẢN ỔN 14/12b (chủ shop 19/12 21:57: "fix lại … đường kết nối bản cũ ổn"): bluestream — khách 4G/5G và iPhone (không báo được loại
+#                 mạng, 14/12c xếp nhầm vào Wi-Fi → đệm 0–20 ms + nhảy 8 Mbps) về đúng mức 14/12b: đệm 10–50 ms · vào UDP 3500/4800 kbps · leo chậm · trần Tự động 6000.
+#                 Wi-Fi / máy tính giữ nguyên. Đi cùng: bật lại VPS r1 cho riêng 4G/5G (tắt từ 14/12 nên 4G/5G mất đường TURN). Không đổi gì khác của cloud phone.
 #        19/12c — ↩ #397 TRẢ CLOUD PHONE VỀ BẢN CŨ 15/12g (chủ shop 19/12 21:10: "trả lại cloud phone hết về như cũ … cloud phone cấm đụng"): cloudphoned + bluestream +
 #                 phonectl + cpapi đúng nội dung 15/12g, chỉ tăng số đời. Bỏ hết 17/12a·e·f (tự hạ ưu tiên CPU máy không ai xem, tự dọn / tự khởi động lại theo VRAM,
 #                 ngưng nhận theo lag, tự kiểm công cụ, ô Termux). prio_tra_lai(): trả mức ưu tiên bình thường cho máy khách đang bị 17/12a hạ.
@@ -407,7 +410,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "19/12c"
+VER = "19/12d"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")

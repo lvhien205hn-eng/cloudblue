@@ -52,7 +52,7 @@ T = [1000.0]
 L = []
 class SV:
     def __init__(self, ok=True): self.cmd_ok = ok
-g = {"collections": collections, "time": types.SimpleNamespace(time=lambda: T[0]), "log": L.append, "ScrcpyVideo": SV, "vt_note": lambda k, now=None: None,
+g = {"rtc_mob": lambda s: getattr(s, "net", "") == "c", "collections": collections, "time": types.SimpleNamespace(time=lambda: T[0]), "log": L.append, "ScrcpyVideo": SV, "vt_note": lambda k, now=None: None,
      "RTC_BLOAT_MS": 100, "RTC_RTT_WIN": 30.0, "RTC_LOSS_BAD": 0.08, "RATE_DOWN_GAP": 8.0, "MIN_KBPS": 180, "CEIL_S": 600.0,
      "RATE_HOLD_MIN": 40.0, "RTC_START_KBPS": 3000, "RTC_SGAP_HOLD": 4.5}
 g["C"] = {}; g["_int_conf"] = lambda k, d: d
@@ -117,7 +117,7 @@ ks = [tick(o, 3 + i, 40) for i in range(13)]
 ck("Wi-Fi yên → 14/12c tăng nhanh ×1,35 + 50 mỗi 2,5 giây (1500 → 2075 → 2851 → 3898 → 6000)", ks[0] == 2075 and ks[3] == 2851 and ks[6] == 3898 and ks[-1] == 6000, ks)
 o = sess(cur=1500, net="c"); warm(o)
 ks = [tick(o, 3 + i, 40) for i in range(13)]
-ck("4G/5G (app báo net=c) → 14/12c tăng nhanh ×1,25 + 50 mỗi 3 giây (1500 → 1925 → 2456 → 3120)", ks[0] == 1925 and ks[3] == 2456 and ks[6] == 3120, ks)
+ck("4G/5G (app báo net=c) → ×1,15 + 50 mỗi 5 giây như 14/12b (1500 → 1774 → 2090) · 19/12d", ks[1] == 1500 and ks[2] == 1774 and ks[6] == 1774 and ks[7] == 2090, ks)
 o = sess(cur=5500); warm(o)
 ks = [tick(o, 3 + i, 40) for i in range(10)]
 ck("không vượt trần của mức chất lượng (6000)", max(ks) == 6000, ks)
