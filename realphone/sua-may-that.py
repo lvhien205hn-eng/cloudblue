@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121902 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        17/12r16 — 🔄 #245/#247/#253/#256/#258 Tự làm mới CH Play 3 lượt (+2 phút / +1 giờ / +6 giờ) sau khi admin tick Đã đăng ký mã GSF (máy rảnh chạy job rgfix, máy đang thuê chạy kèm rblock và bỏ qua khi khách đang mở CH Play) · real_api gsfclean hỗ trợ force=true khi admin xác nhận · UI admin thêm nút 🌐 Đăng ký, cột Tự làm mới, nút ✅ Đánh dấu tất cả đã đăng ký
 #        17/12r15 — 🔑 #245/#247/#241 Máy thật giữ mã GSF qua mỗi lượt thuê (không pm clear GSF) + app đọc GSF vn.cloudblue.gsfid tự tải/tự cài (khớp sha256) + báo info.gsf · gfix không cài PIF · 🛡 tắt gỡ lỗi không dây, khoá Shizuku/LADB/aShell/Brevent/droidrun, lọc trợ năng (real_block.scan_sec)
+#        19/12r2 — 🔁 #385 box cắm từ máy chủ khác sang: tự nhận về kho, tự chuẩn bị (không có khách, máy chủ cũ không thấy ≥ 3 phút)
 #        19/12r1 — 🖐 #383 Máy thật S9+ hết trễ điều khiển (cú chạm gửi đúng 1080x2216 như scrcpy 2.4) · #381 tự sửa lỗi lúc chuẩn bị, hết báo oan game.gos + FHD+ mặc định · #384 tự báo khoá ADB công khai để bo cài ở máy khác cắm sang nhận ngay
 #        17/12r14 — 🎯 Hiệu chỉnh số khe Box P30 theo box thật (bỏ xếp khe DFS · bảng real-usb-calib.json + suy luận hub · dò khe bằng đèn real-box-locate & real-box-calib)
 #        17/12r13 — 📍 #235 Số khe Box P30 lấy theo vị trí cổng USB thật (reallan USB topo + real_daemon nền + API/nút đặt lại tên theo khe thật)
@@ -431,7 +432,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "19/12r1"
+VER = "19/12r2"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")

@@ -27,4 +27,15 @@ rows = [{"id": "win93", "engine": "none", "sw": {"adb_pub": [K, "x; rm -rf /", 5
         {"id": "win5", "engine": "mumu", "sw": {"adb_pub": [K]}}, {"id": "win7", "engine": "none", "sw": None}, None]
 ck("chỉ lấy khoá của máy chủ máy thật khác", ns["peer_keys_text"](rows, "win90") == f"{K} cloudblue@win93\n")
 ck("sw_info có báo khoá", '"adb_pub": adb_pubs()' in src)
+import datetime, time
+c = src.index("REAL_TAKE_S = 180"); d = src.index("def real_auto_tick(", c)
+ns["time"] = time; ns["parse_dt"] = lambda x: datetime.datetime.fromisoformat(x)
+exec(src[c:d], ns)
+T = 1_800_000_000
+iso = lambda ago: datetime.datetime.fromtimestamp(T - ago, datetime.timezone.utc).isoformat()
+ok = lambda **k: ns["real_take_ok"](dict({"node": "win90", "status": "ready", "phone_id": None, "last_seen": iso(600)}, **k), "win93", T)
+ck("#385 box rút khỏi máy cũ 10 phút → nhận về", ok() is True)
+ck("#385 máy cũ còn thấy bo → không giành", ok(last_seen=iso(20)) is False)
+ck("#385 đang có khách thuê / đang tắt → không đụng", ok(phone_id="x") is False and ok(status="rented") is False and ok(status="off") is False)
+ck("#385 đã là của mình → thôi", ok(node="win93") is False)
 print("Tổng kết 19/12r1:", "ĐẠT HẾT" if not n else f"{n} LỖI"); sys.exit(bool(n))

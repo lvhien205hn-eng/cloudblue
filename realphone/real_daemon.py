@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121902 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -6322,6 +6322,14 @@ def _real_perf_sync():
         print(f"[máy thật] ⚡ hiệu năng tối đa {realphone.PERF_PCT}% → {p}% — áp lại cbguard cho mọi máy")
         realphone.PERF_PCT = p; _rl["guard_t"].clear()
 
+REAL_TAKE_S = 180
+def real_take_ok(row, me, t_now=None):
+    """19/12 #385 · Hàm thuần: bo đang cắm ở máy chủ này mà kho ghi máy chủ khác → nhận về được không.
+    Chỉ khi không có khách thuê và máy chủ cũ đã không thấy bo ≥ 3 phút (nó báo last_seen mỗi 30 giây)."""
+    if not isinstance(row, dict) or row.get("phone_id") or row.get("node") == me or row.get("status") not in ("new", "ready", "maint"): return False
+    try: return (t_now or time.time()) - parse_dt(row.get("last_seen")).timestamp() >= REAL_TAKE_S
+    except Exception: return not row.get("last_seen")
+
 def real_auto_tick(seen, devs):
     """Gọi từ real_tick (30 giây / lần)."""
     try: _real_perf_sync()
@@ -6339,7 +6347,19 @@ def real_auto_tick(seen, devs):
             mid = _real_model_id(v.get("model"))
             if not mid: continue
             try:
-                if sb("GET", f"real_devices?serial=eq.{urllib.parse.quote(sr, safe='')}&select=id,node"): continue   # đã có ở máy chủ khác
+                old = sb("GET", f"real_devices?serial=eq.{urllib.parse.quote(sr, safe='')}&select=id,node,status,phone_id,last_seen,label")
+                if old:                                          # đã có ở máy chủ khác
+                    o = old[0]
+                    if not real_take_ok(o, NODE_ID):
+                        _rl["add_try"][sr] = time.time() - 480   # bo vừa cắm sang → 2 phút nữa xem lại
+                        continue
+                    sb("PATCH", f"real_devices?id=eq.{o['id']}&node=eq.{urllib.parse.quote(str(o.get('node') or ''), safe='')}&phone_id=is.null",
+                       {"node": NODE_ID, "status": "new", "note": f"Chuyển từ {o.get('node')} sang khi cắm box (19/12) — đang tự chuẩn bị",
+                        "updated_at": now().isoformat()}, {"Prefer": "return=minimal"})
+                    _rbase_set(sr, baseline=None, ready_ver=None)
+                    print(f"[máy thật] 🔁 {o.get('label') or sr}: nhận về từ {o.get('node')} → tự chuẩn bị")
+                    notify(f"🔁 <b>{NODE_ID}</b>: đã nhận máy thật <b>{o.get('label') or sr}</b> từ {o.get('node')}, đang tự chuẩn bị.")
+                    real_devs(force=True); continue
                 lab = {"s10": "Galaxy S10", "s9": "Galaxy S9", "s7": "Galaxy S7"}.get(mid, mid) + " · " + sr[-5:]
                 sb("POST", "real_devices", {"model_id": mid, "label": lab, "node": NODE_ID, "serial": sr, "status": "new",
                                             "note": "Tự thêm khi cắm máy (05/12) — kiểm rồi bấm ✅ Sẵn sàng"}, {"Prefer": "return=minimal"})
