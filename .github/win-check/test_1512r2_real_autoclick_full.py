@@ -45,7 +45,7 @@ idx_src = open(os.path.join(ROOT, "blueroblox-site", "index.html"), encoding="ut
 pos_apiAt = play_src.find("async function apiAt(")
 pos_macroApi = play_src.find("async function macroApi(")
 pos_mc = play_src.find("const MC = (() => {")
-ck("1a. play.html VER == 'web-3.70'", ('const VER = "web-3.70";' in play_src or 'const VER = "web-3.71";' in play_src or 'const VER = "web-3.72";' in play_src or 'const VER = "web-3.73";' in play_src or 'const VER = "web-3.74";' in play_src or 'const VER = "web-3.75";' in play_src or 'const VER = "web-3.76";' in play_src))
+ck("1a. play.html VER == 'web-3.70'", ('const VER = "web-3.70";' in play_src or 'const VER = "web-3.71";' in play_src or 'const VER = "web-3.72";' in play_src or 'const VER = "web-3.73";' in play_src or 'const VER = "web-3.74";' in play_src or 'const VER = "web-3.75";' in play_src or 'const VER = "web-3.76";' in play_src or 'const VER = "web-3.77";' in play_src))
 ck("1b. apiAt() khai báo ở scope ngoài TRƯỚC macroApi() và TRƯỚC const MC (hết ReferenceError)",
    0 < pos_apiAt < pos_macroApi < pos_mc,
    f"apiAt={pos_apiAt}, macroApi={pos_macroApi}, MC={pos_mc}")

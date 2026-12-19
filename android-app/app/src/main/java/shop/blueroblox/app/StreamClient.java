@@ -625,7 +625,7 @@ public final class StreamClient {
                 synchronized (lk) {
                     done[0]++;
                     if (got != null && win[0] == null && !closed) { win[0] = got; winP[0] = p; won = true; }
-                    else if (err != null) { last[0] = err; if (!p.ws) dfail[0] = true; }
+                    else if (err != null) { last[0] = err; if (!p.ws && p.timeout > 400) dfail[0] = true; }   // 20/12a: IP LAN (400 ms) ở ngoài nhà luôn hỏng → không tính
                     lk.notifyAll();
                 }
                 if (got != null && !won) kill(got);                     // đường thua / đã đóng → cắt ngay
@@ -654,7 +654,7 @@ public final class StreamClient {
             e = last[0];
         }
         if (s != null) {
-            if (wsAfterFail) {                      // đường trực tiếp vừa hỏng → 6 giờ tới đi Cloudflare trước
+            if (wsAfterFail) {                      // đường trực tiếp vừa hỏng → 10 phút tới đi đường vừa vào được trước (20/12a: trước là 6 GIỜ)
                 try { prefs.edit().putLong(failKey(), System.currentTimeMillis()).apply(); } catch (Exception ignored) { }
             }
             return s;
@@ -689,10 +689,11 @@ public final class StreamClient {
         String ws = str(st, "ws").trim();
         if ((ws.startsWith("wss://") || ws.startsWith("ws://")) && !ws.equals(wss)) out.add(new Path(true, ws, 0, 8000, "ws"));
         String last = prefs.getString(pathKey(), "");
-        // Cloudflare (ws) chỉ được đưa lên đầu khi đường trực tiếp đã hỏng trong 6 giờ qua (cùng máy chủ + loại mạng).
+        // Cloudflare (ws) chỉ được đưa lên đầu khi đường trực tiếp đã hỏng trong 10 phút qua (cùng máy chủ + loại mạng).
+        // 20/12a · #3: trước là 6 giờ → máy chủ khởi động lại 1 lần là cả buổi đi đường vòng ~50 ms dù đường nhanh chỉ ~18 ms.
         // Trước đây app nhớ Cloudflare mãi mãi → modem mở cổng rồi vẫn đi đường vòng (trễ ~100 ms, giật).
         long age = System.currentTimeMillis() - prefs.getLong(failKey(), 0L);
-        boolean wsFirst = age >= 0 && age < 6L * 3600_000L;
+        boolean wsFirst = age >= 0 && age < 600_000L;
         if (last.startsWith("d:") || (("ws".equals(last) || "wss".equals(last)) && wsFirst)) {
             for (int i = 1; i < out.size(); i++) {
                 if (out.get(i).key.equals(last)) { out.add(0, out.remove(i)); break; }

@@ -147,7 +147,7 @@ ck("ControlActivity.java: giữ nguyên máy thật (if (real) return) và pcIme
    and "private final Runnable pcImeOff = () -> { if (pc && !remoteIme && kbOpen && pref.getBoolean(\"pc_autokb\", false)) kbShow(false); };" in JAVA)
 
 ck("play.html: VER web-3.74 + chú thích #248 ở đầu chuỗi chú thích",
-   ('const VER = "web-3.74";' in PLAY or 'const VER = "web-3.76";' in PLAY) and "web-3.74 · 17/12f · #248" in PLAY)
+   ('const VER = "web-3.74";' in PLAY or 'const VER = "web-3.76";' in PLAY or 'const VER = "web-3.77";' in PLAY) and "web-3.74 · 17/12f · #248" in PLAY)
 ck("play.html: IME.manual + imeMsg không cụp bàn phím mở tay + imeApplyType(0)",
    "manual: false" in PLAY and "if (IME.manual) return;" in PLAY
    and "function imeApplyType(it)" in PLAY and 'kb.setAttribute("autocorrect", "off")' in PLAY)

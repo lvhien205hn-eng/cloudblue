@@ -63,7 +63,7 @@ ck("2a. bluestream.py tắt ime & imewatch trên máy thật",
    'not (getattr(self, "phone", None) or {}).get("real"): wel["ime"] = 1' in bs_src
    and 'not (getattr(self, "phone", None) or {}).get("real") and jc.get("on", 1)' in bs_src)
 ck("2b. play.html (web-3.65+) tắt tự bật bàn phím khách trên máy thật",
-   ('const VER = "web-3.65"' in play_src or 'const VER = "web-3.66"' in play_src or 'const VER = "web-3.67"' in play_src or ('const VER = "web-3.68"' in play_src or 'const VER = "web-3.69"' in play_src or 'const VER = "web-3.70"' in play_src or 'const VER = "web-3.71"' in play_src or 'const VER = "web-3.72"' in play_src or 'const VER = "web-3.73"' in play_src or 'const VER = "web-3.74"' in play_src or 'const VER = "web-3.75"' in play_src or 'const VER = "web-3.76"' in play_src))
+   ('const VER = "web-3.65"' in play_src or 'const VER = "web-3.66"' in play_src or 'const VER = "web-3.67"' in play_src or ('const VER = "web-3.68"' in play_src or 'const VER = "web-3.69"' in play_src or 'const VER = "web-3.70"' in play_src or 'const VER = "web-3.71"' in play_src or 'const VER = "web-3.72"' in play_src or 'const VER = "web-3.73"' in play_src or 'const VER = "web-3.74"' in play_src or 'const VER = "web-3.75"' in play_src or 'const VER = "web-3.76"' in play_src or 'const VER = "web-3.77"' in play_src))
    and "!P.real" in play_src
    and "imeWanted()" in play_src and "realCheck(id)" in play_src)
 ck("2c. ControlActivity.java ẩn nút ⌨️ nổi & tắt auto-IME trên máy thật",
