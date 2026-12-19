@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121724 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121950 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        19/12c — ↩ #397 TRẢ CLOUD PHONE VỀ BẢN CŨ 15/12g (chủ shop 19/12 21:10: "trả lại cloud phone hết về như cũ … cloud phone cấm đụng"): cloudphoned + bluestream +
+#                 phonectl + cpapi đúng nội dung 15/12g, chỉ tăng số đời. Bỏ hết 17/12a·e·f (tự hạ ưu tiên CPU máy không ai xem, tự dọn / tự khởi động lại theo VRAM,
+#                 ngưng nhận theo lag, tự kiểm công cụ, ô Termux). prio_tra_lai(): trả mức ưu tiên bình thường cho máy khách đang bị 17/12a hạ.
 #        17/12f — ⌨ #248 Termux / ô TYPE_NULL tự hiện bàn phím + giữ bàn phím khách tự mở
 #        17/12e — 🛍 #198 BỘ CÀI PHẦN MỀM CÓ SẴN + TỰ KIỂM CÔNG CỤ CLOUD PHONE: mở rộng KHO_APPS chính chủ có phân nhóm (tool/util/net/browser) + bộ cơ bản (basic:true cài lần lượt) · cpapi admin/cp-selftest (GET/POST kiểm chỉ đọc từng công cụ có hạn giờ ≤ 20s, lưu logs/cp-selftest.json, bảo vệ máy đang có khách) · play.html web-3.72 · admin Cloud Phone nút 🧪 Kiểm công cụ.
 #        17/12a — 🛡️ #203/#205/#207/#208 CLOUD PHONE ỔN ĐỊNH: nâng cấp cấu hình chạy luồng riêng + sổ lỗi upg-fail.json + tự hoàn tiền qua cloudphone_upgrade_fail (không lặp vô hạn, không chặn hết hạn/xoá) · hết hạn xoá ngay (cp_expire_grace_min mặc định 0, chốt ≥ 90 giây) + quét nhanh máy đã cancelled 60 giây/lần + dừng máy ảo mồ côi ≥ 10 phút · VRAM chia đều bậc thang (VRAM_FAIR=1, typeperf + D3DKMTQueryStatistics, dọn app nền → hạ GPU → cảnh báo khách → khởi động lại riêng máy) + luật ngưng nhận VRAM 88% / +1 máy ≥ 90% có trễ 5 điểm/5 phút · ưu tiên người đang xem (PRIO_FAIR=1) + tín hiệu lag máy chủ · hết báo oan "Máy đang khởi động lại" (adb hết giờ = không rõ, 2 lần sai cách ≥ 3 giây, không cắt khi vừa có hình 5 giây) · iPhone hết "Đang nối lại" lặp (kênh ctl cập nhật last_rx phiên chính + HELLO os).
@@ -404,7 +407,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "17/12f"
+VER = "19/12c"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -2755,6 +2758,46 @@ def cleanup_stray_real_files(c):
         except Exception:
             pass
 
+# 19/12c · #397: 17/12a hạ ưu tiên CPU (BELOW_NORMAL) máy không ai xem + hạ ưu tiên card máy ăn VRAM. Bản cũ không có lệnh trả lại → máy kẹt ở mức
+# thấp tới khi khởi động lại. Sau khi bật lại dịch vụ bản cũ: trả NORMAL cho tiến trình máy khách đang bị hạ, rồi cất sổ. KHÔNG tắt / khởi động lại máy nào.
+PRIO_JS = r"""
+import ctypes, json, os, sys
+B = sys.argv[1]; sys.path.insert(0, B); os.chdir(B)
+import phonectl as P
+R = os.path.join(B, "redroid"); n = g = 0
+k = ctypes.WinDLL("kernel32", use_last_error=True)
+k.OpenProcess.restype = ctypes.c_void_p; k.OpenProcess.argtypes = (ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong)
+k.GetPriorityClass.argtypes = (ctypes.c_void_p,); k.GetPriorityClass.restype = ctypes.c_ulong
+k.SetPriorityClass.argtypes = (ctypes.c_void_p, ctypes.c_ulong); k.CloseHandle.argtypes = (ctypes.c_void_p,)
+def rd(f):
+    try: return json.load(open(os.path.join(R, f), encoding="utf-8")) or {}
+    except Exception: return {}
+pids = P._phone_pids(); low = rd("priofair.json").get("low") or []
+if low and not pids: raise SystemExit("PRIO_TRA chua doc duoc danh sach may")
+for ps in pids.values():
+    for pid in ps:
+        h = k.OpenProcess(0x1200, 0, int(pid))
+        if not h: continue
+        try:
+            if k.GetPriorityClass(h) == 0x4000 and k.SetPriorityClass(h, 0x20): n += 1
+        finally: k.CloseHandle(h)
+for nm, o in (rd("vramfair.json").get("phones") or {}).items():
+    if int((o or {}).get("lv") or 0) >= 2:
+        for pid in pids.get(nm, []):
+            P._gpu_prio(pid, 2); g += 1
+for f in ("priofair.json", "vramfair.json", "notices.json"):
+    p = os.path.join(R, f)
+    if os.path.isfile(p): os.replace(p, p + ".cu-1712")
+print("PRIO_TRA", n, g)
+"""
+
+def prio_tra_lai():
+    if ONLY_CHECK or os.name != "nt" or not os.path.isfile(os.path.join(B, "redroid", "priofair.json")): return
+    r = subprocess.run([sys.executable, "-c", PRIO_JS, B], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, env=ENV, creationflags=NW)
+    m = re.search(r"PRIO_TRA (\d+) (\d+)", r.stdout or "")
+    if m: say(f"   ↩ đã trả ưu tiên bình thường: {m.group(1)} tiến trình CPU · {m.group(2)} tiến trình card (bản 17/12a từng hạ)")
+    else: say("   (trả ưu tiên máy khách chưa xong: " + ((r.stderr or r.stdout or "").strip().splitlines() or ["?"])[-1][:160] + ")")
+
 def main():
     c = conf(); node = c.get("NODE_ID") or "?"
     if emu_none(c) and not may_chinh(c):
@@ -2791,6 +2834,8 @@ def main():
     p = restart_services(changed, {svc for gp, local, mark, svc in FILES if svc and os.path.isfile(os.path.join(B, local))
                                    and mark.encode() in open(os.path.join(B, local), "rb").read()})
     probs += p; RUN["p_rst"] = list(p)
+    try: prio_tra_lai()                                     # 19/12c · #397
+    except Exception as e_: say(f"   (trả ưu tiên máy khách lỗi: {type(e_).__name__})")
     if not may_chinh(c): probs += fix_autostart()
     try: probs += iso_tune(c)                               # 27/11j: tối ưu Windows như máy cài từ ISO (mỗi lần chạy, đủ rồi thì không đổi gì)
     except Exception as e_: say(f"   (tối ưu như ISO lỗi: {e_})")
