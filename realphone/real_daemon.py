@@ -4855,8 +4855,8 @@ def real_vsync_fix(sr, rented=False, gap=3600):
         def push(a, b): return real_adb(sr, "push", a, b, timeout=90)
         r = realvsync.ensure(sh, push, live=not rented, log=lambda m: print(f"[máy thật] {sr}: {m}", flush=True))
         if not r.get("ok"):
-            print(f"[máy thật] ⚠ {sr}: nhịp quét 60 Hz chưa bật được ({r.get('state')}) — 10 phút nữa thử lại", flush=True)
-            _vsync_t[sr] = time.time() - 3000
+            print(f"[máy thật] ⚠ {sr}: nhịp quét 60 Hz chưa bật được ({r.get('state')}) — sẽ thử lại sau", flush=True)
+            _vsync_t[sr] = time.time() + (18000 if r.get("state") in ("chua_nhan_nhip", "khong_chay") else -3000)      # đã làm mới hiển thị mà chưa được → 6 giờ sau mới thử lại, không giật màn liên tục
         elif r.get("state") == "cho_lan_bat_may_sau": _vsync_t[sr] = time.time() - 3000      # máy chưa bật xong / đang có khách → 10 phút nữa xem lại
         return r
     except Exception as e:

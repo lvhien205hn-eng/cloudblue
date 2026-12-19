@@ -462,7 +462,7 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
          ("realphone/real_panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel"),
          ("realphone/real_api.py", "cpapi.py", "cpapi bản 10/12j", "cpapi"),
          ("realphone/real_block.py", "real_block.py", 'REAL_BLOCK_VER = "17/12r4"', "cloudphoned"),
-         ("realphone/realvsync.py", "realvsync.py", 'VSYNC_VER = "19.12v2"', "cloudphoned"),   # 19/12r6 · file MỚI: nhịp quét 60 Hz cho bo không tấm nền
+         ("realphone/realvsync.py", "realvsync.py", 'VSYNC_VER = "19.12v3"', "cloudphoned"),   # 19/12r6 · file MỚI: nhịp quét 60 Hz cho bo không tấm nền
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
          ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r14"', "cloudphoned"),    # 17/12r14 · Box P30 LAN + hiệu chỉnh số khe box theo đèn/USB + gợi ý cứu USB/OTG

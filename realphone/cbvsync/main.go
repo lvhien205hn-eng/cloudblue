@@ -9,7 +9,7 @@
 // chờ chỉ đứng chờ như khi chưa có, không treo máy.
 //
 //	cbvsync -check   in "PANEL=0|1 NODE=<tệp>" rồi thoát
-//	cbvsync -mount   chỉ gắn tệp (post-fs-data, trước khi composer mở tệp)
+//	cbvsync -mount   chỉ gắn tệp
 //	cbvsync -run     phát nhịp (chạy nền)
 package main
 
@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	version  = "19.12v2"
+	version  = "19.12v3"
 	src      = "/proc/sys/kernel/domainname"
 	periodNs = 16666667
 	warmNs   = 120 * 1000000000 // 2 phút đầu phát liên tục (Android học nhịp lúc khởi động)
