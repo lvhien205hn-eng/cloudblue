@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121953 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121954 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        19/12e — 📶 TRẢ PHẦN 4G/5G VỀ ĐÚNG NHƯ HÔM QUA (chủ shop 19/12 22:26: "xem hôm qua nó dùng kiểu gì … khách bật 4G 5G lên ping cao và bị lag … fix lại"):
+#                 bluestream = đúng nội dung 17/12f. NGUYÊN NHÂN: 19/12c lùi bluestream về 15/12g làm mất #205 — khách 4G/5G gửi ping + chạm qua kênh điều khiển
+#                 phụ (ctl), máy chủ không tính là còn sống → cứ 15 giây cắt phiên 1 lần rồi nối lại. Bỏ luôn phần chỉnh 19/12d. Thêm dấu bắt buộc trong MUST để
+#                 không bản nào làm mất #205 nữa. Đường trung chuyển: chỉ h1 (chủ shop đã bỏ r1). cloudphoned / cpapi / phonectl giữ 15/12g như 19/12c.
 #        19/12d — 📶 ĐƯỜNG 4G/5G VỀ BẢN ỔN 14/12b (chủ shop 19/12 21:57: "fix lại … đường kết nối bản cũ ổn"): bluestream — khách 4G/5G và iPhone (không báo được loại
 #                 mạng, 14/12c xếp nhầm vào Wi-Fi → đệm 0–20 ms + nhảy 8 Mbps) về đúng mức 14/12b: đệm 10–50 ms · vào UDP 3500/4800 kbps · leo chậm · trần Tự động 6000.
 #                 Wi-Fi / máy tính giữ nguyên. Đi cùng: bật lại VPS r1 cho riêng 4G/5G (tắt từ 14/12 nên 4G/5G mất đường TURN). Không đổi gì khác của cloud phone.
@@ -410,7 +414,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "19/12d"
+VER = "19/12e"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -442,7 +446,7 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12z", "cloud
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
-        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive("),
+        "bluestream.py": ("sess.last_rx = time.time()", "if time.time() - self.last_rx <= 15:", "def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive("),
         "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _is_real_node_row(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all("),
         "panel.py": ("def ask_identity(", "def handoff_admin("),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan("),
