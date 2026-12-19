@@ -170,7 +170,7 @@ def test_t4_static_checks_and_cb_gen():
 
     # sua-may-that.py VER & MUST & FILES marks
     sua = _load_sua()
-    assert sua.VER in ("17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16"), f"sua-may-that.py VER sai: {sua.VER!r}"
+    assert sua.VER in ("17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1"), f"sua-may-that.py VER sai: {sua.VER!r}"
     assert "def _box_auto_state(" in sua.MUST.get("cloudphoned.py", ()), "MUST['cloudphoned.py'] thiếu def _box_auto_state("
     assert "real-box-auto" in sua.MUST.get("cpapi.py", ()), "MUST['cpapi.py'] thiếu real-box-auto"
     miss = []
