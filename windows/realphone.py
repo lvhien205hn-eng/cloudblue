@@ -3614,12 +3614,13 @@ class Dev:
         _, out_all = self._sh("pm list packages")
         _, out_dis = self._sh("pm list packages -d")
         _, out_third = self._sh("pm list packages -3")
-        return plan_disable(
+        shown = set(parse_launcher_pkgs(out_launch))             # 19/12 #381: chỉ tính app CÓ biểu tượng (game.gos không có, Samsung tự bật lại hoài → báo oan)
+        return [p for p in plan_disable(
             parse_launcher_pkgs(out_launch),
             parse_pkgs(out_all),
             parse_pkgs(out_dis),
             third_pkgs=parse_pkgs(out_third),
-        )
+        ) if p in shown]
 
     def hide_extra_apps(self) -> dict:
         """Tắt (pm disable-user) mọi app có biểu tượng trừ Chrome + CH Play (+ gói hệ thống); có root thì ẩn luôn biểu tượng Magisk.
@@ -3627,8 +3628,6 @@ class Dev:
         disabled, failed = [], []
         for pkg in self.extra_visible_apps():
             code, out = self._sh(f"pm disable-user --user 0 {pkg}")
-            if (code != 0 or "Failure" in out or "Exception" in out) and self.has_root():
-                code, out = self._root_sh(f"pm disable-user --user 0 {pkg}")    # 19/12 #381: app Samsung khoá (game.gos) chỉ root mới tắt được
             if code == 0 and "Failure" not in out and "Exception" not in out:
                 disabled.append(pkg)
             else:
