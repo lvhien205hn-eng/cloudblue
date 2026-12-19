@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121904 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121906 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4842,6 +4842,26 @@ def real_devobj(sr, model=""):
         return c, (o or "") + (e or "")
     return realphone.Dev(sh, install=inst, model=model, log=print)
 
+_vsync_t = {}
+def real_vsync_fix(sr, rented=False, gap=3600):
+    """19/12 #392: bo trong Box không có tấm nền → Android đói nhịp quét → chạm trễ 0,3–1 giây. Tự cài nhịp 60 Hz (realvsync.py).
+    Máy đang có khách thuê: chỉ đặt sẵn tệp, KHÔNG làm mới phần hiển thị (có hiệu lực từ lần bật máy sau). Không bao giờ ném lỗi."""
+    if time.time() - _vsync_t.get(sr, 0) < gap: return None
+    _vsync_t[sr] = time.time()
+    try:
+        import realvsync
+        def sh(cmd, timeout=30):
+            c, o, e = real_adb(sr, "shell", cmd, timeout=timeout); return c, (o or "") + (e or "")
+        def push(a, b): return real_adb(sr, "push", a, b, timeout=90)
+        r = realvsync.ensure(sh, push, live=not rented, log=lambda m: print(f"[máy thật] {sr}: {m}", flush=True))
+        if not r.get("ok"):
+            print(f"[máy thật] ⚠ {sr}: nhịp quét 60 Hz chưa bật được ({r.get('state')}) — 10 phút nữa thử lại", flush=True)
+            _vsync_t[sr] = time.time() - 3000
+        elif r.get("state") == "cho_lan_bat_may_sau": _vsync_t[sr] = time.time() - 3000      # máy chưa bật xong / đang có khách → 10 phút nữa xem lại
+        return r
+    except Exception as e:
+        print(f"[máy thật] ⚠ {sr}: nhịp quét 60 Hz: {str(e)[:160]}", flush=True); return None
+
 _REAL_ADM = {}
 def _real_admin_rent(d):
     """08/12 (Claude): máy đang thuê mà người thuê là ADMIN (chủ shop thuê thử) → vẫn được tự root / tự làm việc cần làm.
@@ -5861,6 +5881,7 @@ def real_do_prep(d, sr):
     """Chuẩn bị máy lần đầu (hoặc sau khi admin bấm ✅ mà chưa có ảnh gốc) → lưu ảnh gốc → tự kiểm lên ✅ (nếu REAL_AUTO_READY=1) → ngủ đông."""
     dev = real_devobj(sr)
     _real_root(sr, dev)
+    real_vsync_fix(sr, rented=bool(d.get("phone_id")), gap=0)      # 19/12 #392: hết trễ điều khiển TRƯỚC khi chuẩn bị + lên ✅ Sẵn sàng
     try:
         r = dev.prep(launcher_apk=real_launcher_apk(), files_apk=real_files_apk(), sai_apk=real_sai_apk(), gsfid_apk=real_gsfid_apk())
     except TypeError:
@@ -6488,7 +6509,9 @@ def real_auto_tick(seen, devs):
         # 05/12 15:01: cbguard — 10 phút kiểm 1 lần (đúng bản + đang chạy thì chỉ 1 lệnh đọc), kể cả máy đang thuê: không làm gián đoạn khách
         if REAL_GUARD and b.get("baseline") and st in ("new", "ready", "rented", "maint") and time.time() - _rl["guard_t"].get(sr, 0) >= 600:
             _rl["guard_t"][sr] = time.time(); _rl["guard_off"].discard(sr)
-            real_job(sr, "guard", lambda sr=sr: real_devobj(sr).install_guard()); continue
+            def _do_guard(sr=sr, _th=bool(st == "rented" or d.get("phone_id"))):
+                real_devobj(sr).install_guard(); real_vsync_fix(sr, rented=_th)
+            real_job(sr, "guard", _do_guard); continue
         if REAL_AUTO and st == "off" and not d.get("phone_id") and sr not in _rl["guard_off"]:
             _rl["guard_off"].add(sr); _rl["guard_t"].pop(sr, None)
             def _off(sr=sr):

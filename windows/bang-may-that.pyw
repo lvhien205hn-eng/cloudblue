@@ -42,6 +42,7 @@ UPDATE_FILES = (
     ("realphone/real_api.py", "cpapi.py"),
     ("realphone/real_stream.py", "bluestream.py"),
     ("realphone/real_block.py", "real_block.py"),
+    ("realphone/realvsync.py", "realvsync.py"),
     ("realphone/sua-may-that.py", "sua-may-that.py"),
 )
 _vpy = os.path.join(B, "venv", "Scripts", "python.exe")
