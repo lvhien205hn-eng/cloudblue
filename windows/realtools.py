@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121801
+# cb-gen: 2026122001
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -43,6 +43,8 @@ MAGISK_SU_AUTO_ALLOW = 2       # SU_AUTO_ALLOW
 MAGISK_POLICY_ALLOW = 2        # SuPolicy::Allow
 MAGISK_PREFS = "/data/user_de/0/com.topjohnwu.magisk/shared_prefs/com.topjohnwu.magisk_preferences.xml"
 _ROOTALL_SKIP = {"com.topjohnwu.magisk", "vn.cloudblue.launcher"}
+# 20/12r1: công cụ của shop / gói Google tự thêm → không bày trong danh sách chọn app của 🔓 Root
+_ROOT_LIST_HIDE = {"vn.cloudblue.gsfid", "com.aefyr.sai", "com.google.android.safetycore", "com.google.android.verifier", "com.google.android.contactkeys"}
 
 # cbproxy (dựng từ cbproxy/main.go bằng Go 1.24.7)
 CBPX_FILE_X86_64 = ("cbproxy-x86_64", "ec037c9bdd3bce2d432e3de07516e79c")
@@ -437,7 +439,8 @@ def real_rootcfg_get(sh, skip_pkgs=(), all_on: bool = False) -> dict:
                 pk = ln.split(":", 1)[1].strip()
                 if pk:
                     pkg_uids[pk] = 0
-    installed = sorted(pk for pk in pkg_uids if pk not in skip)
+    off = {ln.split(":", 1)[1].strip() for ln in (sh("pm list packages -3 -d", 25) or "").splitlines() if ln.startswith("package:")}
+    installed = sorted(pk for pk in pkg_uids if pk not in skip and pk not in _ROOT_LIST_HIDE and pk not in off)
     uid_to_pkgs = {}
     for pk, uid in pkg_uids.items():
         if uid >= 10000 and pk not in skip:
@@ -1741,7 +1744,7 @@ def real_selftest_run(sh, adb_fn, extra_fns=None, reboot: bool = False, serial: 
 
     # 7. launch / stop / clear (dùng app an toàn hoặc gói thử)
     def _t_launch():
-        o = str(sh("am start -n com.android.settings/.Settings >/dev/null 2>&1 && echo L_OK", 15) or "")
+        o = str(sh("am start -a android.settings.SETTINGS >/dev/null 2>&1 && echo L_OK", 15) or "")
         return ("L_OK" in o), ("mở Settings OK" if "L_OK" in o else o[:100])
 
     def _t_stop():

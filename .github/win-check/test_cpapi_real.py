@@ -119,7 +119,8 @@ def fake_run(cmd, *a, **k):
     if "ro.product.cpu.abi" in s: return _R(b"arm64-v8a\n")
     if "ro.product.model" in s: return _R(b"SM-G973F\n")
     if "pm create-user" in s: return _R(b"LIMIT1 Error: couldn't create User.\nDONE0\n")
-    if "pm list packages -U -3" in s: return _R(b"package:com.roblox.client uid:10123\npackage:com.zing.zalo uid:10124\n")
+    if "pm list packages -3 -d" in s: return _R(b"package:com.microsoft.office.excel\n")      # 20/12r1: app cài kèm đã ẩn
+    if "pm list packages -U -3" in s: return _R(b"package:com.roblox.client uid:10123\npackage:com.zing.zalo uid:10124\npackage:com.microsoft.office.excel uid:10125\n")
     if "pm list packages -U" in s: return _R(b"package:android uid:1000\npackage:com.android.chrome uid:10050\npackage:com.topjohnwu.magisk uid:10099\npackage:vn.cloudblue.launcher uid:10100\npackage:com.roblox.client uid:10123\npackage:com.zing.zalo uid:10124\n")
     if "phonectl.py" in s and "rootcfg" in s and "--get" in s:
         return _R('ROOTCFG {"on":false,"apps":[],"running":true,"selinux":"Permissive","asked":[],"installed":["com.termux"],"online":true,"su":true}\n', 0, "")
@@ -304,7 +305,7 @@ ck("05/12 · E: admin luôn được dùng rootcfg dù settings tắt", c == 200
 
 # rootcfg với admin → 200 GET cùng định dạng + POST bật / tắt Magisk
 c, j = call(REAL + "/rootcfg", tok="t-admin", method="GET")
-ck("rootcfg GET máy thật (admin) → cùng định dạng (on/apps/running/installed/su)", c == 200 and j.get("su") == "magisk" and "com.roblox.client" in (j.get("installed") or []), (c, j))
+ck("rootcfg GET máy thật (admin) → cùng định dạng (on/apps/running/installed/su)", c == 200 and j.get("su") == "magisk" and (j.get("installed") or []) == ["com.roblox.client", "com.zing.zalo"], (c, j))
 RUNS.clear(); c, j = call(REAL + "/rootcfg", tok="t-admin", method="POST", body={"on": True, "apps": ["com.roblox.client"]})
 jr = wait_job(j.get("job", ""), tok="t-admin") if c == 200 else {}
 all_s = "\n".join(" ".join(r) for r in RUNS)

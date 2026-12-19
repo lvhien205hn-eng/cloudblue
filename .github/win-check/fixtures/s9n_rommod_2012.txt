@@ -1,0 +1,156 @@
+## LAUNCH
+28 activities found:
+  Activity #0:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+    com.android.chrome/com.google.android.apps.chrome.Main
+  Activity #1:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+    com.android.settings/.Settings
+  Activity #2:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+    com.android.vending/.AssetBrowserActivity
+  Activity #3:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+    com.google.android.apps.docs/.app.NewMainProxyActivity
+  Activity #4:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+    com.google.android.apps.photos/.home.HomeActivity
+  Activity #5:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+    com.google.android.music/com.android.music.activitymanagement.TopLevelActivity
+  Activity #6:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+    com.google.android.videos/com.google.android.youtube.videos.EntryPoint
+  Activity #7:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+    com.samsung.android.email.provider/com.samsung.android.email.ui.activity.MessageListXL
+  Activity #8:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+    com.samsung.android.oneconnect/.ui.SCMainActivity
+  Activity #9:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+    com.sec.android.app.sbrowser/.SBrowserMainActivity
+  Activity #10:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+    com.sec.android.app.shealth/com.samsung.android.app.shealth.home.HomeMainActivity
+  Activity #11:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.sec.android.app.myfiles/.external.ui.MainActivity
+  Activity #12:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    app.realmoflegends.game/com.unity3d.player.UnityPlayerGameActivity
+  Activity #13:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.aefyr.sai/.ui.activities.MainActivity
+  Activity #14:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.facebook.katana/.LoginActivity
+  Activity #15:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.microsoft.office.excel/com.microsoft.office.apphost.LaunchActivity
+  Activity #16:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.microsoft.office.powerpoint/com.microsoft.office.apphost.LaunchActivity
+  Activity #17:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.microsoft.office.word/com.microsoft.office.apphost.LaunchActivity
+  Activity #18:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.microsoft.skydrive/.MainActivity
+  Activity #19:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.samsung.android.app.notes/.memolist.MemoListActivity
+  Activity #20:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.samsung.android.app.watchmanager/.setupwizard.SetupWizardWelcomeActivity
+  Activity #21:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.samsung.android.galaxy/.MainActivity
+  Activity #22:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.samsung.android.spay/.ui.SpayMainActivity
+  Activity #23:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.samsung.android.voc/.LauncherActivity
+  Activity #24:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.sec.android.app.popupcalculator/.Calculator
+  Activity #25:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.sec.android.app.voicenote/.main.VNMainActivity
+  Activity #26:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.topjohnwu.magisk/.ui.MainActivity
+  Activity #27:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    vn.cloudblue.launcher/.Home
+## THIRD_F
+package:/data/app/vn.cloudblue.gsfid-oLtklkiReybWTrx8rNoOZw==/base.apk=vn.cloudblue.gsfid
+package:/data/app/VoiceNote_5.0/VoiceNote_5.0.apk=com.sec.android.app.voicenote
+package:/data/app/SecEmail_P/SecEmail_P.apk=com.samsung.android.email.provider
+package:/data/app/com.google.android.verifier-XQrn-_9KiQO1Whs-H7nOWQ==/base.apk=com.google.android.verifier
+package:/data/app/Excel_SamsungStub/Excel_SamsungStub.apk=com.microsoft.office.excel
+package:/data/app/vn.cloudblue.launcher-pszlyN5QglvhgZ60W1DYMw==/base.apk=vn.cloudblue.launcher
+package:/data/app/OneDrive_Samsung_v3_Removable/OneDrive_Samsung_v3_Removable.apk=com.microsoft.skydrive
+package:/data/app/GearManager/GearManager.apk=com.samsung.android.app.watchmanager
+package:/data/app/com.aefyr.sai--sxhdLh4GV8oSZsrqCZeRQ==/base.apk=com.aefyr.sai
+package:/data/app/Music2/Music2.apk=com.google.android.music
+package:/data/app/Drive/Drive.apk=com.google.android.apps.docs
+package:/data/app/Word_SamsungStub/Word_SamsungStub.apk=com.microsoft.office.word
+package:/data/app/PowerPoint_SamsungStub/PowerPoint_SamsungStub.apk=com.microsoft.office.powerpoint
+package:/data/app/app.realmoflegends.game-glXnVwS-KAfg76OU49wk5w==/base.apk=app.realmoflegends.game
+package:/data/app/com.google.android.contactkeys-a_hrSOwkSlYMTjYUk1KAlA==/base.apk=com.google.android.contactkeys
+package:/data/app/Videos/Videos.apk=com.google.android.videos
+package:/data/app/com.topjohnwu.magisk-Xpp4whOJaiJ_YiBtaOiMSQ==/base.apk=com.topjohnwu.magisk
+package:/data/app/Photos/Photos.apk=com.google.android.apps.photos
+package:/data/app/SBrowser_11.0_Removable/SBrowser_11.0_Removable.apk=com.sec.android.app.sbrowser
+package:/data/app/Facebook_stub_Removable/Facebook_stub_Removable.apk=com.facebook.katana
+package:/data/app/SamsungDotCom/SamsungDotCom.apk=com.samsung.android.galaxy
+package:/data/app/SamsungConnect/SamsungConnect.apk=com.samsung.android.oneconnect
+package:/data/app/SecCalculator_R/SecCalculator_R.apk=com.sec.android.app.popupcalculator
+package:/data/app/SamsungMembers_Removable/SamsungMembers_Removable.apk=com.samsung.android.voc
+package:/data/app/SHealth6PAR/SHealth6PAR.apk=com.sec.android.app.shealth
+package:/data/app/SamsungPayStub/SamsungPayStub.apk=com.samsung.android.spay
+package:/data/app/Notes33_Removable/Notes33_Removable.apk=com.samsung.android.app.notes
+package:/data/app/com.google.android.safetycore-DRyeSfIFNfqm1XwH_aOthg==/base.apk=com.google.android.safetycore
+## OFF
+package:com.google.android.youtube
+package:com.google.android.googlequicksearchbox
+package:com.samsung.android.calendar
+package:com.samsung.android.aremoji
+package:com.sec.android.app.samsungapps
+package:com.sec.android.app.billing
+package:com.samsung.android.game.gamehome
+package:com.samsung.systemui.bixby2
+package:com.lguplus.appstore
+package:com.samsung.android.sm.devicesecurity
+package:com.samsung.android.bixby.service
+package:com.samsung.android.messaging
+package:com.samsung.android.app.tips
+package:com.sec.android.app.SecSetupWizard
+package:com.google.android.gm
+package:com.samsung.android.bixby.agent
+package:com.google.android.apps.tachyon
+package:com.google.android.setupwizard
+package:com.sec.android.gallery3d
+package:com.lguplus.mobile.cs
+package:com.samsung.android.game.gametools
+package:com.samsung.android.app.contacts
+package:com.google.android.apps.maps
+package:com.sec.android.app.clockpackage
+package:com.samsung.android.ardrawing
+package:com.samsung.android.arzone
+package:com.samsung.android.dialer
+package:com.sec.android.soagent
+package:com.samsung.android.bixby.wakeup
+package:com.samsung.android.samsungpass
+package:com.samsung.android.app.spage
+package:com.sec.android.emergencylauncher
+package:com.samsung.android.visionintelligence
+package:com.samsung.android.livestickers
+package:com.samsung.android.app.dtv.dmb
+package:com.wssyncmldm
+package:com.samsung.android.samsungpassautofill
+package:com.sec.android.app.fm
+package:com.sec.android.app.camera
+package:com.samsung.android.bixby.agent.dummy

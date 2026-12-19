@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121951 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122001 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -1924,7 +1924,9 @@ def apps_get(port):
     if not pk and raw.strip():
         log("apps: pm bận", port, raw[-300:].replace("\n", " | "))
         return 503, {"error": PM_BUSY}
-    return 200, {"apps": sorted(k for k in pk if k != BR_PKG)}
+    off = set(l.split(":", 1)[1].strip() for l in out(shell(port, "pm list packages -3 -d", 30)).splitlines() if l.startswith("package:"))
+    hide = off | getattr(realtools, "_ROOT_LIST_HIDE", set()) | getattr(realtools, "_ROOTALL_SKIP", set())      # 20/12r1: app đã ẩn + công cụ shop → không bày cho khách
+    return 200, {"apps": sorted(k for k in pk if k != BR_PKG and k not in hide)}
 
 
 def clone_counts(port):
@@ -3144,7 +3146,7 @@ def win_move_p(sh, t, sdk, sleep=time.sleep):
     sid, helper = free(), False
     if sid is None:
         wm = f"--windowingMode {WIN_FREEFORM}" if sdk >= 28 else "--stack 2"
-        sh(f"am start {wm} -n com.android.settings/.Settings 2>&1", 20); sleep(1.0); helper = True
+        sh(f"am start {wm} -a android.settings.SETTINGS 2>&1", 20); sleep(1.0); helper = True
         sid = free()
     if sid is None: return None
     sh(f"am stack move-task {int(t['id'])} {int(sid)} true 2>&1", 15)
@@ -3623,7 +3625,7 @@ def win_refit(sh, t, sdk, sleep=time.sleep, dpi=320, geo=None):
     mv, helper = "", False
     if sdk < 29:
         if not [w for w in win_tasks(sh("am stack list 2>&1", 15), sdk) if w["mode"] == "freeform" and w["disp"] == 0 and w["id"] != t["id"]]:
-            sh(f"am start --windowingMode {WIN_FREEFORM} -n com.android.settings/.Settings 2>&1", 20); sleep(1.0); helper = True
+            sh(f"am start --windowingMode {WIN_FREEFORM} -a android.settings.SETTINGS 2>&1", 20); sleep(1.0); helper = True
         sid = next((w["sid"] for w in win_tasks(sh("am stack list 2>&1", 15), sdk) if w["mode"] == "freeform" and w["disp"] == 0 and w["id"] != t["id"]), None)
         if sid is not None: mv = f"am stack move-task $id {int(sid)} true >/dev/null 2>&1; "
     sh(f"am force-stop --user {u} {pkg} 2>&1", 15); sleep(0.4)
