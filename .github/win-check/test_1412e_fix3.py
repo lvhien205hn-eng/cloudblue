@@ -149,16 +149,15 @@ rp = load_mod("realphone_1412e", "windows", "realphone.py")
 rt = load_mod("realtools_1412e", "windows", "realtools.py")
 
 ck("realphone GUARD_VER == '14.12e' + có hide_root_apps trong cbguard.sh",
-   rp.GUARD_VER in ("14.12e", "14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "15.12r1", "19.12r5") and "hide_root_apps" in rp.guard_script(85, "SM-G973F"))
+   rp.GUARD_VER in ("14.12e", "14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "15.12r1", "19.12r5", "19.12r7") and "hide_root_apps" in rp.guard_script(85, "SM-G973F"))
 
 ips = rp.integrity_props_script()
-ck("integrity_props_script: che đủ verifiedbootstate=green, vbmeta.device_state=locked, flash.locked=1, warranty_bit=0, oem_unlock_allowed=0",
+ck("integrity_props_script: che đủ verifiedbootstate=green, vbmeta.device_state=locked, flash.locked=1, warranty_bit=0",
    all(x in ips for x in (
        "resetprop -n ro.boot.verifiedbootstate green",
        "resetprop -n ro.boot.vbmeta.device_state locked",
        "resetprop -n ro.boot.flash.locked 1",
        "resetprop -n ro.boot.warranty_bit 0",
-       "resetprop -n sys.oem_unlock_allowed 0",
    )))
 
 dl_cmds = rp.build_zygisk_denylist_cmds(["com.realm.legends", "com.topjohnwu.magisk", "com.google.android.gms"], unhide_pkgs=["com.termux"], pif_installed=True)
@@ -260,7 +259,7 @@ cp_real_src = rd("realphone", "real_api.py")
 ck("cpapi có /pif trong REAL_ACTS + /gfix gọi real_integrity_apply · cai-may-that có nút 🛡 Ẩn root & Play Integrity · sua-tat-ca 14/12e",
    '"pif"' in cp_real_src and 'if act == "pif":' in cp_real_src and "real_integrity_apply(" in cp_real_src
    and "def act_integrity(" in cm_src and "Ẩn root & Play Integrity" in cm_src
-   and re.search(r'^VER = "(?:14/12[e-z]|15/12[a-z]|17/12[a-z]|19/12[a-z])"', sua_src, re.M) is not None and any(f'GUARD_VER = "{g}"' in sua_real_src for g in ("14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "19.12r5")))
+   and re.search(r'^VER = "(?:14/12[e-z]|15/12[a-z]|17/12[a-z]|19/12[a-z])"', sua_src, re.M) is not None and any(f'GUARD_VER = "{g}"' in sua_real_src for g in ("14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "19.12r5", "19.12r7")))
 
 total = OK + FAIL
 print(f"\n{OK}/{total} pass ({FAIL} lỗi)")

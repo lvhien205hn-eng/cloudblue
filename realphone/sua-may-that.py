@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121905 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121951 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        17/12r16 — 🔄 #245/#247/#253/#256/#258 Tự làm mới CH Play 3 lượt (+2 phút / +1 giờ / +6 giờ) sau khi admin tick Đã đăng ký mã GSF (máy rảnh chạy job rgfix, máy đang thuê chạy kèm rblock và bỏ qua khi khách đang mở CH Play) · real_api gsfclean hỗ trợ force=true khi admin xác nhận · UI admin thêm nút 🌐 Đăng ký, cột Tự làm mới, nút ✅ Đánh dấu tất cả đã đăng ký
 #        17/12r15 — 🔑 #245/#247/#241 Máy thật giữ mã GSF qua mỗi lượt thuê (không pm clear GSF) + app đọc GSF vn.cloudblue.gsfid tự tải/tự cài (khớp sha256) + báo info.gsf · gfix không cài PIF · 🛡 tắt gỡ lỗi không dây, khoá Shizuku/LADB/aShell/Brevent/droidrun, lọc trợ năng (real_block.scan_sec)
+#        19/12r7 — 🔓 #399 hết « Custom binary blocked by OEM Lock »: cbguard không đặt lệnh cấm khôi phục gốc trên ROM gốc Samsung nữa (Android thấy lệnh đó là tự tắt
+#                 « Mở khoá OEM » → khởi động lại là máy chết), gỡ lệnh cũ, chặn khởi động lại khi « Mở khoá OEM » đang tắt (máy thật; KHÔNG đụng cloud phone).
 #        19/12r5 — ⚡ #390 máy trong Box không có pin nên báo pin −20 °C giả, Samsung bóp CPU còn 65 % → điều khiển trễ: cbguard tự gỡ ghìm (chỉ khi pin báo số giả + CPU < 75 °C)
 #        19/12r4 — 🏷 #388 tên máy S9 hết trùng « 7ece » · bảng máy chủ ghi rõ máy chỉ cài / chưa lên web + nút ⬆ Đưa lên web
 #        19/12r3 — ☀ #386 đang có người xem máy thật thì không tự tắt màn / cho ngủ; màn lỡ tắt thì tự bật lại
@@ -435,7 +437,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "19/12r5"
+VER = "19/12r7"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -464,7 +466,7 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
          ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r14"', "cloudphoned"),    # 17/12r14 · Box P30 LAN + hiệu chỉnh số khe box theo đèn/USB + gợi ý cứu USB/OTG
-         ("windows/realphone.py", "realphone.py", 'GUARD_VER = "19.12r5"', "cloudphoned"),  # 17/12r1 · vòng đời máy thật + SAI APK installer + chẩn đoán sâu root/model box
+         ("windows/realphone.py", "realphone.py", 'GUARD_VER = "19.12r7"', "cloudphoned"),  # 17/12r1 · vòng đời máy thật + SAI APK installer + chẩn đoán sâu root/model box
          ("windows/realtools.py", "realtools.py", "def real_rootcfg_get(", "cpapi"),       # 17/12r1 · công cụ máy thật + selftest + probe + real_sh_validate
          ("windows/remake.py", "remake.py", "def is_real_phone_row(", None),               # 14/12j · phân tách máy thật khi kiểm làm mới máy khách
          ("windows/bang-may-that.pyw", "bang-may-that.pyw", 'LAN_VER = "17/12r1"', None),   # 17/12r1 · bảng điều khiển máy chủ máy thật (+ cột Khe + dòng tổng Box)
@@ -488,7 +490,7 @@ MUST = {"cpapi.py": ("def real_stock_suggest_one(", "def real_stock_restore_api(
         "maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
         "reallan.py": ("def list_unified(", "def scan_and_connect(", "def resolve_target(", "def enable_phone_lan_adb(", "def probe_phone_net(", "def ensure_phone_lan(", "def diagnose_box_p30(", "def disconnect_lan_targets(", "def resolve_box_slots(", "def connect_lan_target(", "def usb_slot_order(", "def collect_usb_topo(", "def usb_slots_from_calib(", "def usb_calib_infer("),
         "real_block.py": ("def scan_sec(", "def normalize_cfg(", "def check_package(", "def inspect_apk_file(", "def scan_and_remove(", "def apply_private_dns(", "def keep_and_reenable_apps(", "def parse_top_pkg(", "def guard_decide("),
-        "realphone.py": ("def read_gsf(", "def ensure_gsfid(", "def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity(", "def _remove_accounts_ui(", "def parse_account_auth_pkgs(", "def pif_prop_fetch(", "def hide_magisk_manager(", "def ensure_apk_installer(", "APK_INSTALLER_KEEP", "def sai_apk_fetch(", "def root_supported_hw(", "def parse_cmdline_hw(", "def zygisk_assistant_fetch(", "def magisk_apk_fetch(", "def game_stability_cmds(", "def game_anticheat_hardening_cmds(", "def parse_deep_diag(", "def tricky_store_fetch("),
+        "realphone.py": ("def oem_reboot_block(", "def read_gsf(", "def ensure_gsfid(", "def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity(", "def _remove_accounts_ui(", "def parse_account_auth_pkgs(", "def pif_prop_fetch(", "def hide_magisk_manager(", "def ensure_apk_installer(", "APK_INSTALLER_KEEP", "def sai_apk_fetch(", "def root_supported_hw(", "def parse_cmdline_hw(", "def zygisk_assistant_fetch(", "def magisk_apk_fetch(", "def game_stability_cmds(", "def game_anticheat_hardening_cmds(", "def parse_deep_diag(", "def tricky_store_fetch("),
         "realtools.py": ("def suggest_stock_firmware(", "def verify_stock_package(", "def real_stock_restore_one(", "def real_rootcfg_get(", "def real_px_apply(", "def real_busy_set(", "def real_req_take_all(", "def real_req_take_ex(", "def real_integrity_apply(", "def real_az_all(", "def real_root_force_now(", "def real_deep_diag(", "def real_sh_validate(", "def real_selftest_run(", "def real_probe_run(", "def real_cert_state(", "def real_lan_persist_diag(", "def real_locate_run("),
         "remake.py": ("def is_real_phone_row(",),
         "bang-may-that.pyw": ("def act_show_stock_fw(", "def adb_devices(", "def _build_lan_tab(", "def act_update_software(", "def act_integrity_all(", "--post-update"),

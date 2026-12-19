@@ -79,7 +79,7 @@ ck("2. model_root_via_recovery nhận SM-G973F, SM_G973F và Armor-33-Pro trên 
 ips = rp.integrity_props_script()
 gsh = rp.guard_script(85, "SM_G973F")
 ck("3a. GUARD_VER == '14.12k+' & cb_integrity.sh che đủ bootloader, Knox, S10 recovery, debuggable, secure, selinux, compact",
-   rp.GUARD_VER in ("14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "19.12r5")
+   rp.GUARD_VER in ("14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "19.12r5", "19.12r7")
    and (("cb_integrity 14.12k" in ips or "cb_integrity 14.12o" in ips or "cb_integrity 15.12r1" in ips) or ("cb_integrity 14.12o" in ips or "cb_integrity 15.12r1" in ips))
    and all(x in ips for x in (
        "resetprop -n ro.boot.verifiedbootstate green",
