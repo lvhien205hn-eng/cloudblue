@@ -1156,7 +1156,7 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     UDC (máy cũ không có thì tắt-bật sys.usb.config). 4 lần đầu mỗi 60 giây, sau đó 10 phút / lần (cục sạc thường / PC tắt hẳn).
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "15.12r1"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "19.12r5"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
@@ -1282,6 +1282,20 @@ cap() {
   fi
   return 0
 }
+cold_cap() {
+  # 19.12r5 (#390): bo trong Box khong co pin -> cam bien bao pin -20 do C -> dich vu nhiet Samsung tuong may dong bang,
+  # bop CPU con 1170/1794 MHz -> dieu khien tre. Chi go khi nhiet do pin la SO GIA (<= -10 do) va CPU dang mat (< 75 do).
+  cl=$R/sys/power/cpufreq_max_limit; bt=; cm=; ct=; cx=
+  [ -f $cl ] && read bt < $R/sys/class/power_supply/battery/temp 2>/dev/null
+  [ -n "$bt" ] && [ "$bt" -le -100 ] 2>/dev/null || return 0
+  read cm < $cl 2>/dev/null; read cx _z < $R/sys/power/cpufreq_table 2>/dev/null
+  [ "$cm" -gt 0 ] 2>/dev/null && [ "$cx" -gt "$cm" ] 2>/dev/null || return 0
+  read ct < $R/sys/class/thermal/thermal_zone0/temp 2>/dev/null
+  [ "$ct" -lt 75000 ] 2>/dev/null || return 0
+  echo $cx > $cl 2>/dev/null
+  [ -n "$CCL" ] || { CCL=1; lg "pin bao ${bt} (so gia, bo khong co pin) -> go ghim CPU $cm -> $cx"; }
+}
+CCL=
 keep_adb() {
   case "$(getprop sys.usb.config)" in *adb*) return 0 ;; esac
   [ "$(settings get global development_settings_enabled)" = "1" ] || settings put global development_settings_enabled 1
@@ -1421,6 +1435,7 @@ while true; do
       if [ -z "$w" ] || ! grep -q cbguard /proc/$w/cmdline 2>/dev/null; then lg "tien trinh canh tat nguon da dung -> chay lai"; start_watch; fi
     fi
   fi
+  [ $((n % 10)) -eq 0 ] && cold_cap
   if [ $((n % 600)) -eq 0 ]; then
     hide_root_apps; keep_game_stab
   fi

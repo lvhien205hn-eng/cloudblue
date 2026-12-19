@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121904 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121905 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        17/12r16 — 🔄 #245/#247/#253/#256/#258 Tự làm mới CH Play 3 lượt (+2 phút / +1 giờ / +6 giờ) sau khi admin tick Đã đăng ký mã GSF (máy rảnh chạy job rgfix, máy đang thuê chạy kèm rblock và bỏ qua khi khách đang mở CH Play) · real_api gsfclean hỗ trợ force=true khi admin xác nhận · UI admin thêm nút 🌐 Đăng ký, cột Tự làm mới, nút ✅ Đánh dấu tất cả đã đăng ký
 #        17/12r15 — 🔑 #245/#247/#241 Máy thật giữ mã GSF qua mỗi lượt thuê (không pm clear GSF) + app đọc GSF vn.cloudblue.gsfid tự tải/tự cài (khớp sha256) + báo info.gsf · gfix không cài PIF · 🛡 tắt gỡ lỗi không dây, khoá Shizuku/LADB/aShell/Brevent/droidrun, lọc trợ năng (real_block.scan_sec)
+#        19/12r5 — ⚡ #390 máy trong Box không có pin nên báo pin −20 °C giả, Samsung bóp CPU còn 65 % → điều khiển trễ: cbguard tự gỡ ghìm (chỉ khi pin báo số giả + CPU < 75 °C)
 #        19/12r4 — 🏷 #388 tên máy S9 hết trùng « 7ece » · bảng máy chủ ghi rõ máy chỉ cài / chưa lên web + nút ⬆ Đưa lên web
 #        19/12r3 — ☀ #386 đang có người xem máy thật thì không tự tắt màn / cho ngủ; màn lỡ tắt thì tự bật lại
 #        19/12r2 — 🔁 #385 box cắm từ máy chủ khác sang: tự nhận về kho, tự chuẩn bị (không có khách, máy chủ cũ không thấy ≥ 3 phút)
@@ -434,7 +435,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "19/12r4"
+VER = "19/12r5"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -463,7 +464,7 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
          ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r14"', "cloudphoned"),    # 17/12r14 · Box P30 LAN + hiệu chỉnh số khe box theo đèn/USB + gợi ý cứu USB/OTG
-         ("windows/realphone.py", "realphone.py", 'GUARD_VER = "15.12r1"', "cloudphoned"),  # 17/12r1 · vòng đời máy thật + SAI APK installer + chẩn đoán sâu root/model box
+         ("windows/realphone.py", "realphone.py", 'GUARD_VER = "19.12r5"', "cloudphoned"),  # 17/12r1 · vòng đời máy thật + SAI APK installer + chẩn đoán sâu root/model box
          ("windows/realtools.py", "realtools.py", "def real_rootcfg_get(", "cpapi"),       # 17/12r1 · công cụ máy thật + selftest + probe + real_sh_validate
          ("windows/remake.py", "remake.py", "def is_real_phone_row(", None),               # 14/12j · phân tách máy thật khi kiểm làm mới máy khách
          ("windows/bang-may-that.pyw", "bang-may-that.pyw", 'LAN_VER = "17/12r1"', None),   # 17/12r1 · bảng điều khiển máy chủ máy thật (+ cột Khe + dòng tổng Box)
