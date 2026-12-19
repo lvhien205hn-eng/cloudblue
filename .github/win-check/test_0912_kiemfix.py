@@ -104,13 +104,13 @@ rep = rp.verify_report({"extra_visible": ["com.google.android.apps.photos", "com
                         "home": "vn.cloudblue.launcher/.Home", "lock": "swipe"})
 ck("verify báo app thừa + biểu tượng Magisk", any("app hiện ngoài Chrome + CH Play" in x for x in rep["issues"])
    and any("biểu tượng Magisk" in x for x in rep["issues"]))
-ck("09/12c: giữ biểu tượng Magisk (không ẩn, bật lại nếu bị ẩn)", rp.HIDE_ICON == () and "com.topjohnwu.magisk/.ui.MainActivity" in rp.SHOW_ICON
+ck("20/12r1: ẩn biểu tượng Magisk (root ở Công cụ), không tắt gói", rp.SHOW_ICON == () and "com.topjohnwu.magisk/.ui.MainActivity" in rp.HIDE_ICON
    and "com.topjohnwu.magisk" in rp.NEVER_TOUCH)
 _qa = "    com.android.chrome/com.google.android.apps.chrome.Main\n    com.android.settings/.Settings\n    com.kt.wificm/.tab.FragmentTabs\n    com.topjohnwu.magisk/.ui.MainActivity\n    com.sec.android.app.wifi.dummy/.X\n"
 _cs = rp.parse_launcher_comps(_qa)
 ck("09/12d: đọc đủ 5 biểu tượng", len(_cs) == 5)
-ck("09/12d: chỉ ẩn biểu tượng app mạng (KT WiFi), không đụng Cài đặt/Magisk/Chrome",
-   rp.plan_icon_hide(_cs) == ["com.kt.wificm/.tab.FragmentTabs", "com.sec.android.app.wifi.dummy/.X"])
+ck("20/12r1: ẩn biểu tượng KT WiFi + Cài đặt + Magisk, không đụng Chrome",
+   rp.plan_icon_hide(_cs) == [c for c in _cs if not c.startswith("com.android.chrome/")])
 ck("cách sửa: tự ẩn app", rp.issue_fix("còn 2 app hiện ngoài Chrome + CH Play: a, b")["auto"] is True)
 
 

@@ -276,6 +276,8 @@ jobs:
         run: python3 .github/win-check/test_1912e_4g.py
       - name: "20/12a — giảm ping: đường nhanh không bị bỏ oan 30 phút / 6 giờ (web + Android)"
         run: python3 .github/win-check/test_2012a_ping.py
+      - name: "20/12r1 — máy thật chỉ hiện CH Play + Chrome, root ở mục Công cụ"
+        run: python3 .github/win-check/test_2012b_an_app.py
       - name: "17/12f — #248 bàn phím Termux"
         run: python3 .github/win-check/test_1712kb248.py
       - name: "18/12 — Khôi phục ROM gốc + khoá bootloader (KHÔNG root) cho 1 bo máy thật đang rảnh (suggest_stock_firmware · verify_stock_package · real-stock-restore · Admin ROM gốc cần nạp)"

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121951
+# cb-gen: 2026122001
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -98,10 +98,14 @@ APK_RESTORE_CANDS = (
 
 # 05/12 (Claude): chỉ ẩn BIỂU TƯỢNG (tắt đúng 1 activity, cần root) — app vẫn chạy ngầm. Magisk: khách mở ra tắt quyền root của shell
 # là máy không tự xoá sạch được nữa. Mở lại khi cần: adb shell su -c 'pm enable com.topjohnwu.magisk/.ui.MainActivity'
-# 09/12c (chủ 05:00 "chỉ để app Magisk + CH Play + Chrome"): KHÔNG ẩn Magisk nữa — để khách thấy công cụ root.
-# Root vẫn khoá như cũ (root_access chỉ ADB + tự từ chối app) để khách không tắt được quyền dọn máy.
-HIDE_ICON = ()
-SHOW_ICON = ("com.topjohnwu.magisk/.ui.MainActivity",)   # máy đã bị ẩn từ bản 05/12 → bật lại biểu tượng
+# 20/12r1 (chủ 05:00 "ẩn hết tất cả, chỉ giữ CH Play và Chrome, root thì ở mục Công cụ"): ẩn lại Magisk (thay 09/12c) + Cài đặt + Files + SAI.
+# Root của khách: web / app › Công cụ › 🔓 Root → realtools.real_rootcfg_set ghi thẳng quyền vào Magisk, không cần mở app Magisk.
+HIDE_ICON = ("com.topjohnwu.magisk/.ui.MainActivity",)
+SHOW_ICON = ()
+ICONS_OFF_F = "/data/adb/cb_icons_off"                   # sổ biểu tượng đã ẩn trên máy → 🚫 Tắt hẳn máy (unlock_home) bật lại đúng những cái này
+
+ICON_KEEP = {"com.android.chrome", "com.android.vending"}                        # 20/12r1: 2 biểu tượng duy nhất khách thấy (+ app khách tự cài)
+ICON_TOOLS = {"com.topjohnwu.magisk", SAI_PKG, "com.google.android.apps.nbu.files"}   # công cụ shop cài qua adb (nằm trong -3) → vẫn ẩn biểu tượng
 
 # Gói tuyệt đối không tắt / không gỡ (tên chính xác)
 NEVER_TOUCH = KEEP_VISIBLE | {
@@ -421,18 +425,33 @@ def parse_launcher_comps(out: str) -> list:
     return comps
 
 
-def plan_icon_hide(comps) -> list:
-    """09/12d (chủ 05:00 "chỉ để Magisk + CH Play + Chrome"): app có biểu tượng mà KHÔNG được tắt cả gói
-    chỉ vì tên chứa từ khoá mạng (vd com.kt.wificm — KT WiFi Manager) → chỉ ẩn BIỂU TƯỢNG (cần root), app vẫn chạy.
-    Gói trong NEVER_TOUCH chính xác (Cài đặt, Magisk, CloudBlue…) hoặc tiền tố cấm → không đụng."""
+def plan_icon_hide(comps, third_pkgs=()) -> list:
+    """20/12r1: mọi biểu tượng còn lại ngoài Chrome + CH Play thuộc gói KHÔNG được tắt (Cài đặt, Magisk, Files, SAI, bàn phím, KT WiFi…)
+    → chỉ ẩn BIỂU TƯỢNG (cần root), app vẫn chạy. Không đụng CloudBlue, màn chính gốc và app / game trong `third_pkgs` (khách, chủ shop cài)."""
+    third = set(third_pkgs or ())
     out = []
     for c in comps or ():
         pkg = c.split("/", 1)[0]
-        if pkg in NEVER_TOUCH or pkg.startswith(NEVER_TOUCH_PREFIXES):
+        if pkg in ICON_KEEP or pkg in STOCK_HOMES or pkg.startswith("vn.cloudblue."):
             continue
-        if any(kw in pkg.lower() for kw in NEVER_TOUCH_KEYWORDS):
+        if pkg in ICON_TOOLS or (pkg not in third and is_never_touch(pkg)):
             out.append(c)
     return out
+
+
+_PRELOAD_RE = re.compile(r"^package:/data/app/([^/~]+)/([^/]+)\.apk=([A-Za-z0-9_.]+)$")
+
+
+def parse_preload_pkgs(out: str) -> list:
+    """20/12r1: app nhà máy Samsung cài kèm (Excel, OneDrive, Samsung Pay…) cũng nằm trong `pm list packages -3` như app khách.
+    Phân biệt bằng chỗ để tệp (`pm list packages -3 -f`): nhà máy = /data/app/SecCalculator_R/SecCalculator_R.apk;
+    app cài sau (CH Play, adb, tải APK) luôn = /data/app/<gói>-<mã ngẫu nhiên>/base.apk → không bao giờ bị tính nhầm."""
+    pk = set()
+    for ln in (out or "").splitlines():
+        m = _PRELOAD_RE.match(ln.strip())
+        if m and m.group(2) != "base" and not m.group(1).startswith(m.group(3) + "-"):
+            pk.add(m.group(3))
+    return sorted(pk)
 
 
 def parse_pkgs(out: str) -> list:
@@ -2899,7 +2918,7 @@ def verify_report(state: dict) -> dict:
     vis = list(st.get("extra_visible") or ())
     if vis:
         preview = ", ".join(vis[:5]) + ("..." if len(vis) > 5 else "")
-        issues.append(f"còn {len(vis)} app hiện ngoài Chrome + CH Play + Magisk: {preview}")
+        issues.append(f"còn {len(vis)} app hiện ngoài Chrome + CH Play: {preview}")
     if st.get("magisk_icon"):
         issues.append("còn biểu tượng Magisk trên máy (khách mở được)")
 
@@ -2977,7 +2996,7 @@ def verify_report(state: dict) -> dict:
 
 # 09/12 (chủ 04:37 "thêm cách fix"): mỗi lỗi của « Kiểm & Sẵn sàng » → cách sửa + công cụ tự sửa được không
 _FIX_RULES = (
-    (r"app hiện ngoài Chrome|biểu tượng Magisk", "Công cụ tự tắt (ẩn) mọi app trừ Chrome + CH Play + Magisk — không gỡ, bật lại được.", True),
+    (r"app hiện ngoài Chrome|biểu tượng Magisk", "Công cụ tự tắt (ẩn) mọi app trừ Chrome + CH Play — không gỡ, bật lại được.", True),
     (r"^còn \d+ app lạ", "Bấm 🧹 Xoá sạch trên web (📱 Máy thật) hoặc gỡ app đó trên máy.", False),
     (r"tài khoản trên máy|danh sách tài khoản", "Trên điện thoại: Cài đặt › Tài khoản › xoá hết tài khoản (Google, Samsung…).", False),
     (r"còn khoá bảo mật", "Trên điện thoại: Cài đặt › Màn hình khoá › Kiểu khoá màn hình → « Không » (phải nhập mã cũ).", False),
@@ -3654,24 +3673,35 @@ class Dev:
         self._sh(f"am broadcast -a vn.cloudblue.launcher.CFG -n '{LAUNCHER_PKG}/.Home$Cfg' --es cb_lang vi --ei cb_bg 0")
 
     def extra_visible_apps(self) -> list:
-        """09/12 (chủ 04:49 "dọn tất cả app chỉ giữ Chrome và CH Play"): app HỆ THỐNG còn biểu tượng trên máy mà chưa tắt (trừ Chrome, CH Play,
-        CloudBlue Home, gói hệ thống không được đụng và 17/12r2 · #210: KHÔNG BAO GIỜ tắt app bên thứ ba trong `pm list packages -3`)."""
+        """09/12 (chủ 04:49 "dọn tất cả app chỉ giữ Chrome và CH Play"): app HỆ THỐNG + app nhà máy cài kèm còn biểu tượng trên máy mà chưa tắt
+        (trừ Chrome, CH Play, CloudBlue Home, gói hệ thống không được đụng và 17/12r2 · #210: KHÔNG BAO GIỜ tắt app khách / chủ shop cài)."""
+        third = self._third_keep()
+        if third is None:
+            return []
         _, out_launch = self._sh(
             "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER"
         )
         _, out_all = self._sh("pm list packages")
         _, out_dis = self._sh("pm list packages -d")
-        _, out_third = self._sh("pm list packages -3")
         shown = set(parse_launcher_pkgs(out_launch))             # 19/12 #381: chỉ tính app CÓ biểu tượng (game.gos không có, Samsung tự bật lại hoài → báo oan)
         return [p for p in plan_disable(
             parse_launcher_pkgs(out_launch),
             parse_pkgs(out_all),
             parse_pkgs(out_dis),
-            third_pkgs=parse_pkgs(out_third),
+            third_pkgs=third,
         ) if p in shown]
 
+    def _third_keep(self):
+        """20/12r1: app khách / chủ shop cài (`pm list packages -3` trừ app nhà máy cài kèm) — không bao giờ tắt / ẩn.
+        Đọc hỏng (adb chập chờn) → None: nơi gọi phải bỏ qua lượt này, không được coi là « không có app khách »."""
+        c1, o1 = self._sh("pm list packages -3")
+        if c1 != 0:
+            return None
+        _, o2 = self._sh("pm list packages -3 -f")
+        return sorted(set(parse_pkgs(o1)) - set(parse_preload_pkgs(o2)))
+
     def hide_extra_apps(self) -> dict:
-        """Tắt (pm disable-user) mọi app có biểu tượng trừ Chrome + CH Play (+ gói hệ thống); có root thì ẩn luôn biểu tượng Magisk.
+        """Tắt (pm disable-user) mọi app có biểu tượng trừ Chrome + CH Play (+ gói hệ thống); có root thì ẩn luôn biểu tượng Magisk, Cài đặt, Files, SAI.
         Không gỡ, không xoá dữ liệu — bật lại được bằng pm enable. Trả {disabled, hidden_icons, failed}."""
         disabled, failed = [], []
         for pkg in self.extra_visible_apps():
@@ -3681,36 +3711,50 @@ class Dev:
             else:
                 failed.append(pkg)
                 self.log(f"[realphone] không tắt được {pkg}: {out.strip()[:80]}")
-        hidden_icons = []
-        if self.has_root():
-            _, out_all = self._sh("pm list packages")
-            all_pkgs = parse_pkgs(out_all)
-            for comp in HIDE_ICON:
-                if comp.split("/", 1)[0] not in all_pkgs:
-                    continue
-                code, out = self._sh(f"su -c 'pm disable {comp}'", timeout=20)
-                if code == 0 and "disabled" in out.lower() and "exception" not in out.lower():
-                    hidden_icons.append(comp)
-                else:
-                    self.log(f"[realphone] không ẩn được biểu tượng {comp}: {out.strip()[:80]}")
         shown = self.show_icons()
-        hidden_icons += self.hide_keyword_icons()
+        hidden_icons = self.hide_icons()
         self.ensure_apk_installer()
         return {"disabled": disabled, "hidden_icons": hidden_icons, "shown_icons": shown, "failed": failed}
 
-    def hide_keyword_icons(self) -> list:
-        """09/12d: ẩn biểu tượng app mạng/nhà mạng không được tắt gói (vd KT WiFi Manager). Cần root; không root → bỏ qua."""
+    def hide_icons(self) -> list:
+        """09/12d + 20/12r1: ẩn BIỂU TƯỢNG của app không được tắt cả gói (Magisk, Cài đặt, Files, SAI, KT WiFi Manager…). Cần root; không root → bỏ qua.
+        Cài đặt: ẩn xong mà lệnh mở Cài đặt của Android không chạy nữa (đời máy dùng chung 1 cửa) → bật lại ngay."""
         if not self.has_root():
+            return []
+        third = self._third_keep()
+        if third is None:
             return []
         _, out = self._sh("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")
         done = []
-        for comp in plan_icon_hide(parse_launcher_comps(out)):
-            code, o = self._sh(f"su -c 'pm disable {comp}'", timeout=20)
-            if code == 0 and "disabled" in o.lower() and "exception" not in o.lower():
-                done.append(comp)
-            else:
+        for comp in plan_icon_hide(parse_launcher_comps(out), third):
+            c_sh = comp.replace("$", "\\$")
+            code, o = self._sh(f"su -c 'pm disable {c_sh}'", timeout=20)
+            if not (code == 0 and "disabled" in o.lower() and "exception" not in o.lower()):
                 self.log(f"[realphone] không ẩn được biểu tượng {comp}: {o.strip()[:80]}")
+                continue
+            if comp.startswith("com.android.settings/"):
+                _, rs = self._sh("cmd package resolve-activity --brief -a android.settings.SETTINGS")
+                if "com.android.settings/" not in rs:
+                    self._sh(f"su -c 'pm enable {c_sh}'", timeout=20)
+                    self.log("[realphone] máy này ẩn biểu tượng Cài đặt thì mất luôn lối vào Cài đặt → giữ lại")
+                    continue
+            done.append(comp)
+        if done:
+            names = " ".join(c.replace("$", "\\$") for c in done)
+            self._sh(f"su -c 'for c in {names}; do echo $c >> {ICONS_OFF_F}; done'", timeout=15)
         return done
+
+    def restore_icons(self) -> int:
+        """20/12r1: bật lại mọi biểu tượng hide_icons đã ẩn (admin TẮT HẲN máy / đem máy đi). Cần root."""
+        if not self.has_root():
+            return 0
+        _, out = self._sh(f"su -c 'cat {ICONS_OFF_F} 2>/dev/null'", timeout=15)
+        comps = parse_launcher_comps(out)
+        for comp in comps:
+            self._sh("su -c 'pm enable " + comp.replace("$", "\\$") + "'", timeout=20)
+        if comps:
+            self._sh(f"su -c 'rm -f {ICONS_OFF_F}'", timeout=15)
+        return len(comps)
 
     def show_icons(self) -> list:
         """09/12c: bật lại biểu tượng Magisk (bản 05/12 từng ẩn). Cần root; máy không có Magisk / không root → bỏ qua."""
@@ -3820,6 +3864,7 @@ class Dev:
         for p in STOCK_HOMES[:4]:
             if p in dis:
                 self._sh(f"pm enable {p}")
+        self.restore_icons()
         return True
 
     def remove_guard(self) -> bool:
@@ -4092,17 +4137,17 @@ class Dev:
             self.launcher_cfg()
             self.lock_home()                    # 08/12: khoá cứng — tắt màn chính gốc, khách không thoát ra được
 
-        # 3. Tắt app thừa theo plan_disable (17/12r2 · #210: truyền third_pkgs từ pm list packages -3 để KHÔNG tắt game/app bên thứ ba)
+        # 3. Tắt app thừa theo plan_disable (17/12r2 · #210: KHÔNG tắt game/app khách, chủ shop cài · 20/12r1: app nhà máy cài kèm thì có tắt)
         _, out_launch = self._sh(
             "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER"
         )
         _, out_dis = self._sh("pm list packages -d")
-        _, out_third = self._sh("pm list packages -3")
-        todo = plan_disable(
+        third = self._third_keep()
+        todo = [] if third is None else plan_disable(
             parse_launcher_pkgs(out_launch),
             all_pkgs,
             parse_pkgs(out_dis),
-            third_pkgs=parse_pkgs(out_third),
+            third_pkgs=third,
         )
         disabled = []
         for pkg in todo:
@@ -4112,20 +4157,9 @@ class Dev:
             else:
                 self.log(f"[realphone] không tắt được {pkg}: {out.strip()[:80]}")
 
-        # 3b. 05/12 (Claude): ẩn biểu tượng Magisk + B0 khoá Magisk chỉ ADB / tự từ chối (cần root; không có root thì bỏ qua)
-        hidden_icons = []
+        # 3b. 05/12 (Claude) + 20/12r1: ẩn biểu tượng Magisk, Cài đặt, Files, SAI… + B0 khoá Magisk chỉ ADB / tự từ chối (cần root; không có root thì bỏ qua)
         rooted = self.has_root()
-        todo_icons = [c for c in HIDE_ICON if c.split("/", 1)[0] in all_pkgs]
-        if todo_icons and rooted:
-            for comp in todo_icons:
-                code, out = self._sh(f"su -c 'pm disable {comp}'", timeout=20)
-                if code == 0 and "disabled" in out.lower() and "exception" not in out.lower():
-                    hidden_icons.append(comp)
-                else:
-                    self.log(f"[realphone] không ẩn được biểu tượng {comp}: {out.strip()[:80]}")
-        if rooted:
-            self.show_icons()                     # 09/12c: giữ biểu tượng Magisk cho khách
-            hidden_icons += self.hide_keyword_icons()   # 09/12d: KT WiFi Manager… chỉ ẩn biểu tượng
+        hidden_icons = self.hide_icons() if rooted else []
         magisk_locked = False
         guard = False
         if rooted:

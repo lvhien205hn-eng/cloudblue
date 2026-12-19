@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121952 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122001 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -5766,6 +5766,8 @@ def real_bg_once_mark(sr, t_now=None):
         os.replace(REAL_BG_ONCE_F + ".tmp", REAL_BG_ONCE_F)
     except OSError: pass
 
+REAL_ICONS_S = 1800                                            # 20/12r1: 30 phút / lần soát lại app thừa trên máy trong kho
+
 def _real_home_lock(sr, bg=False, rented=False):
     """08/12 (Claude): khoá màn chính CloudBlue (realphone.py cũ chưa có lock_home → chỉ đặt lại màn chính như trước).
        09/12n: bg=True (máy trong kho, không ai thuê) → kèm đặt ảnh nền CloudBlue (REAL_BG_S giây / lần).
@@ -5791,6 +5793,13 @@ def _real_home_lock(sr, bg=False, rented=False):
                 if rented: real_bg_once_mark(sr)
                 print(f"[máy thật] 🖼 {sr}: đặt ảnh nền CloudBlue (" + ("máy đang thuê — 1 lần" if rented else "máy trong kho, không ai thuê") + ")")
             except Exception as e: print(f"[máy thật] lỗi đặt ảnh nền {sr}: {e!r}")
+        if bg and hasattr(dv, "hide_icons") and time.time() - _rl.setdefault("icons_t", {}).get(sr, 0) >= REAL_ICONS_S:
+            _rl["icons_t"][sr] = time.time()                      # 20/12r1: máy trong kho chỉ được hiện CH Play + Chrome (+ app chủ shop cài)
+            try:
+                off = [p for p in dv.extra_visible_apps() if dv._sh(f"pm disable-user --user 0 {p}")[0] == 0]
+                ic = dv.hide_icons()
+                if off or ic: print(f"[máy thật] 🙈 {sr}: ẩn thêm {len(off)} app + {len(ic)} biểu tượng — chỉ còn CH Play + Chrome")
+            except Exception as e: print(f"[máy thật] lỗi ẩn app thừa {sr}: {e!r}")
         return r
     real_adb(sr, "shell", f"cmd package set-home-activity {getattr(realphone, 'LAUNCHER_HOME', 'vn.cloudblue.launcher/.Home')}", timeout=20)
 

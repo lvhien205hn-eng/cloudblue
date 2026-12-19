@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121721 — SỐ ĐỜI của file (chỉ tăng).
+# cb-gen: 2026122001 — SỐ ĐỜI của file (chỉ tăng).
 """
 17/12r1 · C1 · realphone/real_block.py — Chặn ứng dụng trên MÁY THẬT (CHỈ máy thật, KHÔNG dùng cho Cloud Phone).
 
@@ -1275,7 +1275,13 @@ def keep_and_reenable_apps(
                 "failed": [],
             }
         dis_pkgs = set(_parse_pkg_lines(od))
-        dis_third = sorted(p for p in third_pkgs if p in dis_pkgs)
+        preload = set()                                                    # 20/12r1: app nhà máy cài kèm (Excel, OneDrive…) là đồ công cụ cố ý ẩn → không bật lại
+        try:
+            import realphone as _rp
+            preload = set(_rp.parse_preload_pkgs(_run_sh(sh, "pm list packages -3 -f 2>/dev/null", 20)[1]))
+        except Exception:
+            pass
+        dis_third = sorted(p for p in third_pkgs if p in dis_pkgs and p not in preload)
         state = load_block_state(state_path) if state_path else {}
         st_rec = state.get(sr) if sr else {}
         st_lower = {str(k).strip().lower() for k in (st_rec or {}).keys()}
