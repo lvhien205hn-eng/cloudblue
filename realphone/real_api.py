@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121801 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121951 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -1005,6 +1005,9 @@ def real_reboot_run(
     # 05/12: S10 chỉ có root (Magisk) khi khởi động qua recovery → "reboot recovery" (khởi động thường là mất root)
     mdl = _out(_sh(port, "getprop ro.product.model", 10))
     via_rec = bool(re.match(r"^(?:SM-)?G97[0357]", mdl, re.I))
+    _obl = getattr(globals().get("realphone"), "oem_reboot_block", None)   # 19/12r7 · #399
+    _omsg = _obl(lambda c: _out(_sh(port, c, 15))) if _obl else ""
+    if _omsg: raise RuntimeError(_omsg)
     r = _adb(port, ["reboot", "recovery"] if via_rec else ["reboot"], timeout=30)
     if _rc(r):
         raise RuntimeError("Không khởi động lại được: " + _out(r)[-200:])

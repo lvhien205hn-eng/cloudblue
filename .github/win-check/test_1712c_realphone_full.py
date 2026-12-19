@@ -477,7 +477,7 @@ spec = importlib.util.spec_from_file_location("sua_mt_1712r1", os.path.join(ROOT
 sm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sm)
 ck("SUA1. sua-may-that.py VER >= '17/12r1' và có realphone/real_block.py trong FILES + MUST + NEW_WITH",
-   sm.VER in ("17/12r1", "17/12r2", "17/12r3", "17/12r4", "17/12r5", "17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5")
+   sm.VER in ("17/12r1", "17/12r2", "17/12r3", "17/12r4", "17/12r5", "17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7")
    and any(gp == "realphone/real_block.py" for gp, *_ in sm.FILES)
    and "real_block.py" in sm.MUST
    and "real_block.py" in sm.NEW_WITH)

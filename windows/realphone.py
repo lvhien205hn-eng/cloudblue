@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121901
+# cb-gen: 2026121951
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -693,6 +693,38 @@ def parse_sdcard_ls(top_out: str, sub_out: str = "") -> list:
     return leftovers
 
 
+# 19/12r7 · #399: « Custom binary blocked by OEM Lock ». Android (OemLockService) hễ thấy lệnh cấm no_factory_reset là TẮT LUÔN « Mở khoá OEM »
+# trong phân vùng persistent → máy ROM gốc Samsung đã root khởi động lại lần sau bị bộ nạp chặn, phải nạp lại ROM. cbguard từng đặt lệnh này
+# cho mọi máy từ 05/12. Từ nay: máy ROM gốc Samsung KHÔNG đặt (và gỡ lệnh cũ); bo ROM AOSP của Box vẫn chặn khôi phục gốc như trước.
+OEM_STATE_SH = (
+    "echo OFP=$(getprop ro.build.fingerprint); echo OHW=$(getprop ro.hardware)$(getprop ro.board.platform); "
+    "su -c 'p=$(getprop ro.frp.pst); [ -e \"$p\" ] && echo OBIT=$(tail -c 1 \"$p\" | od -An -tu1)'"
+)
+OEM_REBOOT_MSG = ("Máy đang TẮT « Mở khoá OEM » — khởi động lại lúc này sẽ bị chặn (Custom binary blocked by OEM Lock). "
+                  "Mở máy, vào Cài đặt › Tuỳ chọn nhà phát triển, bật lại « Mở khoá OEM » rồi mới khởi động lại.")
+
+
+def parse_oem_state(out: str) -> dict:
+    """Hàm thuần: {stock: ROM gốc Samsung?, s9: đời Exynos 9810?, bit: 1 | 0 | None = không đọc được}."""
+    kv = {}
+    for ln in (out or "").splitlines():
+        k, sep, v = ln.strip().partition("=")
+        if sep and k in ("OFP", "OHW", "OBIT"):
+            kv[k] = v.strip()
+    bit = kv.get("OBIT", "")
+    return {"stock": kv.get("OFP", "").lower().startswith("samsung/"), "s9": "9810" in kv.get("OHW", ""),
+            "bit": int(bit) if bit in ("0", "1") else None}
+
+
+def oem_reboot_block(run) -> str:
+    """run(lệnh shell) → chữ trả về. Trả câu cảnh báo nếu khởi động lại sẽ làm máy bị khoá, '' nếu an toàn / không đọc được."""
+    try:
+        st = parse_oem_state(run(OEM_STATE_SH))
+    except Exception:
+        return ""
+    return OEM_REBOOT_MSG if st["stock"] and st["s9"] and st["bit"] == 0 else ""
+
+
 def model_root_via_recovery(model: str, board: str = "") -> bool:
     """True cho dòng Galaxy S10 (SM-G970*, G973*, G975*, G977* kể cả dạng SM_G973F từ adb devices -l hoặc phần cứng Exynos 9820 / beyond* khi Box P30 đổi tên model) chỉ có root khi khởi động qua recovery."""
     m = (model or "").strip().replace("_", "-")
@@ -1149,14 +1181,14 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     Tắt vì quá nóng / hết pin (lý do có "thermal" / "battery") thì KHÔNG đổi (bảo vệ phần cứng). S10: khởi động lại qua recovery (giữ root).
 #   · CPU + GPU tối đa PERF_PCT % (mặc định 85) — ghi lại mỗi 30 giây (Samsung hay tự nâng lại); khách không có root (Magisk chỉ ADB) nên không ép xung được.
 #   · khách tắt Gỡ lỗi USB / Tuỳ chọn nhà phát triển → tự bật lại (máy chủ không mất máy).
-#   · user restriction no_factory_reset: chặn khôi phục cài đặt gốc trong Cài đặt (mất root + Gỡ lỗi USB = máy chết với cửa hàng).
+#   · user restriction no_factory_reset: chặn khôi phục cài đặt gốc — CHỈ bo ROM AOSP của Box; ROM gốc Samsung thì KHÔNG (xem OEM_STATE_SH, #399).
 #   · 06/12a TỰ NỐI LẠI USB (tin chủ shop 06/12 04:39): máy chủ (PC) sập / khởi động lại → cáp vẫn có điện nhưng điện thoại KHÔNG
 #     nối lại dữ liệu (S10 thật: 04:14 có điện, USB_STATE đứng ở DISCONNECTED 26 phút tới khi rút cáp cắm lại). Có điện từ máy tính
 #     (power_supply/usb/online=1) mà cổng USB chưa 'configured' liên tục ≥ 60 giây → ghi disconnect / connect vào soft_connect của
 #     UDC (máy cũ không có thì tắt-bật sys.usb.config). 4 lần đầu mỗi 60 giây, sau đó 10 phút / lần (cục sạc thường / PC tắt hẳn).
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "19.12r5"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "19.12r7"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
@@ -1382,7 +1414,6 @@ hide_root_apps() {
     [ "$(getprop ro.vendor.boot.warranty_bit)" = "0" ] || resetprop -n ro.vendor.boot.warranty_bit 0 2>/dev/null
     [ "$(getprop ro.vendor.warranty_bit)" = "0" ] || resetprop -n ro.vendor.warranty_bit 0 2>/dev/null
     [ "$(getprop ro.is_ever_orange)" = "0" ] || resetprop -n ro.is_ever_orange 0 2>/dev/null
-    [ "$(getprop sys.oem_unlock_allowed)" = "0" ] || resetprop -n sys.oem_unlock_allowed 0 2>/dev/null
     [ "$(getprop ro.debuggable)" = "0" ] || resetprop -n ro.debuggable 0 2>/dev/null
     [ "$(getprop ro.force.debuggable)" = "0" ] || resetprop -n ro.force.debuggable 0 2>/dev/null
     [ "$(getprop ro.secure)" = "1" ] || resetprop -n ro.secure 1 2>/dev/null
@@ -1584,8 +1615,6 @@ resetprop -n ro.vendor.warranty_bit 0 2>/dev/null
 resetprop -n ro.boot.kg.bit 00 2>/dev/null
 resetprop -n ro.boot.em.status 0x0 2>/dev/null
 resetprop -n ro.is_ever_orange 0 2>/dev/null
-resetprop -n sys.oem_unlock_allowed 0 2>/dev/null
-resetprop -n ro.oem_unlock_supported 0 2>/dev/null
 resetprop -n ro.debuggable 0 2>/dev/null
 resetprop -n ro.force.debuggable 0 2>/dev/null
 resetprop -n ro.secure 1 2>/dev/null
@@ -3552,7 +3581,11 @@ class Dev:
             f"rm -f {GUARD_PID} {GUARD_WPID}; setsid sh {GUARD_DEV} </dev/null >/dev/null 2>&1 &'",
             timeout=20,
         )
-        self._sh("su -c 'pm set-user-restriction no_factory_reset 1'", timeout=20)
+        oem = parse_oem_state(self._sh(OEM_STATE_SH, timeout=20)[1])
+        # 19/12r7 · #399: ROM gốc Samsung mà đặt lệnh cấm này là Android tắt « Mở khoá OEM » → lần khởi động sau máy chết. Gỡ luôn lệnh cũ.
+        self._sh(f"su -c 'pm set-user-restriction no_factory_reset {0 if oem['stock'] else 1}'", timeout=20)
+        if oem["stock"] and oem["s9"] and oem["bit"] == 0:
+            self.log("[realphone] ⚠ " + OEM_REBOOT_MSG)
         for _ in range(6):
             if self.guard_status()["alive"]:
                 return True

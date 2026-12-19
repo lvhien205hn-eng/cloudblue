@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121904 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121951 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -5847,6 +5847,15 @@ def _real_wait_boot(sr, max_s=600):
         time.sleep(10)
     return False
 
+def _real_oem_block(sr, d=None):
+    """19/12r7 · #399: máy ROM gốc Samsung đang tắt « Mở khoá OEM » → KHÔNG khởi động lại (bộ nạp sẽ chặn, phải nạp lại ROM). True = đã chặn + ghi chú."""
+    f = getattr(realphone, "oem_reboot_block", None)
+    msg = f(lambda c: real_adb(sr, "shell", c, timeout=15)[1] or "") if f else ""
+    if not msg: return False
+    print(f"[máy thật] ⛔ {(d or {}).get('label') or sr}: {msg}")
+    if d and d.get("id"): _real_set(d["id"], {"note": "⛔ " + msg})
+    return True
+
 def _real_root(sr, dev):
     """S10: root chỉ có khi khởi động qua recovery → chưa có magiskd thì 'reboot recovery' 1 lần rồi chờ."""
     try:
@@ -5907,7 +5916,9 @@ def real_do_pif(d, sr):
         res = _rt.real_integrity_apply(sh_r, push_fn=push_r, home=HOME, install_pif=True, clear_gms=(not is_cust_rent))
         msg = res.get("msg") or ("OK" if res.get("ok") else "lỗi ẩn root")
         print(f"[máy thật] 🛡 {lb}: {msg}")
-        if res.get("needs_reboot") and res.get("ok") and not is_cust_rent:
+        if res.get("needs_reboot") and res.get("ok") and not is_cust_rent and _real_oem_block(sr, d):
+            pass                                                          # 19/12r7 · #399: « Mở khoá OEM » đang tắt → không khởi động lại
+        elif res.get("needs_reboot") and res.get("ok") and not is_cust_rent:
             rec_rb = bool(res.get("recovery_reboot")) or (realphone and realphone.model_root_via_recovery(d.get("model") or ""))
             print(f"[máy thật] ♻ {lb}: khởi động lại" + (" qua Recovery (S10)" if rec_rb else "") + " để kích hoạt Zygisk & PlayIntegrityFork…")
             if rec_rb:
@@ -5961,6 +5972,7 @@ def real_do_wipe(d):
     rooted = _real_root(sr, dev)
     seen_via = (real_list().get(sr) or {}).get("via") or "usb"
     allow_rb = bool(rooted or seen_via != "lan")   # 15/12d · #190: máy chưa root chạy thuần LAN không tự reboot (sẽ đóng cổng ADB 5555)
+    if allow_rb and _real_oem_block(sr, d): allow_rb = False          # 19/12r7 · #399
     try:
         r = dev.soft_wipe(base, keep=REAL_KEEP, shop_ssid=base.get("wifi_ssid") or None, allow_reboot=allow_rb)
     except TypeError:

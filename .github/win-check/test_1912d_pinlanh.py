@@ -34,5 +34,5 @@ ck("CPU nóng 80 °C → để Samsung hạ xung", run(-200, 1170000, 80000) == 
 ck("không bị ghìm → không đụng", run(-200, 1794000, 44000) == ("1794000", 0))
 ck("máy không có mục ghìm (không phải Exynos) → không lỗi", run(-200, None, 44000) == (None, 0))
 ck("máy không có cảm biến pin → không lỗi, không đụng", run(None, 1170000, 44000) == ("1170000", 0))
-ck("bản cbguard mới + cập nhật viên đòi đúng bản", rp.GUARD_VER == "19.12r5" and 'GUARD_VER = "19.12r5"' in open(os.path.join(R, "realphone", "sua-may-that.py"), encoding="utf-8").read())
+ck("bản cbguard mới + cập nhật viên đòi đúng bản", rp.GUARD_VER == "19.12r7" and 'GUARD_VER = "19.12r7"' in open(os.path.join(R, "realphone", "sua-may-that.py"), encoding="utf-8").read())
 print("Tổng kết 19/12r5:", "ĐẠT HẾT" if not bad else f"{len(bad)} LỖI"); sys.exit(1 if bad else 0)
