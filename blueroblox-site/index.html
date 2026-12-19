@@ -4010,7 +4010,9 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
       <div class="subpane" data-sub="set" hidden><div id="vma-set"></div></div>
     </div>
     <div class="dbody" id="pane-px" hidden><div id="pxa"><div class="hint">Đang tải…</div></div></div>
-    <div class="dbody" id="pane-real" hidden><div id="rla"><div class="hint">Đang tải…</div></div></div>
+    <div class="dbody" id="pane-real" hidden><div id="rla"><div class="hint">Đang tải…</div></div>
+      <div id="rl-srv" hidden><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 10px"><h3 style="margin:0">🖥️ Máy chủ máy thật</h3><span class="hint" id="rl-nodesum"></span><button class="btn ghost sm" type="button" id="rl-nodes-reload" style="margin-left:auto">Làm mới</button></div>
+      <div class="nodes" id="rl-nodes"><div class="empty">Đang tải…</div></div></div></div>
     <div class="dbody" id="pane-biz" hidden>
       <div class="note">Dùng chung dữ liệu với phần mềm desktop (cùng cloud). Nhập ở đây hiện bên phần mềm & ngược lại. <b>Chỉ admin thấy.</b></div>
       <div class="tabs" id="biz-tabs" style="padding:0;border:0;overflow-x:auto">
@@ -12198,9 +12200,9 @@ function crashMeaning(code) {
   return isFinite(v) && CRASH_MEANING[v] ? CRASH_MEANING[v] : "lỗi hệ thống";
 }
 /* 23/11f: bản phần mềm máy chủ đang chạy (metrics.sw do cloudphoned báo) — máy chủ nào chưa lên bản mới nhất trong dàn thì ghi rõ */
-function nodeSwNewest() {
+function nodeSwNewest(real) {                            // #351: máy chủ phone thật có kênh cập nhật riêng → chỉ so với cùng loại
   let best = null;
-  for (const n of NODES) { const s = n.metrics && n.metrics.sw; if (s && s.ver && s.upd && s.at && nAge(n) <= 3 && (!best || +s.at > +best.at)) best = s; }
+  for (const n of NODES) { if (real != null && nodeIsReal(n) !== real) continue; const s = n.metrics && n.metrics.sw; if (s && s.ver && s.upd && s.at && nAge(n) <= 3 && (!best || +s.at > +best.at)) best = s; }
   return best;
 }
 function nodeSw(m, newest) {
@@ -12544,20 +12546,28 @@ function capTipC(m, capC) {
   const r = Array.isArray(m.cpu_rule) ? m.cpu_rule : null, t = +m.cpu_threads;
   return "CPU đã cấp cho máy khách — đạt trần là ngừng nhận máy mới" + (r && t > 0 && +r[0] > 0 ? `. Trần = nhỏ hơn của ${+r[0]} nhân (CAP_CPU) và ${t} luồng × ${+r[1]} − ${+r[2]} = ${Math.round(t * +r[1] - +r[2])} → ${Math.round(capC)} nhân` : "");
 }
+/* 19/12 · #351: máy chủ cài phone thật (EMU=none / kênh real — cùng luật _is_real_node_row ở real_daemon.py) nằm ở tab Máy thật › 🖥️ Máy chủ,
+   không lẫn với máy chủ điện thoại đám mây. Máy chủ mới báo về là tự vào đúng chỗ. */
+function nodeIsReal(n) {
+  const sw = (n && n.metrics && n.metrics.sw) || {};
+  return String((n && n.engine) || "").trim().toLowerCase() === "none" || String(sw.channel || "").trim().toLowerCase() === "real";
+}
+function nodeBoxOn(type, fn) { for (const id of ["cpa-nodes", "rl-nodes"]) { const b = $(id); if (b) b.addEventListener(type, fn); } }
 function renderNodes() {
   const box = $("cpa-nodes"); if (!box) return;
-  const SL = srvLink(), have = new Set(NODES.map(n => n.id));
+  const CL = NODES.filter(n => !nodeIsReal(n)), RLN = NODES.filter(nodeIsReal);
+  const SL = srvLink(), have = new Set(NODES.map(n => n.id)); RLN.forEach(n => NSEL.delete(n.id));
   SRVM.forEach(m => have.add("srv:" + srvS(m.id, 64)));
   for (const set of [NSEL, NOPEN]) for (const id of [...set]) if (!have.has(id)) set.delete(id);
   for (const [id, j] of [...NJOB]) if (!have.has(id) || (j.st !== "run" && Date.now() - j.at > 15 * 60000)) NJOB.delete(id);
-  if (!NODES.length && !SL.rest.length) { box.innerHTML = `<div class="empty">Chưa có máy chủ nào gửi báo cáo. Cập nhật cloudphoned.py trên server rồi khởi động lại dịch vụ.</div>`; $("cpa-nodesum").textContent = ""; nodeBulkBar(); return; }
-  let tr = 0, ar = 0, tc = 0, ac = 0, ph = 0; const swNew = nodeSwNewest();
-  box.innerHTML = NODES.map(n => {
+  let tr = 0, ar = 0, tc = 0, ac = 0, ph = 0; const swCl = nodeSwNewest(false), swRl = nodeSwNewest(true);
+  const card = n => {
+    const real = nodeIsReal(n), swNew = real ? swRl : swCl, rlc = real && typeof window.rlNodeCnt === "function" ? window.rlNodeCnt(n.id) : null;   // rlc: {all, rent} máy thật trong kho của máy chủ này
     const m = n.metrics || {}, age = nAge(n), off = age > 3, lim = n.limit_pct || 85;
     const capC = m.cap_cpu_full != null && +m.cap_cpu_full > 0 ? +m.cap_cpu_full : 0;   // trần bán nhân THẬT (máy chủ bản 13/11 trở đi báo) — đạt là ngừng nhận
     const capR = m.cap_ram_full != null ? +m.cap_ram_full : +n.cap_ram, stopR = m.full_pct != null && +m.full_pct < 100 ? +m.full_pct : 0;   // SQL v33: sức chứa thật · mức ngừng
-    const full = +n.alloc_ram >= +n.cap_ram - 1 || +n.alloc_cpu >= +n.cap_cpu - 1;
-    if (!off && n.enabled) { tr += +n.ram_total; ar += +n.alloc_ram; tc += +n.cpu_total; ac += +n.alloc_cpu; ph += +n.phones || 0; }
+    const full = !real && (+n.alloc_ram >= +n.cap_ram - 1 || +n.alloc_cpu >= +n.cap_cpu - 1);
+    if (!real && !off && n.enabled) { tr += +n.ram_total; ar += +n.alloc_ram; tc += +n.cpu_total; ac += +n.alloc_cpu; ph += +n.phones || 0; }
     const hotLim = m.gpu_hot_c != null ? +m.gpu_hot_c : 88;
     const g = (m.gpus || []).map(x => { const sk = gpuStuck(x), ht = gpuHot(x, hotLim);
       const tHtml = x.temp != null ? (ht ? ` · <b style="color:var(--bad)">🔥 ${Math.round(x.temp)}°C</b>` : ` · ${x.temp}°C`) : "";
@@ -12571,22 +12581,22 @@ function renderNodes() {
     const cpuStop = m.cpu_busy_pct || 85, ramStop = m.ram_busy_pct || 85, dskStop = m.disk_busy_pct || 90;
     return `<div class="node${full ? " full" : ""}${off ? " off" : ""}${sel ? " sel" : ""}${open ? " open" : ""}" data-node="${nid}">
       <div class="nhd">
-        <label class="nsel" title="Tick để chỉnh nhiều máy chủ cùng lúc"><input type="checkbox" data-nsel="${nid}"${sel ? " checked" : ""} aria-label="Chọn máy chủ ${esc(n.name)}"></label>
+        ${real ? "" : `<label class="nsel" title="Tick để chỉnh nhiều máy chủ cùng lúc"><input type="checkbox" data-nsel="${nid}"${sel ? " checked" : ""} aria-label="Chọn máy chủ ${esc(n.name)}"></label>`}
         <div class="nh"><b>${esc(n.name)}</b><span class="hint">${nid}</span>
           <span class="pill ${off ? "bad" : !n.enabled ? "wt" : full ? "bad" : "ok"}">${off ? "Mất kết nối " + Math.round(age) + " phút" : !n.enabled ? nodePausePill(n, m) : full ? (m.cpu_busy ? "CPU nóng " + Math.round(m.cpu_avg5) + "%" : nStop(m).includes("cpu1") ? "1 CPU nóng " + Math.round(+m.cpu_hot5 || 0) + "%" : m.ram_busy ? "RAM đầy " + Math.round(m.ram_pct) + "%" : m.disk_busy ? "Ổ cứng sắp đầy" : nStop(m).includes("gpu_stuck") ? "Card kẹt xung" : (nStop(m).includes("gpu_hot") || m.gpu_hot) ? "Card nóng " + nodeHotTemp(m) + "°C" : m.gpu_busy ? "VGA quá tải " + Math.round(m.gpu_avg5) + "%" : m.vram_busy ? "VRAM đầy " + Math.round(m.vram_avg5) + "%" : nStop(m).includes("rstorm") ? "Máy khách khởi động lại liên tục" : nStop(m).includes("crash24") ? "Sập nhiều lần 24h" : nStop(m).includes("crash") ? "Vừa sập — đang hồi phục" : nStop(m).includes("wave") ? "Đang bật lại các máy" : nStop(m).includes("sick") ? "Máy mới không lên" : nStop(m).includes("boot") ? "Đang tạo máy mới" : nStop(m).includes("vms") ? "Đủ số máy" : "Đầy" + (m.fill_pct != null ? " " + Math.round(m.fill_pct) + "%" : "")) : "Đang chạy" + (m.fill_pct != null ? " · " + Math.round(m.fill_pct) + "%" : "")}</span></div>
-        <div class="nmeta">${nodeClash(n, m, off)}${nodePauseRow(n)}${nodeStopRow(n, m, off)}${nodeRelay(m, off)}${nodeRoutes(m, off)}${nodeRs(m, off)}${nodeEmu(n, m)}${nodeSw(m, swNew).replace("<span>Phần mềm máy chủ</span>", "<span>Phần mềm</span>")}${revRow(n)}${L ? srvCtlRow(L) : ""}${job ? nodeJobRow(job) : ""}${mvRow(n)}</div>
+        <div class="nmeta">${nodeClash(n, m, off)}${nodePauseRow(n)}${nodeStopRow(n, m, off)}${nodeRelay(m, off)}${nodeRoutes(m, off)}${nodeRs(m, off)}${real ? "" : nodeEmu(n, m)}${nodeSw(m, swNew).replace("<span>Phần mềm máy chủ</span>", "<span>Phần mềm</span>")}${revRow(n)}${L ? srvCtlRow(L) : ""}${job ? nodeJobRow(job) : ""}${mvRow(n)}</div>
       </div>
       <div class="nc cpu">
         ${nRow("CPU thật" + cpuHw(m), (m.cpu_pct ?? "?") + "%", m.cpu_pct, 0, cpuTip(m))}
         ${cpuEach(m)}
         ${cpuFair(m)}
         ${m.cpu_over ? nRow(`TB 5 phút · ngừng nhận ≥ ${cpuStop}%`, (m.cpu_avg5 ?? "?") + "%", m.cpu_avg5, cpuStop, `CPU thật trung bình 5 phút — ngừng nhận máy mới khi ≥ ${cpuStop}%`) : ""}
-        ${capC ? nRow("Đã bán cho khách · đạt trần là ngừng", `${+n.alloc_cpu}/${Math.round(capC)} nhân`, +n.alloc_cpu / capC * 100, 100, capTipC(m, capC), 90)
+        ${real ? "" : capC ? nRow("Đã bán cho khách · đạt trần là ngừng", `${+n.alloc_cpu}/${Math.round(capC)} nhân`, +n.alloc_cpu / capC * 100, 100, capTipC(m, capC), 90)
         : nRow(m.cpu_over ? `Đã cấp · dùng chung ×${m.cpu_over}` : "Đã cấp cho khách", m.cpu_over ? `${+n.alloc_cpu}/${Math.round(+n.cpu_total * m.cpu_over)} nhân ảo` : `${+n.alloc_cpu}/${+n.cpu_total} luồng`, +n.alloc_cpu / (+n.cpu_total * (m.cpu_over || 1)) * 100, m.cpu_over ? 100 : lim, "CPU đã cấp cho máy khách")}
       </div>
       <div class="nc ram">
         ${nRow("RAM chính (thật)", `${m.ram_used ?? "?"}/${+n.ram_total} GB`, (m.ram_used || 0) / +n.ram_total * 100, 0, "RAM chính (RAM thật cắm trên máy) đang dùng")}
-        ${nRow(m.ram_over > 1 ? `Đã cấp chung ×${m.ram_over} · ngừng khi ${stopR ? "đạt " + stopR + "% hoặc " : ""}RAM thật ≥ ${ramStop}%` : m.ram_over ? `Đã bán cho khách · ngừng khi ${stopR ? "đạt " + stopR + "% hoặc " : ""}RAM chính ≥ ${ramStop}%` : "Đã bán cho khách", m.ram_over ? `${+n.alloc_ram}/${Math.round(capR)} GB` : `${+n.alloc_ram}/${+n.ram_total} GB`, m.ram_over ? +n.alloc_ram / Math.max(1, capR) * 100 : +n.alloc_ram / +n.ram_total * 100, m.ram_over ? stopR || 100 : lim, "RAM đã cấp cho máy khách" + (m.ram_over > 1 ? ` (dùng chung ×${m.ram_over})` : m.ram_over ? " — bán theo RAM CHÍNH còn trống thật, không bán vượt, không tính RAM ảo" + ramRule(m, n) : ""), 90)}
+        ${real ? "" : nRow(m.ram_over > 1 ? `Đã cấp chung ×${m.ram_over} · ngừng khi ${stopR ? "đạt " + stopR + "% hoặc " : ""}RAM thật ≥ ${ramStop}%` : m.ram_over ? `Đã bán cho khách · ngừng khi ${stopR ? "đạt " + stopR + "% hoặc " : ""}RAM chính ≥ ${ramStop}%` : "Đã bán cho khách", m.ram_over ? `${+n.alloc_ram}/${Math.round(capR)} GB` : `${+n.alloc_ram}/${+n.ram_total} GB`, m.ram_over ? +n.alloc_ram / Math.max(1, capR) * 100 : +n.alloc_ram / +n.ram_total * 100, m.ram_over ? stopR || 100 : lim, "RAM đã cấp cho máy khách" + (m.ram_over > 1 ? ` (dùng chung ×${m.ram_over})` : m.ram_over ? " — bán theo RAM CHÍNH còn trống thật, không bán vượt, không tính RAM ảo" + ramRule(m, n) : ""), 90)}
         ${m.swap_total != null ? `<div class="nr" title="RAM ảo = tệp hoán đổi của Windows. Máy chủ bán máy theo RAM chính, KHÔNG tính RAM ảo; Windows chỉ dùng nhiều RAM ảo khi RAM chính gần đầy."><span>RAM ảo · chỉ dùng khi RAM chính đầy</span><em>${m.swap_used ?? "?"}/${m.swap_total} GB</em></div>` : ""}
         ${m.sleeping > 0 && m.sleep_gb != null ? `<div class="nr" title="Khách mở máy ngủ là máy bật lại → phần RAM này không bán cho máy mới. Giữ bằng RAM thật 1 máy đang chạy dùng${m.ram_over > 1 ? " ÷ " + m.ram_over + " (dùng chung)" : ""}."><span>💤 ${m.sleeping} máy ngủ giữ chỗ (${m.sleep_pct}% RAM cấp)</span><em>${m.sleep_gb}/${m.sleep_full_gb} GB</em></div>` : ""}
       </div>
@@ -12598,7 +12608,7 @@ function renderNodes() {
       </div>
       <div class="nc dsk">
         ${d ? nRow(`Ổ cứng chung · ngừng nhận ≥ ${dskStop}%`, `${d.used}/${d.total} GB`, d.used / d.total * 100, dskStop, `Ổ cứng dùng chung cho mọi máy khách — ngừng nhận máy mới khi ≥ ${dskStop}%`) : ""}
-        <div class="nf"><span>📱 ${n.phones || 0} máy${m.running != null ? " (" + m.running + " đang chạy)" : ""}</span>
+        <div class="nf"><span>📱 ${real ? (rlc ? `${rlc.all} máy thật · ${rlc.rent} đang có khách` : "máy thật") : `${n.phones || 0} máy${m.running != null ? " (" + m.running + " đang chạy)" : ""}`}</span>
           ${m.cpu_temp ? `<span>🌡️ CPU ${Math.round(m.cpu_temp)}°C</span>` : ""}${m.load ? `<span>Tải ${m.load[0]}</span>` : ""}${m.uptime_h != null ? `<span>Bật ${m.uptime_h >= 48 ? Math.round(m.uptime_h / 24) + " ngày" : m.uptime_h + " giờ"}</span>` : ""}${m.crash && +m.crash.n72 > 0 ? `<span${+m.crash.n24 >= 2 ? ' style="color:var(--bad);font-weight:700"' : ""} title="${esc("Nhật ký Windows System (Kernel-Power 41 / BugCheck 1001 / 6008)" + (m.crash.last ? " · gần nhất " + m.crash.last : "") + (Array.isArray(m.crash.codes) && m.crash.codes.length ? " · mã " + m.crash.codes.map(c => c + " (" + crashMeaning(c) + ")").join(", ") : " · mã 0 (" + crashMeaning(0) + ")"))}">⚡ Tắt ngang ${Math.round(+m.crash.n24 || 0)}/24h · ${Math.round(+m.crash.n72)}/3 ngày</span>` : ""}
           <span>Cập nhật ${age < 1 ? "vừa xong" : Math.round(age) + " phút trước"}</span>${nodeWarn(m)}</div>
       </div>
@@ -12616,17 +12626,24 @@ function renderNodes() {
         ${off ? `<button class="btn danger sm" data-ndel="${nid}">Xoá</button>` : ""}
       </div>
     </div>`;
-  }).join("") + SL.rest.map(srvRow).join("");
+  };
+  const rb = $("rl-nodes");
+  if (rb) {
+    rb.innerHTML = RLN.map(card).join("") || `<div class="empty">Chưa có máy chủ máy thật nào báo về. Máy cài ISO / bảng « Máy thật » sẽ tự hiện ở đây.</div>`;
+    const on = RLN.filter(n => nAge(n) <= 3).length; $("rl-nodesum").textContent = RLN.length ? `${RLN.length} máy chủ · ${on} đang kết nối` : "";
+  }
+  if (!CL.length && !SL.rest.length) { box.innerHTML = `<div class="empty">Chưa có máy chủ nào gửi báo cáo. Cập nhật cloudphoned.py trên server rồi khởi động lại dịch vụ.</div>`; $("cpa-nodesum").textContent = ""; nodeBulkBar(); return; }
+  box.innerHTML = CL.map(card).join("") + SL.rest.map(srvRow).join("");
   const m0 = revMon(0);
-  $("cpa-nodesum").textContent = `${NODES.length} server · cấp RAM ${ar}/${Math.round(tr)}GB · CPU ${ac}/${tc} luồng · ${ph} máy khách` + (SL.rest.length ? ` · ${SL.rest.length} máy chủ mới đang cài` : "")
+  $("cpa-nodesum").textContent = `${CL.length} server · cấp RAM ${ar}/${Math.round(tr)}GB · CPU ${ac}/${tc} luồng · ${ph} máy khách` + (SL.rest.length ? ` · ${SL.rest.length} máy chủ mới đang cài` : "") + (RLN.length ? ` · ${RLN.length} máy chủ phone thật ở tab Máy thật` : "")
     + (m0 ? ` · 💰 ${revLabel(m0)}: ${vnd(revAmt(m0, null))}` + (revCash(m0, null) != null ? ` · 💵 đã thu: ${vnd(revCash(m0, null))}` : "") : NREV_OFF ? " · 💰 doanh thu: chạy SQL v54 để bật" : "");
   nodeBulkBar(); cfBtn(); rtcBtn();
 }
 /* thanh trên đầu danh sách: chọn tất cả + ô "⚙ Cài đặt cho N máy đã chọn" */
 function nodeBulkBar() {
   const bar = $("cpa-nbulk"); if (!bar) return;
-  const list = NODES.filter(n => NSEL.has(n.id)), k = list.length, all = k > 0 && k === NODES.length, dis = NBULK_BUSY ? " disabled" : "";
-  bar.hidden = !NODES.length;
+  const cl = NODES.filter(n => !nodeIsReal(n)), list = cl.filter(n => NSEL.has(n.id)), k = list.length, all = k > 0 && k === cl.length, dis = NBULK_BUSY ? " disabled" : "";
+  bar.hidden = !cl.length;
   if (!k) NBULK_OPEN = false;
   bar.innerHTML = `<label><input type="checkbox" id="nbulk-all"${all ? " checked" : ""}> Chọn tất cả</label>`
     + (k ? `<span><b>Đã chọn ${k} máy chủ</b>: ${esc(list.map(n => n.name).join(", "))}</span>
@@ -12836,14 +12853,14 @@ $("cpa-rtc") && ($("cpa-rtc").onclick = () => {                  // web-3.34 · 
   saveSettings({ rtc: !on }, $("cpa-rtc"), on ? "Đã tắt đường UDP cho khách web — lần mở máy kế tiếp sẽ đi đường cũ (TCP)." : "Đã bật đường UDP cho khách web.").then(rtcBtn);
 });
 rtcBtn();
-$("cpa-nodes") && $("cpa-nodes").addEventListener("click", e => {          // ⚙ Cài đặt của 1 máy chủ: sổ ra / thu lại
+nodeBoxOn("click", e => {          // ⚙ Cài đặt của 1 máy chủ: sổ ra / thu lại
   const b = e.target.closest("[data-nset]"); if (!b) return;
   const id = b.dataset.nset, open = !NOPEN.has(id);
   if (open) NOPEN.add(id); else NOPEN.delete(id);
   b.setAttribute("aria-expanded", String(open)); b.parentElement.classList.toggle("open", open);
   const p = b.parentElement.querySelector(".nacts"); if (p) p.hidden = !open;
 });
-$("cpa-nodes") && $("cpa-nodes").addEventListener("change", e => {         // tick 1 máy chủ
+nodeBoxOn("change", e => {         // tick 1 máy chủ
   const c = e.target.closest("[data-nsel]"); if (!c) return;
   if (c.checked) NSEL.add(c.dataset.nsel); else NSEL.delete(c.dataset.nsel);
   const row = c.closest(".node"); if (row) row.classList.toggle("sel", c.checked);
@@ -12856,10 +12873,10 @@ $("cpa-nbulk") && ($("cpa-nbulk").onclick = e => {
 });
 $("cpa-nbulk") && $("cpa-nbulk").addEventListener("change", e => {         // Chọn tất cả / bỏ chọn tất cả
   if (!e.target.closest("#nbulk-all")) return;
-  const on = e.target.checked; NSEL.clear(); if (on) NODES.forEach(n => NSEL.add(n.id));
+  const on = e.target.checked; NSEL.clear(); if (on) NODES.forEach(n => { if (!nodeIsReal(n)) NSEL.add(n.id); });
   renderNodes(); const a = $("nbulk-all"); if (a) a.focus();
 });
-$("cpa-nodes") && ($("cpa-nodes").onclick = async e => {
+nodeBoxOn("click", async e => {
   const rn = e.target.closest("[data-nrename]"), en = e.target.closest("[data-nenable]"), dl = e.target.closest("[data-ndel]");
   if (rn) {
     const n = NODES.find(x => x.id === rn.dataset.nrename); const v = prompt("Tên máy chủ:", n.name); if (!v || !v.trim()) return;
@@ -13300,7 +13317,7 @@ $("rnf-all") && ($("rnf-all").onclick = () => busy($("rnf-all"), () => rnfGo(RNF
 $("rnf-tb") && ($("rnf-tb").onclick = e => { const b = e.target.closest("[data-rnfgo]"); if (b) busy(b, () => rnfGo([b.dataset.rnfgo])); });
 
 /* ---- Admin: xoá sạch máy trên 1 server ---- */
-$("cpa-nodes") && $("cpa-nodes").addEventListener("click", async e => {
+nodeBoxOn("click", async e => {
   const b = e.target.closest("[data-nwipe]"); if (!b) return;
   const n = NODES.find(x => x.id === b.dataset.nwipe); if (!n) return;
   const typed = prompt(`XOÁ SẠCH toàn bộ máy khách trên ${n.name} (${n.phones || 0} máy)?\nMáy và dữ liệu bị xoá vĩnh viễn, không hoàn tiền.\n\nGõ XOA để xác nhận:`);
@@ -13404,7 +13421,7 @@ $("srv-go") && ($("srv-go").onclick = srvGo);
 $("nrb-q") && ($("nrb-q").oninput = nrbRender);
 $("nrb-close") && ($("nrb-close").onclick = () => show("nrbdlg", false));
 $("nrb-list") && ($("nrb-list").onclick = e => { const b = e.target.closest("[data-nrbgo]"); if (b && !b.disabled) nrbGo(b.dataset.nrbgo); });
-$("cpa-nodes") && $("cpa-nodes").addEventListener("click", e => { const b = e.target.closest("[data-nreboot]"); if (b) nrbOpen(b.dataset.nreboot); });
+nodeBoxOn("click", e => { const b = e.target.closest("[data-nreboot]"); if (b) nrbOpen(b.dataset.nreboot); });
 
 
 /* ---- Admin: 🚚 CHUYỂN HẾT MÁY KHÁCH SANG MÁY CHỦ KHÁC (27/11n · SQL v65 · máy chủ bản 27/11n). Máy chủ lỗi / cần sửa → ⚙ Cài đặt → 🚚:
@@ -13609,7 +13626,7 @@ $("nmv-stop") && ($("nmv-stop").onclick = mvStop);
 $("nmv-retry") && ($("nmv-retry").onclick = () => { const b = NODES.find(x => x.id === mvNode) && mvBatch(NODES.find(x => x.id === mvNode));
   if (b) mvGo(b.rows.filter(j => j.status === "failed").map(j => j.phone_id)); });
 $("nmv-close") && ($("nmv-close").onclick = () => { show("nmvdlg", false); clearInterval(mvT); mvT = null; });
-$("cpa-nodes") && $("cpa-nodes").addEventListener("click", e => { const b = e.target.closest("[data-nmove]"); if (b) mvOpen(b.dataset.nmove); });
+nodeBoxOn("click", e => { const b = e.target.closest("[data-nmove]"); if (b) mvOpen(b.dataset.nmove); });
 
 
 /* ---- Admin: 🛠 QUẢN LÝ MÁY CHỦ (23/11f). Gọi /cpapi/admin/node của ĐÚNG máy chủ đó (metrics.base): GET = bản đang chạy + nhật ký lượt cập nhật ·
@@ -14536,7 +14553,7 @@ $("nmg-home") && ($("nmg-home").onchange = nmgSaveHome);
 $("nmg-soak") && ($("nmg-soak").onchange = nmgSaveAuto);
 $("nmg-close") && ($("nmg-close").onclick = () => { clearTimeout(nmgT); show("nmgdlg", false); });
 $("nmgdlg") && $("nmgdlg").addEventListener("click", e => { const b = e.target.closest("[data-nmg]"); if (b && !b.disabled) nmgDo(b.dataset.nmg); });
-$("cpa-nodes") && $("cpa-nodes").addEventListener("click", e => { const b = e.target.closest("[data-nmanage]"); if (b) nmgOpen(b.dataset.nmanage); });
+nodeBoxOn("click", e => { const b = e.target.closest("[data-nmanage]"); if (b) nmgOpen(b.dataset.nmanage); });
 
 
 /* ===================== THÔNG BÁO + NỘI QUY KHI MỞ WEB ===================== */
@@ -24857,7 +24874,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   })();
   const RL_LAN_RX = /^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$/;
   /* 17/12r10 · #229: tách subtab 💲 Giá bán & cho thuê (price) riêng ngay sau Tổng quan; #245/#241 thêm subtab 🛡 CH Play & Bảo mật (sec); #273 thêm subtab 💿 ROM gốc (rom) */
-  const RL_SUBS = ["all", "price", "box", "hosts", "rented", "cfg", "sec", "rom", "history", "finance", "guide"];
+  const RL_SUBS = ["all", "price", "servers", "box", "hosts", "rented", "cfg", "sec", "rom", "history", "finance", "guide"];
   const RL_BOX_CHECK = { fixBySr: {}, phantom: [], at: 0 };
   const RL_BOXCHK = {};
   const RL_AUTO = { timer: 0, busy: false, byNode: {}, errByNode: {} };
@@ -25536,6 +25553,17 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <td style="white-space:normal;max-width:260px"><span class="hint">${esc(r.error || r.status || "—")}</span></td></tr>`;
     }).join("")}</tbody></table></div>` : `<div class="hint" style="padding:14px;text-align:center">${q ? "Không có đơn lịch sử nào khớp từ khoá." : "Chưa có lịch sử đơn máy thật đã kết thúc / huỷ."}</div>`;
   }
+  /* 19/12 · #351: tab 🖥️ Máy chủ — thẻ máy chủ phone thật (vẽ chung hàm renderNodes với tab ĐT đám mây), tự làm mới 15 giây khi đang xem */
+  window.rlNodeCnt = id => { const d = A(RS.adm && RS.adm.devices).filter(x => x.node === id); return { all: d.length, rent: d.filter(x => x.phone_id).length }; };
+  let rlSrvT = null;
+  function rlSrvOn() { const p = $i("pane-real"); return !!(isAdmin() && RL_SUB === "servers" && p && !p.hidden && !$i("drawer").hidden); }
+  function rlSrvSync() {
+    if (RL_SUB !== "servers") { clearInterval(rlSrvT); rlSrvT = null; return; }
+    if (rlSrvT) { try { renderNodes(); } catch (e) {} return; }
+    const go = () => { if (!rlSrvOn()) { clearInterval(rlSrvT); rlSrvT = null; return; } Promise.resolve(refreshNodes()).catch(() => {}); };
+    rlSrvT = setInterval(go, 15000); setTimeout(go, 0);
+    const b = $i("rl-nodes-reload"); if (b) b.onclick = go;
+  }
   function rlSubApply(sub) {
     RL_SUB = RL_SUBS.includes(sub) ? sub : "all";
     try { localStorage.setItem("adm_sub_real", RL_SUB); } catch (e) {}
@@ -25545,6 +25573,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     });
     const showSec = (id, yes) => { const el = $i(id); if (el) el.hidden = !yes; };
     const sp = $i("rl-split"), pf = $i("rl-pane-free"), pr = $i("rl-pane-rent");
+    showSec("rl-srv", RL_SUB === "servers");
+    rlSrvSync();
     showSec("rl-box-auto-banner", RL_SUB === "all" || RL_SUB === "box");
     showSec("rl-sec-overview", RL_SUB === "all");
     showSec("rl-phantom-box", RL_SUB === "box");
@@ -26115,6 +26145,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       <div class="subtabs" id="rla-subtabs" role="tablist" aria-label="Mục Máy thật" style="margin-bottom:10px">
         <button type="button" role="tab" data-rlsub="all" class="${RL_SUB === "all" ? "on" : ""}" aria-selected="${RL_SUB === "all"}">📋 Tổng quan</button>
         <button type="button" role="tab" data-rlsub="price" class="${RL_SUB === "price" ? "on" : ""}" aria-selected="${RL_SUB === "price"}">💲 Giá bán &amp; cho thuê</button>
+        <button type="button" role="tab" data-rlsub="servers" class="${RL_SUB === "servers" ? "on" : ""}" aria-selected="${RL_SUB === "servers"}">🖥️ Máy chủ</button>
         <button type="button" role="tab" data-rlsub="box" class="${RL_SUB === "box" ? "on" : ""}" aria-selected="${RL_SUB === "box"}">📦 Box &amp; kết nối${phantomList.length ? ` <span class="hint">(${phantomList.length}⚠)</span>` : ""}</button>
         <button type="button" role="tab" data-rlsub="hosts" class="${RL_SUB === "hosts" ? "on" : ""}" aria-selected="${RL_SUB === "hosts"}">🗄️ Kho máy <span class="hint">(${freeCntAll})</span></button>
         <button type="button" role="tab" data-rlsub="rented" class="${RL_SUB === "rented" ? "on" : ""}" aria-selected="${RL_SUB === "rented"}">👤 Máy khách thuê <span class="hint">(${rentCntAll})</span></button>
