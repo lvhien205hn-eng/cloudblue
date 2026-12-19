@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121816 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -5661,7 +5661,8 @@ def _real_take_reqs(devs):
                 if not is_force and d.get("phone_id") and not _real_admin_rent(d):
                     print(f"[máy thật] ✋ {sr}: khách thật đang thuê → không chuẩn bị lại"); continue
                 _rl["prep_try"][sr] = time.time()
-                real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr))
+                if not real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr)):
+                    _rt.real_req_add(REAL_REQ_F, sr, "prep", force=is_force)      # 19/12 #381: máy đang bận việc khác → giữ yêu cầu, lượt sau làm
             elif act == "pif":
                 if not is_force and d.get("phone_id") and not _real_admin_rent(d):
                     print(f"[máy thật] ✋ {sr}: khách thật đang thuê → không cài Ẩn root / Play Integrity"); continue
@@ -5811,6 +5812,10 @@ def real_do_prep(d, sr):
         if realphone and realphone.root_supported(model) and not dev.has_root():
             issues.append("máy chưa có root (Magisk)")
         v = dev.verify(r["baseline"], keep=REAL_KEEP)
+        if v.get("issues") and hasattr(dev, "fix_issues"):       # 19/12 #381: lỗi nào công cụ sửa được thì tự sửa rồi kiểm lại, khỏi chờ admin bấm
+            print(f"[máy thật] 🔧 {lb}: tự sửa {'; '.join(v['issues'])[:200]}")
+            dev.fix_issues(v["issues"], launcher_apk=real_launcher_apk(), files_apk=real_files_apk())
+            v = dev.verify(r["baseline"], keep=REAL_KEEP)
         for it in (v.get("issues") or []):
             if it not in issues:
                 issues.append(it)

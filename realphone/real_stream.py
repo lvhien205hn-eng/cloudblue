@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121701 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -3338,17 +3338,17 @@ def fix_displays(serial):
 
 
 def real_touch_screen(nat, vw, vh):
-    """15/12a · #184: Kích thước màn hình CHUẨN gửi cho scrcpy-server 2.4 trên ĐT THẬT.
-       Samsung S9/S9+/Note9 (Exynos 9810, 1080x2220) và nhiều máy thật (1080x2340…) có cạnh không chia hết cho 8:
-       nếu cắt `& ~7` (2220→2216), scrcpy-server 2.4 báo 'Ignore touch event, it was generated for a different device size',
-       bỏ toàn bộ cú chạm rồi rơi xuống lệnh input chậm lặp đi lặp lại. Có `nat` → giữ nguyên (w, h) chính xác theo hướng hiện tại."""
+    """Kích thước màn hình gửi kèm mỗi cú chạm cho scrcpy-server 2.4 trên ĐT THẬT.
+       19/12 #383: scrcpy 2.4 (ScreenInfo.computeVideoSize) tự làm tròn XUỐNG bội số 8 → màn 1080x2220 (S9+) phải gửi 1080x2216.
+       Thử thẳng trên SM-G965F: gửi 2220 → 'Ignore touch event, it was generated for a different device size' rồi rơi xuống lệnh
+       input chậm (điều khiển trễ); gửi 2216 → nhận ngay. Bản 15/12a #184 giữ nguyên 2220 là SAI."""
     vw, vh = int(vw or 720), int(vh or 1280)
     if nat and len(nat) >= 2 and int(nat[0] or 0) > 0 and int(nat[1] or 0) > 0:
         w, h = int(nat[0]), int(nat[1])
         if (vw > vh) != (w > h):
             w, h = h, w
-        return w, h
-    return vw, vh
+        return w & ~7, h & ~7
+    return vw & ~7, vh & ~7
 
 
 class Control:

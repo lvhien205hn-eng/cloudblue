@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121722
+# cb-gen: 2026121901
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -1115,7 +1115,11 @@ def parse_magisk_uids(out: str) -> list:
 
 def parse_wm_size_override(out: str) -> bool:
     """05/12 · True nếu `wm size` đang có `Override size:`."""
-    return bool(re.search(r"Override\s+size:\s*\d+x\d+", out or "", re.IGNORECASE))
+    o = re.search(r"Override\s+size:\s*(\d+)x(\d+)", out or "", re.IGNORECASE)
+    p = re.search(r"Physical\s+size:\s*(\d+)x(\d+)", out or "", re.IGNORECASE)
+    if o and p and int(p[1]) == 1440 and int(o[1]) == 1080 and int(o[2]) * 4 == int(p[2]) * 3:
+        return False                      # 19/12 #381: FHD+ mặc định của chính Samsung (S9+/S10: 1440×2960 → 1080×2220), không phải khách chỉnh
+    return bool(o)
 
 
 def parse_wm_density_override(out: str, default_dpi: int = 0) -> bool:
@@ -3623,6 +3627,8 @@ class Dev:
         disabled, failed = [], []
         for pkg in self.extra_visible_apps():
             code, out = self._sh(f"pm disable-user --user 0 {pkg}")
+            if (code != 0 or "Failure" in out or "Exception" in out) and self.has_root():
+                code, out = self._root_sh(f"pm disable-user --user 0 {pkg}")    # 19/12 #381: app Samsung khoá (game.gos) chỉ root mới tắt được
             if code == 0 and "Failure" not in out and "Exception" not in out:
                 disabled.append(pkg)
             else:
