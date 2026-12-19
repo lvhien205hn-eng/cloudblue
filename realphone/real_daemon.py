@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121903 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121904 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -5810,6 +5810,11 @@ def real_job(sr, what, fn):
     threading.Thread(target=run, daemon=True, name=f"real-{what}-{sr}").start()
     return True
 
+def real_short(sr):
+    """19/12 #388 · Hàm thuần: đuôi tên máy. Samsung S9 nào cũng kết thúc « …7ece » (5 ký tự cuối trùng nhau) → lấy 6 ký tự đầu."""
+    sr = str(sr or "")
+    return sr[:6] if re.fullmatch(r"[0-9a-f]{12}7ece", sr) else sr[-5:]
+
 def _real_model_id(model):
     m = (model or "").strip().upper().replace("_", "-")
     if not m.startswith("SM-"): m = "SM-" + m if m.startswith("G9") else m
@@ -6374,7 +6379,7 @@ def real_auto_tick(seen, devs):
                     print(f"[máy thật] 🔁 {o.get('label') or sr}: nhận về từ {o.get('node')} → tự chuẩn bị")
                     notify(f"🔁 <b>{NODE_ID}</b>: đã nhận máy thật <b>{o.get('label') or sr}</b> từ {o.get('node')}, đang tự chuẩn bị.")
                     real_devs(force=True); continue
-                lab = {"s10": "Galaxy S10", "s9": "Galaxy S9", "s7": "Galaxy S7"}.get(mid, mid) + " · " + sr[-5:]
+                lab = {"s10": "Galaxy S10", "s9": "Galaxy S9", "s7": "Galaxy S7"}.get(mid, mid) + " · " + real_short(sr)
                 sb("POST", "real_devices", {"model_id": mid, "label": lab, "node": NODE_ID, "serial": sr, "status": "new",
                                             "note": "Tự thêm khi cắm máy (05/12) — kiểm rồi bấm ✅ Sẵn sàng"}, {"Prefer": "return=minimal"})
                 print(f"[máy thật] 🆕 tự thêm vào kho: {lab} ({mid})")
