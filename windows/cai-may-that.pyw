@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121901
+# cb-gen: 2026121904
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -3717,7 +3717,7 @@ class App:
         if not mid:
             self.mb.showwarning("Mẫu chưa hỗ trợ", f"Không xác định được model_id kho cho mẫu {info.get('model') or '?'}.")
             return
-        label = f"{friendly} · {serial[-5:]}"
+        label = f"{friendly} · {serial[:6] if re.fullmatch(r'[0-9a-f]{12}7ece', serial) else serial[-5:]}"   # #388: S9 nào cũng đuôi 7ece
         if not self.mb.askyesno(
             "Xác nhận Thêm vào kho",
             f"Thêm máy vào kho real_devices (trạng thái 'new')?\n\n"

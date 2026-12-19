@@ -270,6 +270,8 @@ jobs:
         run: python3 .github/win-check/test_1712e.py
       - name: "19/12r1 — #381 #384 khoá ADB công khai của máy chủ máy thật"
         run: python3 .github/win-check/test_1912b_adbpub.py
+      - name: 19/12r4 tên máy S9 + bảng máy chủ (#388)
+        run: python3 .github/win-check/test_1912c_tenmay.py
       - name: "18/12 — Khôi phục ROM gốc + khoá bootloader (KHÔNG root) cho 1 bo máy thật đang rảnh (suggest_stock_firmware · verify_stock_package · real-stock-restore · Admin ROM gốc cần nạp)"
         run: python3 .github/win-check/test_realrom_stock_restore.py
       - name: "19/12 · #351 #352 máy chủ phone thật ở tab Máy thật + bo cắm USB chưa bật gỡ lỗi"

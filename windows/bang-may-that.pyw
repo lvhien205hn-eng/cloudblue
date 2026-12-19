@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121901
+# cb-gen: 2026121902
 # bang-may-that.pyw — 08/12a · 14/12d · BẢNG MÁY CHỦ MÁY THẬT trên máy tính cá nhân (MAY_CHINH=1, EMU=none — ví dụ win90) + tích hợp Box P30 LAN.
 #   • Gộp 4 tab trong 1 cửa sổ: 🖥 Máy chủ & dịch vụ · 📱 Nhận diện & Cài máy (nhúng cai-may-that) · 💿 ROM & Root · 🌐 Box P30 LAN
 #   • Bật / tắt / bật lại 3 dịch vụ (cpapi · cloudphoned · bluestream) + đường hầm Cloudflare, nhật ký ghi tiếp vào logs/<dịch vụ>.log
@@ -11,7 +11,7 @@ import ast, ctypes, importlib.machinery, importlib.util, json, os, re, shutil, s
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
-VER = "19/12r1"
+VER = "19/12r2"
 LAN_VER = "17/12r1"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 if B not in sys.path:
@@ -242,6 +242,34 @@ def usb_samsung():
     return _USB_SAM["v"]
 
 
+def real_short(sr):
+    """19/12 #388 · Hàm thuần: đuôi tên máy. Samsung S9 nào cũng kết thúc « …7ece » (5 ký tự cuối trùng nhau) → lấy 6 ký tự đầu."""
+    sr = str(sr or "")
+    return sr[:6] if re.fullmatch(r"[0-9a-f]{12}7ece", sr) else sr[-5:]
+
+def kho_text(d, a, auto_add=True):
+    """Hàm thuần · #388: cột « Trong kho »."""
+    if d.get("status"): return ST_VN.get(d["status"], d["status"])
+    if a.get("state") != "device": return "—"
+    return "⏳ Đang tự thêm…" if auto_add else "🧰 Chỉ cài, chưa lên web"
+
+
+def khe_text(bi, a):
+    """Hàm thuần · #388: cột « Khe » — khe chỉ đoán theo thứ tự (máy USB chưa dò khe) thì không ghi số, khỏi tưởng sai khe."""
+    if not bi.get("slot") or (bi.get("src") == "ip" and a.get("via") != "lan"): return "—"
+    return f"{bi.get('box_name') or 'Box'} #{bi['slot']}" + ("" if bi.get("slot_state") == "ok" else " ⚠")
+
+
+def bench_list(devs, rows):
+    """Hàm thuần · #388: máy đang cắm, đã cho phép gỡ lỗi, mẫu bán được mà chưa có trong kho → [(serial, model_id, tên)]."""
+    have, out = {d.get("serial") for d in rows or ()}, []
+    for sr, a in sorted((devs or {}).items()):
+        m = str((a or {}).get("model") or "").upper().replace("_", "-")
+        mid = next((i for k, i in (("G97", "s10"), ("G96", "s9"), ("G93", "s7")) if k in m), "")
+        if mid and sr not in have and a.get("state") == "device" and ":" not in sr: out.append((sr, mid, f"Galaxy {mid.upper()} · {real_short(sr)}"))
+    return out
+
+
 def no_adb_text(serial, usb_map):
     """Hàm thuần: câu ở cột kết nối cho máy adb KHÔNG thấy."""
     st = (usb_map or {}).get(str(serial or "").lower())
@@ -319,6 +347,14 @@ class Db:
                 except Exception:
                     d["who"] = "?"
         return rows
+
+    def add_device(self, sr, mid, label):
+        """#388: thêm máy vào kho ở trạng thái Mới — cloudphoned tự chuẩn bị rồi chuyển Sẵn sàng. Trả câu báo."""
+        old = self.req("GET", f"real_devices?serial=eq.{urllib.parse.quote(sr, safe='')}&select=node") or []
+        if old: return f"{label}: đã có trong kho của máy chủ {old[0].get('node')}"
+        self.req("POST", "real_devices", {"model_id": mid, "label": label, "node": self.node, "serial": sr, "status": "new",
+                                          "note": "Đưa lên web từ bảng máy chủ — đang tự chuẩn bị"}, {"Prefer": "return=minimal"})
+        return f"{label}: đã đưa lên web, đang tự chuẩn bị (khoảng 3–5 phút thì Sẵn sàng)"
 
     def node_seen(self):
         q = urllib.parse.quote(self.node, safe="")
@@ -557,11 +593,16 @@ class App:
         f2 = tk.LabelFrame(t1, text=" Điện thoại thật đang nối vào máy này (USB & Box P30 LAN) ", bg=BG, fg=MUTED, font=("Segoe UI", 10)); f2.pack(fill="both", expand=True, padx=14, pady=6)
         self.box_sum_lbl = tk.Label(f2, text="Box: đang đọc cấu hình khe…", fg=MUTED, bg=BG, anchor="w", font=("Segoe UI", 9, "bold"))
         self.box_sum_lbl.pack(fill="x", padx=8, pady=(4, 0))
+        self.bench_row = tk.Frame(f2, bg=BG)                             # #388: chỉ hiện khi có máy cắm ở đây mà chưa lên web
+        self.bench_lbl = tk.Label(self.bench_row, text="", fg=BLUE, bg=BG, anchor="w", justify="left", font=("Segoe UI", 9, "bold"))
+        self.bench_lbl.pack(side="left", fill="x", expand=True)
+        tk.Button(self.bench_row, text="⬆ Đưa lên web", command=self.act_bench_publish, bg=BLUE, fg="white", relief="flat", padx=12,
+                  font=("Segoe UI", 9, "bold"), cursor="hand2").pack(side="right")
         self.stock_need_lbl = tk.Label(f2, text="💿 ROM gốc: đang kiểm tra…", fg=MUTED, bg=BG, anchor="w", font=("Segoe UI", 9, "bold"))
         self.stock_need_lbl.pack(fill="x", padx=8, pady=(2, 0))
         cols = ("khe", "may", "serial", "rom_goc", "usb", "kho", "ai")
         self.tv = ttk.Treeview(f2, columns=cols, show="headings", height=5)
-        for c_, t_, w_ in (("khe", "Khe", 85), ("may", "Máy", 170), ("serial", "Serial", 125), ("rom_goc", "ROM gốc cần nạp", 185), ("usb", "Kết nối (USB / LAN)", 180), ("kho", "Trong kho", 130), ("ai", "Ai đang dùng", 175)):
+        for c_, t_, w_ in (("khe", "Khe", 85), ("may", "Máy", 170), ("serial", "Serial", 125), ("rom_goc", "ROM gốc cần nạp", 185), ("usb", "Kết nối (USB / LAN)", 180), ("kho", "Trong kho", 175), ("ai", "Ai đang dùng", 175)):
             self.tv.heading(c_, text=t_); self.tv.column(c_, width=w_, anchor="w")
         self.tv.pack(fill="both", expand=True, padx=8, pady=6)
         # nhật ký bảng
@@ -1164,6 +1205,17 @@ class App:
             except OSError: pass
             self.say("đã tắt tự bật khi mở máy")
 
+    def act_bench_publish(self):
+        todo = list(getattr(self, "bench", None) or [])
+        if not todo: return
+        warn = "\n\n⚠ Đang MỞ BÁN: máy Sẵn sàng thì khách thuê được ngay. Đừng rút box khi có khách." if getattr(self, "real_on", None) else ""
+        if not messagebox.askokcancel("Đưa lên web", "Đưa các máy này lên web ngay ở máy tính này?\n\n" + "\n".join("  • " + x[2] for x in todo[:24])
+                                      + "\n\nNếu bạn sắp cắm box sang máy chủ 93 thì không cần bấm, sang đó tự lên." + warn, parent=self.r): return
+        def go():
+            for sr, mid, lb in todo: self.say("⬆ " + self.db.add_device(sr, mid, lb))
+            self.last_db = 0
+        self.run_bg(go)
+
     # ---- làm mới
     def tick(self):
         if not self.busy: threading.Thread(target=self.refresh, daemon=True).start()
@@ -1243,6 +1295,14 @@ class App:
                 text=(box_sum_txt or f"Đang thấy {len(devs)} máy thật"),
                 fg=(WARN if "thiếu khe" in box_sum_txt else OK if "✅" in box_sum_txt else MUTED),
             )
+        auto_add = str(self.c.get("REAL_AUTO_ADD", "1")).strip() != "0"
+        self.bench = bench_list(devs, rows) if not err and self.db.ok() and hasattr(self, "cache") and not auto_add else []
+        if not (real_boxes or []) and not any(a.get("via") in ("lan", "usb+lan") for a in devs.values()):   # chưa khai box, không máy LAN → đừng đếm « 0/20 thiếu khe »
+            self.box_sum_lbl.config(text=f"Đang cắm USB: {len(devs)} máy", fg=OK if devs else MUTED)
+        if self.bench:
+            self.bench_lbl.config(text=f"✓ {len(self.bench)} máy nối tốt nhưng chưa lên web vì máy tính này chỉ để cài. Cắm box sang máy chủ 93 là tự lên.")
+            if not self.bench_row.winfo_ismapped(): self.bench_row.pack(fill="x", padx=8, pady=(4, 0), after=self.box_sum_lbl)
+        else: self.bench_row.pack_forget()
         self._last_stock_rows = []
         self._last_stock_records = []
         usb_sam = getattr(self, "usb_sam", None) or {}
@@ -1265,12 +1325,12 @@ class App:
                     usb = ("🌐 " if via == "lan" else "⚠ ") + a.get("state", "")
             else:
                 usb = "⚠ Đang ở Download mode" if sr.startswith("download-mode ") else no_adb_text(sr, usb_sam)
-            kho = ST_VN.get(d.get("status"), d.get("status") or "chưa vào kho")
+            kho = kho_text(d, a, auto_add)
             who = (("admin thử" if d.get("who") == "admin" else "⚠ KHÁCH" if d.get("who") == "KHÁCH" else d.get("who") or "")
                    + (" · hết " + local_time(d["exp"]) if d.get("exp") else "")) if d.get("phone_id") else "—"
             sr_disp = "—" if sr.startswith("download-mode ") else sr if len(sr) <= 14 else sr[-10:]
             bi = box_by_sr.get(sr) or {}
-            khe_disp = f"{bi.get('box_name') or 'Box'} #{bi['slot']}" + ("" if bi.get("slot_state") == "ok" else " ⚠") if bi.get("slot") else "—"
+            khe_disp = khe_text(bi, a)
             sugg = self._stock_fw_for_row(d, a)
             rom_goc_disp = sugg.get("display") or "—"
             lbl_disp = d.get("label") or a.get("model") or "?"
