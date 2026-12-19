@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121802
+# cb-gen: 2026121901
 # bang-may-that.pyw — 08/12a · 14/12d · BẢNG MÁY CHỦ MÁY THẬT trên máy tính cá nhân (MAY_CHINH=1, EMU=none — ví dụ win90) + tích hợp Box P30 LAN.
 #   • Gộp 4 tab trong 1 cửa sổ: 🖥 Máy chủ & dịch vụ · 📱 Nhận diện & Cài máy (nhúng cai-may-that) · 💿 ROM & Root · 🌐 Box P30 LAN
 #   • Bật / tắt / bật lại 3 dịch vụ (cpapi · cloudphoned · bluestream) + đường hầm Cloudflare, nhật ký ghi tiếp vào logs/<dịch vụ>.log
@@ -11,7 +11,7 @@ import ast, ctypes, importlib.machinery, importlib.util, json, os, re, shutil, s
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
-VER = "17/12r1"
+VER = "19/12r1"
 LAN_VER = "17/12r1"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 if B not in sys.path:
@@ -209,6 +209,45 @@ def adb_devices():
             via = "lan" if ":" in q[0] else "usb"
             d[q[0]] = {"state": q[1], "model": (m.group(1) if m else "").replace("_", " "), "via": via, "target": q[0], "ip": q[0].split(":")[0] if via == "lan" else "", "port": 5555 if via == "lan" else 0, "mac": ""}
     return d
+
+
+_USB_SAM = {"t": 0.0, "v": {}}
+
+
+def parse_usb_samsung(lines):
+    """19/12 · #352: hàm thuần — « InstanceId|Status » → {serial thường: 'android' | 'download'} cho bo Samsung đang cắm USB
+    (kể cả bo tắt Gỡ lỗi USB, adb không thấy). Download mode không có serial thật (instance có '&')."""
+    out = {}
+    for ln in lines or []:
+        did = str(ln or "").split("|")[0].strip()
+        m = re.match(r"(?i)^USB\\VID_04E8&PID_([0-9A-F]{4})\\(.+)$", did)
+        if not m: continue
+        pid, inst = m.group(1).upper(), m.group(2)
+        if pid == "685D" and "&" in inst: out[inst.lower()] = "download"
+        elif "&" not in inst: out[inst.lower()] = "android"
+    return out
+
+
+def usb_samsung():
+    """Bo Samsung Windows đang thấy qua USB (đọc tối đa 15 giây/lần, chỉ đọc). Lỗi → giữ kết quả cũ."""
+    if time.time() - _USB_SAM["t"] < 15: return _USB_SAM["v"]
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'USB\\VID_04E8*' }"
+                            " | ForEach-Object { $_.InstanceId + '|' + $_.Status }"],
+                           capture_output=True, timeout=25, creationflags=NOWIN)
+        _USB_SAM["v"] = parse_usb_samsung((r.stdout or b"").decode("utf-8", "replace").splitlines())
+    except Exception: pass
+    _USB_SAM["t"] = time.time()
+    return _USB_SAM["v"]
+
+
+def no_adb_text(serial, usb_map):
+    """Hàm thuần: câu ở cột kết nối cho máy adb KHÔNG thấy."""
+    st = (usb_map or {}).get(str(serial or "").lower())
+    if st == "android": return "🔌 Đã cắm USB — chưa bật Gỡ lỗi USB"
+    if st == "download": return "⚠ Đang ở Download mode"
+    return "✗ chưa cắm"
 
 
 def fetch_github_file(rel_path: str, cfg: dict = None) -> bytes:
@@ -1148,7 +1187,7 @@ class App:
                 self.dead_since[n] = now
                 self.say(f"⚠ {n} không chạy → tự bật lại")
                 self.r.after(0, lambda: self.run_bg(self.start_all))     # qua run_bg: không bật trùng khi đang bấm nút
-        devs = adb_devices()
+        devs = adb_devices(); self.usb_sam = usb_samsung()
         rows, seen, real_on, real_boxes, err = [], None, getattr(self, "real_on", None), getattr(self, "real_boxes", []), ""
         if self.db.ok() and now - self.last_db >= 20:
             try:
@@ -1206,7 +1245,10 @@ class App:
             )
         self._last_stock_rows = []
         self._last_stock_records = []
-        for sr in sorted(set(devs) | set(by_sr), key=lambda s: ((box_by_sr.get(s) or {}).get("slot") or 9999, s)):
+        usb_sam = getattr(self, "usb_sam", None) or {}
+        known = {s.lower() for s in set(devs) | set(by_sr)}
+        usb_new = {(k if v == "android" else "download-mode " + k) for k, v in usb_sam.items() if k not in known}   # #352: cắm USB mà adb chưa thấy
+        for sr in sorted(set(devs) | set(by_sr) | usb_new, key=lambda s: ((box_by_sr.get(s) or {}).get("slot") or 9999, s)):
             d = by_sr.get(sr) or {}; a = devs.get(sr) or {}
             via = a.get("via") or "usb"
             if a:
@@ -1222,18 +1264,18 @@ class App:
                 else:
                     usb = ("🌐 " if via == "lan" else "⚠ ") + a.get("state", "")
             else:
-                usb = "✗ không thấy"
+                usb = "⚠ Đang ở Download mode" if sr.startswith("download-mode ") else no_adb_text(sr, usb_sam)
             kho = ST_VN.get(d.get("status"), d.get("status") or "chưa vào kho")
             who = (("admin thử" if d.get("who") == "admin" else "⚠ KHÁCH" if d.get("who") == "KHÁCH" else d.get("who") or "")
                    + (" · hết " + local_time(d["exp"]) if d.get("exp") else "")) if d.get("phone_id") else "—"
-            sr_disp = sr if len(sr) <= 14 else sr[-10:]
+            sr_disp = "—" if sr.startswith("download-mode ") else sr if len(sr) <= 14 else sr[-10:]
             bi = box_by_sr.get(sr) or {}
             khe_disp = f"{bi.get('box_name') or 'Box'} #{bi['slot']}" + ("" if bi.get("slot_state") == "ok" else " ⚠") if bi.get("slot") else "—"
             sugg = self._stock_fw_for_row(d, a)
             rom_goc_disp = sugg.get("display") or "—"
             lbl_disp = d.get("label") or a.get("model") or "?"
-            self._last_stock_rows.append((khe_disp, lbl_disp, sr_disp, sugg))
-            self._last_stock_records.append({"serial": sr, "label": lbl_disp, "info": d.get("info"), "suggest": sugg})
+            if sr not in usb_new: self._last_stock_rows.append((khe_disp, lbl_disp, sr_disp, sugg))
+            if sr not in usb_new: self._last_stock_records.append({"serial": sr, "label": lbl_disp, "info": d.get("info"), "suggest": sugg})
             self.tv.insert("", "end", values=(khe_disp, lbl_disp, sr_disp, rom_goc_disp, usb, kho, who))
         self._update_stock_need_ui()
         # Cập nhật bảng Tab 4 (Box P30 LAN)

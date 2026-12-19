@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121824
+# cb-gen: 2026121901
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -626,6 +626,8 @@ def auto_plan(info: dict, romtool_ok: bool = True) -> str:
         root = "✅ đủ root + Magisk"
     elif not info.get("root_supported"):
         root = "⛔ bản này không root được" + (" (bản Mỹ khoá bootloader)" if info.get("bootloader_locked") else "")
+    elif info.get("bl_locked_now"):           # 19/12 · #350: máy root được nhưng CHƯA mở khoá → báo rõ, chờ chủ shop mở rồi bấm nút Root
+        root = "🔒 bootloader CÒN KHOÁ — mở khoá xong bấm 🔓 Root + Magisk"
     elif rented:
         root = "👤 đang thuê — khách thật: root sau khi trả · admin thuê thử: vẫn tự root"
     elif not romtool_ok:
@@ -1301,6 +1303,7 @@ def _probe_adb(serial: str, state: str, fallback_model: str, skip: bool = False)
     csc = ""
     em_model = ""
     bootloader = ""
+    flash_locked = ""
 
     if state == "device" and not skip:
         script = (
@@ -1313,6 +1316,7 @@ def _probe_adb(serial: str, state: str, fallback_model: str, skip: bool = False)
             'echo "CB_DT=$(tr \'\\0\' \' \' </proc/device-tree/model 2>/dev/null)"; '
             'echo "CB_ANDROID=$(getprop ro.build.version.release)"; '
             'echo "CB_OEM=$(getprop sys.oem_unlock_allowed)"; '
+            'echo "CB_FLOCK=$(getprop ro.boot.flash.locked)"; '
             'echo "CB_KNOX=$(getprop ro.boot.warranty_bit)"; '
             'echo "CB_MAGISK=$(pm path com.topjohnwu.magisk 2>/dev/null | head -n 1)"; '
             'echo "CB_BAT=$(dumpsys battery 2>/dev/null | grep -m1 level:)"; '
@@ -1360,6 +1364,8 @@ def _probe_adb(serial: str, state: str, fallback_model: str, skip: bool = False)
                     android_ver = s.split("=", 1)[1].strip()
                 elif s.startswith("CB_OEM="):
                     oem_unlock = s.split("=", 1)[1].strip()
+                elif s.startswith("CB_FLOCK="):
+                    flash_locked = s.split("=", 1)[1].strip()
                 elif s.startswith("CB_KNOX="):
                     warranty_bit = s.split("=", 1)[1].strip()
                 elif s.startswith("CB_MAGISK="):
@@ -1380,7 +1386,7 @@ def _probe_adb(serial: str, state: str, fallback_model: str, skip: bool = False)
         "warranty_bit": warranty_bit, "has_magisk": has_magisk, "rooted": rooted,
         "wifi_ssid": wifi_ssid, "battery": battery, "home": home_act,
         "hw_board": hw_board, "dt_model": dt_model, "csc": csc,
-        "em_model": em_model, "bootloader": bootloader,
+        "em_model": em_model, "bootloader": bootloader, "flash_locked": flash_locked,
     }
 
 
@@ -1450,6 +1456,7 @@ def _compose(serial: str, state: str, a: dict, db_row: dict, baselines: dict, bu
         "android": android_ver or (state if state != "device" else "?"),
         "root_supported": cls["root_supported"],
         "bootloader_locked": cls["bootloader_locked"],
+        "bl_locked_now": str(a.get("flash_locked") or "") == "1" and str(cls["model"] or "").upper().startswith("SM-"),
         "root_via_recovery": cls["root_via_recovery"],
         "root_code": cls["root_code"],
         "root_status": cls["root_status"],
