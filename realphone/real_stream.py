@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121903 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -5655,6 +5655,25 @@ class Session:
             log(f"  {self.name}: ☀ màn hình Android đang tắt → đã bật sáng trước khi mở")
         adb(self.serial, "shell", "wm dismiss-keyguard; settings put system screen_off_timeout 2147483647; svc power stayon true", timeout=8)
 
+    def _awake_due(self, now):
+        """19/12 #386 · máy thật đang có người xem mà hình gần như đứng (< 2 khung/giây trong 6 giây) → tới lúc hỏi xem màn có bị tắt không.
+           Đang chơi game (hình chạy đều) thì không gửi lệnh nào vào máy."""
+        if not self.phone.get("real") or self.closed: return False
+        t0, n0 = getattr(self, "_aw", None) or (now, self.n_in)
+        if not getattr(self, "_aw", None): self._aw = (t0, n0); return False
+        if now - t0 < 6: return False
+        self._aw = (now, self.n_in)
+        return self.n_in - n0 < 12
+
+    def _awake_keep(self):
+        """Màn bị tắt lúc đang xem → bật sáng lại ngay."""
+        try:
+            rc, o, _ = adb(self.serial, "shell", "dumpsys power | grep -m1 mWakefulness=", timeout=6)
+            if rc == 0 and "mWakefulness=" in o and "Awake" not in o and not self.closed:
+                adb(self.serial, "shell", "input keyevent 224; wm dismiss-keyguard; settings put system screen_off_timeout 2147483647; svc power stayon true", timeout=8)
+                log(f"  {self.name}: ☀ màn hình bị tắt lúc đang xem → đã bật lại")
+        except Exception: pass
+
     async def run(self):
         old = SESSIONS.get(self.pid)
         if old and not old.closed and old.t_hello > self.t_hello:     # HELLO cũ đến muộn → không đá phiên mới hơn
@@ -6518,6 +6537,7 @@ class Session:
                     if d:
                         log(f"  {self.name}: hết quyền ({d.code}) → ngắt phiên của {str(self.me.get('uid'))[:8]}")
                         raise d
+                if self._awake_due(time.time()): threading.Thread(target=self._awake_keep, daemon=True).start()   # 19/12 #386
                 if self.phone.get("real"):                       # 05/12 · B1: cpapi /display đổi FPS máy thật → mở lại luồng hình theo FPS mới
                     try:
                         if os.path.isfile(REAL_FPS_F) and os.path.getmtime(REAL_FPS_F) > self._rfps_t:
@@ -6828,6 +6848,8 @@ _SEEN = {}                     # "cổng adb" → lúc có người xem gần nh
 _WAKING = {}                   # tên máy → lần bật lại gần nhất {proc, t, ready, done, ok, msg, end}
 
 
+_SEEN_REAL = {}
+
 def mark_seen(phone, write=False):
     port = str((phone or {}).get("port") or "")
     if port and port != "0": _SEEN[port] = time.time()
@@ -6837,11 +6859,13 @@ def mark_seen(phone, write=False):
 def write_seen():
     t = time.time()
     for s in list(SESSIONS.values()) + [x for lst in list(PREVIEWS.values()) for x in lst]:
-        if not s.closed: mark_seen(s.phone)
+        if not s.closed:
+            mark_seen(s.phone)
+            if (s.phone or {}).get("real") and s.phone.get("real_serial"): _SEEN_REAL[str(s.phone["real_serial"])] = t   # 19/12 #386: để cloudphoned không cho ngủ
     for k in [k for k, v in _SEEN.items() if t - v > 3 * 86400]: _SEEN.pop(k, None)
     try:
         os.makedirs(os.path.dirname(VIEW_F), exist_ok=True)
-        with open(VIEW_F + ".tmp", "w", encoding="utf-8") as f: json.dump({"t": t, "wake": 1, "ver": BS_VER, "seen": _SEEN}, f)
+        with open(VIEW_F + ".tmp", "w", encoding="utf-8") as f: json.dump({"t": t, "wake": 1, "ver": BS_VER, "seen": _SEEN, "real": _SEEN_REAL}, f)
         os.replace(VIEW_F + ".tmp", VIEW_F)
     except OSError:
         pass                   # phonectl đang đọc đúng lúc (Windows không cho thay file đang mở) → lượt sau ghi lại

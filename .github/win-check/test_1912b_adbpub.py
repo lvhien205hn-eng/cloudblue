@@ -38,4 +38,26 @@ ck("#385 box rút khỏi máy cũ 10 phút → nhận về", ok() is True)
 ck("#385 máy cũ còn thấy bo → không giành", ok(last_seen=iso(20)) is False)
 ck("#385 đang có khách thuê / đang tắt → không đụng", ok(phone_id="x") is False and ok(status="rented") is False and ok(status="off") is False)
 ck("#385 đã là của mình → thôi", ok(node="win93") is False)
+import tempfile, json as _j
+a = src.index("REAL_VIEW_F = os.path.join"); b = src.index("def _romtool_ok(", a)
+ns.update(os=os, json=_j, HOME=tempfile.gettempdir()); slept = []
+class _D:
+    def sleep(self): slept.append(1)
+ns["_rl"] = {"slept": set()}; ns["real_devobj"] = lambda sr: _D()
+exec(src[a:b], ns)
+vf = os.path.join(tempfile.mkdtemp(), "v.json"); ns["REAL_VIEW_F"] = vf
+_j.dump({"real": {"AA": time.time() - 20, "BB": time.time() - 900}}, open(vf, "w"))
+ck("#386 đang có người xem → không cho ngủ", ns["_real_sleep"]("AA") is False and not slept and "AA" not in ns["_rl"]["slept"])
+ck("#386 hết người xem > 5 phút / chưa ai xem → cho ngủ", ns["_real_sleep"]("BB") is True and ns["_real_sleep"]("CC") is True and len(slept) == 2)
+ck("#386 không còn chỗ nào cho ngủ thẳng", src.count(".sleep(); _rl") == 1 and "real_devobj(sr).sleep())" not in src)
+st = open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "realphone", "real_stream.py"), encoding="utf-8").read()
+import textwrap
+i = st.index("    def _awake_due("); k = st.index("    async def run(self):", i)
+cmds = []; nt = {"adb": lambda *x, **kw: (cmds.append(x[-1]) or (0, "mWakefulness=Dozing", "")), "log": lambda *x: None}
+exec(textwrap.dedent(st[i:k]), nt)
+class S: phone = {"real": True}; closed = False; n_in = 0; serial = "x"; name = "n"
+z = S()
+r1 = nt["_awake_due"](z, 100); r2 = nt["_awake_due"](z, 107); z.n_in = 200; r3 = nt["_awake_due"](z, 114)
+ck("#386 hình đứng → kiểm màn; hình chạy đều → không gửi lệnh", (r1, r2, r3) == (False, True, False))
+nt["_awake_keep"](z); ck("#386 màn bị tắt lúc đang xem → bật lại", any("keyevent 224" in c for c in cmds))
 print("Tổng kết 19/12r1:", "ĐẠT HẾT" if not n else f"{n} LỖI"); sys.exit(bool(n))

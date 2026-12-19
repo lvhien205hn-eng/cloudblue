@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121902 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121903 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4767,6 +4767,20 @@ def _real_ext_busy(sr):
         pass
     return ""
 
+REAL_VIEW_F = os.path.join(HOME, "redroid", "viewers.json")
+def _real_viewed(sr, grace=300, path=None):
+    """19/12 #386 · máy thật đang có người mở xem từ xa (hoặc vừa xem trong 5 phút) — bluestream ghi viewers.json → đừng cho ngủ / tắt màn."""
+    try:
+        with open(path or REAL_VIEW_F, encoding="utf-8") as f: j = json.load(f)
+        return time.time() - float((j.get("real") or {}).get(sr) or 0) < grace
+    except Exception: return False
+
+def _real_sleep(sr, dev=None):
+    """Cho máy rảnh ngủ — có người đang xem thì thôi, vòng sau hết người xem mới ngủ."""
+    if _real_viewed(sr): _rl["slept"].discard(sr); return False
+    (dev or real_devobj(sr)).sleep(); _rl["slept"].add(sr)
+    return True
+
 def _romtool_ok():
     return bool(ROMTOOL_DIR) and os.path.isfile(os.path.join(ROMTOOL_DIR, "romtool.py"))
 
@@ -5872,7 +5886,7 @@ def real_do_prep(d, sr):
             _real_set(d["id"], {"note": note}, "&status=eq.new&phone_id=is.null")
             print(f"[máy thật] ⚠ {lb}: {note}")
     if d.get("status") != "rented":
-        dev.sleep(); _rl["slept"].add(sr)
+        _real_sleep(sr, dev)
 
 def real_do_pif(d, sr):
     """14/12k · #165: cài trọn bộ Ẩn root & Play Integrity (cb_integrity.sh + Zygisk/DenyList + PlayIntegrityFork + custom.pif.prop + ẩn app Magisk) từ hàng đợi admin.
@@ -5997,7 +6011,7 @@ def real_do_wipe(d):
         print(f"[máy thật] ⚠ {lb}: {note}")
         notify(f"🧹 Máy thật <b>{lb}</b> ({NODE_ID}) làm trắng xong nhưng CHƯA đạt: " + "; ".join(issues)[:300]
                + (" · máy chưa root và còn tài khoản khoá/không xoá tự động được" if not rooted else "") + ". Xử lý tay rồi bấm ✅ Sẵn sàng.")
-    dev.sleep(); _rl["slept"].add(sr)
+    _real_sleep(sr, dev)
 
 def real_root_decide(d, seen_v, root_state, now_ts, rl, auto_root, romtool_ok):
     """Hàm thuần quyết định tự root cho máy chưa có ảnh gốc: 'root' | 'prep' | 'warn_no_tool' | 'wait'."""
@@ -6656,9 +6670,11 @@ def real_auto_tick(seen, devs):
                 sh_s = lambda c, t=25: real_adb(sr, "shell", c, timeout=t)[:2]
                 _real_run_sec(d, sr, sh_s, rbc, rented=_rented)
             real_job(sr, "rsec", _do_rsec); continue
-        if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"] and not _real_ext_busy(sr):
+        _viewed = _real_viewed(sr)                             # 19/12 #386: đang có người xem → không ngủ; xem xong 5 phút mới ngủ lại
+        if _viewed: _rl["slept"].discard(sr)
+        if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"] and not _viewed and not _real_ext_busy(sr):
             _rl["slept"].add(sr)
-            real_job(sr, "sleep", lambda sr=sr: real_devobj(sr).sleep()); continue
+            real_job(sr, "sleep", lambda sr=sr: _real_sleep(sr)); continue
         # #245: tối đa 1 lần / 6 giờ / máy đọc GSF và gộp vào real_devices.info.gsf
         #   17/12r15: máy đang thuê đọc GSF kèm job rblock (cùng nhịp ≥ 900s).
         if not _is_rented and _rl.get("rooting") != sr and _real_gsf_due(sr, d, is_rented=_is_rented, busy=_real_ext_busy(sr)):
