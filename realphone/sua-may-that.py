@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122002 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122003 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        17/12r16 — 🔄 #245/#247/#253/#256/#258 Tự làm mới CH Play 3 lượt (+2 phút / +1 giờ / +6 giờ) sau khi admin tick Đã đăng ký mã GSF (máy rảnh chạy job rgfix, máy đang thuê chạy kèm rblock và bỏ qua khi khách đang mở CH Play) · real_api gsfclean hỗ trợ force=true khi admin xác nhận · UI admin thêm nút 🌐 Đăng ký, cột Tự làm mới, nút ✅ Đánh dấu tất cả đã đăng ký
 #        17/12r15 — 🔑 #245/#247/#241 Máy thật giữ mã GSF qua mỗi lượt thuê (không pm clear GSF) + app đọc GSF vn.cloudblue.gsfid tự tải/tự cài (khớp sha256) + báo info.gsf · gfix không cài PIF · 🛡 tắt gỡ lỗi không dây, khoá Shizuku/LADB/aShell/Brevent/droidrun, lọc trợ năng (real_block.scan_sec)
+#        20/12r3 — 📶 #9 sóng 4G/5G sập sâu rồi khoẻ lại → hình về nét nhanh (real_stream, cùng nội dung 20/12c của cloud phone)
 #        20/12r2 — 📶 #9 4G/5G hết bị bóp oan (real_stream, cùng nội dung 20/12b của cloud phone): cần đủ gói mới tính mất gói, rớt do sóng thì trả mức lại, nhớ sức tải, leo êm · iPhone tính như 4G/5G
 #        20/12r1 — 🙈 máy thật chỉ hiện CH Play + Chrome: ẩn cả app Samsung cài kèm (Excel, OneDrive, Samsung Pay…), Cài đặt, Files, SAI, Magisk · khách bật root ở Công cụ › 🔓 Root
 #        19/12r9 — 📶 bỏ phần chỉnh 4G/5G của 19/12r8, đường truyền về đúng như 19/12r7 (real_stream) · đường trung chuyển chỉ h1
@@ -441,7 +442,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "20/12r2"
+VER = "20/12r3"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")

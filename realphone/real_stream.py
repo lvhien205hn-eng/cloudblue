@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122002 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122003 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -4444,6 +4444,7 @@ RTC_Q_MOD = max(30, _int_conf("STREAM_RTC_Q_MOD", 60))
 #   và không trễ dồn → rớt do sóng, trả lại mức cũ; (4) chỉ leo khi đang thật sự dùng tới mức hiện tại; (5) nhớ sức tải đo được lúc nghẽn, leo nhanh tới
 #   gần mức đó rồi nhích dần. Tắt phần này: STREAM_RTC_EV=0.
 RTC_EV = str(C.get("STREAM_RTC_EV", "1")).strip() != "0"
+RTC_LOW_K = max(300, _int_conf("STREAM_RTC_LOW_K", 1200))                  # 20/12c: sức tải đo được dưới mức này = sóng vừa sập (thang máy, hầm xe) → không ghìm, thử lại nhanh
 RTC_EV_PK = max(10, _int_conf("STREAM_RTC_EV_PK", 40))
 RTC_Q_MOD_MOB = max(RTC_Q_MOD, _int_conf("STREAM_RTC_Q_MOD_MOB", 90))     # 4G/5G ping tự nhảy 40–80 ms kể cả khi không gửi gì
 def rtc_capk(f, now, cur, sent, est, loss=0.0):
@@ -4460,7 +4461,7 @@ def rtc_capk(f, now, cur, sent, est, loss=0.0):
     if ok and cur > ok * 1.05: c = max(c, min(ok, cur))                       # mức trước khi leo vẫn chạy yên → về đó
     elif own or again: f["okk"] = 0                                           # mức từng yên mà nay nghẽn lặp lại → bỏ
     else: c = cur                                                             # sóng sụt thoáng qua → nhớ mức đang chạy
-    f["own"] = own; f["back"] = int(c * 0.85)
+    f["own"] = own; f["back"] = int(c * 0.85); f["nf"] = min(12, int(f.get("nf") or 0) + 1) if f.get("esc") and now - float(f.get("up_at") or 0.0) < 12 else int(f.get("nf") or 0); f["esc"] = 0      # nf = số lần thử vượt mức cũ mà trượt
     return int(c)
 
 def rtc_ev(s, now, j, loss):
@@ -6440,21 +6441,28 @@ class Session:
         step, every = (1.25, 3.0) if self.net == "c" else (1.35, 2.5)
         ct = [c[0] for c in f.get("cuts", ()) if now - c[0] < 180]; rep = bool(f.get("own")) or (len(ct) >= 2 and ct[-1] - ct[0] > 8)      # 20/12b: do mình leo quá tay / nghẽn LẶP LẠI (không phải sóng sụt 1 lần)
         kc = int(f["ceil"] or 0) if RTC_EV and f["ceil"] and rep else 0                          # … → sức tải đo được lúc nghẽn, nhớ 3 phút
+        esc = int(f.get("esc") or 0); low = False
         if mob:
-            step, every = (1.3, 3.0) if kc and cur < kc * 0.75 else (1.12, 4.0) if kc else (1.25, 3.0)   # dưới xa mức từng chịu được → hồi nhanh · gần mức đó → leo êm
+            if kc and float(f.get("okk") or 0.0) > max(kc * 1.4, RTC_LOW_K):                        # 20/12c: đã chạy yên vượt hẳn mức từng nghẽn → số đo đó hết đúng (sóng khoẻ lại) → quên
+                kc = 0; f["ceil"] = 0; f["own"] = False; f["nf"] = 0; f["cuts"].clear()
+            low = bool(f["ceil"]) and cur < RTC_LOW_K and (kc or f["ceil"]) < RTC_LOW_K                     # sóng từng sập sâu: thử lại mức thấp gần như không tốn gì → hồi thật nhanh
+            step, every = ((1.15, 1.25, 1.4, 1.6)[min(esc, 3)] if f.get("nf") else (1.2, 1.4, 1.6, 1.6)[min(esc, 3)], 2.0) if low else (1.3, 3.0) if kc and cur < kc * 0.75 else (max(1.12, (1.06, 1.06, 1.15, 1.3, 1.3)[min(esc, 4)]), 4.0) if kc else (1.25, 3.0)   # dưới xa mức từng chịu được → hồi nhanh · gần mức đó → leo êm, yên thì nhanh dần
         # 14/12b: thoát sớm chế độ giữ trần / dò chậm 5 phút nếu đường đã yên tuyệt đối ≥ 15 giây liên tục (0% mất, trễ dồn < 15 ms)
-        if d < 15 and loss < 0.005:
+        if (d < 45 and loss < 0.01) if mob else (d < 15 and loss < 0.005):
             f["clean_s"] = int(f.get("clean_s") or 0) + 1
+            if mob and f.get("hold_u") and (now >= f["hold_u"] or f["clean_s"] >= (5 if int(f.get("hold_c") or 0) < RTC_LOW_K else 20)): f["hold_u"] = 0.0     # 20/12c: sóng đã khoẻ lại → thôi ghìm
             if f["clean_s"] >= 15 and float(f.get("hold_u") or 0.0) > 0 and now >= float(f.get("hold_u") or 0.0):
                 f["hold_u"] = 0.0
         else:
             f["clean_s"] = 0
-        if cap and cur < cap and f["good"] >= every and gap >= every and now - f["drop_t"] >= 8:
+        if cap and cur < cap and f["good"] >= every and gap >= every and now - f["drop_t"] >= (min(60, 5 + 8 * int(f.get("nf") or 0)) if low else 8):
             new = int(min(cap, cur * step + 50))
-            if f["ceil"] and now - f["ceil_t"] < (60 if mob and rep else 15 if mob else 20): new = int(min(new, max(cur, f["ceil"] * (0.9 if mob else 0.95))))
-            elif mob and kc and new > kc * 0.9: new = min(new, max(int(cur * 1.06), int(kc * 0.9)))     # 20/12b: gần mức từng nghẽn → nhích 6 %
+            if mob and f["ceil"] and now - f["ceil_t"] < 180 and new > f["ceil"] * 0.9 and not (f.get("okl") == cur and f.get("okn", 0) >= 2): new = max(cur, int(f["ceil"] * 0.85))    # 20/12c: chưa chạy yên thật ở mức này (màn đứng yên) → không leo mù
+            if low: pass
+            elif f["ceil"] and now - f["ceil_t"] < (60 if mob and rep else 15 if mob else 20): new = int(min(new, max(cur, f["ceil"] * (0.9 if mob else 0.95))))
+            elif mob and kc and new > kc * 0.9: new = min(new, max(int(cur * (1.06, 1.06, 1.15, 1.3, 1.3)[min(esc, 4)]), int(kc * 0.9)))     # 20/12b: gần mức từng nghẽn → nhích 6 % rồi nhanh dần
             if mob and d >= 30: new = min(new, int(cur * 1.1))             # trễ đang nhích lên → leo nhẹ tay
-            if RTC_EV and not used: new = min(new, max(cur, int(min(rtc_boost_k(self), kc * 0.85 if kc else 10 ** 9))))   # chưa dùng tới mức hiện tại → không leo mù
+            if RTC_EV and not used: new = min(new, max(cur, int(min(rtc_boost_k(self), (kc or f["ceil"]) * 0.9 if low and now - f["drop_t"] < 60 else 1800 if low else kc * 0.85 if kc else 10 ** 9))))   # chưa dùng tới mức hiện tại → không leo mù
             hu = float(f.get("hold_u") or 0.0); probe = False
             if now < hu: new = min(new, int(f.get("hold_c") or new))       # 10/12ac: đang giữ trần (đường lên chập chờn) → không vượt
             elif hu and now - hu < 300:                                      # 10/12ac: hết giữ chưa quá 5 phút → dò chậm: +5% mỗi 20 giây (mốc riêng up_t)
@@ -6463,6 +6471,7 @@ class Session:
             if new >= cur * 1.04:
                 f["good"] = 0; self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"
                 if probe: f["up_t"] = now
+                f["esc"] = esc + 1 if (kc or low) and new > (kc or f["ceil"]) * 0.9 else esc
                 f["up_at"] = now                                          # 20/12b: lúc leo gần nhất
                 if new >= cap * 0.9: self._rate_save(-1)
                 log(f"  {self.name}: đường UDP yên (trễ dồn {d} ms, mất {loss * 100:.1f}%) → tăng {cur} → {new} kbps" + (" · dò chậm" if probe else ""))

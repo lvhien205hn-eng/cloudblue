@@ -54,7 +54,7 @@ sua_src = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8")
 sua = load_mod(os.path.join(ROOT, "windows", "sua-tat-ca.py"), "sua_cloud_1512g")
 cloud_locals = [local for _gp, local, _m, _s in sua.FILES]
 ck("1a. sua-tat-ca.py VER == '15/12g' và cb-gen >= 2026121507",
-   sua.VER in ("15/12g", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b") and sua.gen_of(sua_src.encode()) >= 2026121507)
+   sua.VER in ("15/12g", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c") and sua.gen_of(sua_src.encode()) >= 2026121507)
 ck("1b. sua-tat-ca.py FILES KHÔNG còn file Máy Thật (reallan/realphone/realtools/bang-may-that/cai-may-that/remake)",
    not any(x in cloud_locals for x in ("reallan.py", "realphone.py", "realtools.py", "bang-may-that.pyw", "cai-may-that.pyw", "remake.py")),
    cloud_locals)
