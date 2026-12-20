@@ -102,6 +102,16 @@ for nhan, p in (("cloud phone", ("windows", "bluestream.py")), ("máy thật", (
     ck("nhận nhầm « rớt do sóng » trên đường bị bóp 2500 kbps → không leo kịch trần (≤ 4200)", a.max <= 4200, a.max)
     a = May(m, "w", "android 14", 6000, 12000); a.giay(40, 0.95, loss=0.03)
     ck("Wi-Fi mất 3 % → không dính luật hạ thử của 4G", a.ha == 0, (a.ha, a.s.kbps_cur))
+    a = May(m, "c", "android 14", 1500); a.giay(20, 0.9, bwe=1500); k0 = a.s.kbps_cur                         # 20/12g: mất sóng hẳn 2 giây, 4 lần liền (đo thật ở khách 4G: rớt 54–100 % gói dù chỉ gửi 400–900 kbps)
+    for _ in range(4): a.giay(2, 0.9, loss=0.7, bwe=100); a.giay(12, 0.9, bwe=1500)
+    ck("mất sóng hẳn 2 giây × 4 → về lại mức cũ, không bị ghìm", a.s.kbps_cur >= k0 * 0.85 and not a.s._fq_get()["hold_u"], (k0, a.s.kbps_cur, a.s._fq_get()["hold_u"]))
+    a = May(m, "c", "android 14", 4000); a.giay(20, 0.9, bwe=4000)
+    for t in range(25):
+        k = a.s.kbps_cur * 0.9; a.giay(1, k, loss=int(256 * max(0.0, (k - 1000) / k)) / 256, bwe=900)
+        if t == 8: a.max = 0
+    ck("sức đường sụt thật còn 1000 kbps → hạ về sát mức đó, không vọt lên lại (≤ 1600)", a.s.kbps_cur <= 1600 and a.max <= 1600, (a.s.kbps_cur, a.max))
+    a = May(m, "c", "android 14", 4000); a.giay(20, 0.9, bwe=4000); a.giay(3, 0.9, loss=0.7, rtt=110, bwe=600)
+    ck("mất gói kèm trễ dồn 70 ms → là nghẽn, không coi là mất sóng", not a.s._fq_get().get("rd"), a.s._fq_get().get("rd"))
     a = May(m, "c", "android 14", 4000); a.giay(6, 1.0, loss=0.3, bwe=1500)
     ck("mất thật 30 % lúc đang gửi đủ → vẫn hạ", a.ha >= 1 and a.s.kbps_cur < 2600, (a.ha, a.s.kbps_cur))
     a = May(m, "c", "android 14", 3000); a.giay(60, 0.95)
@@ -134,7 +144,7 @@ ck("web-3.78+", int(re.search(r'const VER = "web-3\.(\d+)"', PLAY).group(1)) >= 
 print("== số bản + chặn tái phát ==")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 BS, RS, SUA, MT, GU = rd("windows", "bluestream.py"), rd("realphone", "real_stream.py"), rd("windows", "sua-tat-ca.py"), rd("realphone", "sua-may-that.py"), rd(".github", "guard", "check.py")
-ck("cb-gen ≥ 2026122006 ở 4 file", min(map(gen, (BS, RS, SUA, MT))) >= 2026122006, [gen(x) for x in (BS, RS, SUA, MT)])
+ck("cb-gen ≥ 2026122007 ở 4 file", min(map(gen, (BS, RS, SUA, MT))) >= 2026122007, [gen(x) for x in (BS, RS, SUA, MT)])
 for nm, ln in (("sua-tat-ca", re.search(r'^        "bluestream\.py": \(.*$', SUA, re.M)), ("sua-may-that", re.search(r'^        "bluestream\.py": \(.*$', MT, re.M)),
                ("guard cloud phone", re.search(r'^    "windows/bluestream\.py": \(.*$', GU, re.M)), ("guard máy thật", re.search(r'^    "realphone/real_stream\.py": \(.*$', GU, re.M))):
     ck(f"{nm}: bắt buộc có bộ lọc bóp oan + #205", all(f'"{d}"' in ln.group(0) for d in ("def rtc_ev(", "def rtc_mob(", "def rtc_capk(", "sess.last_rx = time.time()")))
