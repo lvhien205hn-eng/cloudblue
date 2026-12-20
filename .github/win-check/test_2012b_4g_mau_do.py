@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """20/12b · #9 — 4G/5G hết bị bóp oan. Chạy ĐÚNG hàm điều khiển của bluestream / real_stream với đồng hồ giả:
   · màn đứng yên rớt 1 gói trong 2 → không hạ · sóng rớt lẻ → hạ thử 1 lần rồi trả mức · nghẽn thật → vẫn hạ, hàng chờ rút thì trả ~85 % sức tải
-  · đứng yên thì không leo mù · iPhone tính như 4G/5G · Wi-Fi / máy tính giữ mức cũ · STREAM_RTC_EV=0 tắt được.
+  · đứng yên thì không leo mù · sóng sập rồi khoẻ lại thì về nhanh (20/12c) · iPhone tính như 4G/5G · Wi-Fi / máy tính giữ mức cũ · STREAM_RTC_EV=0 tắt được.
 Chạy: python .github/win-check/test_2012b_4g_mau_do.py"""
 import collections, importlib.util, io, json, os, re, shutil, subprocess, sys, tempfile, types
 try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -80,6 +80,18 @@ for nhan, p in (("cloud phone", ("windows", "bluestream.py")), ("máy thật", (
         q = min(2100.0, max(0.0, q + a.s.kbps_cur * 0.9 - 3000)); d = q / 3.0; tre += d > 150
         a.giay(1, min(3000, a.s.kbps_cur * 0.9) if a.s.kbps_cur > 10 else 0.9, rtt=int(40 + d), bwe=2700)
     ck("đường yếu hẳn 3000 kbps, chơi liền 2 phút → hạ ≤ 5 lần, dưới 12 % số giây bị trễ dồn, vẫn dùng ≥ 2000 kbps", a.ha - h0 <= 5 and tre <= 14 and a.s.kbps_cur >= 2000, (a.ha - h0, tre, a.s.kbps_cur))
+    for giay, kb in ((8, 300), (25, 200), (60, 600)):                          # 20/12c: thang máy / hầm xe — sóng sập sâu rồi khoẻ lại hẳn
+        a = May(m, "c", "android 14", 3500); a.giay(30, 0.9); q = 0.0; lau = None
+        for i in range(giay + 90):
+            cap = kb if i < giay else 9000; c = a.s.kbps_cur
+            q = min(cap * 0.8, max(0.0, q + c * 0.9 - cap)); a.giay(1, max(20, min(cap, c * 0.9)), rtt=int(40 + 1000 * q / cap), bwe=int(cap * 0.85) if q else 0)
+            if i >= giay and lau is None and a.s.kbps_cur >= 3000: lau = i - giay
+        ck(f"sóng sập {giay} giây còn {kb} kbps rồi khoẻ lại → về ≥ 3000 kbps trong 60 giây", lau is not None and lau <= 60, (lau, a.s.kbps_cur))
+    a = May(m, "c", "android 14", 3500); a.giay(10, 0.9); q = tre = 0.0; h0 = a.ha     # hết dung lượng: 600 kbps cố định
+    for i in range(240):
+        c = a.s.kbps_cur; q = max(0.0, q + c * 0.9 - 600); mat = max(0.0, q - 540) / (c * 0.9); q = min(540.0, q); d = q / 0.6; tre += d > 150 and i > 15
+        a.giay(1, min(600, c * 0.9) if mat < 0.02 else c * 0.9, loss=round(min(1.0, mat) * 256) / 256, rtt=int(40 + d), bwe=510 if q else 0)
+    ck("mạng 600 kbps cố định 4 phút → thử lại thưa dần: ≤ 3 lần hạ / phút, dưới 10 % số giây bị trễ dồn", a.ha - h0 <= 12 and tre <= 24, (a.ha - h0, tre, a.s.kbps_cur))
     a = May(m, "c", "android 14", 4000); a.giay(6, 1.0, loss=0.3, bwe=1500)
     ck("mất thật 30 % lúc đang gửi đủ → vẫn hạ", a.ha >= 1 and a.s.kbps_cur < 2600, (a.ha, a.s.kbps_cur))
     a = May(m, "c", "android 14", 3000); a.giay(60, 0.95)
@@ -112,7 +124,7 @@ ck("web-3.78+", int(re.search(r'const VER = "web-3\.(\d+)"', PLAY).group(1)) >= 
 print("== số bản + chặn tái phát ==")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 BS, RS, SUA, MT, GU = rd("windows", "bluestream.py"), rd("realphone", "real_stream.py"), rd("windows", "sua-tat-ca.py"), rd("realphone", "sua-may-that.py"), rd(".github", "guard", "check.py")
-ck("cb-gen ≥ 2026122002 ở 4 file", min(map(gen, (BS, RS, SUA, MT))) >= 2026122002, [gen(x) for x in (BS, RS, SUA, MT)])
+ck("cb-gen ≥ 2026122003 ở 4 file", min(map(gen, (BS, RS, SUA, MT))) >= 2026122003, [gen(x) for x in (BS, RS, SUA, MT)])
 for nm, ln in (("sua-tat-ca", re.search(r'^        "bluestream\.py": \(.*$', SUA, re.M)), ("sua-may-that", re.search(r'^        "bluestream\.py": \(.*$', MT, re.M)),
                ("guard cloud phone", re.search(r'^    "windows/bluestream\.py": \(.*$', GU, re.M)), ("guard máy thật", re.search(r'^    "realphone/real_stream\.py": \(.*$', GU, re.M))):
     ck(f"{nm}: bắt buộc có bộ lọc bóp oan + #205", all(f'"{d}"' in ln.group(0) for d in ("def rtc_ev(", "def rtc_mob(", "def rtc_capk(", "sess.last_rx = time.time()")))
