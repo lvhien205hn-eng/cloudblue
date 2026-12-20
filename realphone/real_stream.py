@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122003 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122004 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -6419,11 +6419,14 @@ class Session:
         if (sev and gap >= 1.5) or (f["mod"] >= 2 and gap >= 2):
             tgt = cur * (0.5 if sev else 0.7)
             sent = int(j.get("kbps") or 0)
-            if thin and not sev: tgt = cur * 0.8                          # 20/12b: hạ nhẹ để thử (mất lẻ do sóng → 4,5 giây sau trả lại)
+            lo = RTC_EV and mob and loss >= 0.05 and d < 40 and not stall             # 20/12d: mất gói mà không trễ dồn → ước lượng GCC tự tụt theo tỉ lệ mất (về 100 kbps), không phải sức đường
+            if lo and sent >= cur * 0.4: tgt = max(cur * 0.35, min(tgt, sent * (1.0 - loss) * 0.95))      #   → tính theo lượng hình THẬT SỰ tới nơi
+            elif lo: pass
+            elif thin and not sev: tgt = cur * 0.8                          # 20/12b: hạ nhẹ để thử (mất lẻ do sóng → 4,5 giây sau trả lại)
             elif bwe > 0 and not stall and (not RTC_EV or sent >= cur * 0.4): tgt = max(cur * (0.35 if RTC_EV else 0.4), min(tgt, bwe * (0.75 if RTC_EV else 0.85)))   # 20/12b: màn đứng yên thì ước lượng GCC vô nghĩa
             new = int(max(MIN_KBPS, tgt))
             if new < cur * 0.95:
-                cap_k = rtc_capk(f, now, cur, sent, bwe, loss)
+                cap_k = rtc_capk(f, now, cur, sent, 0 if lo else bwe, loss)
                 f.update(mod=0, good=0, thin=0, ceil=cap_k, ceil_t=now, drop_t=now, drop_d=d, chk=d >= qm,
                          lchk=(now, loss, cur) if RTC_EV and d < 40 and 0.01 <= loss < 0.25 and not stall else None)
                 self.ceil_kbps = cur; self.ceil_s = CEIL_S; self.ceil_until = now + 60.0
