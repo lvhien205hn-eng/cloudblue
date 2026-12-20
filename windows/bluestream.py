@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122005 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122006 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -6132,7 +6132,7 @@ class Session:
                         return True
             f["d"] = d
             if f.get("back") and not f.get("lchk") and now - f["drop_t"] >= 2 and d < 40 and loss < 0.05 and not stall and not self.restart_req:
-                bk = int(min(f["back"], self.kbps_cap or f["back"])); f["back"] = 0
+                bk = int(min(f["back"], self.kbps_cap or f["back"], f["hold_c"] if now < float(f.get("hold_u") or 0.0) and f.get("hold_c") else f["back"])); f["back"] = 0
                 if bk > cur * 1.08:                            # hàng chờ trạm đã rút → về thẳng 85 % sức tải đo được, khỏi leo lại từ đáy 15–20 giây
                     self.kbps_cur = bk; self.rate_t = now; self.restart_req = "quality"; f["good"] = 0
                     log(f"  {self.name}: đường UDP — hàng chờ đã rút (trễ dồn {d} ms) → trả lại {cur} → {bk} kbps")
@@ -6142,8 +6142,8 @@ class Session:
                 if f["okn"] >= 3 and cur >= float(f.get("okk") or 0.0): f["okk"] = cur
             if now < float(f.get("noisy_u") or 0.0):
                 noisy = float(f.get("noisy") or 0.0)
-                if loss <= max(0.10, 1.8 * noisy) and d < 40: loss = 0.0  # mức rớt quen thuộc của sóng này: không hạ, vẫn cho leo
-            f["thin"] = f.get("thin", 0) + 1 if 0.01 <= loss < 0.05 and d < 40 else 0
+                if loss <= min(0.20, max(0.10, 1.8 * noisy)) and d < 40: loss = 0.0  # mức rớt quen thuộc của sóng này: không hạ, vẫn cho leo
+            f["thin"] = f.get("thin", 0) + 1 if mob and 0.01 <= loss < 0.05 and d < 40 else 0
             if frz and d < 40 and loss < 0.02: frz = False                # app khựng mà mạng sạch → hạ bitrate không giúp gì
         sev = d >= RTC_Q_SEV or loss >= 0.15 or stall
         mod = d >= qm or loss >= 0.05 or frz
@@ -6191,7 +6191,7 @@ class Session:
             return True
         cap = int(self.kbps_cap or 0)
         step, every = (1.25, 3.0) if self.net == "c" else (1.35, 2.5)
-        ct = [c[0] for c in f.get("cuts", ()) if now - c[0] < 180]; rep = bool(f.get("own")) or (len(ct) >= 2 and ct[-1] - ct[0] > 8)      # 20/12b: do mình leo quá tay / nghẽn LẶP LẠI (không phải sóng sụt 1 lần)
+        ct = [c[0] for c in f.get("cuts", ()) if now - c[0] < 180]; rep = bool(f.get("own") and now - f["ceil_t"] < 180) or (len(ct) >= 2 and ct[-1] - ct[0] > 8)      # 20/12b: do mình leo quá tay / nghẽn LẶP LẠI (không phải sóng sụt 1 lần)
         kc = int(f["ceil"] or 0) if RTC_EV and f["ceil"] and rep else 0                          # … → sức tải đo được lúc nghẽn, nhớ 3 phút
         esc = int(f.get("esc") or 0); low = False
         if mob:
