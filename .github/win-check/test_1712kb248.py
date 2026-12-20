@@ -126,7 +126,7 @@ print("2. Phiên bản & kiểm tĩnh (#248)")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck("bluestream.py cb-gen >= 2026121724", gen(BSS) >= 2026121724, gen(BSS))
 ck("sua-tat-ca.py VER == '17/12f' + cb-gen >= 2026121724 + dòng nhật ký #248",
-   sua.VER in ("17/12f", "19/12e") and gen(SUA) >= 2026121724
+   sua.VER in ("17/12f", "19/12e", "20/12b") and gen(SUA) >= 2026121724
    and "17/12f — ⌨ #248 Termux / ô TYPE_NULL tự hiện bàn phím + giữ bàn phím khách tự mở" in SUA,
    (sua.VER, gen(SUA)))
 
@@ -147,7 +147,7 @@ ck("ControlActivity.java: giữ nguyên máy thật (if (real) return) và pcIme
    and "private final Runnable pcImeOff = () -> { if (pc && !remoteIme && kbOpen && pref.getBoolean(\"pc_autokb\", false)) kbShow(false); };" in JAVA)
 
 ck("play.html: VER web-3.74 + chú thích #248 ở đầu chuỗi chú thích",
-   ('const VER = "web-3.74";' in PLAY or 'const VER = "web-3.76";' in PLAY or 'const VER = "web-3.77";' in PLAY) and "web-3.74 · 17/12f · #248" in PLAY)
+   ('const VER = "web-3.74";' in PLAY or 'const VER = "web-3.76";' in PLAY or 'const VER = "web-3.77";' in PLAY or 'const VER = "web-3.78";' in PLAY) and "web-3.74 · 17/12f · #248" in PLAY)
 ck("play.html: IME.manual + imeMsg không cụp bàn phím mở tay + imeApplyType(0)",
    "manual: false" in PLAY and "if (IME.manual) return;" in PLAY
    and "function imeApplyType(it)" in PLAY and 'kb.setAttribute("autocorrect", "off")' in PLAY)

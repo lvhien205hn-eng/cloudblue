@@ -139,6 +139,7 @@ gc = {
     "MIN_KBPS": 180, "CEIL_S": 600.0, "RATE_HOLD_MIN": 40.0, "RTC_START_KBPS": 3000,
     "RTC_SGAP_HOLD": 4.5, "C": {}, "_int_conf": lambda k, d: d,
 }
+gc.update(RTC_EV=False, rtc_mob=lambda s: getattr(s, "net", "") == "c", rtc_capk=lambda f, now, cur, *a: int(cur))   # 20/12b: bài này thử luật cũ (bộ lọc bóp oan tắt) — luật mới ở test_2012b_4g_mau_do.py
 for nm in ("RTC_FAST", "RTC_CONG", "RTC_CONG_GAP", "RTC_Q_SEV", "RTC_Q_MOD"):
     exec(compile(const_src(BSM, BSS, nm), nm, "exec"), gc)
 ck("mặc định: RTC_CONG bật · RTC_CONG_GAP = 1,0", gc["RTC_CONG"] is True and gc["RTC_CONG_GAP"] == 1.0)

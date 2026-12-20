@@ -56,6 +56,7 @@ g = {"collections": collections, "time": types.SimpleNamespace(time=lambda: T[0]
      "RTC_BLOAT_MS": 100, "RTC_RTT_WIN": 30.0, "RTC_LOSS_BAD": 0.08, "RATE_DOWN_GAP": 8.0, "MIN_KBPS": 180, "CEIL_S": 600.0,
      "RATE_HOLD_MIN": 40.0, "RTC_START_KBPS": 3000, "RTC_SGAP_HOLD": 4.5}
 g["C"] = {}; g["_int_conf"] = lambda k, d: d
+g.update(RTC_EV=False, rtc_mob=lambda s: getattr(s, "net", "") == "c", rtc_capk=lambda f, now, cur, *a: int(cur))   # 20/12b: bài này thử luật cũ (bộ lọc bóp oan tắt) — luật mới ở test_2012b_4g_mau_do.py
 for c in ("RTC_FAST", "RTC_Q_SEV", "RTC_Q_MOD"):
     exec(compile(const(c), c, "exec"), g)
 ck("mặc định: bật · nặng 200 ms · vừa 60 ms", g["RTC_FAST"] is True and g["RTC_Q_SEV"] == 200 and g["RTC_Q_MOD"] == 60)

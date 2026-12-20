@@ -84,6 +84,7 @@ def mk_globals(conf=None):
     consts(BSM, BSS, CONST, g)
     src = "class S:\n" + "\n".join("    " + method_src("Session", n) for n in
                                     ("_fq_get", "_rtc_fast_ok", "_rtc_cong", "_rtc_hold", "_rtc_fast", "_rtc_stats", "_rtt_bloat"))
+    g.update(RTC_EV=False, rtc_mob=lambda s: getattr(s, "net", "") == "c", rtc_capk=lambda f, now, cur, *a: int(cur))   # 20/12b: bài này thử luật cũ (bộ lọc bóp oan tắt) — luật mới ở test_2012b_4g_mau_do.py
     exec(compile(src, "s_hold.py", "exec"), g)
     return g
 
@@ -231,7 +232,7 @@ ck("2 lần hạ / 600 giây → tăng y như cũ: 1200 → 1430 → 1694 → 19
 ck("… bật hay tắt RTC_HOLD ra CÙNG một dãy mức + cùng nhật ký · không có 'hold' / 'giữ trần' / 'dò chậm'",
    seq_on == seq_off and logs_on == logs_off and vts_on == vts_off == ["cut", "cut"]
    and not hold_logs() and not any("dò chậm" in x for x in logs_on) and not o_on._fq["hold_u"], (seq_on[:5], vts_on))
-ck("… f['cuts'] vẫn ghi (lúc, mức lúc hạ, mức sau hạ) cho cả 2 lần", list(o_on._fq["cuts"]) == [(1010.0, 3000, 1500), (1100.0, 2400, 1200)],
+ck("… f['cuts'] vẫn ghi (lúc, mức lúc hạ, mức sau hạ) cho cả 2 lần", [tuple(c[:3]) for c in o_on._fq["cuts"]] == [(1010.0, 3000, 1500), (1100.0, 2400, 1200)],
    list(o_on._fq["cuts"]))
 VTS.clear(); LOGS.clear()
 o = sess(G, cur=1500, net=""); o.rate_t = 1000.0
@@ -324,7 +325,7 @@ o = sess(G, cur=3000, net="c")
 cut_fast(o, 1010, 3000)
 cut_cong(o, 1100, 3000)                         # R_CONG: 3000 → 2400
 ck("_rtc_cong ghi (lúc, mức lúc hạ, mức sau hạ) vào f['cuts'] · 2 lần → chưa giữ",
-   list(o._fq["cuts"]) == [(1010.0, 3000, 1500), (1100.0, 3000, 2400)] and not o._fq["hold_u"], list(o._fq["cuts"]))
+   [tuple(c[:3]) for c in o._fq["cuts"]] == [(1010.0, 3000, 1500), (1100.0, 3000, 2400)] and not o._fq["hold_u"], list(o._fq["cuts"]))
 cut_cong(o, 1200, 2800)                         # lần 3 (R_CONG) → giữ
 ck("lần hạ thứ 3 đến từ R_CONG → giữ trần 0,9 × 3000 = 2700 trong 120 giây · nhật ký 'giữ trần' ngay sau dòng 'GCC báo nghẽn'",
    o._fq["hold_c"] == 2700 and o._fq["hold_u"] == 1320.0 and VTS == ["cut", "cong", "cong", "hold"]
@@ -340,7 +341,7 @@ cut_fast(o, 1010, 3000)                         # 3000 → 1500
 for t in (1012, 1014, 1016):
     T[0] = float(t); o._rtc_cong({"why": "q", "dly": 0, "sent": int(o.kbps_cur)}); o.restart_req = None
 ck("1 cú nghẽn: _rtc_fast + 3 lần R_CONG hạ dồn (3000 → 1500 → 1050 → 735 → 514, không tăng lại) → 4 lần hạ = 1 → KHÔNG giữ",
-   VTS == ["cut", "cong", "cong", "cong"] and [c[1:] for c in o._fq["cuts"]] == [(3000, 1500), (1500, 1050), (1050, 735), (735, 514)]
+   VTS == ["cut", "cong", "cong", "cong"] and [c[1:3] for c in o._fq["cuts"]] == [(3000, 1500), (1500, 1050), (1050, 735), (735, 514)]
    and not o._fq["hold_u"] and not hold_logs(), (VTS, list(o._fq["cuts"])))
 VTS.clear(); LOGS.clear()
 o = sess(G_OFF, cur=3000, net="c")

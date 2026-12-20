@@ -304,7 +304,7 @@ ck("5d. cloudphoned.real_tick() bỏ qua auto_tcpip cho máy đang rented & real
 print("\n== 6. play.html (web-3.68) & sua-tat-ca.py (15/12a) & KHÔNG đụng CloudPhone ==")
 play_src = rd("blueroblox-site", "play.html")
 ck("6a. play.html web-3.68 có realPtrReleaseAll + realPtrPruneStale + lostpointercapture/blur/visibilitychange chỉ cho P.real",
-   ('const VER = "web-3.68"' in play_src or 'const VER = "web-3.69"' in play_src or 'const VER = "web-3.70"' in play_src or 'const VER = "web-3.71"' in play_src or 'const VER = "web-3.72"' in play_src or 'const VER = "web-3.73"' in play_src or 'const VER = "web-3.74"' in play_src or 'const VER = "web-3.75"' in play_src or 'const VER = "web-3.76"' in play_src or 'const VER = "web-3.77"' in play_src)
+   ('const VER = "web-3.68"' in play_src or 'const VER = "web-3.69"' in play_src or 'const VER = "web-3.70"' in play_src or 'const VER = "web-3.71"' in play_src or 'const VER = "web-3.72"' in play_src or 'const VER = "web-3.73"' in play_src or 'const VER = "web-3.74"' in play_src or 'const VER = "web-3.75"' in play_src or 'const VER = "web-3.76"' in play_src or 'const VER = "web-3.77"' in play_src or 'const VER = "web-3.78"' in play_src)
    and "function realPtrReleaseAll()" in play_src
    and "if (!P.real || P.kind === \"pc\" || !ptrs.size) return;" in play_src
    and 'cv.addEventListener("lostpointercapture", e => { if (P.real && ptrs.has(e.pointerId)) ptrEnd(e, 3); });' in play_src)
@@ -319,7 +319,7 @@ for gp, local, mark, _svc in sua.FILES:
         if m.encode("utf-8") not in data:
             miss.append(f"must:{local}:{m}")
 ck("6b. sua-tat-ca.py VER == '15/12a' · cb-gen >= 2026121501 · mọi FILES mark & MUST khớp 100%",
-   sua.VER in ("15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12r1", "17/12r2", "17/12r3", "17/12r4", "17/12r5", "17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1") and sua.gen_of(sua_src.encode()) >= 2026121501 and not miss, miss)
+   sua.VER in ("15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12r1", "17/12r2", "17/12r3", "17/12r4", "17/12r5", "17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2") and sua.gen_of(sua_src.encode()) >= 2026121501 and not miss, miss)
 
 print(f"\nTổng kết 15/12a: {OK} đạt · {FAIL} lỗi")
 sys.exit(0 if FAIL == 0 else 1)
