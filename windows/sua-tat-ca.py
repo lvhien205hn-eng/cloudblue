@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122004 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122005 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        20/12e — 📶 #9 #10 #11 sóng 4G/5G rớt gói THEO ĐỢT (vài giây một lần, đường không nghẽn) → hết tụt dần về đáy: hết đợt rớt là trả mức lại. Chỉ bluestream.
 #        20/12d — 📶 #9 4G/5G mất gói mà không trễ dồn → mức hạ tính theo lượng hình thật sự tới nơi (trước theo ước lượng GCC tự tụt về 100 kbps → cắt 65 %). Chỉ bluestream.
 #        20/12c — 📶 #9 sóng 4G/5G sập sâu (thang máy, hầm xe) rồi khoẻ lại → hình về nét sau 20–35 giây. 20/12b nhớ mức lúc sập nên ghìm 160–290 giây
 #                 (đo ở 4 máy chủ thử, chưa đưa lên cả đội); bản trước đó 40–51 giây, mạng 600k thì không về. Chỉ bluestream.
@@ -421,7 +422,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "20/12d"
+VER = "20/12e"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")

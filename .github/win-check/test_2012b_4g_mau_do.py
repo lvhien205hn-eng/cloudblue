@@ -94,6 +94,9 @@ for nhan, p in (("cloud phone", ("windows", "bluestream.py")), ("máy thật", (
     ck("mạng 600 kbps cố định 4 phút → thử lại thưa dần: ≤ 3 lần hạ / phút, dưới 10 % số giây bị trễ dồn", a.ha - h0 <= 12 and tre <= 24, (a.ha - h0, tre, a.s.kbps_cur))
     a = May(m, "c", "android 14", 4000); a.giay(3, 0.9, loss=0.16, bwe=100)
     ck("mất 16 % không trễ dồn, GCC ước lượng sai 100 kbps → hạ theo hình thật tới nơi (≥ 45 %), không cắt 65 %", a.ha == 1 and a.min >= 1800, (a.ha, a.min))
+    a = May(m, "c", "android 14", 5000)                                       # 20/12e: cứ 10 giây rớt 25 % trong 1 giây, đường không nghẽn
+    for _ in range(18): a.giay(1, 0.9, loss=0.25, bwe=300); a.giay(9, 0.9)
+    ck("sóng rớt gói theo đợt 3 phút → không tụt dần về đáy", a.s.kbps_cur >= 3000 and a.min >= 1700, (a.ha, a.min, a.s.kbps_cur))
     a = May(m, "c", "android 14", 4000); a.giay(6, 1.0, loss=0.3, bwe=1500)
     ck("mất thật 30 % lúc đang gửi đủ → vẫn hạ", a.ha >= 1 and a.s.kbps_cur < 2600, (a.ha, a.s.kbps_cur))
     a = May(m, "c", "android 14", 3000); a.giay(60, 0.95)
@@ -126,7 +129,7 @@ ck("web-3.78+", int(re.search(r'const VER = "web-3\.(\d+)"', PLAY).group(1)) >= 
 print("== số bản + chặn tái phát ==")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 BS, RS, SUA, MT, GU = rd("windows", "bluestream.py"), rd("realphone", "real_stream.py"), rd("windows", "sua-tat-ca.py"), rd("realphone", "sua-may-that.py"), rd(".github", "guard", "check.py")
-ck("cb-gen ≥ 2026122004 ở 4 file", min(map(gen, (BS, RS, SUA, MT))) >= 2026122004, [gen(x) for x in (BS, RS, SUA, MT)])
+ck("cb-gen ≥ 2026122005 ở 4 file", min(map(gen, (BS, RS, SUA, MT))) >= 2026122005, [gen(x) for x in (BS, RS, SUA, MT)])
 for nm, ln in (("sua-tat-ca", re.search(r'^        "bluestream\.py": \(.*$', SUA, re.M)), ("sua-may-that", re.search(r'^        "bluestream\.py": \(.*$', MT, re.M)),
                ("guard cloud phone", re.search(r'^    "windows/bluestream\.py": \(.*$', GU, re.M)), ("guard máy thật", re.search(r'^    "realphone/real_stream\.py": \(.*$', GU, re.M))):
     ck(f"{nm}: bắt buộc có bộ lọc bóp oan + #205", all(f'"{d}"' in ln.group(0) for d in ("def rtc_ev(", "def rtc_mob(", "def rtc_capk(", "sess.last_rx = time.time()")))

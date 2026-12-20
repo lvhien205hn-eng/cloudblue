@@ -79,7 +79,7 @@ def test_t1_svcs_for_file_and_shared_svcs():
 # ---------------------------------------------------------------- T2
 def test_t2_versions_cb_gen_and_marks():
     sua = _load_sua()
-    assert sua.VER in ("17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4"), f"sua-may-that.py VER sai: {sua.VER!r}"
+    assert sua.VER in ("17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5"), f"sua-may-that.py VER sai: {sua.VER!r}"
     assert _gen_of(SUA_SRC) >= 2026121707, f"sua-may-that.py cb-gen sai: {_gen_of(SUA_SRC)}"
     assert _gen_of(DAEMON_SRC) >= 2026121707, f"real_daemon.py cb-gen sai: {_gen_of(DAEMON_SRC)}"
     assert "cloudphoned bản 10/12z" in DAEMON_SRC, "Không được đổi dòng khởi động MARK_RUN 'cloudphoned bản 10/12z'"

@@ -235,7 +235,7 @@ ck("vnrelay giữ trạm nhà vẫn dò TURN VPS khoẻ (chặn khi bw_block) ch
    'if home and probe_turn:' in VRS and 'if bw_block(vr, bw_of(vr)): continue' in VRS and 'want_c["RELAY_TURN_VPS"]' in VRS)
 gen = lambda x: int(re.search(r"cb-gen:\s*(\d+)", x).group(1))
 ck("sua-tat-ca VER == '13/12b' · cb-gen sua / bluestream / vnrelay ≥ 2026121302",
-   sua.VER in ("13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d") and gen(SUA) >= 2026121302 and gen(BSS) >= 2026121302 and gen(VRS) >= 2026121302,
+   sua.VER in ("13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e") and gen(SUA) >= 2026121302 and gen(BSS) >= 2026121302 and gen(VRS) >= 2026121302,
    (sua.VER, gen(SUA), gen(BSS), gen(VRS)))
 
 r_g = subprocess.run([sys.executable, os.path.join(ROOT, ".github", "guard", "check.py")], capture_output=True, text=True, timeout=30)

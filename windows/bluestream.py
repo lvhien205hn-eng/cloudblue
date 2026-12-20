@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122004 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122005 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -6131,9 +6131,9 @@ class Session:
                         log(f"  {self.name}: đường UDP — hạ rồi vẫn mất {loss * 100:.0f}% gói mà không trễ dồn → rớt do sóng, trả lại {cur} → {self.kbps_cur} kbps")
                         return True
             f["d"] = d
-            if f.get("back") and now - f["drop_t"] >= 2 and d < 40 and loss < 0.05 and not stall and not self.restart_req:
+            if f.get("back") and not f.get("lchk") and now - f["drop_t"] >= 2 and d < 40 and loss < 0.05 and not stall and not self.restart_req:
                 bk = int(min(f["back"], self.kbps_cap or f["back"])); f["back"] = 0
-                if bk > cur * 1.08 and not lc:                            # hàng chờ trạm đã rút → về thẳng 85 % sức tải đo được, khỏi leo lại từ đáy 15–20 giây
+                if bk > cur * 1.08:                            # hàng chờ trạm đã rút → về thẳng 85 % sức tải đo được, khỏi leo lại từ đáy 15–20 giây
                     self.kbps_cur = bk; self.rate_t = now; self.restart_req = "quality"; f["good"] = 0
                     log(f"  {self.name}: đường UDP — hàng chờ đã rút (trễ dồn {d} ms) → trả lại {cur} → {bk} kbps")
                     return True
@@ -6160,12 +6160,20 @@ class Session:
         if (sev and gap >= 1.5) or (f["mod"] >= 2 and gap >= 2):
             tgt = cur * (0.5 if sev else 0.7)
             sent = int(j.get("kbps") or 0)
-            lo = RTC_EV and mob and loss >= 0.05 and d < 40 and not stall             # 20/12d: mất gói mà không trễ dồn → ước lượng GCC tự tụt theo tỉ lệ mất (về 100 kbps), không phải sức đường
+            lo = RTC_EV and mob and loss >= 0.05 and d < qm and not stall             # 20/12d: mất gói mà không trễ dồn → ước lượng GCC tự tụt theo tỉ lệ mất (về 100 kbps), không phải sức đường
             if lo and sent >= cur * 0.4: tgt = max(cur * 0.35, min(tgt, sent * (1.0 - loss) * 0.95))      #   → tính theo lượng hình THẬT SỰ tới nơi
             elif lo: pass
             elif thin and not sev: tgt = cur * 0.8                          # 20/12b: hạ nhẹ để thử (mất lẻ do sóng → 4,5 giây sau trả lại)
             elif bwe > 0 and not stall and (not RTC_EV or sent >= cur * 0.4): tgt = max(cur * (0.35 if RTC_EV else 0.4), min(tgt, bwe * (0.75 if RTC_EV else 0.85)))   # 20/12b: màn đứng yên thì ước lượng GCC vô nghĩa
             new = int(max(MIN_KBPS, tgt))
+            if lo:                                                        # 20/12e: rớt THEO ĐỢT (hạ rồi êm, vài giây sau lại rớt): mức đã ≤ 60 % mà vẫn rớt, không lần nào trễ dồn → do sóng, không phải nghẽn
+                lq = f.setdefault("lo", collections.deque(maxlen=6)); lq.append((now, cur)); w = [x[1] for x in lq if now - x[0] < 90]
+                if len(w) >= 3 and cur <= max(w) * 0.6 and float(f.get("noisy_u") or 0.0) < now:
+                    f["noisy"] = min(0.25, max(loss, 0.12)); f["noisy_u"] = now + 300; f["mod"] = 0; lq.clear(); f["lchk"] = None
+                    self.kbps_cur = int(min(max(w) * 0.8, self.kbps_cap or 10 ** 9)); self.rate_t = now; self.restart_req = "quality"; f["ceil"] = 0; f["back"] = 0; f["nf"] = 0; f["own"] = False; f["cuts"].clear()
+                    log(f"  {self.name}: đường UDP — rớt gói theo đợt dù đã hạ, không trễ dồn → do sóng, trả lại {cur} → {self.kbps_cur} kbps")
+                    return True
+            elif f.get("lo"): f["lo"].clear()
             if new < cur * 0.95:
                 cap_k = rtc_capk(f, now, cur, sent, 0 if lo else bwe, loss)
                 f.update(mod=0, good=0, thin=0, ceil=cap_k, ceil_t=now, drop_t=now, drop_d=d, chk=d >= qm,
