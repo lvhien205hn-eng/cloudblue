@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122001 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122002 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        17/12r16 — 🔄 #245/#247/#253/#256/#258 Tự làm mới CH Play 3 lượt (+2 phút / +1 giờ / +6 giờ) sau khi admin tick Đã đăng ký mã GSF (máy rảnh chạy job rgfix, máy đang thuê chạy kèm rblock và bỏ qua khi khách đang mở CH Play) · real_api gsfclean hỗ trợ force=true khi admin xác nhận · UI admin thêm nút 🌐 Đăng ký, cột Tự làm mới, nút ✅ Đánh dấu tất cả đã đăng ký
 #        17/12r15 — 🔑 #245/#247/#241 Máy thật giữ mã GSF qua mỗi lượt thuê (không pm clear GSF) + app đọc GSF vn.cloudblue.gsfid tự tải/tự cài (khớp sha256) + báo info.gsf · gfix không cài PIF · 🛡 tắt gỡ lỗi không dây, khoá Shizuku/LADB/aShell/Brevent/droidrun, lọc trợ năng (real_block.scan_sec)
+#        20/12r2 — 📶 #9 4G/5G hết bị bóp oan (real_stream, cùng nội dung 20/12b của cloud phone): cần đủ gói mới tính mất gói, rớt do sóng thì trả mức lại, nhớ sức tải, leo êm · iPhone tính như 4G/5G
 #        20/12r1 — 🙈 máy thật chỉ hiện CH Play + Chrome: ẩn cả app Samsung cài kèm (Excel, OneDrive, Samsung Pay…), Cài đặt, Files, SAI, Magisk · khách bật root ở Công cụ › 🔓 Root
 #        19/12r9 — 📶 bỏ phần chỉnh 4G/5G của 19/12r8, đường truyền về đúng như 19/12r7 (real_stream) · đường trung chuyển chỉ h1
 #        19/12r8 — 📶 đường 4G/5G về bản ổn 14/12b cho khách 4G/5G + iPhone (real_stream) · Wi-Fi giữ nguyên
@@ -440,7 +441,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "20/12r1"
+VER = "20/12r2"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -483,7 +484,7 @@ def svcs_for_file(local, svc):
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def real_stock_suggest_one(", "def real_stock_restore_api(", "def real_gfix_one(", "def _real_read_gsf(", 'force=bool(b.get("force"))', "def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def _macro_wake_real(", "def _macro_input(", "def real_keep_apps_one(", "def real_reboot_run(", "real-box-auto", "def _box_text_fix(", "def real_box_relabel(", "def real_box_calib(", "def real_box_locate("),
-        "bluestream.py": ("sess.last_rx = time.time()", "if time.time() - self.last_rx <= 15:", "def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "REAL_RECENTS_HEAL_SH", "def recents(", "def real_touch_screen(", "def resolve_real_lan_target("),
+        "bluestream.py": ("sess.last_rx = time.time()", "def rtc_ev(", "def rtc_mob(", "def rtc_capk(", "if time.time() - self.last_rx <= 15:", "def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "REAL_RECENTS_HEAL_SH", "def recents(", "def real_touch_screen(", "def resolve_real_lan_target("),
         "cloudphoned.py": ("def real_gfix_stage(", "def _real_gfix_run(", "def _real_gsf_update(", "def _real_run_sec(", "def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def real_do_pif(", "def real_files_apk(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(", "def real_keep_idle_ok(", "def real_merge_info_cert(", "def real_block_guard(", "def check_real_cpapi_on_startup(", "def _tcpip_arm_pick(", "def _box_auto_state(", "def _box_fast_loop(", "def _usb_topo_refresh("),
         "panel.py": ("def ask_identity(", "def handoff_admin(", "def real_integrity_az(", "def real_lan_az(", "--post-update"),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan("),

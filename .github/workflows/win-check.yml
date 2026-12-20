@@ -276,6 +276,8 @@ jobs:
         run: python3 .github/win-check/test_1912e_4g.py
       - name: "20/12a — giảm ping: đường nhanh không bị bỏ oan 30 phút / 6 giờ (web + Android)"
         run: python3 .github/win-check/test_2012a_ping.py
+      - name: "20/12b — 4G/5G hết bị bóp oan (đủ gói mới tính mất · rớt do sóng trả mức · không leo mù · iPhone như 4G/5G)"
+        run: python3 .github/win-check/test_2012b_4g_mau_do.py
       - name: "20/12r1 — máy thật chỉ hiện CH Play + Chrome, root ở mục Công cụ"
         run: python3 .github/win-check/test_2012b_an_app.py
       - name: "17/12f — #248 bàn phím Termux"
