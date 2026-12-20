@@ -251,7 +251,7 @@ spec = importlib.util.spec_from_file_location("sua_1212c", os.path.join(ROOT, "w
 sua = importlib.util.module_from_spec(spec); _o = sys.stdout; sys.stdout = io.StringIO()
 try: spec.loader.exec_module(sua)
 finally: sys.stdout = _o
-ck("sua-tat-ca VER 12/12c · cb-gen sua + bluestream ≥ 2026121203", sua.VER in ("12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c") and gen(SUA) >= 2026121203 and gen(BSS) >= 2026121203,
+ck("sua-tat-ca VER 12/12c · cb-gen sua + bluestream ≥ 2026121203", sua.VER in ("12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d") and gen(SUA) >= 2026121203 and gen(BSS) >= 2026121203,
    (sua.VER, gen(SUA), gen(BSS)))
 ck("MUST bluestream có def ime_parse( (sua-tat-ca + guard) và có thật trong file",
    "def ime_parse(" in sua.MUST["bluestream.py"] and '"def _rtc_fast(", "def ime_parse("' in GRD and all(m in BSS for m in sua.MUST["bluestream.py"]))
