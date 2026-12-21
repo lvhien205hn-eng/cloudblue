@@ -617,8 +617,8 @@ ck("3f. real_selftest_run(deep=True) báo hỏng gọn khi không đọc đượ
 print("4. realphone/sua-may-that.py — VER · FILES · MUST · NEW_WITH · cô lập Cloud Phone")
 
 sua = load_mod("sua_may_that_r8", "realphone/sua-may-that.py")
-ck("4a. sua-may-that.py VER=='21/12r8', cb-gen==2026122108, có dòng nhật ký 21/12r8",
-   sua.VER == "21/12r8" and sua.gen_of(SUA_SRC.encode()) == 2026122108 and "#        21/12r8 — " in SUA_SRC,
+ck("4a. sua-may-that.py VER in ('21/12r8','21/12r9'), cb-gen>=2026122108, có dòng nhật ký 21/12r8",
+   sua.VER in ("21/12r8", "21/12r9") and sua.gen_of(SUA_SRC.encode()) >= 2026122108 and "#        21/12r8 — " in SUA_SRC,
    (sua.VER, sua.gen_of(SUA_SRC.encode())))
 
 ck("4b. FILES, MUST, NEW_WITH cho realweb.py (REALWEB_VER = '21.12v1') và MUST['cloudphoned.py'] có def real_web_fix(",
@@ -630,8 +630,8 @@ ck("4b. FILES, MUST, NEW_WITH cho realweb.py (REALWEB_VER = '21.12v1') và MUST[
    and all(mk in D_SRC for mk in sua.MUST["cloudphoned.py"])
    and all(mk in RT_SRC for mk in sua.MUST["realtools.py"]))
 
-ck("4c. cb-gen == 2026122108 ở các tệp đã sửa (real_daemon.py, realtools.py, sua-may-that.py)",
-   all(sua.gen_of(open(os.path.join(ROOT, rel), "rb").read()) == 2026122108
+ck("4c. cb-gen >= 2026122108 ở các tệp đã sửa (real_daemon.py, realtools.py, sua-may-that.py)",
+   all(sua.gen_of(open(os.path.join(ROOT, rel), "rb").read()) >= 2026122108
        for rel in ("realphone/real_daemon.py", "windows/realtools.py", "realphone/sua-may-that.py")))
 
 FORBIDDEN_CP = (

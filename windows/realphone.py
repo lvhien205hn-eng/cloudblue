@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122107
+# cb-gen: 2026122109
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -1334,7 +1334,7 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     UDC (máy cũ không có thì tắt-bật sys.usb.config). 4 lần đầu mỗi 60 giây, sau đó 10 phút / lần (cục sạc thường / PC tắt hẳn).
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "19.12r7"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "21.12r9"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
@@ -1343,6 +1343,7 @@ GUARD_VER = "19.12r7"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả
                        # 15.12a: #184 — chống văng game (tắt Android 12 Phantom Process Killer, Cached Apps Freezer, Adaptive Battery, Doze, Samsung GOS; giãn hide_root_apps từ 30s → 5 phút) & chống đá game/nghẽn ADB khi đang thuê (lock_home go_home=False + mute rented nhẹ)
                        # 15.12d: #190 — chống chặn game máy thật toàn diện (che dấu vết ROM tuỳ biến / USB debug / thư mục anti-cheat / mock location / adb_wifi + phát hiện chính xác Box P30 spoofed ROM qua ro.product.board & Frankenstein fingerprint + chẩn đoán sâu)
                        # 15.12f: #190 — dọn /data/local/tmp/cb-su-* & scrcpy rác, sạch install_non_market_apps/package_verifier Android 10+, thêm TrickyStore + keybox.xml, sửa _remove_accounts_ui ưu tiên email trước 'google' (tránh bấm nhầm Autofill trên AOSP 12L) + stayon true cho LAN
+                       # 21.12r9 · #52 #53: bo không pin (battery/temp <= -100) → trần mặc định NOBAT_PCT (60%), tự học hạ 5% (tối thiểu 45%) khi sụt áp SP* và hồi sau 3 ngày ổn định; giữ trần CPU liên tục 0,5s không nâng lên
 REAL_GAME_STAB_VER = "15.12f"
 ANTICHEAT_SDCARD_JUNK = (
     "TWRP", "OrangeFox", "Fox", "PBRP", "SHRP", "Magisk",
@@ -1378,18 +1379,25 @@ MAGISK_GH_URLS = (
 )
 GUARD_PID = "/data/adb/cbguard.pid"
 GUARD_WPID = "/data/adb/cbguard.wpid"   # tiến trình con canh tắt nguồn (resetprop -w)
+GUARD_NB = "/data/adb/cbguard.nb"       # 21.12r9 · #52 #53: trạng thái tự học nguồn bo không pin (p boot ts n)
 GUARD_ON = True            # cloudphoned đặt theo REAL_GUARD trong cloudphone.conf
 PERF_PCT = 85              # cloudphoned đặt theo REAL_PERF_PCT (50–100; 100 = không giới hạn)
+NOBAT_PCT = 60             # cloudphoned đặt theo REAL_NOBAT_PCT (45–100) cho bo không pin
+NOBAT_MIN = 45             # trần thấp nhất khi tự học hạ áp bo không pin
+NOBAT_STEP = 5             # mỗi lần sụt áp SP* hạ 5% / sau 3 ngày ổn định hồi 5%
 
 _GUARD_SH = """#!/system/bin/sh
 # cbguard __VER__ (CloudBlue) - may that cho thue: TAT NGUON -> KHOI DONG LAI; giu Go loi USB + tu noi lai USB; CPU/GPU toi da __PCT__%
 PCT=__PCT__
+NBP=__NBP__
 RB=__RB__
 R=${CBG_ROOT:-}
 PF=$R/data/adb/cbguard.pid
 WF=$R/data/adb/cbguard.wpid
 FF=$R/data/adb/cbguard.fifo
 LG=$R/data/adb/cbguard.log
+NF=$R/data/adb/cbguard.nb
+E=$PCT
 lg() { [ -f $LG ] && [ $(wc -c < $LG) -gt 65536 ] && : > $LG; echo "$(date '+%d/%m %H:%M:%S') $*" >> $LG; }
 sd() {
   case "$1" in
@@ -1430,23 +1438,82 @@ start_watch() {
   sh $0 --watch </dev/null >/dev/null 2>&1 &
   echo $! > $WF; WATCH=1
 }
-best_le() { b=0; for f in $2; do [ "$f" -le "$1" ] 2>/dev/null && [ "$f" -gt "$b" ] && b=$f; done; echo $b; }
-GF=; GT=
+best_le() { b=0; mn=0; for f in $2; do [ "$f" -gt 0 ] 2>/dev/null || continue; [ "$mn" -eq 0 ] || [ "$f" -lt "$mn" ] && mn=$f; [ "$f" -le "$1" ] 2>/dev/null && [ "$f" -gt "$b" ] && b=$f; done; [ "$b" -gt 0 ] || b=$mn; echo $b; }
+eff_pct() {
+  # 21.12r9 (#52 #53): bo trong Box khong co pin (battery/temp <= -100) -> tran NBP, tu hoc ha 5% khi sut ap SP* (toi thieu 45%), hoi 5% sau 3 ngay on dinh
+  bt=
+  read bt < $R/sys/class/power_supply/battery/temp 2>/dev/null
+  [ -n "$bt" ] && [ "$bt" -le -100 ] 2>/dev/null || { E=$PCT; return 0; }
+  bid=; rr=
+  read bid < $R/proc/sys/kernel/random/boot_id 2>/dev/null
+  read rr < $R/proc/reset_reason 2>/dev/null
+  now=$(date +%s 2>/dev/null)
+  case "$now" in ''|*[!0-9]*) now=0 ;; esac
+  np=; ob=; ots=; sn=; ok=0; chg=0
+  if [ -f "$NF" ]; then
+    read np ob ots sn _z < "$NF" 2>/dev/null
+    case "$np$ots$sn" in
+      ''|*[!0-9]*) ;;
+      *)
+        if [ -n "$np" ] && [ -n "$ob" ] && [ -n "$ots" ] && [ -n "$sn" ] && [ "$np" -ge 45 ] 2>/dev/null && [ "$np" -le 100 ] 2>/dev/null; then
+          ok=1
+        fi ;;
+    esac
+  fi
+  if [ "$ok" != 1 ]; then
+    np=$NBP; ob=${bid:--}; ots=$now; sn=0; chg=1
+  else
+    if [ -n "$bid" ] && [ "$bid" != "$ob" ]; then
+      ob=$bid; chg=1
+      case "$rr" in
+        SP*)
+          np=$((np - 5))
+          [ "$np" -lt 45 ] 2>/dev/null && np=45
+          sn=$((sn + 1))
+          ots=$now
+          lg "bo khong pin SUT AP ($rr) -> tran CPU/GPU con ${np}%"
+          ;;
+      esac
+    fi
+    if [ "$now" -ge 1767225600 ] 2>/dev/null; then
+      if [ "$ots" -lt 1767225600 ] 2>/dev/null || [ "$ots" -gt "$now" ] 2>/dev/null; then
+        ots=$now; chg=1
+      elif [ "$np" -lt "$NBP" ] 2>/dev/null && [ $((now - ots)) -ge 259200 ] 2>/dev/null; then
+        np=$((np + 5))
+        [ "$np" -gt "$NBP" ] 2>/dev/null && np=$NBP
+        ots=$now; chg=1
+        lg "bo khong pin on dinh 3 ngay -> hoi tran CPU/GPU len ${np}%"
+      fi
+    fi
+    if [ "$np" -gt "$NBP" ] 2>/dev/null; then
+      np=$NBP; chg=1
+    fi
+  fi
+  if [ "$chg" = 1 ]; then
+    echo "$np $ob $ots $sn" > "$NF.new" 2>/dev/null && mv -f "$NF.new" "$NF" 2>/dev/null
+  fi
+  E=$PCT
+  [ "$np" -lt "$E" ] 2>/dev/null && E=$np
+  return 0
+}
+GF=; GT=; CP=
 cap() {
-  GF=; GT=
+  eff_pct
+  GF=; GT=; CP=
   for p in $R/sys/devices/system/cpu/cpufreq/policy*; do
     [ -f $p/cpuinfo_max_freq ] || continue
-    mx=$(cat $p/cpuinfo_max_freq); lim=$((mx * PCT / 100))
+    mx=$(cat $p/cpuinfo_max_freq); lim=$((mx * E / 100))
     b=$(best_le $lim "$(cat $p/scaling_available_frequencies 2>/dev/null)")
     [ "$b" -gt 0 ] || b=$lim
     [ "$(cat $p/scaling_max_freq 2>/dev/null)" = "$b" ] || echo $b > $p/scaling_max_freq 2>/dev/null
+    [ "$b" -gt 0 ] 2>/dev/null && [ "$b" -lt "$mx" ] 2>/dev/null && CP="$CP $p/scaling_max_freq=$b"
   done
   g=$R/sys/kernel/gpu
   gt=$g/gpu_available_frequencies; [ -f $gt ] || gt=$g/gpu_freq_table
   if [ -f $g/gpu_max_clock ] && [ -f $gt ]; then
     fs=$(cat $gt); mx=0
     for f in $fs; do [ "$f" -gt "$mx" ] 2>/dev/null && mx=$f; done
-    b=$(best_le $((mx * PCT / 100)) "$fs")
+    b=$(best_le $((mx * E / 100)) "$fs")
     [ "$b" -gt 0 ] && [ "$(cat $g/gpu_max_clock)" != "$b" ] && echo $b > $g/gpu_max_clock 2>/dev/null
     [ "$b" -gt 0 ] && [ "$b" -lt "$mx" ] && { GF=$g/gpu_max_clock; GT=$b; }
   fi
@@ -1454,7 +1521,7 @@ cap() {
   if [ -f $k/max_freq ] && [ -f $k/available_frequencies ]; then
     fs=$(cat $k/available_frequencies); mx=0
     for f in $fs; do [ "$f" -gt "$mx" ] 2>/dev/null && mx=$f; done
-    b=$(best_le $((mx * PCT / 100)) "$fs")
+    b=$(best_le $((mx * E / 100)) "$fs")
     [ "$b" -gt 0 ] && [ "$(cat $k/max_freq)" != "$b" ] && echo $b > $k/max_freq 2>/dev/null
     [ -z "$GT" ] && [ "$b" -gt 0 ] && [ "$b" -lt "$mx" ] && { GF=$k/max_freq; GT=$b; }
   fi
@@ -1601,7 +1668,8 @@ keep_game_stab() {
   device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2>&1 || true
 }
 [ -z "$CBG_ONCE" ] && start_watch
-lg "chay ban __VER__ (PCT=$PCT RB=$RB canh=$WATCH ngu=$ZF)"
+eff_pct
+lg "chay ban __VER__ (PCT=$PCT NBP=$NBP E=$E RB=$RB canh=$WATCH ngu=$ZF)"
 n=0
 while true; do
   if [ "$WATCH" != 1 ]; then sd "$(getprop sys.shutdown.requested)" || { [ -n "$CBG_ONCE" ] || sleep 5; }; fi
@@ -1618,6 +1686,8 @@ while true; do
   fi
   # GPU: dich vu epic cua Samsung nha khoa gpu_max_clock vai giay / lan -> dat lai ngay (read la lenh san cua shell, khong tao tien trinh)
   if [ -n "$GT" ]; then gv=; read gv < $GF 2>/dev/null; [ "$gv" = "$GT" ] || echo $GT > $GF 2>/dev/null; fi
+  # CPU: giu tran scaling_max_freq moi 0,5 giay, khong nang len khi Samsung dang de thap hon (khong tao tien trinh con)
+  for x in $CP; do cf=${x%%=*}; ct=${x#*=}; cv=; read cv < $cf 2>/dev/null; [ "$cv" -gt "$ct" ] 2>/dev/null && echo $ct > $cf 2>/dev/null; done
   [ -n "$CBG_ONCE" ] && exit 0
   n=$((n + 1)); zz 0.5
 done
@@ -1723,15 +1793,25 @@ def game_anticheat_hardening_cmds(sdk: int = 0, rooted: bool = False) -> list:
     return cmds
 
 
-def guard_script(perf_pct=PERF_PCT, model: str = "") -> str:
+def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None) -> str:
     """Hàm thuần: nội dung cbguard.sh. S10 (root qua recovery) khởi động lại vào recovery để giữ Magisk."""
     try:
         pct = int(perf_pct)
     except (TypeError, ValueError):
         pct = 85
     pct = max(50, min(100, pct))
+    try:
+        nbp = int(NOBAT_PCT if nobat_pct is None else nobat_pct)
+    except (TypeError, ValueError):
+        nbp = 60
+    nbp = max(NOBAT_MIN, min(100, nbp))
     rb = "reboot,recovery" if model_root_via_recovery(model) else "reboot,cbguard"
-    return _GUARD_SH.replace("__VER__", GUARD_VER).replace("__PCT__", str(pct)).replace("__RB__", rb)
+    return (
+        _GUARD_SH.replace("__VER__", GUARD_VER)
+        .replace("__PCT__", str(pct))
+        .replace("__NBP__", str(nbp))
+        .replace("__RB__", rb)
+    )
 
 
 _INTEGRITY_PROPS_SH = r"""#!/system/bin/sh
@@ -2733,11 +2813,75 @@ def magisk_apk_fetch(dirs, get=None, log=None) -> str:
 
 
 def parse_guard_status(out: str) -> dict:
-    """Hàm thuần: kết quả lệnh kiểm cbguard → {'alive': bool, 'ver': str}."""
+    """Hàm thuần: kết quả lệnh kiểm cbguard → {'alive': bool, 'ver': str, 'pct': int, 'nb': int}."""
     s = out or ""
     m = re.search(r"cbguard ([0-9][0-9A-Za-z.]*)", s)
     p = re.search(r"^PCT=(\d+)\s*$", s, re.M)
-    return {"alive": "GUARD_OK" in s, "ver": m.group(1) if m else "", "pct": int(p.group(1)) if p else 0}
+    nb = re.search(r"^NBP=(\d+)\s*$", s, re.M)
+    return {
+        "alive": "GUARD_OK" in s,
+        "ver": m.group(1) if m else "",
+        "pct": int(p.group(1)) if p else 0,
+        "nb": int(nb.group(1)) if nb else 0,
+    }
+
+
+def parse_power_state(out: str) -> dict:
+    """21.12r9 · #52 #53: Hàm thuần đọc trạng thái nguồn từ output lệnh su (BT/RR/NB/PCT/PW_END)."""
+    s = out if isinstance(out, str) else ""
+    lines = s.splitlines()
+    read_ok = any(ln.strip() == "PW_END" for ln in lines)
+    temp = None
+    reason = ""
+    nb_p = 0
+    n_drop = 0
+    pct_cfg = 0
+    for raw in lines:
+        ln = raw.strip()
+        if ln.startswith("BT="):
+            v = ln[3:].strip()
+            if re.fullmatch(r"-?\d+", v):
+                temp = int(v)
+        elif ln.startswith("RR="):
+            reason = ln[3:].strip()[:40]
+        elif ln.startswith("NB="):
+            parts = ln[3:].strip().split()
+            if (
+                len(parts) >= 4
+                and parts[0].isdigit()
+                and parts[2].isdigit()
+                and parts[3].isdigit()
+            ):
+                pv = int(parts[0])
+                if NOBAT_MIN <= pv <= 100:
+                    nb_p = pv
+                    n_drop = int(parts[3])
+        elif ln.startswith("PCT="):
+            v = ln[4:].strip()
+            if v.startswith("PCT="):
+                v = v[4:].strip()
+            if v.isdigit():
+                pct_cfg = int(v)
+    nobat = temp is not None and temp <= -100
+    sp = reason.startswith("SP")
+    if nobat:
+        if pct_cfg > 0 and nb_p > 0:
+            eff = min(pct_cfg, nb_p)
+        elif nb_p > 0:
+            eff = nb_p
+        else:
+            eff = pct_cfg
+    else:
+        eff = pct_cfg
+    return {
+        "read": read_ok,
+        "nobat": nobat,
+        "temp": temp,
+        "reason": reason,
+        "sp": sp,
+        "pct": eff,
+        "n": n_drop,
+    }
 
 
 
@@ -3700,21 +3844,40 @@ class Dev:
         """05/12 · cbguard đang chạy không + bản nào (cần root)."""
         _, out = self._sh(
             f"su -c 'p=$(cat {GUARD_PID} 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && echo GUARD_OK; "
-            f"head -n 2 {GUARD_DEV} 2>/dev/null | grep -o \"cbguard [0-9][0-9A-Za-z.]*\"; grep -m1 \"^PCT=\" {GUARD_DEV} 2>/dev/null; echo GUARD_ST'",
+            f"head -n 2 {GUARD_DEV} 2>/dev/null | grep -o \"cbguard [0-9][0-9A-Za-z.]*\"; "
+            f"grep -m1 \"^PCT=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^NBP=\" {GUARD_DEV} 2>/dev/null; echo GUARD_ST'",
             timeout=15,
         )
         return parse_guard_status(out)
 
-    def install_guard(self, perf_pct=None, model: str = "") -> bool:
+    def power_state(self) -> dict:
+        """21.12r9 · #52 #53: đọc trạng thái nguồn (bo không pin / lý do khởi động / trần tự học cbguard.nb)."""
+        _, out = self._sh(
+            f"su -c 'bt=; read bt < /sys/class/power_supply/battery/temp 2>/dev/null; echo \"BT=$bt\"; "
+            f"rr=; read rr < /proc/reset_reason 2>/dev/null; echo \"RR=$rr\"; "
+            f"nb=; read nb < {GUARD_NB} 2>/dev/null; echo \"NB=$nb\"; "
+            f"pc=$(grep -m1 \"^PCT=\" {GUARD_DEV} 2>/dev/null); echo \"PCT=${{pc#PCT=}}\"; echo PW_END'",
+            timeout=15,
+        )
+        return parse_power_state(out)
+
+    def install_guard(self, perf_pct=None, model: str = "", nobat_pct=None) -> bool:
         """05/12 · Cài / cập nhật cbguard vào Magisk service.d rồi chạy ngay (tách khỏi phiên adb). Đã đúng bản + đang chạy → bỏ qua."""
         if not GUARD_ON or not self.has_root():
             return False
-        want_pct = max(50, min(100, int(PERF_PCT if perf_pct is None else perf_pct)))
+        try:
+            want_pct = max(50, min(100, int(PERF_PCT if perf_pct is None else perf_pct)))
+        except (TypeError, ValueError):
+            want_pct = 85
+        try:
+            want_nb = max(NOBAT_MIN, min(100, int(NOBAT_PCT if nobat_pct is None else nobat_pct)))
+        except (TypeError, ValueError):
+            want_nb = 60
         st = self.guard_status()
-        if st["alive"] and st["ver"] == GUARD_VER and st["pct"] == want_pct:
+        if st["alive"] and st["ver"] == GUARD_VER and st["pct"] == want_pct and st["nb"] == want_nb:
             return True
         model = model or self._resolve_model(self.model)
-        body = guard_script(want_pct, model)
+        body = guard_script(want_pct, model, want_nb)
         b64 = base64.b64encode(body.encode("utf-8")).decode("ascii")
         _, out = self._sh(
             f"su -c 'mkdir -p /data/adb/service.d && echo {b64} | base64 -d > {GUARD_DEV}.new && chmod 755 {GUARD_DEV}.new "

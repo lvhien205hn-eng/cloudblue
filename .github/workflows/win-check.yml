@@ -290,6 +290,12 @@ jobs:
         run: python3 .github/win-check/test_realrom_stock_restore.py
       - name: "19/12 · #351 #352 máy chủ phone thật ở tab Máy thật + bo cắm USB chưa bật gỡ lỗi"
         run: python3 .github/win-check/test_1912_maychu_maythat.py
+      - name: "21/12r9 — #52 #53 bo trong Box không pin sụt nguồn khi chạy nặng (cbguard 21.12r9 · NOBAT_PCT)"
+        run: python3 .github/win-check/test_2112r9_nguon.py
+      - name: "21/12r9 — #52 #53 real_daemon: NOBAT_PCT · báo sụt áp · nhịp quét 60 Hz cho máy đang thuê · sua-may-that"
+        run: python3 .github/win-check/test_2112r9_daemon.py
+      - name: "21/12r9 — #52 #53 bộ nén hình hết phát vượt mức làm nghẽn mạng khách (real_stream)"
+        run: python3 .github/win-check/test_2112r9_bitrate.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod
