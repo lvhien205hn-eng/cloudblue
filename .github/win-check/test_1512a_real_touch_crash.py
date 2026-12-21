@@ -251,7 +251,7 @@ with tempfile.TemporaryDirectory(prefix="cb_cpd_1512a_") as td:
             "SUPABASE_URL=https://x.supabase.co\n"
             "SUPABASE_SERVICE_KEY=sb_secret_" + "c" * 35 + "\n"
             "PUBLIC_BASE=https://phone99.cloudblue.vn\n"
-            "NODE_ID=win99\nEMU=none\nREAL=1\nREAL_AUTO=1\nREAL_GUARD=0\nAUTO_ROOT=0\n"
+            "NODE_ID=win99\nEMU=none\nREAL=1\nREAL_AUTO=1\nREAL_GUARD=0\nREAL_WEB=0\nAUTO_ROOT=0\n"
         )
     sp = importlib.util.spec_from_file_location("cpd_1512a", os.path.join(ROOT, "realphone", "real_daemon.py"))
     cpd = importlib.util.module_from_spec(sp)
@@ -319,7 +319,7 @@ for gp, local, mark, _svc in sua.FILES:
         if m.encode("utf-8") not in data:
             miss.append(f"must:{local}:{m}")
 ck("6b. sua-tat-ca.py VER == '15/12a' · cb-gen >= 2026121501 · mọi FILES mark & MUST khớp 100%",
-   sua.VER in ("15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12r1", "17/12r2", "17/12r3", "17/12r4", "17/12r5", "17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1", "21/12r2", "21/12r3", "21/12r4", "21/12r5", "21/12r6", "21/12r7") and sua.gen_of(sua_src.encode()) >= 2026121501 and not miss, miss)
+   sua.VER in ("15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12r1", "17/12r2", "17/12r3", "17/12r4", "17/12r5", "17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1", "21/12r2", "21/12r3", "21/12r4", "21/12r5", "21/12r6", "21/12r7", "21/12r8") and sua.gen_of(sua_src.encode()) >= 2026121501 and not miss, miss)
 
 print(f"\nTổng kết 15/12a: {OK} đạt · {FAIL} lỗi")
 sys.exit(0 if FAIL == 0 else 1)

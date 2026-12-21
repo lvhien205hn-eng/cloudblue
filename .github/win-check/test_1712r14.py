@@ -405,7 +405,7 @@ def test_t8_markers_versions_and_ui():
     assert _gen_of(SUA_SRC) >= 2026121714, f"sua-may-that.py cb-gen sai: {_gen_of(SUA_SRC)}"
 
     sua = _load_mod("sua_may_that_r14", SUA_P)
-    assert sua.VER in ("17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1", "21/12r2", "21/12r3", "21/12r4", "21/12r5", "21/12r6", "21/12r7"), f"sua-may-that.py VER sai: {sua.VER!r}"
+    assert sua.VER in ("17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1", "21/12r2", "21/12r3", "21/12r4", "21/12r5", "21/12r6", "21/12r7", "21/12r8"), f"sua-may-that.py VER sai: {sua.VER!r}"
     assert "def real_box_calib(" in sua.MUST.get("cpapi.py", ())
     assert "def real_box_locate(" in sua.MUST.get("cpapi.py", ())
     assert "def real_locate_run(" in sua.MUST.get("realtools.py", ())

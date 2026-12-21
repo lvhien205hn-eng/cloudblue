@@ -170,7 +170,7 @@ def test_t4_static_checks_and_cb_gen():
 
     # sua-may-that.py VER & MUST & FILES marks
     sua = _load_sua()
-    assert sua.VER in ("17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1", "21/12r2", "21/12r3", "21/12r4", "21/12r5", "21/12r6", "21/12r7"), f"sua-may-that.py VER sai: {sua.VER!r}"
+    assert sua.VER in ("17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1", "21/12r2", "21/12r3", "21/12r4", "21/12r5", "21/12r6", "21/12r7", "21/12r8"), f"sua-may-that.py VER sai: {sua.VER!r}"
     assert "def _box_auto_state(" in sua.MUST.get("cloudphoned.py", ()), "MUST['cloudphoned.py'] thiếu def _box_auto_state("
     assert "real-box-auto" in sua.MUST.get("cpapi.py", ()), "MUST['cpapi.py'] thiếu real-box-auto"
     miss = []
