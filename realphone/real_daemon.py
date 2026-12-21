@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122104 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122105 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4950,11 +4950,11 @@ def real_vsync_fix(d, sr):
         print(f"[máy thật] ⚠ {sr}: nhịp quét 60 Hz: {str(e)[:160]}", flush=True); return None
 
 REAL_ADBWD_N = 5
-_aw = {"lock": threading.Lock(), "live": set(), "due": {}, "pub": {}}
+_aw = {"lock": threading.Lock(), "live": set(), "due": {}, "pub": {}, "via": {}}
 
 def _aw_publish(d, sr, v):
     """Gộp kết quả vào real_devices.info.adbwd (giữ nguyên khoá khác). Không đổi thì không ghi lại."""
-    key = json.dumps({k: v.get(k) for k in ("state", "ver", "restarts", "probe")}, ensure_ascii=False)
+    key = json.dumps({k: v.get(k) for k in ("state", "ver", "restarts", "backup", "backups", "probe")}, ensure_ascii=False)
     if _aw["pub"].get(sr) == key: return
     try:
         rows = sb("GET", f"real_devices?id=eq.{urllib.parse.quote(str(d['id']), safe='')}&select=info") or []
@@ -4965,6 +4965,17 @@ def _aw_publish(d, sr, v):
         _real_set(d["id"], {"info": json.dumps(cur, ensure_ascii=False)}); _aw["pub"][sr] = key
         _rl.setdefault("adbwd_mem", {})[sr] = v
     except Exception as e: print(f"[máy thật] {sr}: adbwd: chưa ghi được lên web: {str(e)[:120]}", flush=True)
+
+def real_adbwd_note_via(sr, via, rented=False, t_now=None):
+    """21/12r5 · #39/#41: khi bo đổi đường nối (usb ↔ lan) đặt lịch kiểm lại adbwd sau 90s (mỗi lần đổi 1 lần, không đụng máy đang thuê)."""
+    v = "lan" if via == "lan" else ("usb" if via else "")
+    if not v: return False
+    prev = _aw["via"].get(sr)
+    _aw["via"][sr] = v
+    if prev and prev != v and not rented and REAL_ADBWD:
+        _aw["due"][sr] = (time.time() if t_now is None else t_now) + 90
+        return True
+    return False
 
 def real_adbwd_due(sr):
     return REAL_ADBWD and time.time() >= _aw["due"].get(sr, 0)
@@ -4987,10 +4998,13 @@ def real_adbwd_fix(d, sr):
             def push(a, b): return real_adb(sr, "push", a, b, timeout=90)
             r = W.ensure(sh, push, live=lambda: _vs_free(d), log=lambda m: print(f"[máy thật] {sr}: {m}", flush=True))
             st, s = r.get("state"), r.get("st") or {}
-            gap = 3600 if st in ("dang_chay", "da_bat") else 21600 if st == "chua_root" else 300
+            gap = 3600 if st in ("dang_chay", "da_bat", "dang_du_phong") else 21600 if st == "chua_root" else 300
             _aw["due"][sr] = time.time() + gap
+            rst_n, bk_n = int(s.get("restarts") or 0), int(s.get("backups") or 0)
             v = {"state": st, "ver": str(s.get("ver") or (W.ADBWD_VER if st in ("dang_chay", "da_bat") else "")),
-                 "restarts": int(s.get("restarts") or 0), "ts": now().isoformat()}
+                 "restarts": rst_n, "backup": bool(s.get("backup")), "backups": bk_n, "ts": now().isoformat()}
+            if (rst_n > 0 or bk_n > 0) and s.get("log"):
+                v["log"] = str(s.get("log"))[-4000:]
             pb = s.get("probe") or ((_rl.get("adbwd_mem") or {}).get(sr) or {}).get("probe")
             if pb: v["probe"] = pb
             _aw_publish(d, sr, v)
@@ -6600,6 +6614,7 @@ def real_auto_tick(seen, devs):
         # 08/12 (Claude): cắm máy là tự kiểm — máy ROOT ĐƯỢC (S7/S9/S10 bản F/N/K…, không phải bản Mỹ khoá bootloader) mà CHƯA root
         # → tự root + cài Magisk bằng ROM Tool, kể cả máy đã chuẩn bị (✅ Sẵn sàng chưa root → kéo về 🆕, không bán máy chưa root).
         sv = seen.get(sr) or {}
+        real_adbwd_note_via(sr, sv.get("via"), rented=bool(st not in ("new", "ready", "maint") or d.get("phone_id")))
         # 14/12d: Odin nạp ROM chỉ hoạt động qua cáp USB — máy đang nối thuần LAN (Box P30 OTG) thì không tự gọi Odin
         rootable = bool(AUTO_ROOT and realphone and realphone.root_supported(sv.get("model") or "") and sv.get("via") != "lan")
         if rootable and st == "ready" and not d.get("phone_id") and b.get("baseline") and _romtool_ok():
