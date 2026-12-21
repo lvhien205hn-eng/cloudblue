@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122109
+# cb-gen: 2026122110
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -1334,7 +1334,7 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     UDC (máy cũ không có thì tắt-bật sys.usb.config). 4 lần đầu mỗi 60 giây, sau đó 10 phút / lần (cục sạc thường / PC tắt hẳn).
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "21.12r9"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "21.12r10"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
@@ -1443,7 +1443,12 @@ eff_pct() {
   # 21.12r9 (#52 #53): bo trong Box khong co pin (battery/temp <= -100) -> tran NBP, tu hoc ha 5% khi sut ap SP* (toi thieu 45%), hoi 5% sau 3 ngay on dinh
   bt=
   read bt < $R/sys/class/power_supply/battery/temp 2>/dev/null
-  [ -n "$bt" ] && [ "$bt" -le -100 ] 2>/dev/null || { E=$PCT; return 0; }
+  # 21.12r10: co bo bao pin 30 do nhu that -> nhan them bang "khong co man hinh" (lcdtype=-1/0 trong /proc/cmdline)
+  cl=; read cl < $R/proc/cmdline 2>/dev/null
+  case " $cl " in
+    *lcdtype=-*|*"lcdtype=0 "*|*"lcdtype=0x0 "*) ;;
+    *) [ -n "$bt" ] && [ "$bt" -le -100 ] 2>/dev/null || { E=$PCT; return 0; } ;;
+  esac
   bid=; rr=
   read bid < $R/proc/sys/kernel/random/boot_id 2>/dev/null
   read rr < $R/proc/reset_reason 2>/dev/null
@@ -2862,7 +2867,8 @@ def parse_power_state(out: str) -> dict:
                 v = v[4:].strip()
             if v.isdigit():
                 pct_cfg = int(v)
-    nobat = temp is not None and temp <= -100
+    lcd = re.search(r"^LCD=lcdtype=(-\d+|0|0x0)\s*$", s, re.M)                   # 21.12r10: không màn hình = bo trong Box
+    nobat = bool(lcd) or (temp is not None and temp <= -100)
     sp = reason.startswith("SP")
     if nobat:
         if pct_cfg > 0 and nb_p > 0:
@@ -3854,6 +3860,7 @@ class Dev:
         """21.12r9 · #52 #53: đọc trạng thái nguồn (bo không pin / lý do khởi động / trần tự học cbguard.nb)."""
         _, out = self._sh(
             f"su -c 'bt=; read bt < /sys/class/power_supply/battery/temp 2>/dev/null; echo \"BT=$bt\"; "
+            f"echo \"LCD=$(grep -o \"lcdtype=[^ ]*\" /proc/cmdline 2>/dev/null)\"; "
             f"rr=; read rr < /proc/reset_reason 2>/dev/null; echo \"RR=$rr\"; "
             f"nb=; read nb < {GUARD_NB} 2>/dev/null; echo \"NB=$nb\"; "
             f"pc=$(grep -m1 \"^PCT=\" {GUARD_DEV} 2>/dev/null); echo \"PCT=${{pc#PCT=}}\"; echo PW_END'",

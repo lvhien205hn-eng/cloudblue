@@ -45,6 +45,7 @@ def make_env(
     p0_cur=1794000,
     p4_cur=2704000,
     gpu_cur=572,
+    cmdline=None,
 ):
     """Dựng cây /sys + /proc + /data/adb giả để chạy THẬT cbguard.sh bằng sh (CBG_ONCE=1)."""
     d = tempfile.mkdtemp(prefix="cbg_nb_")
@@ -68,6 +69,8 @@ def make_env(
         w("sys/class/power_supply/battery/temp", temp)
     if reason is not None:
         w("proc/reset_reason", reason)
+    if cmdline is not None:
+        w("proc/cmdline", cmdline)
     if boot_id is not None:
         w("proc/sys/kernel/random/boot_id", boot_id)
 
@@ -474,8 +477,31 @@ ck(
     and "__" not in scr
     and re.search(r"^PCT=85$", scr, re.M) is not None
     and re.search(r"^NBP=60$", scr, re.M) is not None
-    and rp.GUARD_VER == "21.12r9",
+    and rp.GUARD_VER == "21.12r10",
     f"rc={r13.returncode}, err={r13.stderr.strip()}",
+)
+
+# 14. 21/12r10: bo trong Box báo pin 30 độ NHƯ THẬT → nhận bằng "không có màn hình" (lcdtype=-1/0 trong /proc/cmdline); máy có màn hình thật giữ PCT
+CL = "console=ram loglevel=4 androidboot.debug_level=0x4f4c {} androidboot.lcdtype=5 ess_setup=0x92200000"
+r14a = run_case(temp=300, reason="NPON", boot_id="b14", pct=85, nobat_pct=60, cmdline=CL.format("lcdtype=-1"))
+r14b = run_case(temp=300, reason="NPON", boot_id="b14", pct=85, nobat_pct=60, cmdline=CL.format("lcdtype=8388690"))
+r14c = run_case(temp=310, reason="NPON", boot_id="b14", pct=85, nobat_pct=60, cmdline="console=ram loglevel=4")
+r14d = run_case(temp=300, reason="NPON", boot_id="b14", pct=85, nobat_pct=60, cmdline="a=1 lcdtype=0")
+ck(
+    "14a. pin 30 độ + lcdtype=-1 / 0 → vẫn trần 60%",
+    r14a["p0"] == r14d["p0"] == "1053000" and r14a["p4"] == "1586000" and r14a["gpu"] == "338" and (r14a["nb"] or "").startswith("60 b14 "),
+    f"a={r14a['p0']},{r14a['nb']} d={r14d['p0']}",
+)
+ck(
+    "14b. máy có màn hình (lcdtype=8388690) hoặc cmdline không ghi lcdtype + pin thật → giữ 85%, không tạo nb",
+    r14b["p0"] == r14c["p0"] == "1456000" and r14b["nb"] is None and r14c["nb"] is None,
+    f"b={r14b['p0']},{r14b['nb']} c={r14c['p0']},{r14c['nb']}",
+)
+ps = lambda lcd: rp.parse_power_state(f"BT=300\nLCD={lcd}\nRR=NPON\nNB=60 b 1797000000 0\nPCT=85\nPW_END\n")
+ck(
+    "14c. parse_power_state: LCD=lcdtype=-1/0/0x0 → nobat, máy có màn hình → không",
+    all(ps(x)["nobat"] and ps(x)["pct"] == 60 for x in ("lcdtype=-1", "lcdtype=0", "lcdtype=0x0"))
+    and not any(ps(x)["nobat"] for x in ("lcdtype=8388690", "", "lcdtype=5")),
 )
 
 print("Tổng kết 21/12r9:", "ĐẠT HẾT" if not bad else f"{len(bad)} LỖI")

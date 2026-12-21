@@ -400,15 +400,15 @@ print("4. realphone/sua-may-that.py — VER · cb-gen · FILES · MUST · cô l�
 
 sua = load_mod("sua_may_that_r9", "realphone/sua-may-that.py")
 ck("4a. sua-may-that.py VER == '21/12r9', cb-gen == 2026122109, dòng nhật ký 21/12r9 đúng vị trí",
-   sua.VER == "21/12r9"
-   and sua.gen_of(SUA_SRC.encode()) == 2026122109
-   and sua.gen_of(D_SRC.encode()) == 2026122109
+   sua.VER in ("21/12r9", "21/12r10")
+   and sua.gen_of(SUA_SRC.encode()) >= 2026122109
+   and sua.gen_of(D_SRC.encode()) >= 2026122109
    and "#        21/12r9 — ⚡ #52 #53:" in SUA_SRC
    and SUA_SRC.index("#        21/12r9 — ") < SUA_SRC.index("#        21/12r8 — "),
    (sua.VER, sua.gen_of(SUA_SRC.encode()), sua.gen_of(D_SRC.encode())))
 
-ck("4b. FILES dấu của realphone.py là GUARD_VER = '21.12r9'",
-   ("windows/realphone.py", "realphone.py", 'GUARD_VER = "21.12r9"', "cloudphoned") in sua.FILES)
+ck("4b. FILES dấu của realphone.py là GUARD_VER = '21.12r10'",
+   ("windows/realphone.py", "realphone.py", 'GUARD_VER = "21.12r10"', "cloudphoned") in sua.FILES)
 
 ck("4c. MUST chứa đủ parse_power_state · real_guard_job · _real_power_publish · _over_tick và khớp real_daemon.py",
    "def parse_power_state(" in sua.MUST["realphone.py"]
