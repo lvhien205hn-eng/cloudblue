@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122105 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122106 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        21/12r6 — 🔁 #39 #41 cb_adbwd 21.12v3: bo đã root bị che init.svc.adbd=stopped (15/12d) nên bản trước bỏ qua, không thăm dò; nay dựa vào tiến trình adbd thật.
 #        21/12r5 — 🔁 #39 #41 adbd kẹt cứng trong nhân (kill -9 không chết) khi Box rời USB: cb_adbwd 21.12v2 ghi chẩn đoán /proc và bật adbd dự phòng cổng 5556 + chuyển hướng iptables 5555→5556 trên eth0, tự gỡ khi eth0 mất IP hoặc 5555 sống lại (CHỈ MÁY THẬT, KHÔNG ĐỤNG CLOUD PHONE)
 #        21/12r4 — 🔁 #39 bo Samsung trong Box chuyển USB → LAN bị treo adbd (mở cổng 5555 nhưng không bắt tay): tự cài script canh nền (realadbwd.py) thăm dò 127.0.0.1:5555 và chạy ctl.restart adbd khi treo 2 lần liên tiếp (CHỈ MÁY THẬT, KHÔNG ĐỤNG CLOUD PHONE)
 #        17/12r16 — 🔄 #245/#247/#253/#256/#258 Tự làm mới CH Play 3 lượt (+2 phút / +1 giờ / +6 giờ) sau khi admin tick Đã đăng ký mã GSF (máy rảnh chạy job rgfix, máy đang thuê chạy kèm rblock và bỏ qua khi khách đang mở CH Play) · real_api gsfclean hỗ trợ force=true khi admin xác nhận · UI admin thêm nút 🌐 Đăng ký, cột Tự làm mới, nút ✅ Đánh dấu tất cả đã đăng ký
@@ -451,7 +452,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "21/12r5"
+VER = "21/12r6"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -478,7 +479,7 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
          ("realphone/real_api.py", "cpapi.py", "cpapi bản 10/12j", "cpapi"),
          ("realphone/real_block.py", "real_block.py", 'REAL_BLOCK_VER = "17/12r4"', "cloudphoned"),
          ("realphone/realvsync.py", "realvsync.py", 'VSYNC_VER = "19.12v3"', "cloudphoned"),   # 21/12r1 · file MỚI: nhịp quét 60 Hz cho bo không tấm nền
-         ("realphone/realadbwd.py", "realadbwd.py", 'ADBWD_VER = "21.12v2"', "cloudphoned"),   # 21/12r5 · #39 #41 · canh adbd treo + dự phòng cổng 5556 khi adbd kẹt cứng
+         ("realphone/realadbwd.py", "realadbwd.py", 'ADBWD_VER = "21.12v3"', "cloudphoned"),   # 21/12r5 · #39 #41 · canh adbd treo + dự phòng cổng 5556 khi adbd kẹt cứng
          ("realphone/realnet.py", "realnet.py", 'REALNET_VER = "21/12r3"', "cpapi"),   # 21/12r2 · file MỚI: nghe gói xin IP của Box P30
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
