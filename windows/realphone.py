@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122001
+# cb-gen: 2026122107
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -440,6 +440,16 @@ def plan_icon_hide(comps, third_pkgs=()) -> list:
 
 
 _PRELOAD_RE = re.compile(r"^package:/data/app/([^/~]+)/([^/]+)\.apk=([A-Za-z0-9_.]+)$")
+_BASE_APK_RE = re.compile(r"^package:/data/app/.+/base\.apk=([A-Za-z0-9_.]+)$")
+_FIRST_INSTALL_RE = re.compile(r"\bfirstInstallTime=(\d{4})-\d{2}-\d{2}\b")
+_PKG_HDR_RE = re.compile(r"^\s*Package \[([^\]]+)\]")
+_FACTORY_YEARS = ("2008", "2009")
+_DUMPSYS_INSTALL_CMD = (
+    "dumpsys package packages 2>/dev/null | "
+    "grep -E '^[[:space:]]*(Package \\[|Hidden system packages:|firstInstallTime=)'"
+)
+_FACTORY_CACHE = {}   # 21/12r7: {serial: {pkg: (is_factory_bool, ts)}} — nhớ kết quả theo máy (chỉ nhớ khi đọc được thật)
+_FACTORY_CACHE_TTL = 21600
 
 
 def parse_preload_pkgs(out: str) -> list:
@@ -452,6 +462,123 @@ def parse_preload_pkgs(out: str) -> list:
         if m and m.group(2) != "base" and not m.group(1).startswith(m.group(3) + "-"):
             pk.add(m.group(3))
     return sorted(pk)
+
+
+def parse_base_apk_pkgs(out: str) -> list:
+    """21/12r7: trích các gói có đường dẫn `/data/app/.../base.apk` từ `pm list packages -3 -f` (đã bỏ `\\r`)."""
+    pk = set()
+    for ln in (out or "").splitlines():
+        m = _BASE_APK_RE.match(ln.strip())
+        if m:
+            pk.add(m.group(1))
+    return sorted(pk)
+
+
+def parse_pkg_install_years(txt: str) -> dict:
+    """21/12r7: đọc năm của `firstInstallTime` cho từng khối `Package [<gói>]` từ output `dumpsys package`
+    (bỏ qua phần `Hidden system packages:` để lấy đúng khối chính của gói; chịu được dòng kết thúc bằng `\\r`)."""
+    out = {}
+    cur = None
+    in_hidden = False
+    for raw in (txt or "").replace("\r", "").splitlines():
+        s = raw.strip()
+        if not s:
+            continue
+        if s.startswith("Hidden system packages:"):
+            in_hidden = True
+            cur = None
+            continue
+        if in_hidden:
+            if not raw[0].isspace() and s.endswith(":"):
+                in_hidden = False
+            else:
+                continue
+        mh = _PKG_HDR_RE.match(raw)
+        if mh:
+            cur = mh.group(1).strip()
+            continue
+        if cur and cur not in out:
+            mi = _FIRST_INSTALL_RE.search(s)
+            if mi:
+                out[cur] = mi.group(1)
+    return out
+
+
+def is_factory_first_install(txt: str, pkg: str = "") -> bool:
+    """21/12r7 · Hàm thuần: năm của `firstInstallTime` ∈ {2008, 2009} → app nhà máy (kể cả khi CH Play cập nhật thành `base.apk`).
+    Không đọc được / dữ liệu rỗng / năm khác → False (an toàn tuyệt đối cho app khách và app shop cài)."""
+    if not isinstance(txt, str) or not txt.strip():
+        return False
+    clean = txt.replace("\r", "")
+    years = parse_pkg_install_years(clean)
+    if pkg:
+        return years.get(str(pkg).strip()) in _FACTORY_YEARS
+    if years:
+        return next(iter(years.values())) in _FACTORY_YEARS
+    mi = _FIRST_INSTALL_RE.search(clean)
+    return bool(mi and mi.group(1) in _FACTORY_YEARS)
+
+
+def _sh_pair(sh, cmd: str, timeout: int = 20):
+    """Gọi `sh(cmd, timeout)` (chịu cả hàm 1 tham số và hàm trả str hoặc (rc, out))."""
+    try:
+        res = sh(cmd, timeout)
+    except TypeError:
+        res = sh(cmd)
+    if isinstance(res, tuple) and len(res) == 2:
+        return int(res[0]), "" if res[1] is None else str(res[1])
+    return 0, "" if res is None else str(res)
+
+
+def detect_factory_base_pkgs(sh, cand_pkgs, cache=None, serial: str = "", ttl: int = _FACTORY_CACHE_TTL) -> set:
+    """21/12r7: nhận diện app nhà máy đã bị CH Play cập nhật sang `base.apk` trong danh sách `cand_pkgs`
+    bằng đúng 1 lệnh `dumpsys package packages | grep -E ...`, có nhớ kết quả theo máy.
+    Gói nào không đọc được `firstInstallTime` thì coi là app khách (không trả về, không ẩn)."""
+    cands = sorted({
+        p for p in (cand_pkgs or ())
+        if isinstance(p, str) and _PKG_RE.fullmatch(p) and not is_never_touch(p)
+    })
+    if not cands:
+        return set()
+    now = time.time()
+    store = cache
+    sr = str(serial or "").strip()
+    if store is None and sr:
+        if len(_FACTORY_CACHE) > 256:
+            _FACTORY_CACHE.clear()
+        store = _FACTORY_CACHE.setdefault(sr, {})
+    factory = set()
+    need = []
+    for p in cands:
+        ent = store.get(p) if isinstance(store, dict) else None
+        if isinstance(ent, tuple) and len(ent) == 2 and (now - ent[1]) < ttl:
+            if ent[0]:
+                factory.add(p)
+        else:
+            need.append(p)
+    if not need:
+        return factory
+    try:
+        rc, out = _sh_pair(sh, _DUMPSYS_INSTALL_CMD, 20)
+    except Exception:
+        return factory
+    if rc != 0 and not out.strip():
+        return factory
+    years = parse_pkg_install_years(out)
+    for p in need:
+        yr = years.get(p)
+        if not yr:
+            continue                                       # không đọc được → coi là app khách, KHÔNG ẩn và không ghim cache
+        is_fac = yr in _FACTORY_YEARS
+        if isinstance(store, dict):
+            store[p] = (is_fac, now)
+        if sr and store is not _FACTORY_CACHE.get(sr):
+            if len(_FACTORY_CACHE) > 256:
+                _FACTORY_CACHE.clear()
+            _FACTORY_CACHE.setdefault(sr, {})[p] = (is_fac, now)
+        if is_fac:
+            factory.add(p)
+    return factory
 
 
 def parse_pkgs(out: str) -> list:
@@ -3173,11 +3300,13 @@ def launcher_due(json_path, now=None, every=LAUNCHER_FETCH_S) -> bool:
 class Dev:
     """Điều khiển vòng đời 1 điện thoại thật thông qua hàm `sh` (không tự gọi adb)."""
 
-    def __init__(self, sh, install=None, model="", log=print):
+    def __init__(self, sh, install=None, model="", log=print, serial=""):
         self.sh = sh
         self.install = install
         self.model = model or ""
         self.log = log or (lambda *a, **kw: None)
+        self.serial = str(serial or "").strip()
+        self._factory_cache = _FACTORY_CACHE.setdefault(self.serial, {}) if self.serial else {}
 
     def _sh(self, cmd: str, timeout: int = 30):
         res = self.sh(cmd, timeout)
@@ -3675,30 +3804,52 @@ class Dev:
     def extra_visible_apps(self) -> list:
         """09/12 (chủ 04:49 "dọn tất cả app chỉ giữ Chrome và CH Play"): app HỆ THỐNG + app nhà máy cài kèm còn biểu tượng trên máy mà chưa tắt
         (trừ Chrome, CH Play, CloudBlue Home, gói hệ thống không được đụng và 17/12r2 · #210: KHÔNG BAO GIỜ tắt app khách / chủ shop cài)."""
-        third = self._third_keep()
-        if third is None:
-            return []
         _, out_launch = self._sh(
             "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER"
         )
         _, out_all = self._sh("pm list packages")
         _, out_dis = self._sh("pm list packages -d")
-        shown = set(parse_launcher_pkgs(out_launch))             # 19/12 #381: chỉ tính app CÓ biểu tượng (game.gos không có, Samsung tự bật lại hoài → báo oan)
+        launch_pkgs = parse_launcher_pkgs(out_launch)
+        dis_pkgs = parse_pkgs(out_dis)
+        third = self._third_keep(launcher_pkgs=launch_pkgs, dis_pkgs=dis_pkgs)
+        if third is None:
+            return []
+        shown = set(launch_pkgs)                                 # 19/12 #381: chỉ tính app CÓ biểu tượng (game.gos không có, Samsung tự bật lại hoài → báo oan)
         return [p for p in plan_disable(
-            parse_launcher_pkgs(out_launch),
+            launch_pkgs,
             parse_pkgs(out_all),
-            parse_pkgs(out_dis),
+            dis_pkgs,
             third_pkgs=third,
         ) if p in shown]
 
-    def _third_keep(self):
-        """20/12r1: app khách / chủ shop cài (`pm list packages -3` trừ app nhà máy cài kèm) — không bao giờ tắt / ẩn.
+    def _third_keep(self, launcher_pkgs=None, dis_pkgs=None):
+        """20/12r1 + 21/12r7: app khách / chủ shop cài (`pm list packages -3` trừ app nhà máy cài kèm —
+        gồm cả app nhà máy bị CH Play cập nhật sang `base.apk` có `firstInstallTime` năm 2008/2009) — không bao giờ tắt / ẩn.
         Đọc hỏng (adb chập chờn) → None: nơi gọi phải bỏ qua lượt này, không được coi là « không có app khách »."""
         c1, o1 = self._sh("pm list packages -3")
         if c1 != 0:
             return None
         _, o2 = self._sh("pm list packages -3 -f")
-        return sorted(set(parse_pkgs(o1)) - set(parse_preload_pkgs(o2)))
+        third = set(parse_pkgs(o1))
+        preload = set(parse_preload_pkgs(o2))
+        base_pkgs = (set(parse_base_apk_pkgs(o2)) & third) - preload
+        if base_pkgs:
+            if launcher_pkgs is None:
+                _, o_l = self._sh("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")
+                lset = set(parse_launcher_pkgs(o_l))
+            else:
+                lset = set(launcher_pkgs)
+            if dis_pkgs is None:
+                _, o_d = self._sh("pm list packages -d")
+                dset = set(parse_pkgs(o_d))
+            else:
+                dset = set(dis_pkgs)
+            cand = sorted(p for p in base_pkgs if p in lset and p not in dset)
+            if cand:
+                preload |= detect_factory_base_pkgs(
+                    self._sh, cand, cache=self._factory_cache, serial=self.serial
+                )
+        return sorted(third - preload)
 
     def hide_extra_apps(self) -> dict:
         """Tắt (pm disable-user) mọi app có biểu tượng trừ Chrome + CH Play (+ gói hệ thống); có root thì ẩn luôn biểu tượng Magisk, Cài đặt, Files, SAI.
@@ -3721,10 +3872,10 @@ class Dev:
         Cài đặt: ẩn xong mà lệnh mở Cài đặt của Android không chạy nữa (đời máy dùng chung 1 cửa) → bật lại ngay."""
         if not self.has_root():
             return []
-        third = self._third_keep()
+        _, out = self._sh("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")
+        third = self._third_keep(launcher_pkgs=parse_launcher_pkgs(out))
         if third is None:
             return []
-        _, out = self._sh("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")
         done = []
         for comp in plan_icon_hide(parse_launcher_comps(out), third):
             c_sh = comp.replace("$", "\\$")

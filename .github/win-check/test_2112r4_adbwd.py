@@ -224,10 +224,10 @@ spec = importlib.util.spec_from_file_location("sua_may_that_adbwd", os.path.join
 sua = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sua)
 
-ok(sua.VER == "21/12r6", f"sua-may-that.py VER == 21/12r6 (got {sua.VER!r})")
-ok(sua.gen_of(sua_src.encode("utf-8")) == 2026122106, "sua-may-that.py cb-gen == 2026122106")
-ok(sua.gen_of(w_src.encode("utf-8")) == 2026122106, "realadbwd.py cb-gen == 2026122106")
-ok(sua.gen_of(d_src.encode("utf-8")) == 2026122106, "real_daemon.py cb-gen == 2026122106")
+ok(sua.VER in ("21/12r6", "21/12r7"), f"sua-may-that.py VER in (21/12r6, 21/12r7) (got {sua.VER!r})")
+ok(sua.gen_of(sua_src.encode("utf-8")) >= 2026122106, "sua-may-that.py cb-gen >= 2026122106")
+ok(sua.gen_of(w_src.encode("utf-8")) >= 2026122106, "realadbwd.py cb-gen >= 2026122106")
+ok(sua.gen_of(d_src.encode("utf-8")) >= 2026122106, "real_daemon.py cb-gen >= 2026122106")
 
 file_names = [row[1] for row in sua.FILES]
 ok("realadbwd.py" in file_names and file_names.index("realadbwd.py") == file_names.index("realvsync.py") + 1, "FILES đặt realadbwd.py ngay sau realvsync.py")

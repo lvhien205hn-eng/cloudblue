@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122106 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122107 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -2456,15 +2456,24 @@ def _bg_relay(run=None):
         print("lỗi VPS trung chuyển:", type(e).__name__); return False
 
 # ---------------- Bảo trì ----------------
-_maint = {"t": 0, "on": False, "off_at": None}
+def _mbool(v):
+    if isinstance(v, bool): return v
+    if isinstance(v, str): return v.strip().lower() in ("true", "1", "yes", "on")
+    return bool(v)
+
+_maint = {"t": 0, "on": False, "off_at": None, "real_on": False}
 def maint_state():
-    """Đang bảo trì (ĐT đám mây hoặc toàn web)? + lúc tắt bảo trì gần nhất."""
+    """Đang bảo trì (ĐT đám mây, máy thật hoặc toàn web)? + lúc tắt bảo trì gần nhất."""
     if time.time() - _maint["t"] < 30: return _maint
     try:
         pr = (sb("GET", "cloudphone_pricing?id=eq.1&select=maintenance,maint_off_at") or [{}])[0]
         site = ((sb("GET", "settings?id=eq.1&select=data") or [{}])[0].get("data") or {})
-        offs = [parse_dt(x) for x in (pr.get("maint_off_at"), site.get("maint_off_at")) if x]
-        _maint.update(t=time.time(), on=bool(pr.get("maintenance")) or bool(site.get("maint")), off_at=max(offs) if offs else None)
+        if not isinstance(site, dict): site = {}
+        r_on = _mbool(site.get("real_maint"))
+        offs = [parse_dt(x) for x in (pr.get("maint_off_at"), site.get("maint_off_at"), site.get("real_maint_off_at")) if x]
+        offs = [x for x in offs if x]
+        _maint.update(t=time.time(), on=_mbool(pr.get("maintenance")) or _mbool(site.get("maint")) or r_on,
+                      real_on=r_on, off_at=max(offs) if offs else None)
     except Exception as e:
         print("lỗi đọc bảo trì:", e)
     return _maint
@@ -4842,7 +4851,7 @@ def real_devobj(sr, model=""):
     def inst(apk):
         c, o, e = real_adb(sr, "install", "-r", apk, timeout=240)
         return c, (o or "") + (e or "")
-    return realphone.Dev(sh, install=inst, model=model, log=print)
+    return realphone.Dev(sh, install=inst, model=model, log=print, serial=sr)
 
 # 21/12r1 · #392 #34: bo trong Box không có tấm nền → Android đói nhịp quét → chạm trễ 0,3–1 giây → tự cài nhịp 60 Hz (realvsync.py).
 #   · CHỈ máy trong kho đang rảnh; máy đang thuê KHÔNG nhận lệnh nào.

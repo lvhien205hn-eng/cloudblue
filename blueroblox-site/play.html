@@ -2261,6 +2261,27 @@ async function pcMaintWhy() {                                         // 21/11f 
     return L("🛠️ VPS GPU đang bảo trì", "🛠️ GPU VPS is under maintenance") + (m ? " — " + m : "") + ". " + L("Máy và dữ liệu của bạn vẫn giữ nguyên — quay lại sau ít phút.", "Your machine and data are kept — please come back shortly.");
   } catch { return null; }
 }
+async function realMaintWhy(ep) {                                     // 21/12r7 · bảo trì riêng Máy thật → lý do (null = không phải máy thật / không bảo trì / admin)
+  if (P.kind === "pc" || P.kind === "rd" || TEST || !sb || !P.id) return null;
+  try {
+    let isReal = (ep && (ep.real || ep.real_device)) ? true : (typeof REALC === "object" && REALC && (P.id in REALC) ? !!REALC[P.id] : null);
+    if (isReal === null) {
+      const cr = await timed(sb.from("cloud_phones").select("real_device").eq("id", P.id).maybeSingle(), 6000);
+      if (cr && !cr.timeout && !cr.err && cr.v && !cr.v.error && cr.v.data) {
+        isReal = !!cr.v.data.real_device;
+        if (typeof REALC === "object" && REALC) REALC[P.id] = isReal;
+      }
+    }
+    if (!isReal) return null;                                         // máy đám mây → không đổi
+    const st = await timed(sb.from("settings").select("data").eq("id", 1).maybeSingle(), 6000), d = st && st.v && st.v.data && st.v.data.data;
+    const on = !!(d && (d.real_maint === true || String(d.real_maint).trim().toLowerCase() === "true"));
+    if (!on) return null;
+    const ss = await session(), uid = ss && ss.user && ss.user.id;
+    if (uid) { const pr = await timed(sb.from("profiles").select("role").eq("id", uid).maybeSingle(), 6000); if (pr && pr.v && pr.v.data && pr.v.data.role === "admin") return null; }
+    const m = String(d.real_maint_msg || "").trim().slice(0, 200);
+    return L("🛠️ Máy thật đang bảo trì", "🛠️ Real phones are under maintenance") + (m ? " — " + m : "") + ". " + L("Máy và dữ liệu của bạn vẫn giữ nguyên — quay lại sau ít phút.", "Your phone and data are kept — please come back shortly.");
+  } catch { return null; }
+}
 async function fetchEp() {
   if (P.kind === "rd") {                                                // web-3.66 · #171/#172: Admin điều khiển trực tiếp máy thật trong kho (kể cả chưa bàn giao / chưa có khách)
     try {
@@ -2296,10 +2317,12 @@ async function fetchEp() {
     }
   }
   if (P.kind === "pc") { const why = await pcMaintWhy(); if (why) return { fatal: true, why }; }
+  if (P.kind !== "pc" && P.kind !== "rd") { const why = await realMaintWhy(); if (why) return { fatal: true, why }; }
   const r0 = await timed(sb.rpc(P.kind === "pc" ? "pc_endpoint" : "cloudphone_endpoint", { p_id: P.id }), 9000);
   const r = r0.timeout ? { error: { message: "TIMEOUT" } } : r0.err ? { error: r0.err } : (r0.v || {});
   if (!r.error) {
     const ep = r.data || {}; P.epT = Date.now(); P.epStale = false; P.epOld = false;
+    if (P.kind !== "pc" && P.kind !== "rd" && (ep.real || ep.real_device)) { const why = await realMaintWhy(ep); if (why) return { fatal: true, why }; }
     if (ep.stream && ep.status === "active") epSave(ep);
     return { ep };
   }

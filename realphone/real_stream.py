@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122007 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122107 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -683,7 +683,14 @@ def sb(method, path, body=None, token=None, timeout=15, extra=None):
         return json.loads(t) if t.strip() else None
 
 
-_ucache, _mcache = {}, {"t": 0, "v": {}}
+_ucache, _mcache = {}, {"t": 0, "v": {}, "base": {}, "real": {"maint": False, "msg": ""}}
+REAL_MAINT_MSG = "Máy thật đang bảo trì, máy và dữ liệu của bạn vẫn giữ nguyên"
+
+
+def _mbool(v):
+    if isinstance(v, bool): return v
+    if isinstance(v, str): return v.strip().lower() in ("true", "1", "yes", "on")
+    return bool(v)
 
 
 SESS_GONE = "Tài khoản vừa đổi mật khẩu hoặc đã đăng xuất khỏi mọi thiết bị — hãy đăng nhập lại."
@@ -743,8 +750,33 @@ def whoami(token):
 
 def maint():
     if time.time() - _mcache["t"] > 20:
-        try: _mcache["v"] = sb("POST", "/rest/v1/rpc/cloudphone_status", {}) or {}
-        except Exception: pass
+        try:
+            b = sb("POST", "/rest/v1/rpc/cloudphone_status", {})
+            if isinstance(b, dict): _mcache["base"] = b
+        except Exception:
+            pass
+        try:
+            rows = sb("GET", "/rest/v1/settings?id=eq.1&select=data")
+            if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+                sd = rows[0].get("data")
+                if isinstance(sd, dict):
+                    _mcache["real"] = {
+                        "maint": _mbool(sd.get("real_maint")),
+                        "msg": str(sd.get("real_maint_msg") or "").strip()[:200],
+                    }
+        except Exception:
+            pass
+        base = dict(_mcache["base"]) if isinstance(_mcache.get("base"), dict) else {}
+        rm = _mcache.get("real") if isinstance(_mcache.get("real"), dict) else {}
+        g_on = _mbool(base.get("maint"))
+        r_on = _mbool(rm.get("maint"))
+        v = dict(base)
+        v["maint"] = g_on or r_on
+        v["real_maint"] = r_on
+        v["real_maint_msg"] = str(rm.get("msg") or "").strip()[:200]
+        if r_on and not g_on:
+            v["maint_msg"] = v["real_maint_msg"] or REAL_MAINT_MSG
+        _mcache["v"] = v
         _mcache["t"] = time.time()
     return _mcache["v"]
 

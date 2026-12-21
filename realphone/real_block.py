@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122001 — SỐ ĐỜI của file (chỉ tăng).
+# cb-gen: 2026122107 — SỐ ĐỜI của file (chỉ tăng).
 """
 17/12r1 · C1 · realphone/real_block.py — Chặn ứng dụng trên MÁY THẬT (CHỈ máy thật, KHÔNG dùng cho Cloud Phone).
 
@@ -1278,7 +1278,13 @@ def keep_and_reenable_apps(
         preload = set()                                                    # 20/12r1: app nhà máy cài kèm (Excel, OneDrive…) là đồ công cụ cố ý ẩn → không bật lại
         try:
             import realphone as _rp
-            preload = set(_rp.parse_preload_pkgs(_run_sh(sh, "pm list packages -3 -f 2>/dev/null", 20)[1]))
+            o3f = _run_sh(sh, "pm list packages -3 -f 2>/dev/null", 20)[1]
+            preload = set(_rp.parse_preload_pkgs(o3f))
+            # 21/12r7: app nhà máy bị CH Play cập nhật sang base.apk (firstInstallTime năm 2008/2009) cũng là đồ cố ý ẩn → không bật lại
+            if hasattr(_rp, "parse_base_apk_pkgs") and hasattr(_rp, "detect_factory_base_pkgs"):
+                dis_base = sorted((set(_rp.parse_base_apk_pkgs(o3f)) & dis_pkgs & set(third_pkgs)) - preload)
+                if dis_base:
+                    preload |= _rp.detect_factory_base_pkgs(lambda c, t=20: _run_sh(sh, c, t), dis_base, serial=sr)
         except Exception:
             pass
         dis_third = sorted(p for p in third_pkgs if p in dis_pkgs and p not in preload)
