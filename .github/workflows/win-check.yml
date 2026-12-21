@@ -272,6 +272,8 @@ jobs:
         run: python3 .github/win-check/test_1912d_pinlanh.py
       - name: 21/12r1 nhịp quét 60 Hz cho bo không tấm nền (#392)
         run: python3 .github/win-check/test_1912e_nhipquet.py
+      - name: 21/12r2 nghe gói xin IP (DHCP) chẩn đoán Box P30 LAN (#35)
+        run: python3 .github/win-check/test_2112r2_boxlan.py
       - name: "19/12r7 — #399 máy thật hết bị khoá OEM Lock sau khi lên web"
         run: python3 .github/win-check/test_1912f_oemlock.py
       - name: "19/12e — khách 4G/5G không bị cắt phiên mỗi 15 giây (kênh ctl giữ phiên sống) · phần mạng đúng như 17/12f"

@@ -377,7 +377,7 @@ def test_t7_sua_ver_cbgen_and_must():
     assert _gen_of(SUA_SRC) >= 2026121730, f"sua-may-that.py cb-gen phải >= 2026121730, got {_gen_of(SUA_SRC)}"
 
     sua = _load_mod("sua_may_that_r16", SUA_P)
-    assert sua.VER in ("17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1"), f"sua-may-that.py VER sai: {sua.VER!r}"
+    assert sua.VER in ("17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1", "21/12r2"), f"sua-may-that.py VER sai: {sua.VER!r}"
     assert "def real_gfix_stage(" in sua.MUST.get("cloudphoned.py", ())
     assert "def _real_gfix_run(" in sua.MUST.get("cloudphoned.py", ())
     assert 'force=bool(b.get("force"))' in sua.MUST.get("cpapi.py", ())
