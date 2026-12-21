@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122106
+# cb-gen: 2026122107
 """realadbwd.py — canh adbd treo khi Box chuyển USB → LAN trên bo Samsung Android 10 có root Magisk. #39 #41 · 21/12/2026.
 
 Khi Box chuyển USB → LAN, trên một số bo `adbd` bị treo: kernel vẫn mở cổng 5555 nhưng `adbd` không trả lời gói bắt tay ADB

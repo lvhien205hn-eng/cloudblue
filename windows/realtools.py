@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122001
+# cb-gen: 2026122107
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -1688,8 +1688,9 @@ def real_locate_run(sh, secs: int = 20, sleep_fn=None) -> dict:
     return {"ok": True, "secs": dur}
 
 
-def real_selftest_run(sh, adb_fn, extra_fns=None, reboot: bool = False, serial: str = "") -> dict:
-    """17/12r1 · C4: Chạy kiểm thử toàn bộ công cụ khách trong REAL_ACTS trên máy thật CHƯA cho thuê và dọn sạch sau khi thử.
+def real_selftest_run(sh, adb_fn, extra_fns=None, reboot: bool = False, serial: str = "", deep: bool = False) -> dict:
+    """17/12r1 · C4 + 21/12r7: Chạy kiểm thử toàn bộ công cụ khách trong REAL_ACTS trên máy thật CHƯA cho thuê và dọn sạch sau khi thử.
+    Khi `deep=True`: kiểm thêm `net` (ra Internet + DNS), `apps_clean` (không còn app thừa ngoài CH Play + Chrome + app shop/khách), `home` (màn chính CloudBlue Home).
     Trả về {'ok': bool, 'passed': int, 'total': int, 'results': [{'tool', 'ok', 'ms', 'msg'}]}."""
     ex = dict(extra_fns or {})
     results = []
@@ -1854,6 +1855,75 @@ def real_selftest_run(sh, adb_fn, extra_fns=None, reboot: bool = False, serial: 
         ok_r, msg_r = real_root_check(sh)
         return True, (msg_r if ok_r else "chưa root (trạng thái đọc bình thường)")
 
+    # 21. net (21/12r7, deep=True): bo ra được Internet + phân giải tên miền
+    def _t_net():
+        if callable(ex.get("net")):
+            return ex["net"]()
+        o = str(sh(
+            "ip_ok=0; dns_ok=0; "
+            "ping -c 1 -W 3 1.1.1.1 >/dev/null 2>&1 && ip_ok=1; "
+            "ping -c 1 -W 4 connectivitycheck.gstatic.com >/dev/null 2>&1 && dns_ok=1; "
+            "if [ \"$dns_ok\" = \"0\" ]; then ping -c 1 -W 4 dns.google >/dev/null 2>&1 && dns_ok=1; fi; "
+            "echo \"NET_IP=$ip_ok NET_DNS=$dns_ok\"",
+            15,
+        ) or "").replace("\r", "")
+        ip_ok = "NET_IP=1" in o
+        dns_ok = "NET_DNS=1" in o
+        if dns_ok:
+            return True, "ra Internet + phân giải tên miền OK"
+        if ip_ok:
+            return False, "ra được IP (1.1.1.1) nhưng lỗi phân giải tên miền (DNS)"
+        return False, "không ra được Internet (mất mạng hoặc lỗi DNS)"
+
+    # 22. apps_clean (21/12r7, deep=True): không còn app thừa ngoài CH Play + Chrome + app shop/khách
+    def _t_apps_clean():
+        if callable(ex.get("apps_clean")):
+            return ex["apps_clean"]()
+        try:
+            here = os.path.dirname(os.path.abspath(__file__))
+            if here not in sys.path:
+                sys.path.insert(0, here)
+            import realphone as _rp
+        except Exception as e:
+            return False, f"thiếu realphone.py ({type(e).__name__})"
+        dv = _rp.Dev(sh, log=lambda *a, **k: None, serial=serial)
+        out_launch = str(sh(
+            "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER",
+            15,
+        ) or "")
+        out_all = str(sh("pm list packages", 15) or "")
+        out_dis = str(sh("pm list packages -d", 15) or "")
+        launch_pkgs = _rp.parse_launcher_pkgs(out_launch)
+        dis_pkgs = _rp.parse_pkgs(out_dis)
+        third = dv._third_keep(launcher_pkgs=launch_pkgs, dis_pkgs=dis_pkgs)
+        if third is None:
+            return False, "không đọc được danh sách app (-3)"
+        if not launch_pkgs:
+            return False, "không đọc được danh sách biểu tượng màn chính"
+        shown = set(launch_pkgs)
+        extra = [p for p in _rp.plan_disable(launch_pkgs, _rp.parse_pkgs(out_all), dis_pkgs, third_pkgs=third) if p in shown]
+        if extra:
+            tail = f" (+{len(extra) - 8})" if len(extra) > 8 else ""
+            return False, f"còn {len(extra)} app thừa: {', '.join(extra[:8])}{tail}"
+        return True, "chỉ còn CH Play + Chrome (+ app shop/khách)"
+
+    # 23. home (21/12r7, deep=True): màn chính là CloudBlue Home
+    def _t_home():
+        if callable(ex.get("home")):
+            return ex["home"]()
+        o = str(sh(
+            "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME",
+            12,
+        ) or "")
+        act = ""
+        for ln in reversed(o.replace("\r", "").splitlines()):
+            s = ln.strip()
+            if "/" in s and " " not in s and not s.startswith(("Activity", "priority", "No")):
+                act = s
+                break
+        ok_h = act == "vn.cloudblue.launcher" or act.startswith("vn.cloudblue.launcher/")
+        return ok_h, (f"CloudBlue Home ({act})" if ok_h else f"màn chính không phải CloudBlue Home ({act or 'không đọc được'})")
+
     tests = [
         ("info", _t_info), ("key", _t_key), ("text", _t_text), ("url", _t_url), ("shot", _t_shot),
         ("apps", _t_apps), ("launch", _t_launch), ("stop", _t_stop), ("clear", _t_clear),
@@ -1862,6 +1932,8 @@ def real_selftest_run(sh, adb_fn, extra_fns=None, reboot: bool = False, serial: 
         ("clone", _t_clone), ("proxy", _t_proxy), ("clog", _t_clog), ("win", _t_win),
         ("store", _t_store), ("root", _t_root),
     ]
+    if deep:
+        tests += [("net", _t_net), ("apps_clean", _t_apps_clean), ("home", _t_home)]
     for name, fn in tests:
         _rec(name, fn)
 

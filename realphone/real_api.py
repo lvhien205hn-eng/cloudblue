@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122103 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122107 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -230,22 +230,57 @@ def fps_limits():
         return 10, 120
 
 
-_mcache = {"t": 0, "v": {"maint": False}}
+REAL_MAINT_MSG = "Máy thật đang bảo trì, máy và dữ liệu của bạn vẫn giữ nguyên"
+
+
+def _mbool(v):
+    if isinstance(v, bool): return v
+    if isinstance(v, str): return v.strip().lower() in ("true", "1", "yes", "on")
+    return bool(v)
+
+
+_mcache = {"t": 0, "v": {"maint": False}, "base": {"maint": False}, "real": {"maint": False, "msg": ""}}
 def maint():
-    """Trạng thái bảo trì (đọc lại mỗi 20 giây)."""
+    """Trạng thái bảo trì (toàn web / cloudphone_status HOẶC riêng máy thật settings.data.real_maint; đọc lại mỗi 20 giây, đọc lỗi giữ giá trị cũ)."""
     if time.time() - _mcache["t"] > 20:
         try:
             req = urllib.request.Request(SB + "/rest/v1/rpc/cloudphone_status", data=b"{}", method="POST",
                                          headers={"apikey": KEY, "Authorization": "Bearer " + KEY, "Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=10) as r: _mcache["v"] = json.loads(r.read().decode() or "{}")
+            with urllib.request.urlopen(req, timeout=10) as r:
+                b = json.loads(r.read().decode() or "{}")
+                if isinstance(b, dict): _mcache["base"] = b
         except Exception:
             pass
+        try:
+            rows = sb_get("/rest/v1/settings?id=eq.1&select=data")
+            if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+                sd = rows[0].get("data")
+                if isinstance(sd, dict):
+                    _mcache["real"] = {
+                        "maint": _mbool(sd.get("real_maint")),
+                        "msg": str(sd.get("real_maint_msg") or "").strip()[:200],
+                    }
+        except Exception:
+            pass
+        base = dict(_mcache["base"]) if isinstance(_mcache.get("base"), dict) else {}
+        rm = _mcache.get("real") if isinstance(_mcache.get("real"), dict) else {}
+        g_on = _mbool(base.get("maint"))
+        r_on = _mbool(rm.get("maint"))
+        v = dict(base)
+        v["maint"] = g_on or r_on
+        v["real_maint"] = r_on
+        v["real_maint_msg"] = str(rm.get("msg") or "").strip()[:200]
+        if r_on and not g_on:
+            v["maint_msg"] = v["real_maint_msg"] or REAL_MAINT_MSG
+        _mcache["v"] = v
         _mcache["t"] = time.time()
     return _mcache["v"]
 
 
 def maint_text():
     m = maint()
+    if m.get("real_maint") and not _mbool((_mcache.get("base") or {}).get("maint")):
+        return m.get("real_maint_msg") or REAL_MAINT_MSG
     return "Hệ thống đang bảo trì" + (": " + m["maint_msg"] if m.get("maint_msg") else "") + ". Vui lòng quay lại sau."
 
 
@@ -5418,7 +5453,7 @@ class H(BaseHTTPRequestHandler):
                     if args and args[0] == "exec-out":
                         return r.stdout if isinstance(r.stdout, (bytes, bytearray)) else (r.stdout or "").encode("latin1", "ignore")
                     return out(r)
-                res_st = realtools.real_selftest_run(sh_r, _adb_st, reboot=bool(b.get("reboot")), serial=sr_req)
+                res_st = realtools.real_selftest_run(sh_r, _adb_st, reboot=bool(b.get("reboot")), serial=sr_req, deep=bool(b.get("deep", True)))
                 log("admin real-selftest:", me["uid"], sr_req, f"{res_st.get('passed')}/{res_st.get('total')}")
                 return self.send_json(200, res_st)
             if act == "real-probe" and self.command == "POST":      # 17/12r1 · C5: thử mở game trên máy thật CHƯA cho thuê + lọc logcat chống gian lận

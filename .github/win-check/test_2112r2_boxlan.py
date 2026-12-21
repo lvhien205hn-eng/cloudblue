@@ -323,7 +323,7 @@ spec = importlib.util.spec_from_file_location("sua_may_that_mod", os.path.join(R
 sua = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sua)
 
-ok(sua.VER in ("21/12r3", "21/12r4", "21/12r5", "21/12r6"), f"sua-may-that.py VER phải là 21/12r3, 21/12r4 hoặc 21/12r5 (got {sua.VER!r})")
+ok(sua.VER in ("21/12r3", "21/12r4", "21/12r5", "21/12r6", "21/12r7"), f"sua-may-that.py VER phải là 21/12r3..21/12r7 (got {sua.VER!r})")
 ok(RN.REALNET_VER == "21/12r3", f"realnet.py REALNET_VER phải là 21/12r3 (got {RN.REALNET_VER!r})")
 ok(any(row[0] == "realphone/realnet.py" and row[1] == "realnet.py" and row[2] == 'REALNET_VER = "21/12r3"' and row[3] == "cpapi" for row in sua.FILES), "FILES có realnet.py")
 ok("realnet.py" in sua.MUST, "MUST có realnet.py")
@@ -336,7 +336,7 @@ for mk in sua.MUST["cpapi.py"]:
     ok(mk in api_src, f"real_api.py thiếu dấu MUST: {mk}")
 
 sua_gen = sua.gen_of(sua_src.encode("utf-8"))
-ok("cb-gen: 2026122103" in net_src and "cb-gen: 2026122103" in api_src and sua_gen >= 2026122103, f"số đời cb-gen đồng bộ (sua={sua_gen})")
+ok("cb-gen: 2026122103" in net_src and sua.gen_of(api_src.encode("utf-8")) >= 2026122103 and sua_gen >= 2026122103, f"số đời cb-gen đồng bộ (sua={sua_gen})")
 ok("_REALNET_LOCK" in api_src and "Đang có lượt nghe mạng khác, bỏ qua." in api_src, "real_api.py có khoá chống chạy chồng realnet")
 ok("min(600.0, net_s)" in api_src, "real_api.py có trần net_s 600 giây")
 ok("realnet" not in cp_sua_src, "windows/sua-tat-ca.py KHÔNG chứa realnet (cô lập Cloud Phone)")

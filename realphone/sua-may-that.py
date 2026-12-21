@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122106 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122107 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        21/12r7 — 🛰 #46 + 🙈 #45a + 🔧 #45c: realphone/vnrelay.py nối thẳng LAN tới trạm nhà cùng modem (kiểm chứng chỉ tên miền, RELAY_* giữ IP công khai) · ẩn app nhà máy bị CH Play cập nhật base.apk (firstInstallTime 2008/2009) · bảo trì riêng Máy thật (real_maint) · tự kiểm thêm net/apps_clean/home (CHỈ MÁY THẬT, KHÔNG ĐỤNG CLOUD PHONE).
 #        21/12r6 — 🔁 #39 #41 cb_adbwd 21.12v3: bo đã root bị che init.svc.adbd=stopped (15/12d) nên bản trước bỏ qua, không thăm dò; nay dựa vào tiến trình adbd thật.
 #        21/12r5 — 🔁 #39 #41 adbd kẹt cứng trong nhân (kill -9 không chết) khi Box rời USB: cb_adbwd 21.12v2 ghi chẩn đoán /proc và bật adbd dự phòng cổng 5556 + chuyển hướng iptables 5555→5556 trên eth0, tự gỡ khi eth0 mất IP hoặc 5555 sống lại (CHỈ MÁY THẬT, KHÔNG ĐỤNG CLOUD PHONE)
 #        21/12r4 — 🔁 #39 bo Samsung trong Box chuyển USB → LAN bị treo adbd (mở cổng 5555 nhưng không bắt tay): tự cài script canh nền (realadbwd.py) thăm dò 127.0.0.1:5555 và chạy ctl.restart adbd khi treo 2 lần liên tiếp (CHỈ MÁY THẬT, KHÔNG ĐỤNG CLOUD PHONE)
@@ -452,7 +453,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "21/12r6"
+VER = "21/12r7"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -473,7 +474,7 @@ ENV = dict(os.environ, PATH=os.path.join(B, "platform-tools") + os.pathsep + os.
 # (đường dẫn trên GitHub, tên file trên máy chủ, dấu chắc chắn của bản mới, dịch vụ)
 FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12z", "cloudphoned"),
          ("realphone/real_stream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream"),
-         ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "06/12e"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
+         ("realphone/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "21/12r7"', None),            # 21/12r7 · #46: riêng máy thật (nối thẳng LAN tới trạm nhà cùng modem) — xem NEW_WITH
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12n"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
          ("realphone/real_panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel"),
          ("realphone/real_api.py", "cpapi.py", "cpapi bản 10/12j", "cpapi"),
@@ -503,7 +504,7 @@ MUST = {"cpapi.py": ("realnet.box_net_check(", "def real_stock_suggest_one(", "d
         "panel.py": ("def ask_identity(", "def handoff_admin(", "def real_integrity_az(", "def real_lan_az(", "--post-update"),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan("),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
-        "vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
+        "vnrelay.py": ('VNRELAY_VER = "', "def udp_port(", "def lan_ipv4(", "def home_lan_ip(", "def connect_addr("),
         "vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
         "maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
         "reallan.py": ("def list_unified(", "def scan_and_connect(", "def resolve_target(", "def enable_phone_lan_adb(", "def probe_phone_net(", "def ensure_phone_lan(", "def diagnose_box_p30(", "def disconnect_lan_targets(", "def resolve_box_slots(", "def connect_lan_target(", "def usb_slot_order(", "def collect_usb_topo(", "def usb_slots_from_calib(", "def usb_calib_infer("),
@@ -511,7 +512,7 @@ MUST = {"cpapi.py": ("realnet.box_net_check(", "def real_stock_suggest_one(", "d
         "realadbwd.py": ("def ensure(", "def undo(", "def parse_status(", "start_backup", "stop_backup"),
         "realnet.py": ("def parse_dhcp(", "def judge(", "def listen(", "def box_net_check("),
         "real_block.py": ("def scan_sec(", "def normalize_cfg(", "def check_package(", "def inspect_apk_file(", "def scan_and_remove(", "def apply_private_dns(", "def keep_and_reenable_apps(", "def parse_top_pkg(", "def guard_decide("),
-        "realphone.py": ("def parse_preload_pkgs(", "def hide_icons(", "def oem_reboot_block(", "def read_gsf(", "def ensure_gsfid(", "def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity(", "def _remove_accounts_ui(", "def parse_account_auth_pkgs(", "def pif_prop_fetch(", "def hide_magisk_manager(", "def ensure_apk_installer(", "APK_INSTALLER_KEEP", "def sai_apk_fetch(", "def root_supported_hw(", "def parse_cmdline_hw(", "def zygisk_assistant_fetch(", "def magisk_apk_fetch(", "def game_stability_cmds(", "def game_anticheat_hardening_cmds(", "def parse_deep_diag(", "def tricky_store_fetch("),
+        "realphone.py": ("def parse_preload_pkgs(", "def is_factory_first_install(", "def detect_factory_base_pkgs(", "def hide_icons(", "def oem_reboot_block(", "def read_gsf(", "def ensure_gsfid(", "def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity(", "def _remove_accounts_ui(", "def parse_account_auth_pkgs(", "def pif_prop_fetch(", "def hide_magisk_manager(", "def ensure_apk_installer(", "APK_INSTALLER_KEEP", "def sai_apk_fetch(", "def root_supported_hw(", "def parse_cmdline_hw(", "def zygisk_assistant_fetch(", "def magisk_apk_fetch(", "def game_stability_cmds(", "def game_anticheat_hardening_cmds(", "def parse_deep_diag(", "def tricky_store_fetch("),
         "realtools.py": ("def suggest_stock_firmware(", "def verify_stock_package(", "def real_stock_restore_one(", "def real_rootcfg_get(", "def real_px_apply(", "def real_busy_set(", "def real_req_take_all(", "def real_req_take_ex(", "def real_integrity_apply(", "def real_az_all(", "def real_root_force_now(", "def real_deep_diag(", "def real_sh_validate(", "def real_selftest_run(", "def real_probe_run(", "def real_cert_state(", "def real_lan_persist_diag(", "def real_locate_run("),
         "remake.py": ("def is_real_phone_row(",),
         "bang-may-that.pyw": ("def act_show_stock_fw(", "def adb_devices(", "def _build_lan_tab(", "def act_update_software(", "def act_integrity_all(", "--post-update"),
