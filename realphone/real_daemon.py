@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122001 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122101 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4429,6 +4429,7 @@ REAL_AUTO_READY = REAL_AUTO and _f("REAL_AUTO_READY", 1) > 0     # 14/12m · #17
 # 05/12 15:01: cbguard trên điện thoại — khách TẮT NGUỒN → tự khởi động lại · CPU/GPU tối đa REAL_PERF_PCT % (mặc định 85, khách không ép xung được) ·
 # khách tắt Gỡ lỗi USB → tự bật lại · chặn khôi phục cài đặt gốc. REAL_GUARD=0 tắt. Máy ở trạng thái 🚫 Tắt → gỡ cbguard (admin tắt hẳn được).
 REAL_GUARD = REAL_AUTO and _f("REAL_GUARD", 1) > 0
+REAL_VSYNC = REAL_AUTO and _f("REAL_VSYNC", 1) > 0          # 21/12r1 · #392: nhịp quét 60 Hz cho bo Box không có tấm nền (realvsync.py). REAL_VSYNC=0 tắt
 REAL_PERF_PCT = int(max(50, min(100, _f("REAL_PERF_PCT", 85))))
 # 05/12d · 05/12c: máy thật im tuyệt đối (tắt loa + tắt rung + chặn PLAY_AUDIO đồng hồ, định kỳ 180 giây cho MỌI máy trong kho đang cắm; REAL_MUTE=0 để tắt)
 REAL_MUTE = REAL_ON and _f("REAL_MUTE", 1) > 0
@@ -4842,6 +4843,111 @@ def real_devobj(sr, model=""):
         return c, (o or "") + (e or "")
     return realphone.Dev(sh, install=inst, model=model, log=print)
 
+# 21/12r1 · #392 #34: bo trong Box không có tấm nền → Android đói nhịp quét → chạm trễ 0,3–1 giây → tự cài nhịp 60 Hz (realvsync.py).
+#   · CHỈ máy trong kho đang rảnh; máy đang thuê KHÔNG nhận lệnh nào.
+#   · Thử 1 bo trước: chưa bo nào đạt thì mỗi lúc chỉ 1 bo được làm; có bo đạt rồi mới mở tối đa REAL_VSYNC_N bo cùng lúc.
+#   · 2 bo khác nhau hỏng mà chưa bo nào đạt → dừng hẳn tới khi có bản realvsync mới. Bo hỏng được gỡ sạch. Không bao giờ khởi động lại bo.
+REAL_VSYNC_F = os.path.join(HOME, "logs", "real-vsync.json")
+REAL_VSYNC_N = 4
+REAL_VSYNC_BAD_S = 6 * 3600
+_vs = {"lock": threading.Lock(), "live": set(), "due": {}, "pub": {}, "told": ""}
+
+def vs_gate(j, live, sr, now_ts):
+    """Hàm thuần: bo `sr` có được làm lúc này không → di (được) · cho (chờ bo khác xong) · hong (bo này vừa hỏng, 6 giờ sau thử lại, tối đa 3 lần) · dung (cầu dao)."""
+    ok, bad = (j or {}).get("ok") or {}, (j or {}).get("bad") or {}
+    if not ok and len(bad) >= 2: return "dung"
+    b = bad.get(sr)
+    if b and (int(b.get("n") or 1) >= 3 or now_ts - float(b.get("ts") or 0) < REAL_VSYNC_BAD_S): return "hong"
+    return "cho" if len(set(live) - {sr}) >= (REAL_VSYNC_N if ok else 1) else "di"
+
+def vs_note(j, sr, r, now_ts):
+    """Hàm thuần: ghi kết quả 1 lượt vào sổ. Chỉ tính đạt khi có bằng chứng nhịp chạy, chỉ tính hỏng khi máy vẫn trả lời mà không nhận nhịp (mất kết nối ≠ hỏng)."""
+    j = {"ver": (j or {}).get("ver") or "", "ok": dict((j or {}).get("ok") or {}), "bad": dict((j or {}).get("bad") or {})}
+    st, s = r.get("state"), r.get("st") or {}
+    if st == "da_bat" or (st == "muot" and s.get("running") and s.get("mounted") and s.get("period")):
+        j["ok"][sr] = int(now_ts); j["bad"].pop(sr, None)
+    elif st in ("chua_nhan_nhip", "khong_chay"):
+        j["ok"].pop(sr, None); j["bad"][sr] = {"state": st, "ts": int(now_ts), "n": int((j["bad"].get(sr) or {}).get("n") or 0) + 1}
+    return j
+
+def _vs_load(ver):
+    try:
+        with open(REAL_VSYNC_F, encoding="utf-8") as f: j = json.load(f)
+        if isinstance(j, dict) and j.get("ver") == ver: return j
+    except Exception: pass
+    return {"ver": ver, "ok": {}, "bad": {}}
+
+def _vs_save(j):
+    try:
+        os.makedirs(os.path.dirname(REAL_VSYNC_F), exist_ok=True); tmp = REAL_VSYNC_F + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f: json.dump(j, f, ensure_ascii=False)
+        os.replace(tmp, REAL_VSYNC_F)
+    except Exception as e: print("[máy thật] ⚠ nhịp quét: không ghi được sổ:", str(e)[:120], flush=True)
+
+def _vs_free(d):
+    """Đọc thẳng web: máy còn rảnh không. Đọc lỗi / vừa có khách → False (không đụng)."""
+    try:
+        r = sb("GET", f"real_devices?id=eq.{urllib.parse.quote(str(d['id']), safe='')}&select=status,phone_id") or []
+        return bool(r and not r[0].get("phone_id") and r[0].get("status") in ("new", "ready", "maint"))
+    except Exception: return False
+
+def _vs_publish(d, sr, v):
+    """Gộp kết quả vào real_devices.info.vsync (giữ nguyên khoá khác) để admin xem từ xa. Không đổi thì không ghi lại."""
+    key = json.dumps({k: v.get(k) for k in ("state", "ver", "lcd", "log")}, ensure_ascii=False)
+    if _vs["pub"].get(sr) == key: return
+    try:
+        rows = sb("GET", f"real_devices?id=eq.{urllib.parse.quote(str(d['id']), safe='')}&select=info") or []
+        cur = rows[0].get("info") if rows else None
+        cur = json.loads(cur) if isinstance(cur, str) and cur.strip() else cur
+        cur = dict(cur) if isinstance(cur, dict) else {}
+        cur["vsync"] = v
+        _real_set(d["id"], {"info": json.dumps(cur, ensure_ascii=False)}); _vs["pub"][sr] = key
+        _rl.setdefault("vsync_mem", {})[sr] = v
+    except Exception as e: print(f"[máy thật] {sr}: nhịp quét: chưa ghi được lên web: {str(e)[:120]}", flush=True)
+
+def real_vsync_due(sr):
+    return REAL_VSYNC and time.time() >= _vs["due"].get(sr, 0)
+
+def real_vsync_fix(d, sr):
+    """1 lượt kiểm / cài nhịp quét cho 1 bo rảnh. Không bao giờ ném lỗi. Trả kết quả realvsync.ensure hoặc {"state": lý do chưa làm}."""
+    if not REAL_VSYNC or d.get("phone_id") or d.get("status") not in ("new", "ready", "maint"): return None
+    try:
+        import realvsync as V
+        with _vs["lock"]:
+            j = _vs_load(V.VSYNC_VER); g = vs_gate(j, _vs["live"], sr, time.time())
+            if g == "di": _vs["live"].add(sr)
+        if g != "di":
+            _vs["due"][sr] = time.time() + {"cho": 60, "hong": 1800}.get(g, 3600)
+            if g == "dung" and _vs["told"] != V.VSYNC_VER:
+                _vs["told"] = V.VSYNC_VER
+                print(f"[máy thật] ⛔ nhịp quét 60 Hz ({V.VSYNC_VER}): 2 bo thử đều không nhận → dừng, không làm bo nào nữa", flush=True)
+                notify(f"⛔ <b>{NODE_ID}</b>: bản chữa trễ máy thật ({V.VSYNC_VER}) không ăn trên 2 bo thử → đã tự gỡ và dừng.")
+            return {"state": g}
+        try:
+            if not _vs_free(d):
+                _vs["due"][sr] = time.time() + 600; return {"state": "co_khach"}
+            def sh(cmd, timeout=30):
+                c, o, e = real_adb(sr, "shell", cmd, timeout=timeout); return c, (o or "") + (e or "")
+            def push(a, b): return real_adb(sr, "push", a, b, timeout=90)
+            first = not j["ok"]
+            r = V.ensure(sh, push, live=lambda: _vs_free(d), log=lambda m: print(f"[máy thật] {sr}: {m}", flush=True))
+            st, s = r.get("state"), r.get("st") or {}
+            v = {"state": st, "ver": V.VSYNC_VER, "lcd": str(s.get("lcd") or ""), "ts": now().isoformat()}
+            if st in ("chua_nhan_nhip", "khong_chay"):
+                v["log"] = V.tail(sh); v["undo"] = bool(V.undo(sh))
+            with _vs["lock"]:
+                j = vs_note(_vs_load(V.VSYNC_VER), sr, r, time.time()); _vs_save(j)
+            _vs["due"][sr] = time.time() + (3600 if st in ("da_bat", "muot", "dang_muot", "khong_can") else 1800 if st in ("chua_nhan_nhip", "khong_chay") else 600)
+            if not r.get("ok"): print(f"[máy thật] ⚠ {sr}: nhịp quét 60 Hz chưa bật được ({st})" + (f" · đã gỡ: {v.get('undo')} · {v.get('log')}" if "log" in v else " — 10 phút nữa thử lại"), flush=True)
+            if first and j["ok"]: print(f"[máy thật] ✅ nhịp quét 60 Hz: bo thử {sr} đạt → làm tiếp các bo còn lại, {REAL_VSYNC_N} bo / lúc", flush=True)
+            _vs_publish(d, sr, v)
+            return r
+        finally:
+            with _vs["lock"]: _vs["live"].discard(sr)
+    except Exception as e:
+        _vs["due"][sr] = time.time() + 600
+        print(f"[máy thật] ⚠ {sr}: nhịp quét 60 Hz: {str(e)[:160]}", flush=True); return None
+
 _REAL_ADM = {}
 def _real_admin_rent(d):
     """08/12 (Claude): máy đang thuê mà người thuê là ADMIN (chủ shop thuê thử) → vẫn được tự root / tự làm việc cần làm.
@@ -4998,6 +5104,8 @@ def _real_publish_check(d, sr):
         info["gfix"] = dict(_gfix_m)
     elif isinstance(_prev_info_obj.get("gfix"), dict):
         info["gfix"] = dict(_prev_info_obj["gfix"])
+    _vsm = (_rl.get("vsync_mem") or {}).get(sr) or _prev_info_obj.get("vsync")       # 21/12r1: giữ kết quả nhịp quét 60 Hz
+    if isinstance(_vsm, dict): info["vsync"] = dict(_vsm)
     if isinstance(_prev_info_obj.get("romtool"), dict):        # 18/12 #310: giữ báo cáo ROM Tool do công cụ Cài máy thật gửi (xem từ xa bo kẹt ở đâu)
         info["romtool"] = dict(_prev_info_obj["romtool"])
     # 18/12 · Gợi ý ROM gốc cần nạp (CHỈ HIỆN, KHÔNG TỰ CHẠY)
@@ -5879,6 +5987,7 @@ def real_do_prep(d, sr):
     """Chuẩn bị máy lần đầu (hoặc sau khi admin bấm ✅ mà chưa có ảnh gốc) → lưu ảnh gốc → tự kiểm lên ✅ (nếu REAL_AUTO_READY=1) → ngủ đông."""
     dev = real_devobj(sr)
     _real_root(sr, dev)
+    real_vsync_fix(d, sr)                                 # 21/12r1 · #392: hết trễ điều khiển TRƯỚC khi chuẩn bị + lên ✅ Sẵn sàng (chưa tới lượt thì bỏ qua, vòng sau làm)
     try:
         r = dev.prep(launcher_apk=real_launcher_apk(), files_apk=real_files_apk(), sai_apk=real_sai_apk(), gsfid_apk=real_gsfid_apk())
     except TypeError:
@@ -6513,6 +6622,9 @@ def real_auto_tick(seen, devs):
         if REAL_GUARD and b.get("baseline") and st in ("new", "ready", "rented", "maint") and time.time() - _rl["guard_t"].get(sr, 0) >= 600:
             _rl["guard_t"][sr] = time.time(); _rl["guard_off"].discard(sr)
             real_job(sr, "guard", lambda sr=sr: real_devobj(sr).install_guard()); continue
+        # 21/12r1 · #392: nhịp quét 60 Hz — máy rảnh, đã chuẩn bị; chưa tới lượt thì KHÔNG chiếm vòng, việc khác vẫn chạy
+        if st in ("new", "ready", "maint") and not d.get("phone_id") and b.get("baseline") and _rl.get("rooting") != sr and real_vsync_due(sr):
+            real_job(sr, "vsync", lambda d=d, sr=sr: real_vsync_fix(d, sr)); continue
         if REAL_AUTO and st == "off" and not d.get("phone_id") and sr not in _rl["guard_off"]:
             _rl["guard_off"].add(sr); _rl["guard_t"].pop(sr, None)
             def _off(sr=sr):
