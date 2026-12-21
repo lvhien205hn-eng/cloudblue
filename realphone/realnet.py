@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122102
+# cb-gen: 2026122103
 """realnet.py — Nghe gói xin IP (DHCP) của Box P30 ngay trên máy chủ máy thật (CHỈ MÁY THẬT, KHÔNG ĐỤNG CLOUD PHONE).
 
 Chỉ nghe thụ động (và tuỳ chọn gửi tối đa 3 gói DHCP DISCOVER thăm dò với MAC cục bộ ngẫu nhiên — KHÔNG bao giờ gửi
@@ -12,8 +12,9 @@ import struct
 import sys
 import time
 
-REALNET_VER = "21/12r2"
+REALNET_VER = "21/12r3"
 _DHCP_MAGIC = b"\x63\x82\x53\x63"
+RETRY_MAX_S = 570.0  # Android 10 xin DHCP thưa gấp đôi dần tới 512 s ±10% (đo thật 543 s): nghe ngắn hơn thì chưa được kết luận hỏng dây
 _MSG_NAMES = {
     1: "DISCOVER",
     2: "OFFER",
@@ -495,9 +496,14 @@ def judge(res: dict, n_open: int = 0) -> dict:
         text = f"Nghe thấy {n_ask} bo đang xin mạng nhưng modem không trả lời ai."
         action = "Khởi động lại modem (mục DHCP phải đang bật)."
     elif n_ask == 0 and has_offers:
-        state = "day_box_chua_thong"
-        text = f"Modem vẫn cấp IP bình thường nhưng không nghe thấy bo nào của Box xin mạng trong {listened_s} giây."
-        action = "Dây LAN của Box chưa vào chung mạng với máy chủ: cắm dây vào đúng modem/switch của máy chủ, đổi dây hoặc đổi cổng khác."
+        if listened_s >= RETRY_MAX_S:
+            state = "day_box_chua_thong"
+            text = f"Modem vẫn cấp IP bình thường nhưng không nghe thấy bo nào của Box xin mạng trong {listened_s} giây."
+            action = "Dây LAN của Box chưa vào chung mạng với máy chủ: cắm dây vào đúng modem/switch của máy chủ, đổi dây hoặc đổi cổng khác."
+        else:
+            state = "chua_nghe_du"
+            text = f"Modem vẫn cấp IP bình thường; nghe {listened_s} giây chưa thấy bo nào của Box xin mạng (bo mất mạng lâu thì khoảng 9 phút mới xin lại một lần)."
+            action = "Xem Box còn điện, đèn LAN sáng và dây cắm đúng modem/switch của máy chủ. Muốn biết ngay: bấm ĐÚP nút Box về USB, chờ 1 phút, bấm ĐÚP về LAN rồi bấm kiểm lại trong vòng 1 phút."
     else:
         state = "khong_thay_gi"
         text = f"Không nghe thấy bo nào xin mạng trong {listened_s} giây, modem cũng không trả lời máy chủ."

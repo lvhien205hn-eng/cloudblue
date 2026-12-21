@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122102 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122103 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -5573,9 +5573,9 @@ class H(BaseHTTPRequestHandler):
                                             net_s = 150.0
                                     except (TypeError, ValueError):
                                         net_s = 150.0
-                                    net_s = max(20.0, min(170.0, net_s))
+                                    net_s = max(20.0, min(600.0, net_s))
                                     JOBS[j]["out"] = "\n".join(lines)
-                                    JOBS[j]["msg"] = "Không thấy bo nào — đang nghe xem Box có xin mạng không (tối đa 2 phút rưỡi)…"
+                                    JOBS[j]["msg"] = f"Không thấy bo nào — đang nghe xem Box có xin mạng không (tối đa {int(round(net_s))} giây)…"
                                     n_open = len((res.get("scan") or {}).get("open") or [])
                                     nres = realnet.box_net_check(ip_chk, seconds=net_s, n_open=n_open, log=_lg)
                                     res["net"] = nres

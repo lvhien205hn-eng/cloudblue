@@ -231,7 +231,30 @@ j5 = RN.judge({
     "offers": [{"server": "192.0.2.1", "ip": "192.0.2.99"}],
     "events": [_ev(1, "11:22:33:44:55:66", vendor="MSFT 5.0", host="PC-1")],
 })
-ok(j5["state"] == "day_box_chua_thong" and j5["n_ask"] == 0 and "150" in j5["text"] and "Dây LAN" in j5["action"], "judge nhánh 5: day_box_chua_thong")
+ok(j5["state"] == "chua_nghe_du" and j5["n_ask"] == 0 and "150" in j5["text"] and "9 phút" in j5["text"] and "ĐÚP" in j5["action"], "judge nhánh 5 (150s): chua_nghe_du")
+
+j5_569 = RN.judge({
+    "mode": "raw",
+    "listened_s": 569.0,
+    "offers": [{"server": "192.0.2.1", "ip": "192.0.2.99"}],
+    "events": [],
+})
+ok(j5_569["state"] == "chua_nghe_du" and j5_569["n_ask"] == 0 and "569" in j5_569["text"] and "9 phút" in j5_569["text"] and "ĐÚP" in j5_569["action"], "judge nhánh 5 (569s): chua_nghe_du")
+
+for _sec in (570.0, 600.0):
+    j5_long = RN.judge({
+        "mode": "raw",
+        "listened_s": _sec,
+        "offers": [{"server": "192.0.2.1", "ip": "192.0.2.99"}],
+        "events": [],
+    })
+    ok(
+        j5_long["state"] == "day_box_chua_thong"
+        and j5_long["n_ask"] == 0
+        and str(int(_sec)) in j5_long["text"]
+        and "Dây LAN" in j5_long["action"],
+        f"judge nhánh 5 ({int(_sec)}s): day_box_chua_thong",
+    )
 
 # Nhánh 6: còn lại (không thấy bo, không thấy offer)
 j6 = RN.judge({
@@ -249,7 +272,7 @@ j7 = RN.judge({
     "offers": [{"server": "192.0.2.1", "ip": "192.0.2.99"}],
     "events": [],
 })
-ok(j7["state"] == "day_box_chua_thong" and j7["text"].endswith(" (nghe chế độ hạn chế, có thể sót)"), "judge nhánh 7: hậu tố udp67")
+ok(j7["state"] == "chua_nghe_du" and j7["text"].endswith(" (nghe chế độ hạn chế, có thể sót)"), "judge nhánh 7: hậu tố udp67")
 
 # 6) listen với IP không có quyền (TEST-NET-1 192.0.2.1) trong thời gian nhỏ -> dict hợp lệ & json.dumps được
 lr = RN.listen("192.0.2.1", seconds=1, min_s=0)
@@ -300,8 +323,9 @@ spec = importlib.util.spec_from_file_location("sua_may_that_mod", os.path.join(R
 sua = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sua)
 
-ok(sua.VER == "21/12r2", f"sua-may-that.py VER phải là 21/12r2 (got {sua.VER!r})")
-ok(any(row[0] == "realphone/realnet.py" and row[1] == "realnet.py" and row[2] == 'REALNET_VER = "21/12r2"' and row[3] == "cpapi" for row in sua.FILES), "FILES có realnet.py")
+ok(sua.VER == "21/12r3", f"sua-may-that.py VER phải là 21/12r3 (got {sua.VER!r})")
+ok(RN.REALNET_VER == "21/12r3", f"realnet.py REALNET_VER phải là 21/12r3 (got {RN.REALNET_VER!r})")
+ok(any(row[0] == "realphone/realnet.py" and row[1] == "realnet.py" and row[2] == 'REALNET_VER = "21/12r3"' and row[3] == "cpapi" for row in sua.FILES), "FILES có realnet.py")
 ok("realnet.py" in sua.MUST, "MUST có realnet.py")
 ok("realnet.box_net_check(" in sua.MUST["cpapi.py"], "MUST['cpapi.py'] có realnet.box_net_check(")
 ok(sua.NEW_WITH.get("realnet.py") == "realphone.py", "NEW_WITH có realnet.py -> realphone.py")
@@ -311,8 +335,9 @@ for mk in sua.MUST["realnet.py"]:
 for mk in sua.MUST["cpapi.py"]:
     ok(mk in api_src, f"real_api.py thiếu dấu MUST: {mk}")
 
-ok("cb-gen: 2026122102" in net_src and "cb-gen: 2026122102" in api_src and "cb-gen: 2026122102" in sua_src, "số đời cb-gen 2026122102 đồng bộ")
+ok("cb-gen: 2026122103" in net_src and "cb-gen: 2026122103" in api_src and "cb-gen: 2026122103" in sua_src, "số đời cb-gen 2026122103 đồng bộ")
 ok("_REALNET_LOCK" in api_src and "Đang có lượt nghe mạng khác, bỏ qua." in api_src, "real_api.py có khoá chống chạy chồng realnet")
+ok("min(600.0, net_s)" in api_src, "real_api.py có trần net_s 600 giây")
 ok("realnet" not in cp_sua_src, "windows/sua-tat-ca.py KHÔNG chứa realnet (cô lập Cloud Phone)")
 
 print(f"OK test_2112r2_boxlan: {n} phép kiểm")
