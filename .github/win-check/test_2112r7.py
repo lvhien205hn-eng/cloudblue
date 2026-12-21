@@ -795,6 +795,8 @@ def make_st_sh(net_out="NET_IP=1 NET_DNS=1", home_out="vn.cloudblue.launcher/.Ho
             return "12-21 line1\n12-21 line2"
         if "dumpsys window displays" in cmd:
             return "WINDOW MANAGER DISPLAY CONTENTS"
+        if "dumpsys webviewupdate" in cmd:
+            return "Current WebView package (name, version): (com.google.android.webview, 159.0.8154.107)\r\n"
         if "URL_OK" in cmd:
             return "URL_OK"
         if "L_OK" in cmd:
@@ -827,8 +829,8 @@ ck("4a. real_selftest_run mặc định (deep=False) giữ đúng 22 mục, khô
 
 res_deep = rt.real_selftest_run(sh_ok, adb_ok, serial="ST02", deep=True)
 by_name = {r["tool"]: r for r in res_deep["results"]}
-ck("4b. real_selftest_run(deep=True) đạt 25/25 gồm net + apps_clean + home",
-   res_deep["total"] == 25 and res_deep["passed"] == 25
+ck("4b. real_selftest_run(deep=True) đạt đủ gồm net + apps_clean + home",
+   res_deep["total"] >= 25 and res_deep["passed"] == res_deep["total"]
    and all(by_name[k]["ok"] for k in ("net", "apps_clean", "home")),
    (res_deep["passed"], res_deep["total"], [r for r in res_deep["results"] if not r["ok"]]))
 
@@ -858,16 +860,16 @@ sua_src = open(os.path.join(ROOT, "realphone", "sua-may-that.py"), encoding="utf
 vnr_real_src = open(os.path.join(ROOT, "realphone", "vnrelay.py"), encoding="utf-8").read()
 vnr_win_src = open(os.path.join(ROOT, "windows", "vnrelay.py"), encoding="utf-8").read()
 
-ck("5a. sua-may-that.py VER=='21/12r7', cb-gen==2026122107, có dòng nhật ký 21/12r7",
-   sua.VER == "21/12r7" and sua.gen_of(sua_src.encode()) == 2026122107 and "#        21/12r7 — " in sua_src,
+ck("5a. sua-may-that.py VER in ('21/12r7','21/12r8'), cb-gen>=2026122107, có dòng nhật ký 21/12r7",
+   sua.VER in ("21/12r7", "21/12r8") and sua.gen_of(sua_src.encode()) >= 2026122107 and "#        21/12r7 — " in sua_src,
    (sua.VER, sua.gen_of(sua_src.encode())))
 ck("5b. sua-may-that.py FILES trỏ realphone/vnrelay.py (VNRELAY_VER 21/12r7) & mọi dấu MUST khớp 100%",
    ("realphone/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "21/12r7"', None) in sua.FILES
    and all(mk in vnr_real_src for mk in sua.MUST["vnrelay.py"])
    and all(mk in open(os.path.join(ROOT, "windows", "realphone.py"), encoding="utf-8").read() for mk in sua.MUST["realphone.py"]))
-ck("5c. cb-gen == 2026122107 ở mọi tệp máy thật vừa sửa (gồm realadbwd.py & real_daemon.py)",
+ck("5c. cb-gen >= 2026122107 ở mọi tệp máy thật vừa sửa (gồm realadbwd.py & real_daemon.py)",
    all(
-       sua.gen_of(open(os.path.join(ROOT, rel), "rb").read()) == 2026122107
+       sua.gen_of(open(os.path.join(ROOT, rel), "rb").read()) >= 2026122107
        for rel in (
            "realphone/sua-may-that.py", "realphone/real_daemon.py", "realphone/realadbwd.py",
            "realphone/vnrelay.py", "realphone/real_api.py", "realphone/real_stream.py",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122107 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122108 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4440,6 +4440,7 @@ REAL_AUTO_READY = REAL_AUTO and _f("REAL_AUTO_READY", 1) > 0     # 14/12m · #17
 REAL_GUARD = REAL_AUTO and _f("REAL_GUARD", 1) > 0
 REAL_VSYNC = REAL_AUTO and _f("REAL_VSYNC", 1) > 0          # 21/12r1 · #392: nhịp quét 60 Hz cho bo Box không có tấm nền (realvsync.py). REAL_VSYNC=0 tắt
 REAL_ADBWD = REAL_AUTO and _f("REAL_ADBWD", 1) > 0          # 21/12r4 · #39: canh adbd treo khi Box chuyển USB → LAN (realadbwd.py). REAL_ADBWD=0 tắt
+REAL_WEB = REAL_AUTO and _f("REAL_WEB", 1) > 0              # 21/12r8 · #48 #49: tự lấy & cập nhật WebView + Chrome cho máy thật (realweb.py). REAL_WEB=0 tắt
 REAL_PERF_PCT = int(max(50, min(100, _f("REAL_PERF_PCT", 85))))
 # 05/12d · 05/12c: máy thật im tuyệt đối (tắt loa + tắt rung + chặn PLAY_AUDIO đồng hồ, định kỳ 180 giây cho MỌI máy trong kho đang cắm; REAL_MUTE=0 để tắt)
 REAL_MUTE = REAL_ON and _f("REAL_MUTE", 1) > 0
@@ -5024,6 +5025,183 @@ def real_adbwd_fix(d, sr):
         _aw["due"][sr] = time.time() + 300
         print(f"[máy thật] ⚠ {sr}: adbwd: {str(e)[:160]}", flush=True); return None
 
+# 21/12r8 · #48 #49: ROM gốc S9+ có WebView 81 (32-bit) → game chạy web hết bộ nhớ / đen màn → tự lấy gói mới từ máy trống / admin
+#   vào kho (HOME/web-kho) rồi nâng cấp WebView + Chrome (realweb.py).
+#   · Máy khách đang thuê: đang có người xem (hoặc vừa xem trong 5 phút) → KHÔNG gửi lệnh nào; app đang mở → chờ. KHÔNG lấy gói từ máy khách.
+#   · Thử 1 bo trước, đạt rồi mở tối đa REAL_WEB_N (4) bo cùng lúc; 2 bo khác nhau hỏng mà chưa bo nào đạt → dừng + notify. Mất kết nối / có khách ≠ hỏng.
+REAL_WEB_F = os.path.join(HOME, "logs", "real-web.json")
+REAL_WEB_DIR = os.path.join(HOME, "web-kho")
+REAL_WEB_N = 4
+REAL_WEB_BAD_S = 6 * 3600
+_wb = {"lock": threading.Lock(), "hlock": threading.Lock(), "live": set(), "due": {}, "pub": {}, "told": ""}
+
+def wb_gate(j, live, sr, now_ts):
+    """Hàm thuần: bo `sr` có được nâng WebView lúc này không → di · cho · hong (6 giờ sau thử lại, tối đa 3 lần) · dung (2 bo khác nhau hỏng, 0 đạt)."""
+    ok, bad = (j or {}).get("ok") or {}, (j or {}).get("bad") or {}
+    if not ok and len(bad) >= 2: return "dung"
+    b = bad.get(sr)
+    if b and (int(b.get("n") or 1) >= 3 or now_ts - float(b.get("ts") or 0) < REAL_WEB_BAD_S): return "hong"
+    return "cho" if len(set(live) - {sr}) >= (REAL_WEB_N if ok else 1) else "di"
+
+def wb_note(j, sr, r, now_ts):
+    """Hàm thuần: ghi kết quả 1 lượt nâng WebView vào sổ. Mất kết nối / có khách KHÔNG tính là hỏng."""
+    j = {"ver": (j or {}).get("ver") or "", "ok": dict((j or {}).get("ok") or {}), "bad": dict((j or {}).get("bad") or {})}
+    st = (r or {}).get("state")
+    if (r or {}).get("ok") and st == "da_nang":
+        j["ok"][sr] = int(now_ts); j["bad"].pop(sr, None)
+    elif st in ("loi_cai", "webview_hong"):
+        j["ok"].pop(sr, None); j["bad"][sr] = {"state": st, "ts": int(now_ts), "n": int((j["bad"].get(sr) or {}).get("n") or 0) + 1}
+    return j
+
+def _wb_ver_key(ver, store):
+    st = store or {}
+    wb = int((st.get("com.google.android.webview") or {}).get("build") or 0)
+    cb = int((st.get("com.android.chrome") or {}).get("build") or 0)
+    return f"{ver}:{wb}:{cb}"
+
+def _wb_load(ver):
+    try:
+        with open(REAL_WEB_F, encoding="utf-8") as f: j = json.load(f)
+        if isinstance(j, dict) and j.get("ver") == ver: return j
+    except Exception: pass
+    return {"ver": ver, "ok": {}, "bad": {}}
+
+def _wb_save(j):
+    try:
+        os.makedirs(os.path.dirname(REAL_WEB_F), exist_ok=True); tmp = REAL_WEB_F + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f: json.dump(j, f, ensure_ascii=False)
+        os.replace(tmp, REAL_WEB_F)
+    except Exception as e: print("[máy thật] ⚠ webview: không ghi được sổ:", str(e)[:120], flush=True)
+
+def _wb_info(state, inst=None, res=None, store=None, why=""):
+    pk = (inst or {}).get("pk") or {}
+    rv = (res or {}).get("ver") or {}
+    done = set((res or {}).get("done") or ())
+    wv_p, ch_p = "com.google.android.webview", "com.android.chrome"
+    wv_i, ch_i = pk.get(wv_p) or {}, pk.get(ch_p) or {}
+    st_wv, st_ch = (store or {}).get(wv_p) or {}, (store or {}).get(ch_p) or {}
+    wv_v = str(rv.get(wv_p) or rv.get("webview") or (st_wv.get("ver") if wv_p in done else "") or wv_i.get("ver") or (wv_i.get("build") or ""))
+    ch_v = str(rv.get(ch_p) or rv.get("chrome") or (st_ch.get("ver") if ch_p in done else "") or ch_i.get("ver") or (ch_i.get("build") or ""))
+    build = int((st_wv.get("build") if (wv_p in done and st_wv.get("build")) else wv_i.get("build")) or 0)
+    return {"state": str(state or ""), "ver": {"webview": wv_v, "chrome": ch_v},
+            "build": build, "why": str(why or (res or {}).get("why") or "")[:200], "ts": now().isoformat()}
+
+def _wb_publish(d, sr, v):
+    """Gộp kết quả vào real_devices.info.web (giữ nguyên khoá khác). Không đổi thì không ghi lại."""
+    key = json.dumps({k: v.get(k) for k in ("state", "ver", "build", "why")}, ensure_ascii=False, sort_keys=True)
+    if _wb["pub"].get(sr) == key: return
+    try:
+        rows = sb("GET", f"real_devices?id=eq.{urllib.parse.quote(str(d['id']), safe='')}&select=info") or []
+        cur = rows[0].get("info") if rows else None
+        cur = json.loads(cur) if isinstance(cur, str) and cur.strip() else cur
+        cur = dict(cur) if isinstance(cur, dict) else {}
+        cur["web"] = v
+        _real_set(d["id"], {"info": json.dumps(cur, ensure_ascii=False)}); _wb["pub"][sr] = key
+        _rl.setdefault("web_mem", {})[sr] = v
+    except Exception as e: print(f"[máy thật] {sr}: webview: chưa ghi được lên web: {str(e)[:120]}", flush=True)
+
+def real_web_due(sr):
+    return REAL_WEB and time.time() >= _wb["due"].get(sr, 0)
+
+def real_web_fix(d, sr, force=False):
+    """1 lượt lấy kho / nâng cấp WebView + Chrome cho 1 bo (trống hoặc đang thuê lúc rảnh). Không bao giờ ném lỗi."""
+    if not REAL_WEB or not isinstance(d, dict) or d.get("status") not in ("new", "ready", "maint", "rented"): return None
+    try:
+        rented = bool(d.get("phone_id") or d.get("status") == "rented")
+        admin_rent = bool(rented and _real_admin_rent(d))
+        if rented and not admin_rent and _real_viewed(sr):
+            _wb["due"][sr] = time.time() + 300
+            return {"ok": False, "state": "cho_khach_roi"}
+        import realweb as RW
+        def sh(cmd, timeout=30):
+            c, o, e = real_adb(sr, "shell", cmd, timeout=timeout); return c, (o or "") + (e or "")
+        def pull(remote, local, timeout=600):
+            c, o, e = real_adb(sr, "pull", remote, local, timeout=timeout); return c, (o or "") + (e or "")
+        def install(files, timeout=600):
+            fs = list(files or ())
+            if not fs: return 1, "no files"
+            if len(fs) > 1: c, o, e = real_adb(sr, "install-multiple", "-r", *fs, timeout=timeout)
+            else: c, o, e = real_adb(sr, "install", "-r", *fs, timeout=timeout)
+            return c, (o or "") + (e or "")
+        inst = RW.installed(sh)
+        if not isinstance(inst, dict) or not inst.get("read"):
+            _wb["due"][sr] = time.time() + 300; return {"ok": False, "state": "mat_ket_noi"}
+        sdk, abi, pk = int(inst.get("sdk") or 0), str(inst.get("abi") or ""), inst.get("pk") or {}
+        store = RW.store_get(REAL_WEB_DIR, sdk, abi) or {}
+        pkgs_all = getattr(RW, "PKGS", ("com.google.android.webview", "com.android.chrome"))
+        b_bad = int(getattr(RW, "BUILD_BAD", 5615))
+        b_gap = int(getattr(RW, "BUILD_GAP", 300))
+        if (not rented) or admin_rent:
+            want_now = any(int((pk.get(p) or {}).get("build") or 0) >= b_bad and p not in store for p in pkgs_all)
+            want_upd = any(int((pk.get(p) or {}).get("build") or 0) >= b_bad and p in store
+                           and int((pk.get(p) or {}).get("build") or 0) >= int((store.get(p) or {}).get("build") or 0) + b_gap
+                           for p in pkgs_all)
+            if (want_now or (want_upd and not _real_viewed(sr))) and _wb["hlock"].acquire(blocking=False):
+                try:
+                    hr = RW.harvest(sh, pull, REAL_WEB_DIR, inst, log=lambda m: print(f"[máy thật] {sr}: {m}", flush=True)) or {}
+                    if "da_lay" in hr.values():
+                        store = RW.store_get(REAL_WEB_DIR, sdk, abi) or {}
+                        with _wb["lock"]:
+                            for _k in list(_wb["due"]): _wb["due"][_k] = 0
+                        print(f"[máy thật] 📦 {sr}: đã lấy gói WebView/Chrome mới vào kho → đặt lại lịch kiểm toàn dàn", flush=True)
+                finally:
+                    _wb["hlock"].release()
+        pkgs = RW.need(inst, store, rented)
+        if not pkgs:
+            has_old = any(p in pk and int((pk.get(p) or {}).get("build") or 0) < b_bad
+                          and int((store.get(p) or {}).get("build") or 0) < b_bad for p in pkgs_all)
+            st_done = "chua_co_goi" if has_old else "moi_san"
+            _wb["due"][sr] = time.time() + (300 if has_old else 3600)
+            _wb_publish(d, sr, _wb_info(st_done, inst, store=store))
+            return {"ok": not has_old, "state": st_done}
+        if rented:
+            if _real_viewed(sr) or (not force and not RW.idle_ok(sh)):
+                _wb["due"][sr] = time.time() + 300
+                _wb_publish(d, sr, _wb_info("cho_khach_roi", inst, store=store))
+                return {"ok": False, "state": "cho_khach_roi"}
+            live = lambda: not _real_viewed(sr, grace=60)
+        else:
+            if _real_viewed(sr):
+                _wb["due"][sr] = time.time() + 300
+                return {"ok": False, "state": "cho_khach_roi"}
+            if not _vs_free(d):
+                _wb["due"][sr] = time.time() + 300
+                return {"ok": False, "state": "co_khach"}
+            live = lambda: _vs_free(d) and not _real_viewed(sr)
+        skey = _wb_ver_key(getattr(RW, "REALWEB_VER", ""), store)
+        with _wb["lock"]:
+            j = _wb_load(skey); g = wb_gate(j, _wb["live"], sr, time.time())
+            if g == "di": _wb["live"].add(sr)
+        if g != "di":
+            _wb["due"][sr] = time.time() + {"cho": 60, "hong": 1800}.get(g, 3600)
+            if g == "dung" and _wb["told"] != skey:
+                _wb["told"] = skey
+                print(f"[máy thật] ⛔ WebView ({skey}): 2 bo thử đều hỏng → dừng, không làm bo nào nữa", flush=True)
+                notify(f"⛔ <b>{NODE_ID}</b>: cập nhật WebView máy thật ({skey}) hỏng trên 2 bo thử → đã dừng.")
+            return {"state": g}
+        try:
+            first = not j["ok"]
+            r = RW.apply(sh, install, REAL_WEB_DIR, inst, pkgs, live=live, log=lambda m: print(f"[máy thật] {sr}: {m}", flush=True)) or {}
+            st = str(r.get("state") or "")
+            with _wb["lock"]:
+                j2 = wb_note(_wb_load(skey), sr, r, time.time()); _wb_save(j2)
+            _wb["due"][sr] = time.time() + (3600 if st in ("da_nang", "moi_san") else 1800 if st in ("loi_cai", "webview_hong") else 300)
+            if first and j2["ok"]:
+                print(f"[máy thật] ✅ WebView ({skey}): bo thử {sr} đạt → làm tiếp các bo còn lại, {REAL_WEB_N} bo / lúc", flush=True)
+            if not j2["ok"] and len(j2["bad"]) >= 2 and _wb["told"] != skey:
+                _wb["told"] = skey
+                print(f"[máy thật] ⛔ WebView ({skey}): 2 bo thử đều hỏng → dừng, không làm bo nào nữa", flush=True)
+                notify(f"⛔ <b>{NODE_ID}</b>: cập nhật WebView máy thật ({skey}) hỏng trên 2 bo thử → đã dừng.")
+            if not r.get("ok") and st not in ("co_khach", "mat_ket_noi"):
+                print(f"[máy thật] ⚠ {sr}: WebView chưa nâng được ({st})" + (f" · {r.get('why')}" if r.get("why") else ""), flush=True)
+            _wb_publish(d, sr, _wb_info(st, inst, r, store=store))
+            return r
+        finally:
+            with _wb["lock"]: _wb["live"].discard(sr)
+    except Exception as e:
+        _wb["due"][sr] = time.time() + 300
+        print(f"[máy thật] ⚠ {sr}: webview: {str(e)[:160]}", flush=True); return None
+
 _REAL_ADM = {}
 def _real_admin_rent(d):
     """08/12 (Claude): máy đang thuê mà người thuê là ADMIN (chủ shop thuê thử) → vẫn được tự root / tự làm việc cần làm.
@@ -5184,6 +5362,8 @@ def _real_publish_check(d, sr):
     if isinstance(_vsm, dict): info["vsync"] = dict(_vsm)
     _awm = (_rl.get("adbwd_mem") or {}).get(sr) or _prev_info_obj.get("adbwd")       # 21/12r4: giữ kết quả canh adbd treo
     if isinstance(_awm, dict): info["adbwd"] = dict(_awm)
+    _wbm = (_rl.get("web_mem") or {}).get(sr) or _prev_info_obj.get("web")           # 21/12r8: giữ kết quả cập nhật WebView / Chrome
+    if isinstance(_wbm, dict): info["web"] = dict(_wbm)
     if isinstance(_prev_info_obj.get("romtool"), dict):        # 18/12 #310: giữ báo cáo ROM Tool do công cụ Cài máy thật gửi (xem từ xa bo kẹt ở đâu)
         info["romtool"] = dict(_prev_info_obj["romtool"])
     # 18/12 · Gợi ý ROM gốc cần nạp (CHỈ HIỆN, KHÔNG TỰ CHẠY)
@@ -5925,6 +6105,10 @@ def _real_take_reqs(devs):
                     sl_lbl = f"#{bx['slot']}" if bx.get("slot") else (d.get("label") or sr[-6:])
                     _rt.real_blink_run(lambda c, t=15: real_adb(sr, "shell", c, timeout=t)[1], slot_label=sl_lbl, secs=10)
                 real_job(sr, "blink", _do_blink)
+            elif act == "web":
+                _wb["due"][sr] = 0
+                if not real_job(sr, "web", lambda d=d, sr=sr, f=is_force: real_web_fix(d, sr, force=f)):
+                    _rt.real_req_add(REAL_REQ_F, sr, "web", force=is_force)
 
 def real_bg_due(sr, t_now=None):
     """09/12n · hàm thuần: tới lượt đặt ảnh nền CloudBlue cho máy sr chưa (lần đầu → có)."""
@@ -6215,6 +6399,7 @@ def real_do_wipe(d):
         pass
     _rbase_set(sr, wipe_pending=False, wiped=now().isoformat(), wipe_ok=ok_clean,
                wiped_ended_at=str(d.get("ended_at") or ""), wipe_ver="15.12r1", port_ver="15.12r1")
+    _wb["due"].pop(sr, None)  # 21/12r8: kiểm lại WebView/Chrome sau khi làm trắng máy trước khi giao khách mới
     if ok_clean:
         _real_set(d["id"], {"status": "ready", "note": None}, "&phone_id=is.null")
         try: real_devs(force=True)
@@ -6707,6 +6892,12 @@ def real_auto_tick(seen, devs):
         # 21/12r1 · #392: nhịp quét 60 Hz — máy rảnh, đã chuẩn bị; chưa tới lượt thì KHÔNG chiếm vòng, việc khác vẫn chạy
         if st in ("new", "ready", "maint") and not d.get("phone_id") and b.get("baseline") and _rl.get("rooting") != sr and real_vsync_due(sr):
             real_job(sr, "vsync", lambda d=d, sr=sr: real_vsync_fix(d, sr)); continue
+        # 21/12r8 · #48 #49: tự lấy kho & cập nhật WebView + Chrome — máy rảnh + máy đang thuê lúc rảnh (đang có người xem → dời 2 phút, KHÔNG chiếm lượt việc khác)
+        if st in ("new", "ready", "maint", "rented") and b.get("baseline") and _rl.get("rooting") != sr and real_web_due(sr):
+            if (st == "rented" or d.get("phone_id")) and _real_viewed(sr):
+                _wb["due"][sr] = time.time() + 120
+            elif real_job(sr, "web", lambda d=d, sr=sr: real_web_fix(d, sr)):
+                continue
         if REAL_AUTO and st == "off" and not d.get("phone_id") and sr not in _rl["guard_off"]:
             _rl["guard_off"].add(sr); _rl["guard_t"].pop(sr, None)
             def _off(sr=sr):

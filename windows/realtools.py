@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122107
+# cb-gen: 2026122108
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -886,7 +886,7 @@ def real_busy_set(path: str, serial: str, what: str = "reboot", ttl: int = 210):
         pass
 
 
-REAL_REQ_ACTS = ("lock", "root", "prep", "check", "pif", "wipe", "lan", "blink")
+REAL_REQ_ACTS = ("lock", "root", "prep", "check", "pif", "wipe", "lan", "blink", "web")
 
 
 def real_req_add(path: str, serial: str, act, force: bool = False) -> bool:
@@ -1689,8 +1689,8 @@ def real_locate_run(sh, secs: int = 20, sleep_fn=None) -> dict:
 
 
 def real_selftest_run(sh, adb_fn, extra_fns=None, reboot: bool = False, serial: str = "", deep: bool = False) -> dict:
-    """17/12r1 · C4 + 21/12r7: Chạy kiểm thử toàn bộ công cụ khách trong REAL_ACTS trên máy thật CHƯA cho thuê và dọn sạch sau khi thử.
-    Khi `deep=True`: kiểm thêm `net` (ra Internet + DNS), `apps_clean` (không còn app thừa ngoài CH Play + Chrome + app shop/khách), `home` (màn chính CloudBlue Home).
+    """17/12r1 · C4 + 21/12r7 + 21/12r8: Chạy kiểm thử toàn bộ công cụ khách trong REAL_ACTS trên máy thật CHƯA cho thuê và dọn sạch sau khi thử.
+    Khi `deep=True`: kiểm thêm `net` (ra Internet + DNS), `apps_clean` (không còn app thừa ngoài CH Play + Chrome + app shop/khách), `home` (màn chính CloudBlue Home), `webview` (WebView hệ thống ≥ 112).
     Trả về {'ok': bool, 'passed': int, 'total': int, 'results': [{'tool', 'ok', 'ms', 'msg'}]}."""
     ex = dict(extra_fns or {})
     results = []
@@ -1924,6 +1924,25 @@ def real_selftest_run(sh, adb_fn, extra_fns=None, reboot: bool = False, serial: 
         ok_h = act == "vn.cloudblue.launcher" or act.startswith("vn.cloudblue.launcher/")
         return ok_h, (f"CloudBlue Home ({act})" if ok_h else f"màn chính không phải CloudBlue Home ({act or 'không đọc được'})")
 
+    # 24. webview (21/12r8, deep=True): WebView hệ thống không quá cũ (bản chính ≥ 112)
+    def _t_webview():
+        if callable(ex.get("webview")):
+            return ex["webview"]()
+        o = str(sh("dumpsys webviewupdate", 12) or "").replace("\r", "")
+        m = re.search(r"Current WebView package[^:]*:\s*\(([^,)]+),\s*([0-9]+(?:\.[0-9]+)*)\)", o)
+        if not m:
+            m = re.search(r"Current WebView package[^:\n]*:\s*([A-Za-z0-9._-]+)\s+([0-9]+(?:\.[0-9]+)*)", o)
+        if not m:
+            return False, "không đọc được phiên bản WebView (dumpsys webviewupdate)"
+        pkg, ver = m.group(1).strip(), m.group(2).strip()
+        try:
+            major = int(ver.split(".", 1)[0])
+        except ValueError:
+            major = 0
+        if major >= 112:
+            return True, f"WebView {ver} ({pkg})"
+        return False, f"WebView quá cũ ({ver}): game chạy web sẽ đứng / đen màn"
+
     tests = [
         ("info", _t_info), ("key", _t_key), ("text", _t_text), ("url", _t_url), ("shot", _t_shot),
         ("apps", _t_apps), ("launch", _t_launch), ("stop", _t_stop), ("clear", _t_clear),
@@ -1933,7 +1952,7 @@ def real_selftest_run(sh, adb_fn, extra_fns=None, reboot: bool = False, serial: 
         ("store", _t_store), ("root", _t_root),
     ]
     if deep:
-        tests += [("net", _t_net), ("apps_clean", _t_apps_clean), ("home", _t_home)]
+        tests += [("net", _t_net), ("apps_clean", _t_apps_clean), ("home", _t_home), ("webview", _t_webview)]
     for name, fn in tests:
         _rec(name, fn)
 
