@@ -323,7 +323,7 @@ spec = importlib.util.spec_from_file_location("sua_may_that_mod", os.path.join(R
 sua = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sua)
 
-ok(sua.VER in ("21/12r3", "21/12r4"), f"sua-may-that.py VER phải là 21/12r3 hoặc 21/12r4 (got {sua.VER!r})")
+ok(sua.VER in ("21/12r3", "21/12r4", "21/12r5"), f"sua-may-that.py VER phải là 21/12r3, 21/12r4 hoặc 21/12r5 (got {sua.VER!r})")
 ok(RN.REALNET_VER == "21/12r3", f"realnet.py REALNET_VER phải là 21/12r3 (got {RN.REALNET_VER!r})")
 ok(any(row[0] == "realphone/realnet.py" and row[1] == "realnet.py" and row[2] == 'REALNET_VER = "21/12r3"' and row[3] == "cpapi" for row in sua.FILES), "FILES có realnet.py")
 ok("realnet.py" in sua.MUST, "MUST có realnet.py")
