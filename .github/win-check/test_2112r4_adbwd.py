@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""21/12r5 · #39 #41: canh adbd treo khi Box chuyển USB → LAN + adbd dự phòng cổng 5556 khi adbd kẹt cứng.
+"""21/12r6 · #39 #41: canh adbd treo khi Box chuyển USB → LAN + adbd dự phòng cổng 5556 khi adbd kẹt cứng.
 Kiểm: (a) parse_status/status/ensure/undo giả lập; (b) chạy SCRIPT thật bằng Git Bash với stub PATH + máy chủ TCP giả lập adbd;
 (c) sua-may-that.py FILES/MUST/NEW_WITH & cô lập Cloud Phone; (d) tích hợp real_daemon.py; (e) kiểm an toàn SCRIPT."""
 import concurrent.futures
@@ -32,7 +32,7 @@ def ok(cond, msg):
 
 
 # ── (e) Kiểm an toàn SCRIPT & BOOT_SCRIPT ─────────────────────────────────────
-ok(W.ADBWD_VER == "21.12v2", f"ADBWD_VER == 21.12v2 (got {W.ADBWD_VER!r})")
+ok(W.ADBWD_VER == "21.12v3", f"ADBWD_VER == 21.12v3 (got {W.ADBWD_VER!r})")
 ok(f"# cb_adbwd {W.ADBWD_VER} (CloudBlue)" in W.SCRIPT, "SCRIPT có dòng phiên bản chuẩn")
 ok("\r" not in W.SCRIPT and "\r" not in W.BOOT_SCRIPT, "SCRIPT và BOOT_SCRIPT chỉ dùng LF (không có CR)")
 ok("reboot" not in W.SCRIPT.lower() and "reboot" not in W.BOOT_SCRIPT.lower(), "SCRIPT/BOOT không chứa reboot")
@@ -224,10 +224,10 @@ spec = importlib.util.spec_from_file_location("sua_may_that_adbwd", os.path.join
 sua = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sua)
 
-ok(sua.VER == "21/12r5", f"sua-may-that.py VER == 21/12r5 (got {sua.VER!r})")
-ok(sua.gen_of(sua_src.encode("utf-8")) == 2026122105, "sua-may-that.py cb-gen == 2026122105")
-ok(sua.gen_of(w_src.encode("utf-8")) == 2026122105, "realadbwd.py cb-gen == 2026122105")
-ok(sua.gen_of(d_src.encode("utf-8")) == 2026122105, "real_daemon.py cb-gen == 2026122105")
+ok(sua.VER == "21/12r6", f"sua-may-that.py VER == 21/12r6 (got {sua.VER!r})")
+ok(sua.gen_of(sua_src.encode("utf-8")) == 2026122106, "sua-may-that.py cb-gen == 2026122106")
+ok(sua.gen_of(w_src.encode("utf-8")) == 2026122106, "realadbwd.py cb-gen == 2026122106")
+ok(sua.gen_of(d_src.encode("utf-8")) == 2026122106, "real_daemon.py cb-gen == 2026122106")
 
 file_names = [row[1] for row in sua.FILES]
 ok("realadbwd.py" in file_names and file_names.index("realadbwd.py") == file_names.index("realvsync.py") + 1, "FILES đặt realadbwd.py ngay sau realvsync.py")
@@ -1022,7 +1022,7 @@ else:
     def case_hard_stuck_backup_and_eth0_lost():
         srv55 = MockAdbdServer(mode="hang")
         p56 = reserve_free_port()
-        sbx = make_bash_sandbox(port=srv55.port, port_5556=p56, with_nc=True, with_backup_stubs=True, backup_mode="auth", ipt_no_w=True)
+        sbx = make_bash_sandbox(port=srv55.port, port_5556=p56, with_nc=True, with_backup_stubs=True, backup_mode="auth", adbd_svc="stopped", ipt_no_w=True)
         main_p = None
         wd = None
         try:
@@ -1092,7 +1092,7 @@ else:
     def case_normal_death_no_backup():
         srv55 = MockAdbdServer(mode="hang")
         p56 = reserve_free_port()
-        sbx = make_bash_sandbox(port=srv55.port, port_5556=p56, with_nc=True, with_backup_stubs=True, backup_mode="auth")
+        sbx = make_bash_sandbox(port=srv55.port, port_5556=p56, with_nc=True, with_backup_stubs=True, backup_mode="auth", adbd_svc="stopped")
         main_p = None
         try:
             # Không gắn D-state hook -> kill -9 giết được adbd bình thường
@@ -1259,4 +1259,5 @@ else:
     ok(elapsed < 75, f"bộ bash test quá chậm: {elapsed:.1f}s")
 
 ok('kill -9 "$op"' in W.SCRIPT and W.SCRIPT.count("restart_adbd") == 2, "adbd đứng hẳn không chết theo ctl.restart → phải buộc tắt tiến trình cũ (thử thật 21/12)")
+ok('[ -n "$(pidof adbd 2>/dev/null)" ]' in W.SCRIPT, "bo đã root bị che init.svc.adbd=stopped → phải dựa vào tiến trình adbd thật (21/12r6)")
 print(f"OK test_2112r4_adbwd: {n} phép kiểm")

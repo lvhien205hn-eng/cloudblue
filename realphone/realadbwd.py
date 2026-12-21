@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122105
+# cb-gen: 2026122106
 """realadbwd.py — canh adbd treo khi Box chuyển USB → LAN trên bo Samsung Android 10 có root Magisk. #39 #41 · 21/12/2026.
 
 Khi Box chuyển USB → LAN, trên một số bo `adbd` bị treo: kernel vẫn mở cổng 5555 nhưng `adbd` không trả lời gói bắt tay ADB
@@ -21,7 +21,7 @@ import re
 import tempfile
 import time
 
-ADBWD_VER = "21.12v2"
+ADBWD_VER = "21.12v3"
 DIR = "/data/adb/cloudblue"
 BIN = DIR + "/cb_adbwd.sh"
 BOOT = "/data/adb/service.d/cb_adbwd.sh"
@@ -580,8 +580,9 @@ SCRIPT = (
     "        else\n"
     "            sp=$(getprop service.adb.tcp.port 2>/dev/null | tr -d '\\r\\n')\n"
     "            pp=$(getprop persist.adb.tcp.port 2>/dev/null | tr -d '\\r\\n')\n"
+    "            # init.svc.adbd is masked as stopped on rooted shop phones: trust the live adbd pid too\n"
     "            svc=$(getprop init.svc.adbd 2>/dev/null | tr -d '\\r\\n')\n"
-    '            if { [ "$sp" = "5555" ] || [ "$pp" = "5555" ]; } && { [ "$svc" = "running" ] || [ "$svc" = "restarting" ]; }; then\n'
+    '            if { [ "$sp" = "5555" ] || [ "$pp" = "5555" ]; } && { [ "$svc" = "running" ] || [ "$svc" = "restarting" ] || [ -n "$(pidof adbd 2>/dev/null)" ]; }; then\n'
     "                need_probe=1\n"
     '                if [ "$cur_ip" != "$last_ip" ]; then\n'
     '                    last_ip="$cur_ip"\n'
