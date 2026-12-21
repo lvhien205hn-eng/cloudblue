@@ -37,7 +37,7 @@ def _fn_body(name):
 
 
 def test_t1_ver():
-    assert ('const VER = "web-3.73";' in PLAY_SRC or 'const VER = "web-3.74";' in PLAY_SRC or 'const VER = "web-3.75";' in PLAY_SRC or 'const VER = "web-3.76";' in PLAY_SRC or 'const VER = "web-3.77";' in PLAY_SRC or 'const VER = "web-3.78";' in PLAY_SRC), "play.html phải có const VER = \"web-3.73\";"
+    assert ('const VER = "web-3.73";' in PLAY_SRC or 'const VER = "web-3.74";' in PLAY_SRC or 'const VER = "web-3.75";' in PLAY_SRC or 'const VER = "web-3.76";' in PLAY_SRC or 'const VER = "web-3.77";' in PLAY_SRC or 'const VER = "web-3.78";' in PLAY_SRC or 'const VER = "web-3.79";' in PLAY_SRC), "play.html phải có const VER = \"web-3.73\";"
     assert "web-3.73 · 17/12 · #229" in PLAY_SRC, "thiếu chú thích web-3.73 · 17/12 · #229"
     assert "web-3.72 · 17/12e · #198" in PLAY_SRC, "phải giữ nguyên chú thích cũ web-3.72 · 17/12e · #198"
 

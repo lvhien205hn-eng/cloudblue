@@ -268,7 +268,7 @@ ck("4b. Admin Máy thật có đủ tính năng như CloudPhone (Khoá, Mở kho
        "function rlLockDevs(", "function rlUnlockDevs(", "function rlBanOwners(",
    )))
 ck("4c. play.html có nút 🔓 Ép cài Root Magisk ngay + 🛡 Ẩn root & Play Integrity riêng cho máy thật (P.real)",
-   ('const VER = "web-3.67"' in play_src or ('const VER = "web-3.68"' in play_src or 'const VER = "web-3.69"' in play_src or 'const VER = "web-3.70"' in play_src or 'const VER = "web-3.71"' in play_src or 'const VER = "web-3.72"' in play_src or 'const VER = "web-3.73"' in play_src or 'const VER = "web-3.74"' in play_src or 'const VER = "web-3.75"' in play_src or 'const VER = "web-3.76"' in play_src or 'const VER = "web-3.77"' in play_src or 'const VER = "web-3.78"' in play_src))
+   ('const VER = "web-3.67"' in play_src or ('const VER = "web-3.68"' in play_src or 'const VER = "web-3.69"' in play_src or 'const VER = "web-3.70"' in play_src or 'const VER = "web-3.71"' in play_src or 'const VER = "web-3.72"' in play_src or 'const VER = "web-3.73"' in play_src or 'const VER = "web-3.74"' in play_src or 'const VER = "web-3.75"' in play_src or 'const VER = "web-3.76"' in play_src or 'const VER = "web-3.77"' in play_src or 'const VER = "web-3.78"' in play_src or 'const VER = "web-3.79"' in play_src))
    and 'id="r-forceroot-btn"' in play_src
    and "async function forceRealRoot()" in play_src
    and 'case "rforceroot": return forceRealRoot();' in play_src)
