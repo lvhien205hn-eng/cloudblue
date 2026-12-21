@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122001 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122102 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -411,6 +411,14 @@ try:
     import reallan
 except Exception:
     reallan = None
+try:
+    for _rnd in (os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "realphone")):
+        if os.path.isfile(os.path.join(_rnd, "realnet.py")) and _rnd not in sys.path:
+            sys.path.insert(0, _rnd)
+    import realnet
+except Exception:
+    realnet = None
+_REALNET_LOCK = threading.Lock()
 try:
     for _rbd in (os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "realphone")):
         if os.path.isfile(os.path.join(_rbd, "real_block.py")) and _rbd not in sys.path:
@@ -5550,9 +5558,39 @@ class H(BaseHTTPRequestHandler):
                                 f"net:{it.get('net_via')} eth0:{it.get('eth0') or '-'} tcp:{it.get('adb_tcp_port') or 0} "
                                 f"usb:{it.get('usb_state') or '-'} hw:{it.get('hw_board') or '?'}/{it.get('hw_bootloader') or '?'}"
                             )
+                    net_txt = ""
+                    if realnet and not res.get("lan_disabled") and (b.get("net_check") is True or (b.get("net_check") is not False and res.get("lan") == 0 and res.get("usb") == 0)):
+                        ip_chk = ((res.get("adapters") or [{}])[0] or {}).get("ip")
+                        if ip_chk:
+                            if _REALNET_LOCK.acquire(blocking=False):
+                                try:
+                                    raw_s = b.get("net_s", 150)
+                                    try:
+                                        if isinstance(raw_s, bool):
+                                            raise TypeError("bool")
+                                        net_s = float(raw_s)
+                                        if net_s != net_s or net_s in (float("inf"), float("-inf")):
+                                            net_s = 150.0
+                                    except (TypeError, ValueError):
+                                        net_s = 150.0
+                                    net_s = max(20.0, min(170.0, net_s))
+                                    JOBS[j]["out"] = "\n".join(lines)
+                                    JOBS[j]["msg"] = "Không thấy bo nào — đang nghe xem Box có xin mạng không (tối đa 2 phút rưỡi)…"
+                                    n_open = len((res.get("scan") or {}).get("open") or [])
+                                    nres = realnet.box_net_check(ip_chk, seconds=net_s, n_open=n_open, log=_lg)
+                                    res["net"] = nres
+                                    lines.extend(nres.get("lines") or ())
+                                    net_txt = ((nres.get("judge") or {}).get("text") or "").strip()
+                                finally:
+                                    _REALNET_LOCK.release()
+                            else:
+                                lines.append("Đang có lượt nghe mạng khác, bỏ qua.")
                     JOBS[j]["out"] = "\n".join(lines)
                     JOBS[j]["data"] = res
-                    return res.get("summary") or "Đã kiểm tra Box P30 LAN."
+                    ret_msg = res.get("summary") or "Đã kiểm tra Box P30 LAN."
+                    if net_txt:
+                        ret_msg = ret_msg + " · " + net_txt
+                    return ret_msg
                 run_job(jid, _lan_work)
                 return self.send_json(200, {"job": jid})
             if act == "real-check" and self.command == "POST":      # 03/12l · 📱 kiểm / chuẩn bị mọi điện thoại thật (box phone) đang cắm vào máy chủ này

@@ -375,7 +375,7 @@ print("\n== 7. VER='17/12r2', cb-gen >= 2026121702, sua-may-that.py & guard/chec
 spec = importlib.util.spec_from_file_location("sua_mt_1712r2", os.path.join(ROOT, "realphone", "sua-may-that.py"))
 sm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sm)
-ck("7a. realphone/sua-may-that.py VER == '17/12r2'", sm.VER in ("17/12r2", "17/12r3", "17/12r4", "17/12r5", "17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1"), sm.VER)
+ck("7a. realphone/sua-may-that.py VER == '17/12r2'", sm.VER in ("17/12r2", "17/12r3", "17/12r4", "17/12r5", "17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1", "21/12r2"), sm.VER)
 
 for rel in (
     "windows/realphone.py",
