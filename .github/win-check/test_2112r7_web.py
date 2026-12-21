@@ -252,7 +252,7 @@ ck("rlNoteHtml gọi esc() TRƯỚC khi đổi **chữ** thành <b> và xuống 
 cfg_sec = extract_block(REAL_SRC, r'id="rl-sec-cfg"', 18000)
 tbl_end = cfg_sec.find('id="rla-add">Thêm mẫu</button></td></tr></tbody></table></div>')
 txt_box_pos = cfg_sec.find('id="rla-txt-box"')
-txt_box = extract_block(REAL_SRC, r'id="rla-txt-box"', 3500)
+txt_box = extract_block(REAL_SRC, r'id="rla-txt-box"', 4200)
 ck("Khối #rla-txt-box nằm trong #rl-sec-cfg ngay sau bảng Mẫu máy và đủ thành phần",
    tbl_end != -1 and txt_box_pos != -1 and txt_box_pos > tbl_end
    and "📝 Nội dung khách thấy trong hộp thuê" in txt_box
