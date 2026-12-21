@@ -263,7 +263,7 @@ ck("Khối #rla-txt-box nằm trong #rl-sec-cfg ngay sau bảng Mẫu máy và �
    and 'id="rla-note-pv"' in txt_box
    and 'id="rla-txt-save"' in txt_box and "💾 Lưu nội dung" in txt_box
    and 'id="rla-txt-def"' in txt_box and "↩ Trả về câu gốc" in txt_box
-   and "Dòng cấu hình đổi ở web và app Android. Đoạn mô tả đổi ở web ngay." in txt_box)
+   and "Dòng cấu hình đổi ở web, app Android và app PC. Đoạn mô tả đổi ở web ngay." in txt_box)
 
 txt_save_js = extract_block(REAL_SRC, r'\$i\("rla-txt-save"\)\)\s*\$i\("rla-txt-save"\)\.onclick', 2200)
 txt_def_js = extract_block(REAL_SRC, r'\$i\("rla-txt-def"\)\)\s*\$i\("rla-txt-def"\)\.onclick', 400)
