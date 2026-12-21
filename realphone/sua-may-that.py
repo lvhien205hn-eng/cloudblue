@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122103 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122104 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        21/12r4 — 🔁 #39 bo Samsung trong Box chuyển USB → LAN bị treo adbd (mở cổng 5555 nhưng không bắt tay): tự cài script canh nền (realadbwd.py) thăm dò 127.0.0.1:5555 và chạy ctl.restart adbd khi treo 2 lần liên tiếp (CHỈ MÁY THẬT, KHÔNG ĐỤNG CLOUD PHONE)
 #        17/12r16 — 🔄 #245/#247/#253/#256/#258 Tự làm mới CH Play 3 lượt (+2 phút / +1 giờ / +6 giờ) sau khi admin tick Đã đăng ký mã GSF (máy rảnh chạy job rgfix, máy đang thuê chạy kèm rblock và bỏ qua khi khách đang mở CH Play) · real_api gsfclean hỗ trợ force=true khi admin xác nhận · UI admin thêm nút 🌐 Đăng ký, cột Tự làm mới, nút ✅ Đánh dấu tất cả đã đăng ký
 #        17/12r15 — 🔑 #245/#247/#241 Máy thật giữ mã GSF qua mỗi lượt thuê (không pm clear GSF) + app đọc GSF vn.cloudblue.gsfid tự tải/tự cài (khớp sha256) + báo info.gsf · gfix không cài PIF · 🛡 tắt gỡ lỗi không dây, khoá Shizuku/LADB/aShell/Brevent/droidrun, lọc trợ năng (real_block.scan_sec)
 #        21/12r3 — 🔎 #35 nghe chưa đủ 9 phút 30 giây thì không kết luận hỏng dây Box (bo mất mạng lâu ~9 phút mới xin IP lại 1 lần) (realnet.py, CHỈ MÁY THẬT, KHÔNG ĐỤNG CLOUD PHONE)
@@ -449,7 +450,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "21/12r3"
+VER = "21/12r4"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -476,6 +477,7 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
          ("realphone/real_api.py", "cpapi.py", "cpapi bản 10/12j", "cpapi"),
          ("realphone/real_block.py", "real_block.py", 'REAL_BLOCK_VER = "17/12r4"', "cloudphoned"),
          ("realphone/realvsync.py", "realvsync.py", 'VSYNC_VER = "19.12v3"', "cloudphoned"),   # 21/12r1 · file MỚI: nhịp quét 60 Hz cho bo không tấm nền
+         ("realphone/realadbwd.py", "realadbwd.py", 'ADBWD_VER = "21.12v1"', "cloudphoned"),   # 21/12r4 · #39 · file MỚI: canh adbd treo khi Box chuyển USB → LAN
          ("realphone/realnet.py", "realnet.py", 'REALNET_VER = "21/12r3"', "cpapi"),   # 21/12r2 · file MỚI: nghe gói xin IP của Box P30
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
@@ -495,7 +497,7 @@ def svcs_for_file(local, svc):
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("realnet.box_net_check(", "def real_stock_suggest_one(", "def real_stock_restore_api(", "def real_gfix_one(", "def _real_read_gsf(", 'force=bool(b.get("force"))', "def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def _macro_wake_real(", "def _macro_input(", "def real_keep_apps_one(", "def real_reboot_run(", "real-box-auto", "def _box_text_fix(", "def real_box_relabel(", "def real_box_calib(", "def real_box_locate("),
         "bluestream.py": ("sess.last_rx = time.time()", "def rtc_ev(", "def rtc_mob(", "def rtc_capk(", "if time.time() - self.last_rx <= 15:", "def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "REAL_RECENTS_HEAL_SH", "def recents(", "def real_touch_screen(", "def resolve_real_lan_target("),
-        "cloudphoned.py": ("def real_vsync_fix(", "def vs_gate(", "def real_gfix_stage(", "def _real_gfix_run(", "def _real_gsf_update(", "def _real_run_sec(", "def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def real_do_pif(", "def real_files_apk(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(", "def real_keep_idle_ok(", "def real_merge_info_cert(", "def real_block_guard(", "def check_real_cpapi_on_startup(", "def _tcpip_arm_pick(", "def _box_auto_state(", "def _box_fast_loop(", "def _usb_topo_refresh("),
+        "cloudphoned.py": ("def real_adbwd_fix(", "def real_vsync_fix(", "def vs_gate(", "def real_gfix_stage(", "def _real_gfix_run(", "def _real_gsf_update(", "def _real_run_sec(", "def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def real_do_pif(", "def real_files_apk(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(", "def real_keep_idle_ok(", "def real_merge_info_cert(", "def real_block_guard(", "def check_real_cpapi_on_startup(", "def _tcpip_arm_pick(", "def _box_auto_state(", "def _box_fast_loop(", "def _usb_topo_refresh("),
         "panel.py": ("def ask_identity(", "def handoff_admin(", "def real_integrity_az(", "def real_lan_az(", "--post-update"),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan("),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
@@ -504,6 +506,7 @@ MUST = {"cpapi.py": ("realnet.box_net_check(", "def real_stock_suggest_one(", "d
         "maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
         "reallan.py": ("def list_unified(", "def scan_and_connect(", "def resolve_target(", "def enable_phone_lan_adb(", "def probe_phone_net(", "def ensure_phone_lan(", "def diagnose_box_p30(", "def disconnect_lan_targets(", "def resolve_box_slots(", "def connect_lan_target(", "def usb_slot_order(", "def collect_usb_topo(", "def usb_slots_from_calib(", "def usb_calib_infer("),
         "realvsync.py": ("def ensure(", "def undo(", "def parse_status(", "def need(", "BIN_XZ64"),
+        "realadbwd.py": ("def ensure(", "def undo(", "def parse_status("),
         "realnet.py": ("def parse_dhcp(", "def judge(", "def listen(", "def box_net_check("),
         "real_block.py": ("def scan_sec(", "def normalize_cfg(", "def check_package(", "def inspect_apk_file(", "def scan_and_remove(", "def apply_private_dns(", "def keep_and_reenable_apps(", "def parse_top_pkg(", "def guard_decide("),
         "realphone.py": ("def parse_preload_pkgs(", "def hide_icons(", "def oem_reboot_block(", "def read_gsf(", "def ensure_gsfid(", "def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity(", "def _remove_accounts_ui(", "def parse_account_auth_pkgs(", "def pif_prop_fetch(", "def hide_magisk_manager(", "def ensure_apk_installer(", "APK_INSTALLER_KEEP", "def sai_apk_fetch(", "def root_supported_hw(", "def parse_cmdline_hw(", "def zygisk_assistant_fetch(", "def magisk_apk_fetch(", "def game_stability_cmds(", "def game_anticheat_hardening_cmds(", "def parse_deep_diag(", "def tricky_store_fetch("),
@@ -517,7 +520,7 @@ def gen_of(data):
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
 NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py",
-            "reallan.py": "realphone.py", "real_block.py": "realphone.py", "realvsync.py": "realphone.py", "realnet.py": "realphone.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (reallan.py & real_block.py cài kèm realphone.py trên máy chủ máy thật)
+            "reallan.py": "realphone.py", "real_block.py": "realphone.py", "realvsync.py": "realphone.py", "realadbwd.py": "realphone.py", "realnet.py": "realphone.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (reallan.py & real_block.py cài kèm realphone.py trên máy chủ máy thật)
 MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12z", "bluestream": "bản 06/12g: lệnh tại chỗ cho bộ nén", "cpapi": "cpapi bản 10/12j"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
