@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122109 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122110 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -207,8 +207,8 @@ JAR_DEV = "/data/local/tmp/br-scrcpy-2.4.jar"
 CERT, CKEY = os.path.join(RTC, "stream-cert.pem"), os.path.join(RTC, "stream-key.pem")
 PHONES_JSON = os.path.join(B, "redroid", "phones.json")
 
-PRESETS = {"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 10000), "uhd": (1920, 120, 12000),
-           "2k": (2560, 120, 12000)}    # cạnh dài tối đa, FPS, kbps
+PRESETS = {"eco": (960, 30, 1500), "bal": (1280, 120, 4200), "hd": (1600, 120, 10000), "uhd": (1920, 120, 12000),
+           "2k": (2560, 120, 12000)}    # cạnh dài tối đa, FPS, kbps · 21/12r10: Cân bằng 3000 → 4200 (đúng lượng hình máy thật vẫn ra trước khi có bù bitrate 21/12r9 — chạy trong game khỏi nhoè)
 # 12/12i · #124 (chủ shop 22:08: "chưa đc nét lắm … thêm chế độ nét 2K đi vì bh toàn máy độ phân giải 2K"): mức NÉT 2K ("2k") — cạnh dài tới
 #        2560 (máy cloud nâng lên 1440x2560 ra ĐỦ điểm ảnh) · 12000 kbps (trần bộ nén mềm MuMu, như Siêu nét). Đo thật MuMu A15 (OMX.google.h264.encoder):
 #        2560x1440 nén được ~18 khung/giây (1920x1080: 30 · 1280x720: 54) → 2K nét nhất nhưng ít khung hơn; máy thật (nén phần cứng) tới
@@ -410,9 +410,17 @@ LOW_KEY_KBPS = _int_conf("STREAM_LOW_KEY_KBPS", 450)        # dưới mức này
 # đi đường UDP (HELLO rtc) + bộ nén của máy đã báo hiểu lệnh K ("CBCMD on") → khung khoá đều đặn mỗi RTC_KEY_S giây (trần 5 như cũ).
 # Máy chưa báo hiểu lệnh K / Android 9 / ô xem trước → như cũ. Tắt: STREAM_RTC_KEY_S=0 (hoặc ≤ SCRCPY_KEY_EVERY_S).
 # 10/12aa: đo 4G, khung khoá 4 giây vẫn khựng đều mỗi 4 giây; mất gói / bỏ khung đã xin IDR ngay bằng lệnh K.
-RTC_KEY_S = max(0.0, min(30.0, _float_conf("STREAM_RTC_KEY_S", 15.0)))
-RTC_KEY_S_PC = max(0.0, min(30.0, _float_conf("STREAM_RTC_KEY_S_PC", 4.0)))     # 10/12aa: app PC dùng aiortc, phục hồi mất gói kém hơn libwebrtc → giữ 4 giây
-TCP_KEY_S = max(0.0, min(10.0, _float_conf("STREAM_TCP_KEY_S", 3.0)))           # 10/12aa: đường TCP khi bộ nén hiểu lệnh K → khung khoá mỗi 3 giây (trần 10)
+# 21/12r10 · #54 — « ĐI TRONG GAME BỊ KHỰT KHỰT ». Đo thật S9+ trong game (1280×624, ~3,8 Mbps): khung thường ~8 KB, khung khoá 280–330 KB →
+# mỗi lần có khung khoá hình đứng 47–63 ms rồi 3 khung dồn cục (mạng yếu: lâu hơn nhiều), bộ dò mạng tưởng nghẽn → cắt đôi độ nét. Lịch thưa
+# ở trên KHÔNG có tác dụng vì (1) ScrcpyVideo kẹp cứng ≤ 5 giây · (2) máy chủ vừa khởi động lại chưa kịp nhớ máy hiểu lệnh K → cả phiên 1 giây.
+# Nay: trần 30 giây thật · tin ngay khi máy có bản cbsec · web / app xin khung khoá → lệnh K tại chỗ (trước: bật lại cả bộ nén) ·
+# lúc xin khung khoá hạ mức nén còn KEY_DIP trong ~1 khung cho khung khoá nhỏ lại (0 = tắt).
+KEY_DIP = max(0.0, min(1.0, _float_conf("STREAM_KEY_DIP", 0.4)))
+RTC_PLI_GAP = 0.6                                                        # 2 lần trình duyệt xin khung khoá (PLI) cách nhau ít nhất chừng này giây
+KEY_DIP_MAX_S = 0.4                                                      # chừng này giây chưa thấy khung khoá → trả lại mức cũ
+RTC_KEY_S = max(0.0, min(30.0, _float_conf("STREAM_RTC_KEY_S", 30.0)))
+RTC_KEY_S_PC = max(0.0, min(30.0, _float_conf("STREAM_RTC_KEY_S_PC", 10.0)))     # 10/12aa: app PC dùng aiortc, phục hồi mất gói kém hơn libwebrtc → giữ 4 giây
+TCP_KEY_S = max(0.0, min(10.0, _float_conf("STREAM_TCP_KEY_S", 10.0)))           # 10/12aa: đường TCP khi bộ nén hiểu lệnh K → khung khoá mỗi 3 giây (trần 10)
 # 05/12b — BỘ NÉN TRONG MÁY THIẾU BIT = "VỠ HÌNH" KHI CHƠI GAME TRÊN MuMu (khách gửi ảnh Roblox 05/12: khối nhoè, bóng hình cũ, chữ vẫn nét).
 # scrcpy 2.4 LUÔN khai KEY_FRAME_RATE = 60 cho bộ nén ("không ảnh hưởng FPS thật") — đúng với bộ nén phần cứng, SAI với bộ nén PHẦN MỀM
 # c2.android.avc.encoder (bộ nén mặc định của MuMu 12 / 15): nó chia bitrate theo SỐ KHUNG KHAI BÁO, mỗi khung = bitrate / 60.
@@ -449,7 +457,7 @@ def decl_learn(serial, got, now=None):
 def key_base_s(sess):
     """10/12aa: khung khoá đều đặn mỗi mấy giây cho phiên này (khi bộ nén đã báo hiểu lệnh K): web UDP → RTC_KEY_S · PC UDP → RTC_KEY_S_PC · TCP → TCP_KEY_S."""
     if getattr(sess, "is_preview", False): return SCR_KEY_S
-    if _CMD_SAID.get(getattr(sess, "serial", ""), 0.0) <= 0: return SCR_KEY_S
+    if _CMD_SAID.get(getattr(sess, "serial", ""), 0.0) <= 0 and not cmd_jar_ok(getattr(sess, "serial", "")): return SCR_KEY_S
     hub = globals().get("RTC_HUB")
     if getattr(sess, "want_rtc", False) and hub is not None and getattr(hub, "ready", False):
         pc = str((getattr(sess, "hello", None) or {}).get("client") or "") == "pc"
@@ -2038,7 +2046,8 @@ SCRCPY_ARGS_MAX = 255      # 05/12: S10 (Android 12) đo thật: 245 / 255 byte 
 def scrcpy_short_cmd(jar, scid, max_size, fps, kbps, iframe=1.0, decl=0):
     """05/12: lệnh scrcpy-server 2.4 RÚT GỌN cho điện thoại thật — chỉ ghi tuỳ chọn KHÁC mặc định (video / codec h264 / gửi meta… là mặc
        định). cleanup=false: không thì server TỰ XOÁ file jar sau lần chạy đầu. Phần đối số sau CLASSPATH=… phải ≤ SCRCPY_ARGS_MAX byte."""
-    iv = "i-frame-interval=1" if abs(float(iframe) - 1.0) < 1e-6 else f"i-frame-interval:float={round(float(iframe), 2):g}"
+    v = round(float(iframe), 2)
+    iv = f"i-frame-interval={int(v)}" if v >= 1 and v == int(v) else f"i-frame-interval:float={v:g}"      # 21/12r10: số chẵn → bớt 6 byte (đối số dài quá là sập)
     if int(decl or 0) > 0: iv += f",frame-rate={int(decl)}"                 # 05/12b
     args = (f"app_process / com.genymobile.scrcpy.Server 2.4 scid={int(scid) & 0xFFFFFFFF:08x} log_level=warn "
             "audio=false control=false tunnel_forward=true send_device_meta=false cleanup=false "
@@ -2574,6 +2583,14 @@ def _cbv_stat(t):
     return d
 
 
+def cmd_jar_ok(serial):
+    """21/12r10: máy này chắc chắn sẽ chạy bản cbsec (hiểu lệnh K) — file đã có ở máy chủ, chưa bị gạt. Không gọi adb."""
+    if not STREAM_CMD or not serial or _CMD_BAD.get(serial, 0) > time.time(): return False
+    if _CMD_JAR.get(serial) == SEC_FILE[1]: return True
+    try: return bool(ensure_cmd_file(wait=False))
+    except Exception: return False
+
+
 def cmd_jar(serial, push=True):
     """06/12g: máy này lấy hình bằng scrcpy-server-cbsec (có lệnh K / B) thay bản gốc? push=False (bật lại nhanh): chỉ theo lần chép trước."""
     if not STREAM_CMD or _CMD_BAD.get(serial, 0) > time.time(): return False
@@ -2652,7 +2669,7 @@ class ScrcpyVideo:
         self.real = bool(real)
         self.decl = max(0, int(decl or 0)) if kind != "cbv" else 0       # 05/12b: số khung/giây khai cho bộ nén (0 = scrcpy khai 60 như cũ)
         self.quick, self.ready_wait = bool(quick), float(ready_wait)   # quick: phiên này vừa chạy scrcpy tốt → bật lại khỏi hỏi adb / kiểm file (đỡ ~0,3 giây đứng hình)
-        try: self.iframe = max(0.1, min(5.0, float(iframe)))
+        try: self.iframe = max(0.1, min(30.0 if self.real else 5.0, float(iframe)))       # 21/12r10: máy thật tới 30 (trước kẹp 5 → lịch thưa không có tác dụng)
         except (TypeError, ValueError): self.iframe = 1.0
         self.kind = "cbv" if kind == "cbv" else "scrcpy"                 # 27/11f: "cbv" = cbvideo.jar (Android 9) — cùng giao thức, khác chương trình trong máy
         self.oh264 = None                                                # 27/11h: cbvideo nén bằng openh264 (libcbenc.so) — None = chưa xét
@@ -2667,6 +2684,7 @@ class ScrcpyVideo:
         self.t_cmd = 0.0                                                 # 06/12g: lúc gửi lệnh K / B gần nhất (bộ nén dừng ngay sau đó → máy này không chịu lệnh)
         self._cmd_lk = threading.Lock()                                  # 21/12r9: lệnh K / B gửi từ 2 luồng (phiên xem + luồng đọc khung) không xen byte
         self._over = over_get(serial) if OVER_ON and self.real and self.kind == "scrcpy" else 1.0     # hệ số bù bitrate (xem OVER_ON)
+        self._dip_t = 0.0; self.kf_kb = 0; self.kf_dip = 0                # 21/12r10: đang hạ mức chờ khung khoá (từ lúc) · cỡ khung khoá gần nhất (KB): tự có / có hạ mức
         self._ov_w = None; self._ov_skip = 0.0; self._ov_log = (0.0, 1.0)  # [lúc đầu, byte, gói, gói to nhất] · bỏ số đo trước lúc này · nhật ký gần nhất
 
     def start(self):
@@ -2684,6 +2702,7 @@ class ScrcpyVideo:
         if self.kind == "scrcpy" and not self.real: self.sec = sec_plan(self.serial, probe=not self.quick)    # 04/12: app chặn chụp màn không còn đen (15/12f: máy thật ARM64 KHÔNG đẩy cb-su x86_64 vào /data/local/tmp tránh game anti-cheat quét thấy *su*)
         self.cmdjar = (self.kind == "scrcpy" and self.sec is None
                        and cmd_jar(self.serial, push=not self.quick))                      # 06/12g: lệnh K / B tại chỗ (máy ảo + điện thoại thật)
+        if self.real and self.kind == "scrcpy" and self.sec is None and not self.cmdjar: self.iframe = min(self.iframe, 1.0)      # 21/12r10
         try:
             return self._launch()
         except AdbGone:
@@ -2691,7 +2710,7 @@ class ScrcpyVideo:
         except Exception as e:
             if self.cmdjar and not self.stopped:                         # 06/12g: bản cbsec (lệnh K / B) không bật được → scrcpy gốc ngay, khách không thấy lỗi
                 cmd_mark_bad(self.serial, f"không bật được ({str(e).strip()[:100] or type(e).__name__})", 1800)
-                self.cmdjar = False
+                self.cmdjar = False; self.iframe = min(self.iframe, 1.0)      # 21/12r10: không có lệnh K → khung khoá dày như cũ
                 return self._launch()
             if self.sec is None or self.stopped: raise
             sec_bad(self.serial, f"không ra hình ({str(e).strip()[:120] or type(e).__name__})")
@@ -2855,6 +2874,7 @@ class ScrcpyVideo:
                         if self.on_size: self.on_size(*d)
                     continue
                 key = bool(pf & (1 << 62)); self.pk_in += 1
+                self._key_seen(key, n)
                 fm = _first_mb(data) if SLICE_JOIN else None
                 if fm:                                               # lát TIẾP THEO của cùng 1 khung (16/11k)
                     self.cont_in += 1
@@ -2924,6 +2944,10 @@ class ScrcpyVideo:
         if self.kind != "cbv" and not self.cmd_ok: return False
         s = self.sock
         if not s: return False
+        dip = KEY_DIP > 0 and self.real and self.cmd_ok and self.kind == "scrcpy" and self.kbps >= 1000 and self.frames_in > 30
+        if dip:                                                          # 21/12r10: khung khoá to gấp ~40 khung thường → xin ở mức thấp, thấy khung khoá là trả lại ngay
+            t = time.monotonic(); self._ov_w = None; self._ov_skip = t + KEY_DIP_MAX_S + OVER_WIN
+            if self._send_b(s, self._kout(self.kbps) * KEY_DIP): self._dip_t = t
         try:
             with self._cmd_lk: s.sendall(b"K")
         except OSError: return False
@@ -2941,6 +2965,16 @@ class ScrcpyVideo:
         self.kbps = int(kbps); self.t_cmd = time.time()
         self._ov_w = None; self._ov_skip = time.monotonic() + OVER_WIN    # 21/12r9: bộ nén cần chút thời gian nhận mức mới → chưa đo ngay
         return True
+
+    def _key_seen(self, key, n):
+        """21/12r10: gọi cho mỗi khung bộ nén gửi ra: ghi cỡ khung khoá; đang hạ mức để xin khung khoá thì trả lại mức khi khung khoá đã ra / quá giờ."""
+        t0 = self._dip_t
+        if key:
+            if t0: self.kf_dip = n // 1024
+            else: self.kf_kb = n // 1024
+        if t0 and (key or time.monotonic() - t0 > KEY_DIP_MAX_S):
+            self._dip_t = 0.0; s = self.sock
+            if s and not self.stopped: self._send_b(s, self._kout(self.kbps))
 
     def _send_b(self, s, k):
         """Gói lệnh B xuống bộ nén: k kbps (kẹp 100–60000). True = đã gửi."""
@@ -2960,7 +2994,7 @@ class ScrcpyVideo:
         try:
             if not (OVER_ON and self.real and self.cmd_ok and self.kbps >= OVER_MIN_K) or self.kind != "scrcpy" or self.stopped: return
             t = time.monotonic() if now is None else now
-            if t < self._ov_skip: return
+            if t < self._ov_skip or self._dip_t: return
             w = self._ov_w
             if w is None: self._ov_w = [t, nbytes, 1, nbytes]; return
             dt = t - w[0]
@@ -5270,6 +5304,19 @@ class Session:
         """Android 9 lấy hình bằng scrcpy: bỏ 1 khung = bật lại bộ nén (đắt) → ngưỡng bỏ khung nới ra (27/11e). cbvideo: như máy khác."""
         return self.a9 and not self._kcmd()
 
+    def _ask_key(self, now=None):
+        """21/12r10: web / app xin khung khoá. Bộ nén hiểu lệnh K → xin tại chỗ (không đứng hình); xin rồi mà CBV_KEY_MAX_S giây không có, hoặc bộ
+           nén không hiểu K → bật lại bộ nén như cũ."""
+        now = time.time() if now is None else now
+        lk = float(getattr(self, "last_key_sent", 0.0) or 0.0)
+        if self._kcmd():
+            t0 = float(getattr(self, "_ask_t", 0.0) or 0.0)
+            if lk >= t0 or now - t0 > 10: self._ask_t = now                   # lần xin mới (lần trước đã có khung khoá / đã cũ)
+            elif now - t0 > CBV_KEY_MAX_S and now - self.last_restart > 2.0:
+                self._ask_t = now; self.restart_req = "key"; return
+            self._cbv_key(); return
+        if now - lk > 1.5 and now - self.last_restart > 1.5: self.restart_req = "key"
+
     def _cbv_key(self, force=False):
         """cbvideo: xin khung IDR (tối đa 4 lần / giây). True = đã gửi lệnh."""
         now = time.time()
@@ -6329,8 +6376,10 @@ class Session:
     def _rtc_pli(self):
         """Trình duyệt xin khung khoá (vừa nối xong / mất gói không cứu được). cbvideo: xin IDR ngay. scrcpy: khung khoá tự có mỗi ~1 giây,
            chỉ bật lại bộ nén khi đã > 2,5 giây chưa có khung khoá."""
-        if self._kcmd(): self._cbv_key(force=True); return       # 06/12g: scrcpy cbsec cũng xin IDR ngay (trước: chờ / bật lại bộ nén)
         now = time.time()
+        if self._kcmd():                                         # 06/12g: scrcpy cbsec cũng xin IDR ngay (trước: chờ / bật lại bộ nén)
+            if now - float(self._kq_t or 0.0) >= RTC_PLI_GAP: self._cbv_key(force=True)      # 21/12r10: khung khoá trước còn đang trên đường mà xin tiếp → dồn thêm 300 KB vào sóng yếu → mất gói tiếp
+            return
         if self.rtc_on and now - self.last_key_sent > 2.5 and now - self.last_restart > 2.5 and not self.restart_req:
             self.restart_req = "key"
 
@@ -6760,7 +6809,7 @@ class Session:
                 elif t == C_RTC:
                     self._rtc_msg(p)
                 elif t == C_KEYFRAME:                       # khung khoá tự có mỗi ~1 giây; quá lâu chưa có thì mới bật lại bộ nén
-                    if time.time() - self.last_key_sent > 1.5 and time.time() - self.last_restart > 1.5: self.restart_req = "key"
+                    self._ask_key()
                 elif t == C_QUALITY:
                     j = json.loads(p.decode() or "{}")
                     old_q = self.q; prev_req = self.kbps_req
@@ -6937,6 +6986,8 @@ class Session:
                 if self._adm():                                        # 28/11a: thông số kỹ thuật CHỈ cho admin (khách không thấy cách máy chủ làm)
                     st["ctl"] = self.ctl.mode if self.ctl and self.ctl.ready.is_set() else "…"
                     st["efps"] = round((self.n_in - i0) / dt, 1)       # 27/11e: bộ nén ra bao nhiêu khung/giây (kể cả khung bị bỏ)
+                    if getattr(self.enc, "kf_kb", 0): st["kfk"] = self.enc.kf_kb       # 21/12r10: cỡ khung khoá gần nhất (KB)
+                    if getattr(self.enc, "kf_dip", 0): st["kfd"] = self.enc.kf_dip     # … khi xin bằng lệnh K có hạ mức
                     st["rs"] = self.n_restart; st["rk"] = self.n_keyfix   # số lần bật lại bộ nén · trong đó vì chờ khung khoá
                     if int(getattr(self.enc, "decl", 0) or 0) > 0: st["dfps"] = self.enc.decl   # 05/12b: số khung/giây đang khai cho bộ nén
                     if getattr(self, "aud", None) is not None or getattr(self, "aud_sent", 0) > a0:
@@ -7034,7 +7085,7 @@ class Preview(Session):
                 if t == C_ACK and len(p) >= 8: self._on_ack(struct.unpack(">Q", p[:8])[0])
                 elif t == C_PING: self.link.send_nowait(S_PONG, p[:8])
                 elif t == C_KEYFRAME:
-                    if time.time() - self.last_key_sent > 1.5 and time.time() - self.last_restart > 1.5: self.restart_req = "key"
+                    self._ask_key()
                 elif t == C_BYE: return
             except (ValueError, TypeError, struct.error):
                 pass

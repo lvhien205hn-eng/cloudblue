@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122109 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122110 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        21/12r10 — ⚡ #53: nhận bo không pin cả khi bo báo pin 30 °C như thật (dựa vào không có màn hình) → mọi bo trong Box đều có trần chống sụt nguồn · 🎮 #54: hết khựng khi đi trong game — khung khoá 300 KB mỗi 1–5 giây thưa ra 30 giây, xin tại chỗ (không bật lại bộ nén), nhỏ lại · Cân bằng 4200 kbps
 #        21/12r9 — ⚡ #52 #53: bo trong Box không pin bị sụt nguồn khi vào game nặng rồi tự khởi động lại → cbguard 21.12r9 trần CPU/GPU 60 % cho bo không pin, tự hạ thêm khi nhân báo sụt áp · bộ nén hình hết phát vượt mức làm nghẽn mạng khách · nhịp quét 60 Hz cho cả máy đang thuê (CHỈ MÁY THẬT, KHÔNG ĐỤNG CLOUD PHONE)
 #        21/12r8 — 🌐 #48 + #49: tự lấy & cập nhật WebView + Chrome cho máy thật (realphone/realweb.py, REALWEB_VER 21.12v1) chữa game chạy web đứng / đen màn do WebView 81 hết bộ nhớ 32-bit · thử 1 bo trước rồi tối đa 4 bo, dừng + báo khi 2 bo thử hỏng · không đụng máy khách đang xem / đang mở app · act web · selftest deep thêm mục webview (CHỈ MÁY THẬT, KHÔNG ĐỤNG CLOUD PHONE).
 #        21/12r7 — 🛰 #46 + 🙈 #45a + 🔧 #45c: realphone/vnrelay.py nối thẳng LAN tới trạm nhà cùng modem (kiểm chứng chỉ tên miền, RELAY_* giữ IP công khai) · ẩn app nhà máy bị CH Play cập nhật base.apk (firstInstallTime 2008/2009) · bảo trì riêng Máy thật (real_maint) · tự kiểm thêm net/apps_clean/home (CHỈ MÁY THẬT, KHÔNG ĐỤNG CLOUD PHONE).
@@ -455,7 +456,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "21/12r9"
+VER = "21/12r10"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -488,7 +489,7 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
          ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r14"', "cloudphoned"),    # 17/12r14 · Box P30 LAN + hiệu chỉnh số khe box theo đèn/USB + gợi ý cứu USB/OTG
-         ("windows/realphone.py", "realphone.py", 'GUARD_VER = "21.12r9"', "cloudphoned"),  # 17/12r1 · vòng đời máy thật + SAI APK installer + chẩn đoán sâu root/model box
+         ("windows/realphone.py", "realphone.py", 'GUARD_VER = "21.12r10"', "cloudphoned"),  # 17/12r1 · vòng đời máy thật + SAI APK installer + chẩn đoán sâu root/model box
          ("windows/realtools.py", "realtools.py", "def real_rootcfg_get(", "cpapi"),       # 17/12r1 · công cụ máy thật + selftest + probe + real_sh_validate
          ("windows/remake.py", "remake.py", "def is_real_phone_row(", None),               # 14/12j · phân tách máy thật khi kiểm làm mới máy khách
          ("windows/bang-may-that.pyw", "bang-may-that.pyw", 'LAN_VER = "17/12r1"', None),   # 17/12r1 · bảng điều khiển máy chủ máy thật (+ cột Khe + dòng tổng Box)

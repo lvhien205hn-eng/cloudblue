@@ -296,6 +296,8 @@ jobs:
         run: python3 .github/win-check/test_2112r9_daemon.py
       - name: "21/12r9 — #52 #53 bộ nén hình hết phát vượt mức làm nghẽn mạng khách (real_stream)"
         run: python3 .github/win-check/test_2112r9_bitrate.py
+      - name: 21/12r10 · #54 - khung khoá thưa + xin tại chỗ (hết khựng khi đi trong game)
+        run: python3 .github/win-check/test_2112r10_khungkhoa.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

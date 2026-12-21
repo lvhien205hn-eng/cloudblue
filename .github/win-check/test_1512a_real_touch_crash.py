@@ -172,7 +172,7 @@ ck("4a. game_stability_cmds tắt Phantom Process Killer, Cached Apps Freezer, A
 
 gsh = rp.guard_script(85, "SM-G973F")
 ck("4b. cbguard 15.12a có keep_game_stab & giãn hide_root_apps lên n % 600 (5 phút thay vì 30s)",
-   rp.GUARD_VER in ("15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "19.12r5", "19.12r7", "21.12r9")
+   rp.GUARD_VER in ("15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "19.12r5", "19.12r7", "21.12r9", "21.12r10")
    and "keep_game_stab()" in gsh
    and "if [ $((n % 600)) -eq 0 ]; then" in gsh
    and "hide_root_apps; keep_game_stab" in gsh
@@ -319,7 +319,7 @@ for gp, local, mark, _svc in sua.FILES:
         if m.encode("utf-8") not in data:
             miss.append(f"must:{local}:{m}")
 ck("6b. sua-tat-ca.py VER == '15/12a' · cb-gen >= 2026121501 · mọi FILES mark & MUST khớp 100%",
-   sua.VER in ("15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12r1", "17/12r2", "17/12r3", "17/12r4", "17/12r5", "17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1", "21/12r2", "21/12r3", "21/12r4", "21/12r5", "21/12r6", "21/12r7", "21/12r8", "21/12r9") and sua.gen_of(sua_src.encode()) >= 2026121501 and not miss, miss)
+   sua.VER in ("15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12r1", "17/12r2", "17/12r3", "17/12r4", "17/12r5", "17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1", "21/12r2", "21/12r3", "21/12r4", "21/12r5", "21/12r6", "21/12r7", "21/12r8", "21/12r9", "21/12r10") and sua.gen_of(sua_src.encode()) >= 2026121501 and not miss, miss)
 
 print(f"\nTổng kết 15/12a: {OK} đạt · {FAIL} lỗi")
 sys.exit(0 if FAIL == 0 else 1)

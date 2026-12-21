@@ -618,7 +618,7 @@ print("4. realphone/sua-may-that.py — VER · FILES · MUST · NEW_WITH · cô 
 
 sua = load_mod("sua_may_that_r8", "realphone/sua-may-that.py")
 ck("4a. sua-may-that.py VER in ('21/12r8','21/12r9'), cb-gen>=2026122108, có dòng nhật ký 21/12r8",
-   sua.VER in ("21/12r8", "21/12r9") and sua.gen_of(SUA_SRC.encode()) >= 2026122108 and "#        21/12r8 — " in SUA_SRC,
+   sua.VER in ("21/12r8", "21/12r9", "21/12r10") and sua.gen_of(SUA_SRC.encode()) >= 2026122108 and "#        21/12r8 — " in SUA_SRC,
    (sua.VER, sua.gen_of(SUA_SRC.encode())))
 
 ck("4b. FILES, MUST, NEW_WITH cho realweb.py (REALWEB_VER = '21.12v1') và MUST['cloudphoned.py'] có def real_web_fix(",
