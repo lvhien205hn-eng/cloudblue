@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122101 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122104 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4430,6 +4430,7 @@ REAL_AUTO_READY = REAL_AUTO and _f("REAL_AUTO_READY", 1) > 0     # 14/12m · #17
 # khách tắt Gỡ lỗi USB → tự bật lại · chặn khôi phục cài đặt gốc. REAL_GUARD=0 tắt. Máy ở trạng thái 🚫 Tắt → gỡ cbguard (admin tắt hẳn được).
 REAL_GUARD = REAL_AUTO and _f("REAL_GUARD", 1) > 0
 REAL_VSYNC = REAL_AUTO and _f("REAL_VSYNC", 1) > 0          # 21/12r1 · #392: nhịp quét 60 Hz cho bo Box không có tấm nền (realvsync.py). REAL_VSYNC=0 tắt
+REAL_ADBWD = REAL_AUTO and _f("REAL_ADBWD", 1) > 0          # 21/12r4 · #39: canh adbd treo khi Box chuyển USB → LAN (realadbwd.py). REAL_ADBWD=0 tắt
 REAL_PERF_PCT = int(max(50, min(100, _f("REAL_PERF_PCT", 85))))
 # 05/12d · 05/12c: máy thật im tuyệt đối (tắt loa + tắt rung + chặn PLAY_AUDIO đồng hồ, định kỳ 180 giây cho MỌI máy trong kho đang cắm; REAL_MUTE=0 để tắt)
 REAL_MUTE = REAL_ON and _f("REAL_MUTE", 1) > 0
@@ -4948,6 +4949,58 @@ def real_vsync_fix(d, sr):
         _vs["due"][sr] = time.time() + 600
         print(f"[máy thật] ⚠ {sr}: nhịp quét 60 Hz: {str(e)[:160]}", flush=True); return None
 
+REAL_ADBWD_N = 5
+_aw = {"lock": threading.Lock(), "live": set(), "due": {}, "pub": {}}
+
+def _aw_publish(d, sr, v):
+    """Gộp kết quả vào real_devices.info.adbwd (giữ nguyên khoá khác). Không đổi thì không ghi lại."""
+    key = json.dumps({k: v.get(k) for k in ("state", "ver", "restarts", "probe")}, ensure_ascii=False)
+    if _aw["pub"].get(sr) == key: return
+    try:
+        rows = sb("GET", f"real_devices?id=eq.{urllib.parse.quote(str(d['id']), safe='')}&select=info") or []
+        cur = rows[0].get("info") if rows else None
+        cur = json.loads(cur) if isinstance(cur, str) and cur.strip() else cur
+        cur = dict(cur) if isinstance(cur, dict) else {}
+        cur["adbwd"] = v
+        _real_set(d["id"], {"info": json.dumps(cur, ensure_ascii=False)}); _aw["pub"][sr] = key
+        _rl.setdefault("adbwd_mem", {})[sr] = v
+    except Exception as e: print(f"[máy thật] {sr}: adbwd: chưa ghi được lên web: {str(e)[:120]}", flush=True)
+
+def real_adbwd_due(sr):
+    return REAL_ADBWD and time.time() >= _aw["due"].get(sr, 0)
+
+def real_adbwd_fix(d, sr):
+    """1 lượt kiểm / cài canh adbd treo (realadbwd) cho 1 bo rảnh. Không bao giờ ném lỗi. Không đụng máy đang thuê."""
+    if not REAL_ADBWD or not isinstance(d, dict) or d.get("phone_id") or d.get("status") not in ("new", "ready", "maint"): return None
+    try:
+        import realadbwd as W
+        with _aw["lock"]:
+            if sr in _aw["live"] or len(_aw["live"]) >= REAL_ADBWD_N:
+                _aw["due"][sr] = time.time() + 30
+                return {"state": "cho"}
+            _aw["live"].add(sr)
+        try:
+            if not _vs_free(d):
+                _aw["due"][sr] = time.time() + 300; return {"state": "co_khach"}
+            def sh(cmd, timeout=30):
+                c, o, e = real_adb(sr, "shell", cmd, timeout=timeout); return c, (o or "") + (e or "")
+            def push(a, b): return real_adb(sr, "push", a, b, timeout=90)
+            r = W.ensure(sh, push, live=lambda: _vs_free(d), log=lambda m: print(f"[máy thật] {sr}: {m}", flush=True))
+            st, s = r.get("state"), r.get("st") or {}
+            gap = 3600 if st in ("dang_chay", "da_bat") else 21600 if st == "chua_root" else 300
+            _aw["due"][sr] = time.time() + gap
+            v = {"state": st, "ver": str(s.get("ver") or (W.ADBWD_VER if st in ("dang_chay", "da_bat") else "")),
+                 "restarts": int(s.get("restarts") or 0), "ts": now().isoformat()}
+            pb = s.get("probe") or ((_rl.get("adbwd_mem") or {}).get(sr) or {}).get("probe")
+            if pb: v["probe"] = pb
+            _aw_publish(d, sr, v)
+            return r
+        finally:
+            with _aw["lock"]: _aw["live"].discard(sr)
+    except Exception as e:
+        _aw["due"][sr] = time.time() + 300
+        print(f"[máy thật] ⚠ {sr}: adbwd: {str(e)[:160]}", flush=True); return None
+
 _REAL_ADM = {}
 def _real_admin_rent(d):
     """08/12 (Claude): máy đang thuê mà người thuê là ADMIN (chủ shop thuê thử) → vẫn được tự root / tự làm việc cần làm.
@@ -5106,6 +5159,8 @@ def _real_publish_check(d, sr):
         info["gfix"] = dict(_prev_info_obj["gfix"])
     _vsm = (_rl.get("vsync_mem") or {}).get(sr) or _prev_info_obj.get("vsync")       # 21/12r1: giữ kết quả nhịp quét 60 Hz
     if isinstance(_vsm, dict): info["vsync"] = dict(_vsm)
+    _awm = (_rl.get("adbwd_mem") or {}).get(sr) or _prev_info_obj.get("adbwd")       # 21/12r4: giữ kết quả canh adbd treo
+    if isinstance(_awm, dict): info["adbwd"] = dict(_awm)
     if isinstance(_prev_info_obj.get("romtool"), dict):        # 18/12 #310: giữ báo cáo ROM Tool do công cụ Cài máy thật gửi (xem từ xa bo kẹt ở đâu)
         info["romtool"] = dict(_prev_info_obj["romtool"])
     # 18/12 · Gợi ý ROM gốc cần nạp (CHỈ HIỆN, KHÔNG TỰ CHẠY)
@@ -6622,6 +6677,9 @@ def real_auto_tick(seen, devs):
         if REAL_GUARD and b.get("baseline") and st in ("new", "ready", "rented", "maint") and time.time() - _rl["guard_t"].get(sr, 0) >= 600:
             _rl["guard_t"][sr] = time.time(); _rl["guard_off"].discard(sr)
             real_job(sr, "guard", lambda sr=sr: real_devobj(sr).install_guard()); continue
+        # 21/12r4 · #39: canh adbd treo khi Box chuyển USB → LAN — máy rảnh, đã chuẩn bị; chưa tới lượt thì bỏ qua
+        if st in ("new", "ready", "maint") and not d.get("phone_id") and b.get("baseline") and _rl.get("rooting") != sr and real_adbwd_due(sr):
+            real_job(sr, "adbwd", lambda d=d, sr=sr: real_adbwd_fix(d, sr)); continue
         # 21/12r1 · #392: nhịp quét 60 Hz — máy rảnh, đã chuẩn bị; chưa tới lượt thì KHÔNG chiếm vòng, việc khác vẫn chạy
         if st in ("new", "ready", "maint") and not d.get("phone_id") and b.get("baseline") and _rl.get("rooting") != sr and real_vsync_due(sr):
             real_job(sr, "vsync", lambda d=d, sr=sr: real_vsync_fix(d, sr)); continue
