@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122206 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        22/12g — 🔁 #2 APP / GAME VĂNG TỰ MỞ LẠI KỸ HƠN (cbkeep v2, cloud phone + máy thật): kiểm thật MuMu Android 15 — app sập lần 2
+#                 trong ~1 phút thì Android hiện hộp « … đã dừng » và GIỮ tiến trình (không có am_proc_died) → bản 22/12a không mở lại.
+#                 Nay chờ 3 giây, tiến trình sập còn bị giữ (đúng PID + gói) → dừng gói (đóng luôn hộp lỗi) rồi mở lại; am_crash Android
+#                 ghi [PID, user, gói] (bản cũ so nhầm PID với user). Vẫn tối đa 3 lần / 10 phút · khách tự đóng / app nền không mở · ANR không đụng.
 #        22/12f — 📶 #6 4G/5G BỘ NÉN MÁY ẢO PHÁT VƯỢT MỨC: quét nhật ký 18 máy chủ 22/12 — 425 lần UDP sập về TCP, ngay trước lúc sập
 #                 cbrtc gửi thật trung vị 1,5 lần mức đặt (mức thấp ~2 lần; S25U: đặt 541 → ra 1,7–2,6 Mbps) — MuMu ra nhiều khung hơn số
 #                 xin mà bộ nén chia bit theo số khung khai → « hạ » mà đường 4G vẫn nghẽn. Nay phiên 4G/5G: đo lượng hình thật mỗi 0,5 giây,
@@ -450,7 +454,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "22/12f"
+VER = "22/12g"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -485,7 +489,7 @@ MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", 
         "bluestream.py": ("sess.last_rx = time.time()", "def rtc_ev(", "def rtc_mob(", "def rtc_capk(", "if time.time() - self.last_rx <= 15:", "def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "def hr_us(", "class PtsMap", "class TsGrid", "def _rtc_fall_mem(", "DIMS_UP_LAG_S = ", "def cmd_jar_ok(", "def _ask_key(", "RTC_RS_CUT = ", "def over_next(", "self._over_tick(n, key, bool(fm))"),
         "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _is_real_node_row(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all("),
         "panel.py": ("def ask_identity(", "def handoff_admin("),
-        "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan(", "KEEP_UP_SH = ("),
+        "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan(", "KEEP_UP_SH = (", "crash_hold() {", "own_stop() {"),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
         "vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
         "vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),

@@ -75,7 +75,7 @@ try:
 
     # ============================================================== (a) Đồng nhất CBKEEP_SH
     print("a. Đồng nhất windows/cbkeep.sh · phonectl.CBKEEP_SH · realphone.CBKEEP_SH")
-    ck("windows/cbkeep.sh tồn tại và có CBKEEP_V=1", os.path.isfile(SH_FILE) and "CBKEEP_V=1" in SH_SRC)
+    ck("windows/cbkeep.sh tồn tại và có CBKEEP_V=2 (22/12g)", os.path.isfile(SH_FILE) and "CBKEEP_V=2" in SH_SRC)
     ck("windows/cbkeep.sh dùng kết thúc dòng LF (không CRLF)", b"\r\n" not in open(SH_FILE, "rb").read())
     ck("phonectl.CBKEEP_SH == nội dung windows/cbkeep.sh", pc.CBKEEP_SH == SH_SRC,
        (len(pc.CBKEEP_SH), len(SH_SRC)))
@@ -90,12 +90,15 @@ try:
     if not SH:
         print("  BỎ QUA — máy không có sh / Git Bash")
     else:
-        def run_case(events, pre_files=None):
+        def run_case(events, pre_files=None, procs=None):
             d = tempfile.mkdtemp(prefix="cbkeep_t_")
             try:
                 if pre_files:
                     for fn, content in pre_files.items():
                         open(os.path.join(d, fn), "w", encoding="utf-8", newline="\n").write(content)
+                for pid_, cmd_ in (procs or {}).items():          # 22/12g: /proc giả (CBKEEP_PROC mặc định $D/proc khi thử)
+                    os.makedirs(os.path.join(d, "proc", str(pid_)), exist_ok=True)
+                    open(os.path.join(d, "proc", str(pid_), "cmdline"), "wb").write(cmd_.encode("utf-8") + b"\0")
                 env = dict(os.environ, CBKEEP_TEST="1", CBKEEP_DIR=d.replace("\\", "/"))
                 r = subprocess.run(
                     [SH, SH_FILE.replace("\\", "/")],
@@ -269,6 +272,61 @@ try:
         ])
         ck("22/12: có oomAdj 905 → tin oomAdj (chạy nền) dù RES_PKG = game → SKIP nen",
            rc == 0 and out == ["SKIP com.x.game nen"], (rc, out, err))
+
+        # ---------- 22/12g · cbkeep v2: am_crash thật ghi [PID, user, gói] + hộp « đã dừng » giữ tiến trình (crash_hold)
+        RS = "1766402530.000  1483  1319 I wm_set_resumed_activity: [0,com.x.game/.Main,resumeTopActivity]"
+        CR_REAL = "1766402531.300  1483  2304 I am_crash: [14312,0,com.x.game,550026820,java.lang.NullPointerException,npe,Foo.java,12,0]"
+        rc, out, err, lg = run_case([RS, CR_REAL,
+            "1766402531.350  1483  1319 I wm_set_resumed_activity: [0,app.lawnchair/.LawnchairLauncher,finish-top]",
+            "1766402531.900  1483  1319 I am_proc_died: [0,14312,com.x.game,900,16]"])
+        ck("22/12g: dạng THẬT [PID,user,gói] sập lúc đang mở + proc_died adj 900 → RELAUNCH (sap) (v1 so nhầm PID với user → SKIP nen)",
+           rc == 0 and out == ["RELAUNCH com.x.game 0"] and "RELAUNCH com.x.game 0 sap" in lg, (rc, out, err, lg))
+        rc, out, err, lg = run_case([RS, CR_REAL, "1766402531.369  1483  2304 I am_proc_died: [0,14312,com.x.game,0,2]"])
+        ck("22/12g: sập lần đầu (tiến trình chết ngay, /proc không còn) → chỉ 1 RELAUNCH (sap), crash_hold không làm gì",
+           rc == 0 and out == ["RELAUNCH com.x.game 0"] and lg.count("RELAUNCH") == 1, (rc, out, err, lg))
+        rc, out, err, lg = run_case([RS, CR_REAL], procs={14312: "com.x.game"})
+        ck("22/12g: hộp « đã dừng » GIỮ tiến trình (đúng PID + gói, không có proc_died) → dừng gói + RELAUNCH (sap-hop)",
+           rc == 0 and out == ["HOLD com.x.game 0", "RELAUNCH com.x.game 0"] and "RELAUNCH com.x.game 0 sap-hop" in lg, (rc, out, err, lg))
+        rc, out, err, lg = run_case([RS, CR_REAL,
+            "1766402534.500  1483  1319 I am_kill : [0,14312,com.x.game,0,stop com.x.game due to from pid 999]",
+            "1766402534.600  1483  1319 I am_proc_died: [0,14312,com.x.game,0,2]"], procs={14312: "com.x.game"})
+        ck("22/12g: sau khi crash_hold dừng gói (am_kill stop CỦA cbkeep + proc_died) → app mới đã chạy → SKIP da-chay, không mở lần 2",
+           rc == 0 and out == ["HOLD com.x.game 0", "RELAUNCH com.x.game 0", "SKIP com.x.game da-chay"], (rc, out, err, lg))
+        # đo thật MuMu A15 22/12 22:57: sập lại 5 s sau khi crash_hold mở lại → v2 đầu tiên SKIP « kill:stop … » (nhầm am_kill của chính cbkeep là khách đóng)
+        EV_OWN = [RS, "1766402533.000  1483  1319 I am_kill : [0,14312,com.x.game,900,stop com.x.game due to from pid 4779,193428]",
+                  "1766402536.000  1483  2304 I am_crash: [14400,0,com.x.game,550026820,java.lang.NullPointerException,npe,Foo.java,12,0]",
+                  "1766402536.050  1483  1319 I am_proc_died: [0,14400,com.x.game,0,2]"]
+        rc, out, err, lg = run_case(EV_OWN, pre_files={".cbk_fs": "com.x.game 1766402531\n"})
+        ck("22/12g: am_kill « stop <gói> » do CHÍNH cbkeep (dấu .cbk_fs ≤ 10 s) → sập ngay sau đó vẫn mở lại (sap)",
+           rc == 0 and out == ["RELAUNCH com.x.game 0"] and "RELAUNCH com.x.game 0 sap" in lg, (rc, out, err, lg))
+        rc, out, err, lg = run_case(EV_OWN, pre_files={".cbk_fs": "com.other.app 1766402531\n"})
+        ck("22/12g: dấu .cbk_fs của gói KHÁC → am_kill stop vẫn là khách đóng → SKIP kill",
+           rc == 0 and len(out) == 1 and out[0].startswith("SKIP com.x.game kill:stop com.x.game"), (rc, out, err))
+        rc, out, err, lg = run_case(EV_OWN, pre_files={".cbk_fs": "com.x.game 1766402400\n"})
+        ck("22/12g: dấu .cbk_fs cũ (> 10 s) → am_kill stop là khách đóng → SKIP kill",
+           rc == 0 and len(out) == 1 and out[0].startswith("SKIP com.x.game kill:stop com.x.game"), (rc, out, err))
+        rc, out, err, lg = run_case([RS, CR_REAL], procs={14312: "com.other.app"})
+        ck("22/12g: PID đã thuộc tiến trình khác → không dừng / không mở", rc == 0 and out == [], (rc, out, err))
+        rc, out, err, lg = run_case([RS, CR_REAL], procs={14312: "com.x.game"}, pre_files={".cbkeep_pause": "1766402520\n"})
+        ck("22/12g: crash_hold theo .cbkeep_pause < 120 s → SKIP pause", rc == 0 and out == ["SKIP com.x.game pause"], (rc, out, err))
+        rc, out, err, lg = run_case([RS, CR_REAL], procs={14312: "com.x.game"},
+                                    pre_files={".cbk_hist": "1766402100 com.x.game\n1766402200 com.x.game\n1766402300 com.x.game\n"})
+        ck("22/12g: crash_hold đã mở lại 3 lần / 600 s → SKIP lap", rc == 0 and out == ["SKIP com.x.game lap"], (rc, out, err))
+        rc, out, err, lg = run_case([
+            "1766402530.000  1483  1319 I wm_set_resumed_activity: [0,app.lawnchair/.LawnchairLauncher,resumeTopActivity]",
+            "1766402531.300  1483  2304 I am_crash: [14312,0,com.x.game,550026820,native crash,SIGSEGV,unknown,0,0]"], procs={14312: "com.x.game"})
+        ck("22/12g: app NGẦM sập (không ở màn trên cùng) dù tiến trình còn → không đụng", rc == 0 and out == [], (rc, out, err))
+        rc, out, err, lg = run_case([
+            "1766402530.000  1483  1319 I wm_set_resumed_activity: [10,com.x.game/.Main,resumeTopActivity]",
+            "1766402531.300  1483  2304 I am_crash: [14312,10,com.x.game,550026820,java.lang.RuntimeException,boom,Foo.java,12,0]"], procs={14312: "com.x.game"})
+        ck("22/12g: hồ sơ clone user 10 → HOLD + RELAUNCH com.x.game 10", rc == 0 and out == ["HOLD com.x.game 10", "RELAUNCH com.x.game 10"], (rc, out, err))
+        rc, out, err, lg = run_case([RS, "1766402531.300  1483  2304 I am_crash: [0,14312,com.x.game,550026820,java.lang.RuntimeException,boom,Foo.java,12,0]"],
+                                    procs={14312: "com.x.game"})
+        ck("22/12g: dạng cũ [user,PID,gói] vẫn nhận → HOLD + RELAUNCH", rc == 0 and out == ["HOLD com.x.game 0", "RELAUNCH com.x.game 0"], (rc, out, err))
+        ck("22/12g: chạy thật — crash_hold dừng gói bằng am force-stop --user rồi mở bằng start_pkg (chung với nhánh am_proc_died), chạy nền </dev/null",
+           'am force-stop --user "$3" "$2"' in SH_SRC and SH_SRC.count("start_pkg \"") == 2
+           and 'crash_hold "$_cpid" "$_c" "$RES_USER" "$now" </dev/null >/dev/null 2>&1 &' in SH_SRC
+           and "hide_error_dialogs" not in SH_SRC)
 
     # ============================================================== (c) cpapi.py & real_api.py
     print("\nc. cpapi.py & realphone/real_api.py — bỏ am kill-all mở clone + giữ REAL_SOFT_RESTART_SH + cdiag ---KEEP")

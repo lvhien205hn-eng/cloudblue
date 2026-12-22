@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122201 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -1801,12 +1801,15 @@ TUNE = (# CLONE TAB cần Android cho phép nhiều người dùng (máy ảo m�
         + CLONE_BOOT_SH + "; chmod 666 /dev/tun")
 
 # 22/12 · cbkeep.sh — canh app/game đang mở (bản gốc duy nhất: windows/cbkeep.sh)
-CBKEEP_V = "1"
+CBKEEP_V = "2"
 CBKEEP_SH = r"""#!/system/bin/sh
 # cbkeep.sh — Canh app/game đang mở trên cloud phone & máy thật (CloudBlue).
 # Tự mở lại khi app đang mở bị văng (sập hoặc bị giết ngầm); KHÔNG mở lại khi khách tự đóng.
 # Viết thuần POSIX sh (tương thích mksh + toybox Android 9–15 và Git Bash sh khi thử).
-CBKEEP_V=1
+# v2 (22/12g): sập lần 2 trong ~1 phút → Android hiện hộp « … đã dừng » và GIỮ tiến trình (không có am_proc_died)
+#   → crash_hold: chờ HOLD_S giây, tiến trình sập (đúng PID, đúng gói) còn bị giữ thì dừng gói rồi mở lại.
+#   am_crash ghi [PID, user, gói] (log thật MuMu Android 15) — v1 so nhầm PID với user nên cờ « sập lúc đang mở » không bật.
+CBKEEP_V=2
 
 D=${CBKEEP_DIR:-/data/local/tmp}
 export TMPDIR="$D"
@@ -1815,7 +1818,14 @@ PAUSEF="$D/.cbkeep_pause"
 PIDF="$D/.cbkeep.pid"
 LOGF="$D/cbkeep.log"
 HISTF="$D/.cbk_hist"
+FSF="$D/.cbk_fs"
 TEST_MODE=${CBKEEP_TEST:-0}
+PROCD=${CBKEEP_PROC:-/proc}
+HOLD_S=${CBKEEP_HOLD_S:-3}
+if [ "$TEST_MODE" = 1 ]; then
+  PROCD=${CBKEEP_PROC:-$D/proc}
+  HOLD_S=${CBKEEP_HOLD_S:-0}
+fi
 CR=$(printf '\r')
 
 [ -f "$OFFF" ] && exit 0
@@ -1892,6 +1902,113 @@ split5() {
   f5=${_s#*,}
 }
 
+# Mở gói $1 cho user $2 (màn khởi động của app; không có thì monkey cho user 0)
+start_pkg() {
+  _sc=$(cmd package resolve-activity --brief --user "$2" -c android.intent.category.LAUNCHER "$1" 2>/dev/null | tail -n 1)
+  _sc=${_sc%$CR}
+  case "$_sc" in
+    */*)
+      am start --user "$2" -n "$_sc" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 >/dev/null 2>&1
+      ;;
+    *)
+      if [ "$2" = 0 ]; then
+        monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+      fi
+      ;;
+  esac
+  return 0
+}
+
+# Số lần đã mở lại gói $1 trong 600 s tính tới $2 → _hc (chỉ đọc sổ; vòng chính tự dọn sổ)
+hold_count() {
+  _hc=0
+  [ -f "$HISTF" ] || return 0
+  while IFS=' ' read -r _ht _hp; do
+    case "$_ht" in ''|*[!0-9]*) continue ;; esac
+    [ "$_hp" = "$1" ] && [ $(($2 - _ht)) -le 600 ] && _hc=$((_hc + 1))
+  done < "$HISTF"
+  return 0
+}
+
+# Gói $1 đang có tiến trình chạy? (khi thử: dò cmdline trong PROCD giả)
+is_running() {
+  if [ "$TEST_MODE" = 1 ]; then
+    for _ir in "$PROCD"/*/cmdline; do
+      [ -f "$_ir" ] || continue
+      _irn=$(tr '\0' ' ' < "$_ir" 2>/dev/null)
+      _irn=${_irn%% *}
+      [ "$_irn" = "$1" ] && return 0
+    done
+    return 1
+  fi
+  pidof "$1" >/dev/null 2>&1
+}
+
+# am_kill gói $1 lý do $2 lúc $3 là do chính crash_hold dừng gói? (dấu FSF « gói lúc », lý do « stop <gói> … », ≤ 10 s)
+own_stop() {
+  case "$2" in "stop $1"*) ;; *) return 1 ;; esac
+  [ -f "$FSF" ] || return 1
+  _osp=""
+  _ost=""
+  read -r _osp _ost < "$FSF" 2>/dev/null
+  [ "$_osp" = "$1" ] || return 1
+  case "$_ost" in ''|*[!0-9]*) return 1 ;; esac
+  [ $(($3 - _ost)) -ge -2 ] && [ $(($3 - _ost)) -le 10 ]
+}
+
+# 22/12g · App đang mở bị SẬP ($1 = PID, $2 = gói, $3 = user, $4 = lúc sập). Sập lần 2 trong ~1 phút Android hiện hộp
+#   « … đã dừng / keeps stopping » và GIỮ tiến trình chờ khách bấm → không có am_proc_died → v1 không mở lại.
+#   Chờ HOLD_S giây: tiến trình sập (đúng PID, đúng gói) vẫn còn → dừng gói (đóng luôn hộp lỗi) rồi mở lại.
+#   Đã chết như thường (sập lần đầu) → nhánh am_proc_died lo. Vẫn theo tạm dừng / tắt / tối đa 3 lần mỗi 600 s.
+#   KHÔNG đụng hộp « không phản hồi » (ANR): game nặng hay đứng vài giây rồi chạy tiếp.
+crash_hold() {
+  case "$1" in ''|*[!0-9]*) return 0 ;; esac
+  [ "$HOLD_S" -gt 0 ] 2>/dev/null && sleep "$HOLD_S"
+  [ -f "$OFFF" ] && return 0
+  [ -d "$PROCD/$1" ] || return 0
+  _hn=$(tr '\0' ' ' < "$PROCD/$1/cmdline" 2>/dev/null)
+  _hn=${_hn%% *}
+  [ "$_hn" = "$2" ] || return 0
+  _hnow=$4
+  if [ "$TEST_MODE" != 1 ]; then
+    _hnow=$(date +%s 2>/dev/null)
+    case "$_hnow" in ''|*[!0-9]*) _hnow=$4 ;; esac
+  fi
+  if [ -f "$PAUSEF" ]; then
+    _hpt=$(cat "$PAUSEF" 2>/dev/null)
+    _hpt=${_hpt%%.*}
+    case "$_hpt" in
+      ''|*[!0-9]*) ;;
+      *)
+        if [ $((_hnow - _hpt)) -lt 120 ]; then
+          do_skip "$_hnow" "$2" "$3" "pause"
+          return 0
+        fi
+        ;;
+    esac
+  fi
+  hold_count "$2" "$_hnow"
+  if [ "$_hc" -ge 3 ]; then
+    do_skip "$_hnow" "$2" "$3" "lap"
+    return 0
+  fi
+  printf '%s %s\n' "$_hnow" "$2" >> "$HISTF" 2>/dev/null
+  printf '%s %s\n' "$2" "$_hnow" > "$FSF" 2>/dev/null      # am_kill « stop <gói> » ngay sau đây là của cbkeep, không phải khách đóng
+  if [ "$TEST_MODE" = 1 ]; then
+    rm -rf "$PROCD/$1" 2>/dev/null                    # thử: dừng gói = tiến trình cũ mất · mở lại = tiến trình mới (PID + 1)
+    mkdir -p "$PROCD/$(($1 + 1))" 2>/dev/null && printf '%s\0' "$2" > "$PROCD/$(($1 + 1))/cmdline"
+    printf 'HOLD %s %s\n' "$2" "$3"
+    log_ev "$_hnow" "RELAUNCH" "$2" "$3" "sap-hop"
+    printf 'RELAUNCH %s %s\n' "$2" "$3"
+    return 0
+  fi
+  am force-stop --user "$3" "$2" >/dev/null 2>&1
+  sleep 1
+  start_pkg "$2" "$3"
+  log_ev "$_hnow" "RELAUNCH" "$2" "$3" "sap-hop"
+  return 0
+}
+
 run_loop() {
   RES_PKG=""
   RES_USER=""
@@ -1937,9 +2054,12 @@ run_loop() {
         ;;
 
       am_kill)
-        KILL_PKG=$f3
-        KILL_T=$now
-        KILL_WHY=$f5
+        # 22/12g: am_kill do CHÍNH crash_hold dừng gói (dấu .cbk_fs cùng gói, ≤ 10 s) → không coi là khách đóng
+        if ! own_stop "$f3" "$f5" "$now"; then
+          KILL_PKG=$f3
+          KILL_T=$now
+          KILL_WHY=$f5
+        fi
         ;;
 
       wm_finish_activity|am_finish_activity)
@@ -1964,8 +2084,25 @@ run_loop() {
                   CRASH_PKG=$_c
                   CRASH_T=$now
                   # app đang ở màn trên cùng lúc sập? (Android có thể đẩy oomAdj lên trước khi tiến trình chết hẳn)
+                  # 22/12g: Android ghi [PID, user, gói] (log thật) — vẫn nhận dạng cũ [user, PID, gói]
                   CRASH_FG=0
-                  [ "$_c" = "$RES_PKG" ] && [ "$f1" = "$RES_USER" ] && CRASH_FG=1
+                  _cpid=""
+                  if [ "$_c" = "$RES_PKG" ]; then
+                    if [ "$f2" = "$RES_USER" ]; then
+                      CRASH_FG=1
+                      _cpid=$f1
+                    elif [ "$f1" = "$RES_USER" ]; then
+                      CRASH_FG=1
+                      _cpid=$f2
+                    fi
+                  fi
+                  if [ "$CRASH_FG" = 1 ]; then
+                    if [ "$TEST_MODE" = 1 ]; then
+                      crash_hold "$_cpid" "$_c" "$RES_USER" "$now"
+                    else
+                      crash_hold "$_cpid" "$_c" "$RES_USER" "$now" </dev/null >/dev/null 2>&1 &
+                    fi
+                  fi
                   break
                   ;;
               esac
@@ -2086,6 +2223,10 @@ run_loop() {
         fi
 
         if [ "$TEST_MODE" = 1 ]; then
+          if is_running "$_proc"; then
+            do_skip "$now" "$_proc" "$_usr" "da-chay"
+            continue
+          fi
           printf '%s %s\n' "$now" "$_proc" >> "$HISTF" 2>/dev/null
           log_ev "$now" "RELAUNCH" "$_proc" "$_usr" "$_why"
           printf 'RELAUNCH %s %s\n' "$_proc" "$_usr"
@@ -2100,24 +2241,13 @@ run_loop() {
         fi
         [ -f "$OFFF" ] && exit 0
 
-        if pidof "$_proc" >/dev/null 2>&1; then
+        if is_running "$_proc"; then
           do_skip "$now" "$_proc" "$_usr" "da-chay"
           continue
         fi
 
         printf '%s %s\n' "$now" "$_proc" >> "$HISTF" 2>/dev/null
-        _comp=$(cmd package resolve-activity --brief --user "$_usr" -c android.intent.category.LAUNCHER "$_proc" 2>/dev/null | tail -n 1)
-        _comp=${_comp%$CR}
-        case "$_comp" in
-          */*)
-            am start --user "$_usr" -n "$_comp" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 >/dev/null 2>&1
-            ;;
-          *)
-            if [ "$_usr" = 0 ]; then
-              monkey -p "$_proc" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-            fi
-            ;;
-        esac
+        start_pkg "$_proc" "$_usr"
         log_ev "$now" "RELAUNCH" "$_proc" "$_usr" "$_why"
         ;;
     esac
