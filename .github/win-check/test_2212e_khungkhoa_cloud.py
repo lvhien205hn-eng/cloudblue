@@ -101,7 +101,7 @@ gb = int(re.search(r"cb-gen:\s*(\d+)", SRC).group(1))
 SUA = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read()
 GUARD = open(os.path.join(ROOT, ".github", "guard", "check.py"), encoding="utf-8").read()
 ck("3a. bluestream cb-gen ≥ 2026122204 · sua-tat-ca 22/12d · MUST (sua-tat-ca + guard) có cmd_jar_ok + _ask_key",
-   gb >= 2026122204 and 'VER = "22/12d"' in SUA and SUA.count('"def cmd_jar_ok(", "def _ask_key("') >= 1 and GUARD.count('"def cmd_jar_ok(", "def _ask_key("') >= 1, gb)
+   gb >= 2026122204 and re.search(r'VER = "22/12[d-z]"', SUA) and SUA.count('"def cmd_jar_ok(", "def _ask_key("') >= 1 and GUARD.count('"def cmd_jar_ok(", "def _ask_key("') >= 1, gb)
 ck("3b. máy thật (real_stream) giữ nguyên cách 21/12r10 (không đụng)",
    "min(30.0 if self.real else 5.0, float(iframe))" in open(os.path.join(ROOT, "realphone", "real_stream.py"), encoding="utf-8").read())
 

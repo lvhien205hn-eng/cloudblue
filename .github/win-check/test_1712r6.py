@@ -267,7 +267,7 @@ def test_t5_reallan_no_com_with_empty_map_keeps_old_action():
 # ---------------------------------------------------------------- T6
 def test_t6_versions_cb_gen_and_no_cloudphone_modified():
     sua = _load_sua()
-    assert sua.VER in ("17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1", "21/12r2", "21/12r3", "21/12r4", "21/12r5", "21/12r6", "21/12r7", "21/12r8", "21/12r9", "21/12r10", "22/12r1", "22/12r2", "22/12r3"), f"sua-may-that.py VER sai: {sua.VER!r}"
+    assert sua.VER in ("17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1", "21/12r2", "21/12r3", "21/12r4", "21/12r5", "21/12r6", "21/12r7", "21/12r8", "21/12r9", "21/12r10", "22/12r1", "22/12r2", "22/12r3", "22/12r4"), f"sua-may-that.py VER sai: {sua.VER!r}"
     assert reallan.REALLAN_VER in ("17/12r6", "17/12r13", "17/12r14"), f"REALLAN_VER sai: {reallan.REALLAN_VER!r}"
     assert _gen_of(SUA_SRC) >= 2026121706, f"sua-may-that.py cb-gen sai: {_gen_of(SUA_SRC)}"
     assert _gen_of(DAEMON_SRC) >= 2026121706, f"real_daemon.py cb-gen sai: {_gen_of(DAEMON_SRC)}"

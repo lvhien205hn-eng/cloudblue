@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122203 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122205 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -4714,6 +4714,15 @@ RTC_EV = str(C.get("STREAM_RTC_EV", "1")).strip() != "0"
 RTC_LOW_K = max(300, _int_conf("STREAM_RTC_LOW_K", 1200))                  # 20/12c: sức tải đo được dưới mức này = sóng vừa sập (thang máy, hầm xe) → không ghìm, thử lại nhanh
 RTC_EV_PK = max(10, _int_conf("STREAM_RTC_EV_PK", 40))
 RTC_Q_MOD_MOB = max(RTC_Q_MOD, _int_conf("STREAM_RTC_Q_MOD_MOB", 90))     # 4G/5G ping tự nhảy 40–80 ms kể cả khi không gửi gì
+# 22/12e · 4G/5G KẸT GIẢI MÃ DO SÓNG (S25U 22/12 21:18–21:19 · LTE SNR −2 dB · ping tới trạm trung chuyển mất 11 %): app báo nhận gói mà không ra
+#   khung trong khi hàng chờ trạm KHÔNG dồn (< 40 ms) và RR không mất gói đáng kể = khung lỡ vì sóng chập chờn, không phải nghẽn. Luật cũ coi là nghẽn
+#   NẶNG: hạ ½ mỗi lần báo (1 lần kẹt báo 2 giây liền = hạ 2 lần) · 3 giây sau đổi cỡ nhỏ · 3 lần / 10 phút → ghìm trần 120 giây · nhớ mức thấp cho lượt
+#   sau (đo: 585 → 292 → 180, ghìm 180 kbps = hình 352x624 · 12 khung/giây; lượt UDP sau bắt đầu 269). Hạ bitrate không cứu được khung đã lỡ — cần khung
+#   khoá. Nay: xin khung khoá ngay + hạ nhẹ RTC_RS_CUT (không ghìm trần, không nhớ mức, không đổi cỡ) · báo liền sau ≤ RTC_RS_SAME giây = cùng 1 lần
+#   kẹt → không hạ thêm · ≥ RTC_RS_MAX lần kẹt riêng / RTC_RS_WIN giây hoặc kẹt liền > RTC_RS_LONG giây → hạ như cũ. Wi-Fi / máy tính như cũ.
+#   Tắt: STREAM_RTC_RS_CUT=0.
+RTC_RS_CUT = max(0.0, min(0.5, _float_conf("STREAM_RTC_RS_CUT", 0.2)))
+RTC_RS_SAME, RTC_RS_WIN, RTC_RS_MAX, RTC_RS_LONG = 4.0, 30.0, 3, 6.0
 def rtc_capk(f, now, cur, sent, est, loss=0.0):
     """20/12b: gọi lúc vừa thấy nghẽn → sức tải của đường (kbps), đồng thời ghi sổ để trả mức lại ngay khi hàng chờ rút (f["back"]).
        own = vừa leo ≤ 7 giây đã nghẽn (do mình leo quá tay) / mức chưa từng chạy yên · okk = mức gần nhất đã chạy yên ≥ 3 giây · fade = đang yên tự nhiên nghẽn (sóng sụt thoáng qua)."""
@@ -6736,6 +6745,18 @@ class Session:
                 if loss <= min(0.20, max(0.10, 1.8 * noisy)) and d < 40: loss = 0.0  # mức rớt quen thuộc của sóng này: không hạ, vẫn cho leo
             f["thin"] = f.get("thin", 0) + 1 if mob and 0.01 <= loss < 0.05 and d < 40 else 0
             if frz and d < 40 and loss < 0.02: frz = False                # app khựng mà mạng sạch → hạ bitrate không giúp gì
+        if mob and stall and RTC_RS_CUT > 0 and d < 40 and loss < 0.05:        # 22/12e: 4G/5G kẹt giải mã mà không trễ dồn = sóng (xem RTC_RS_CUT)
+            rs = f.setdefault("rs", collections.deque(maxlen=8)); same = bool(rs) and now - rs[-1] <= RTC_RS_SAME
+            if same: rs[-1] = now
+            else: rs.append(now); f["rs_t0"] = now
+            if sum(1 for t in rs if now - t <= RTC_RS_WIN) < RTC_RS_MAX and now - float(f.get("rs_t0") or now) <= RTC_RS_LONG:
+                if self._kcmd() and now - float(getattr(self, "_kq_t", 0.0) or 0.0) >= RTC_PLI_GAP: self._cbv_key(force=True)
+                f["good"] = 0; f["mod"] = 0; self.calm_since = now
+                if not same and cur > MIN_KBPS and not self.restart_req:
+                    new = int(max(MIN_KBPS, cur * (1.0 - RTC_RS_CUT)))
+                    f["drop_t"] = now; f["drop_d"] = d; self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"
+                    log(f"  {self.name}: đường UDP app kẹt giải mã mà không trễ dồn (sóng chập chờn) → xin khung khoá, hạ nhẹ {cur} → {new} kbps (không ghìm)")
+                return True
         sev = d >= RTC_Q_SEV or loss >= 0.15 or stall
         mod = d >= qm or loss >= 0.05 or frz
         f["mod"] = f["mod"] + 1 if mod else 0
