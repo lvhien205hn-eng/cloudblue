@@ -46,30 +46,22 @@ class Box:
     """Máy chủ giả: danh sách (pid, tuổi, cha, dòng lệnh cha) · kill() xoá khỏi danh sách (trừ pid 'cứng đầu')."""
     def __init__(self, rows, stubborn=(), creating="none", fail_reads=()):
         self.rows = list(rows); self.killed = []; self.stubborn = set(stubborn); self.creating = creating
-        self.reads = 0; self.fail_reads = set(fail_reads); self.cr_reads = 0
+        self.reads = 0; self.fail_reads = set(fail_reads); self.calls = []; self.sua = None
 
-    def tree(self, rx):
-        self.reads += 1
+    def tree(self, rx, busy_rx=None, t=60):
+        self.reads += 1; self.calls.append((busy_rx, t))
         if self.reads in self.fail_reads: return None
-        return list(self.rows)
+        r = self.sua._Procs(self.rows); r.busy = [555] if (busy_rx and self.creating == "busy") else []
+        return r
 
     def kill(self, pid):
         self.killed.append(pid)
         if pid not in self.stubborn: self.rows = [r for r in self.rows if r[0] != pid]
 
-    def procs_for(self, sua):
-        def procs(rx):
-            assert rx == sua.CREATE_RX, rx
-            self.cr_reads += 1
-            r = sua._Procs([(555, 60)] if self.creating == "busy" else [])
-            r.fail = self.creating == "unknown"
-            return r
-        return procs
-
-
 def dedupe(sua, box):
+    box.sua = sua
     with mock.patch.object(sua, "svc_tree", side_effect=box.tree), mock.patch.object(sua, "kill", side_effect=box.kill), \
-         mock.patch.object(sua, "procs", side_effect=box.procs_for(sua)), \
+         mock.patch.object(sua, "procs", side_effect=AssertionError("không gọi procs riêng — đọc 1 lần bằng svc_tree")), \
          mock.patch.object(sua, "wait_not_creating", side_effect=AssertionError("không được chờ")):
         return sua.dedupe_cloudphoned()
 
@@ -82,16 +74,25 @@ for label, sua in MODS:
     # ---------------------------------------------------------------- 1. svc_tree: đọc dòng PowerShell
     print("1. svc_tree(): pid | tuổi | cha | dòng lệnh cha · thiếu CB_PS_OK → None")
     seen = []
-    out = ("4001|7200|3000|pythonw.exe C:\\Py\\pythonw.exe C:\\blue\\panel.py --auto\r\n4002|3600|9999|\r\n"
+    out = ("BUSY 777\r\n4001|7200|3000|pythonw.exe C:\\Py\\pythonw.exe C:\\blue\\panel.py --auto\r\n4002|3600|9999|\r\n"
            "4003|60|0|\r\nrác\r\nCB_PS_OK\r\n")
-    with mock.patch.object(sua, "ps", side_effect=lambda s, t=90: (seen.append(s) or out)):
+    with mock.patch.object(sua, "ps", side_effect=lambda s, t=90: (seen.append((s, t)) or out)):
+        r = sua.svc_tree(sua.SVC_RX["cloudphoned"], sua.CREATE_RX, 120)
+    ck("đọc 3 dòng (bỏ dòng rác) đúng pid / tuổi / cha / dòng lệnh cha + .busy = [777]",
+       list(r) == [(4001, 7200, 3000, r"pythonw.exe C:\Py\pythonw.exe C:\blue\panel.py --auto"), (4002, 3600, 9999, ""), (4003, 60, 0, "")]
+       and r.busy == [777], (list(r), getattr(r, "busy", None)))
+    s0, t0 = seen[0] if seen else ("", 0)
+    ck("PowerShell: chỉ hỏi WMI tiến trình python (lọc WQL), -ErrorAction Stop trong try/catch, hỏi riêng từng cha (lỗi → exit 4), "
+       "cha chỉ tính khi bật TRƯỚC con, dòng BUSY theo CREATE_RX, cuối có CB_PS_OK, chờ đúng 120 giây",
+       "Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" -ErrorAction Stop" in s0 and "catch { exit 3 }" in s0
+       and "('ProcessId=' + $_.ParentProcessId) -ErrorAction Stop } catch { exit 4 }" in s0 and "$pp.CreationDate -le $_.CreationDate" in s0
+       and "'BUSY ' + $_.ProcessId" in s0 and sua.CREATE_RX.replace("'", "''") in s0 and s0.rstrip().endswith("'CB_PS_OK'")
+       and "cloudphoned\\.py\\W*$" in s0 and "@RX@" not in s0 and "@BUSY@" not in s0 and t0 == 120, (s0[:400], t0))
+    seen.clear()
+    with mock.patch.object(sua, "ps", side_effect=lambda s, t=90: (seen.append((s, t)) or "CB_PS_OK")):
         r = sua.svc_tree(sua.SVC_RX["cloudphoned"])
-    ck("đọc 3 dòng (bỏ dòng rác) đúng pid / tuổi / cha / dòng lệnh cha",
-       r == [(4001, 7200, 3000, r"pythonw.exe C:\Py\pythonw.exe C:\blue\panel.py --auto"), (4002, 3600, 9999, ""), (4003, 60, 0, "")], r)
-    s0 = seen[0] if seen else ""
-    ck("PowerShell: Get-CimInstance -ErrorAction Stop trong try/catch, cha chỉ tính khi bật TRƯỚC con, cuối có CB_PS_OK",
-       "Get-CimInstance Win32_Process -ErrorAction Stop" in s0 and "catch { exit 3 }" in s0 and "$pp.CreationDate -le $_.CreationDate" in s0
-       and "ParentProcessId" in s0 and s0.rstrip().endswith("'CB_PS_OK'") and "cloudphoned\\.py\\W*$" in s0, s0[:300])
+    ck("không có busy_rx → không có dòng BUSY trong lệnh, .busy = [], chờ 60 giây",
+       list(r) == [] and r.busy == [] and "BUSY" not in seen[0][0] and seen[0][1] == 60, (seen[0][0][:200], seen[0][1]))
     with mock.patch.object(sua, "ps", side_effect=lambda s, t=90: "4001|7200|3000|x\r\n"):
         r = sua.svc_tree(sua.SVC_RX["cloudphoned"])
     ck("thiếu CB_PS_OK (quá giờ / lỗi) → None (không đoán)", r is None, r)
@@ -102,13 +103,14 @@ for label, sua in MODS:
     # ---------------------------------------------------------------- 2. dedupe_cloudphoned
     print("2. dedupe_cloudphoned()")
     b = Box([(11, 9000, 5, PANEL)])
-    ck("1 bản → không làm gì (không đọc lệnh tạo máy, không tắt)", dedupe(sua, b) == "" and not b.killed and b.cr_reads == 0, (b.killed, b.cr_reads))
+    ck("1 bản → không làm gì, không tắt", dedupe(sua, b) == "" and not b.killed and b.reads == 1, (b.killed, b.reads))
     rows = [(11, 9000, 5, ""), (12, 7000, 6, ""), (13, 5000, 1, PANEL), (14, 3000, 7, ""), (15, 100, 8, "")]
     b = Box(rows)
     m = dedupe(sua, b)
     ck("win7: 5 bản, 1 bản do bảng quản → tắt 4 bản thừa, GIỮ bản của bảng (pid 13)",
        sorted(b.killed) == [11, 12, 14, 15] and [r[0] for r in b.rows] == [13] and m.startswith("✓ đã tắt 4/4") and "giữ pid 13 (do bảng CloudBlue quản)" in m, (b.killed, m))
-    ck("kiểm lệnh tạo / nâng máy 1 lần trước khi tắt (không ngồi chờ)", b.cr_reads == 1, b.cr_reads)
+    ck("đọc 1 lần (kèm lệnh tạo / nâng máy, chờ DEDUPE_PS_S = 120 giây) trước khi tắt + 1 lần sau khi tắt",
+       sua.DEDUPE_PS_S == 120 and b.calls == [(sua.CREATE_RX, 120), (None, 120)], b.calls)
     b = Box([(21, 9000, 5, ""), (22, 50, 6, ""), (23, 4000, 7, "")])
     m = dedupe(sua, b)
     ck("không bản nào do bảng quản (bảng đã tắt) → giữ bản MỚI nhất (tuổi nhỏ nhất, pid 22)",
@@ -119,14 +121,14 @@ for label, sua in MODS:
        not b.killed and m.startswith("⚠ 2 bản nhận đơn do 2 bảng") and "KHÔNG tự tắt" in m, (b.killed, m))
     b = Box([(41, 9000, 5, PANEL), (42, 50, 6, "")], fail_reads={1})
     m = dedupe(sua, b)
-    ck("không đọc được danh sách → không tắt gì, báo « lượt sau dọn »", not b.killed and m.startswith("? không đọc được") and b.cr_reads == 0, (b.killed, m))
+    ck("không đọc được lần đầu → thử lại 1 lần, được thì dọn như thường", b.killed == [42] and b.reads == 3 and m.startswith("✓ đã tắt 1/1"), (b.killed, b.reads, m))
+    b = Box([(43, 9000, 5, PANEL), (44, 50, 6, "")], fail_reads={1, 2})
+    m = dedupe(sua, b)
+    ck("không đọc được cả 2 lần → không tắt gì, báo « lượt sau dọn »", not b.killed and b.reads == 2 and m.startswith("? không đọc được"), (b.killed, m))
     b = Box([(61, 9000, 5, PANEL), (62, 50, 6, "")], creating="busy")
     m = dedupe(sua, b)
     ck("đang tạo / nâng máy khách → không tắt gì, lượt sau dọn (bản thừa có thể đang giữ đơn đó)",
        not b.killed and m.startswith("⚠ đang tạo / nâng máy khách") and "lượt sau dọn" in m, (b.killed, m))
-    b = Box([(71, 9000, 5, PANEL), (72, 50, 6, "")], creating="unknown")
-    m = dedupe(sua, b)
-    ck("không đọc được lệnh tạo máy (quá tải) → không tắt gì", not b.killed and m.startswith("? không đọc được lệnh tạo máy"), (b.killed, m))
     b = Box([(81, 9000, 5, PANEL), (82, 50, 6, ""), (83, 40, 6, "")], stubborn={83})
     m = dedupe(sua, b)
     ck("1 bản không tắt được → ⚠ + nói rõ pid chưa tắt được", m.startswith("⚠ đã tắt 1/2") and "chưa tắt được pid 83" in m, m)
@@ -173,14 +175,14 @@ print("\n=== chung ===")
 SUA = rd("windows", "sua-tat-ca.py"); SMT = rd("realphone", "sua-may-that.py")
 def body(src, a, b):
     i = src.index(a); return src[i:src.index(b, i)]
-ck("hai file giống hệt PANEL_RX + svc_tree + dedupe_cloudphoned", body(SUA, "PANEL_RX = re.compile", "def panel_procs():") == body(SMT, "PANEL_RX = re.compile", "def panel_procs():"))
+ck("hai file giống hệt PANEL_RX + DEDUPE_PS_S + SVC_TREE_PS + svc_tree + dedupe_cloudphoned", body(SUA, "PANEL_RX = re.compile", "def panel_procs():") == body(SMT, "PANEL_RX = re.compile", "def panel_procs():"))
 ck("hai file giống hệt đoạn gọi dọn ở bước kiểm",
    body(SUA, "        if svc == \"cloudphoned\" and n > 1", "        say(f\"   {'✓'") == body(SMT, "        if svc == \"cloudphoned\" and n > 1", "        say(f\"   {'✓'"))
 sua, smt = MODS[0][1], MODS[1][1]
-ck('sua-tat-ca VER ≥ "22/12i" + nhật ký 22/12i', bool(re.fullmatch(r"22/12[i-z]", sua.VER)) and "#        22/12i — 🧹 DỌN BẢN NHẬN ĐƠN THỪA" in SUA, sua.VER)
-ck('sua-may-that VER ≥ "22/12r7" + nhật ký 22/12r7', bool(re.fullmatch(r"22/12r([7-9]|\d\d)", smt.VER)) and "#        22/12r7 — 🧹 dọn bản nhận đơn" in SMT, smt.VER)
+ck('sua-tat-ca VER ≥ "22/12i" + nhật ký 22/12i + 22/12j', bool(re.fullmatch(r"22/12[i-z]", sua.VER)) and "#        22/12j — 🧹" in SUA and "#        22/12i — 🧹 DỌN BẢN NHẬN ĐƠN THỪA" in SUA, sua.VER)
+ck('sua-may-that VER ≥ "22/12r7" + nhật ký 22/12r7 + 22/12r8', bool(re.fullmatch(r"22/12r([7-9]|\d\d)", smt.VER)) and "#        22/12r8 — 🧹" in SMT and "#        22/12r7 — 🧹 dọn bản nhận đơn" in SMT, smt.VER)
 g1 = int(re.search(r"cb-gen: (\d+)", SUA).group(1)); g2 = int(re.search(r"cb-gen: (\d+)", SMT).group(1))
-ck("cb-gen tăng (sua-tat-ca ≥ 2026122209 · sua-may-that ≥ 2026122207)", g1 >= 2026122209 and g2 >= 2026122207, (g1, g2))
+ck("cb-gen tăng (sua-tat-ca ≥ 2026122210 · sua-may-that ≥ 2026122208)", g1 >= 2026122210 and g2 >= 2026122208, (g1, g2))
 grd = load("guard_2212i", ".github", "guard", "check.py")
 ck("guard: cả 2 file phải có « def dedupe_cloudphoned( »",
    "def dedupe_cloudphoned(" in grd.MUST["windows/sua-tat-ca.py"] and "def dedupe_cloudphoned(" in grd.MUST["realphone/sua-may-that.py"])
