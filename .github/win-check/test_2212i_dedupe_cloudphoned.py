@@ -117,8 +117,16 @@ for label, sua in MODS:
        sorted(b.killed) == [21, 23] and [r[0] for r in b.rows] == [22] and "giữ pid 22 (mới nhất" in m, (b.killed, m))
     b = Box([(31, 9000, 5, PANEL), (32, 800, 6, EXE), (33, 50, 7, "")])
     m = dedupe(sua, b)
-    ck("2 bản do 2 bảng quản → KHÔNG tắt gì (bảng sẽ bật lại lẫn nhau), báo đóng bớt bảng / khởi động lại lúc vắng khách",
-       not b.killed and m.startswith("⚠ 2 bản nhận đơn do 2 bảng") and "KHÔNG tự tắt" in m, (b.killed, m))
+    ck("(22/12k · win7) 2 bản do 2 bảng quản + 1 bản mồ côi → CHỈ tắt bản mồ côi, giữ 2 bản của bảng, báo đóng bớt bảng / khởi động lại",
+       b.killed == [33] and sorted(r[0] for r in b.rows) == [31, 32] and m.startswith("⚠ đã tắt 1/1 bản nhận đơn thừa (pid 33)")
+       and "còn 2 bản do 2 bảng CloudBlue cùng quản (pid 31, 32) — KHÔNG tự tắt" in m, (b.killed, m))
+    b = Box([(34, 9000, 5, PANEL), (35, 800, 6, EXE)])
+    m = dedupe(sua, b)
+    ck("2 bản đều do bảng quản, không bản mồ côi → không tắt gì, chỉ báo", not b.killed and m.startswith("⚠ 2 bản do 2 bảng CloudBlue cùng quản"), (b.killed, m))
+    b = Box([(36, 9000, 5, PANEL), (37, 800, 6, PANEL), (38, 60, 7, ""), (39, 30, 8, ""), (40, 20, 9, "")])
+    m = dedupe(sua, b)
+    ck("đúng cảnh win7: 5 bản = 2 bảng + 3 mồ côi → tắt 3 mồ côi, còn 2", sorted(b.killed) == [38, 39, 40] and sorted(r[0] for r in b.rows) == [36, 37]
+       and m.startswith("⚠ đã tắt 3/3"), (b.killed, m))
     b = Box([(41, 9000, 5, PANEL), (42, 50, 6, "")], fail_reads={1})
     m = dedupe(sua, b)
     ck("không đọc được lần đầu → thử lại 1 lần, được thì dọn như thường", b.killed == [42] and b.reads == 3 and m.startswith("✓ đã tắt 1/1"), (b.killed, b.reads, m))
@@ -179,10 +187,10 @@ ck("hai file giống hệt PANEL_RX + DEDUPE_PS_S + SVC_TREE_PS + svc_tree + ded
 ck("hai file giống hệt đoạn gọi dọn ở bước kiểm",
    body(SUA, "        if svc == \"cloudphoned\" and n > 1", "        say(f\"   {'✓'") == body(SMT, "        if svc == \"cloudphoned\" and n > 1", "        say(f\"   {'✓'"))
 sua, smt = MODS[0][1], MODS[1][1]
-ck('sua-tat-ca VER ≥ "22/12i" + nhật ký 22/12i + 22/12j', bool(re.fullmatch(r"22/12[i-z]", sua.VER)) and "#        22/12j — 🧹" in SUA and "#        22/12i — 🧹 DỌN BẢN NHẬN ĐƠN THỪA" in SUA, sua.VER)
-ck('sua-may-that VER ≥ "22/12r7" + nhật ký 22/12r7 + 22/12r8', bool(re.fullmatch(r"22/12r([7-9]|\d\d)", smt.VER)) and "#        22/12r8 — 🧹" in SMT and "#        22/12r7 — 🧹 dọn bản nhận đơn" in SMT, smt.VER)
+ck('sua-tat-ca VER ≥ "22/12i" + nhật ký 22/12i + 22/12j + 22/12k', bool(re.fullmatch(r"22/12[i-z]", sua.VER)) and "#        22/12j — 🧹" in SUA and "#        22/12k — 🧹" in SUA and "#        22/12i — 🧹 DỌN BẢN NHẬN ĐƠN THỪA" in SUA, sua.VER)
+ck('sua-may-that VER ≥ "22/12r7" + nhật ký 22/12r7 + 22/12r8 + 22/12r9', bool(re.fullmatch(r"22/12r([7-9]|\d\d)", smt.VER)) and "#        22/12r8 — 🧹" in SMT and "#        22/12r9 — 🧹" in SMT and "#        22/12r7 — 🧹 dọn bản nhận đơn" in SMT, smt.VER)
 g1 = int(re.search(r"cb-gen: (\d+)", SUA).group(1)); g2 = int(re.search(r"cb-gen: (\d+)", SMT).group(1))
-ck("cb-gen tăng (sua-tat-ca ≥ 2026122210 · sua-may-that ≥ 2026122208)", g1 >= 2026122210 and g2 >= 2026122208, (g1, g2))
+ck("cb-gen tăng (sua-tat-ca ≥ 2026122211 · sua-may-that ≥ 2026122209)", g1 >= 2026122211 and g2 >= 2026122209, (g1, g2))
 grd = load("guard_2212i", ".github", "guard", "check.py")
 ck("guard: cả 2 file phải có « def dedupe_cloudphoned( »",
    "def dedupe_cloudphoned(" in grd.MUST["windows/sua-tat-ca.py"] and "def dedupe_cloudphoned(" in grd.MUST["realphone/sua-may-that.py"])

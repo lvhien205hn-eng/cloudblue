@@ -400,7 +400,7 @@ print("4. realphone/sua-may-that.py — VER · cb-gen · FILES · MUST · cô l�
 
 sua = load_mod("sua_may_that_r9", "realphone/sua-may-that.py")
 ck("4a. sua-may-that.py VER == '21/12r9', cb-gen == 2026122109, dòng nhật ký 21/12r9 đúng vị trí",
-   sua.VER in ("21/12r9", "21/12r10", "22/12r1", "22/12r2", "22/12r3", "22/12r4", "22/12r5", "22/12r6", "22/12r7", "22/12r8")
+   sua.VER in ("21/12r9", "21/12r10", "22/12r1", "22/12r2", "22/12r3", "22/12r4", "22/12r5", "22/12r6", "22/12r7", "22/12r8", "22/12r9")
    and sua.gen_of(SUA_SRC.encode()) >= 2026122109
    and sua.gen_of(D_SRC.encode()) >= 2026122109
    and "#        21/12r9 — ⚡ #52 #53:" in SUA_SRC
