@@ -861,7 +861,7 @@ vnr_real_src = open(os.path.join(ROOT, "realphone", "vnrelay.py"), encoding="utf
 vnr_win_src = open(os.path.join(ROOT, "windows", "vnrelay.py"), encoding="utf-8").read()
 
 ck("5a. sua-may-that.py VER in ('21/12r7','21/12r8','21/12r9'), cb-gen>=2026122107, có dòng nhật ký 21/12r7",
-   sua.VER in ("21/12r7", "21/12r8", "21/12r9", "21/12r10", "22/12r1", "22/12r2", "22/12r3", "22/12r4", "22/12r5") and sua.gen_of(sua_src.encode()) >= 2026122107 and "#        21/12r7 — " in sua_src,
+   sua.VER in ("21/12r7", "21/12r8", "21/12r9", "21/12r10", "22/12r1", "22/12r2", "22/12r3", "22/12r4", "22/12r5", "22/12r6") and sua.gen_of(sua_src.encode()) >= 2026122107 and "#        21/12r7 — " in sua_src,
    (sua.VER, sua.gen_of(sua_src.encode())))
 ck("5b. sua-may-that.py FILES trỏ realphone/vnrelay.py (VNRELAY_VER 21/12r7) & mọi dấu MUST khớp 100%",
    ("realphone/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "21/12r7"', None) in sua.FILES
