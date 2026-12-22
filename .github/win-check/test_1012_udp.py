@@ -147,7 +147,7 @@ def fn(name):
     return ast.get_source_segment(BSS, f)
 hub = types.SimpleNamespace(ready=True)
 gk = {"SCR_KEY_S": 1.0, "SCR_IFRAME": 1.0, "SCR_IFRAME_A9": 5.0, "LOW_KEY_KBPS": 450, "_CMD_SAID": {}, "RTC_HUB": hub,
-      "C": {}, "_float_conf": lambda k, d: d}
+      "C": {}, "_float_conf": lambda k, d: d, "cmd_jar_ok": lambda s: False}     # 22/12d: chưa có bản cbsec ở máy chủ
 for nm in ("RTC_KEY_S", "RTC_KEY_S_PC", "TCP_KEY_S"):
     exec(compile(const(nm), nm, "exec"), gk)
 exec(compile(fn("key_base_s"), "key_base_s", "exec"), gk)
@@ -175,7 +175,7 @@ gk["RTC_KEY_S"] = 0.0; gk["TCP_KEY_S"] = 0.0
 ck("STREAM_RTC_KEY_S=0 + STREAM_TCP_KEY_S=0 → tắt (1 giây)", ss()._iframe(60, 3000, 30) == 1.0)
 ck("phiên giả không có want_rtc (test cũ) → SCR_KEY_S", gk["key_base_s"](types.SimpleNamespace()) == 1.0)
 ck("mất gói / bỏ khung vẫn xin khung IDR ngay (PLI · _dropx)",
-   "if self._kcmd(): self._cbv_key(force=True); return" in method("Session", "_rtc_pli") and "if self._kcmd(): self._cbv_key()" in method("Session", "_dropx"))
+   "if now - float(self._kq_t or 0.0) >= RTC_PLI_GAP: self._cbv_key(force=True)" in method("Session", "_rtc_pli") and "if self._kcmd(): self._cbv_key()" in method("Session", "_dropx"))
 
 print("3. Phát hành")
 cb = os.path.join(ROOT, "windows", "cbrtc.exe")

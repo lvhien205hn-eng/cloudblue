@@ -76,6 +76,7 @@ def pick(tree, names, g, fname="x.py"):
 print("1. bluestream — khung khoá thưa + key_base_s + trần _iframe")
 hub = types.SimpleNamespace(ready=True)
 gk = {"SCR_KEY_S": 1.0, "SCR_IFRAME": 1.0, "SCR_IFRAME_A9": 5.0, "LOW_KEY_KBPS": 450, "_CMD_SAID": {}, "RTC_HUB": hub,
+      "cmd_jar_ok": lambda s: False,     # 22/12d: máy chưa có bản cbsec lệnh K (thử ở test_2212e)
       "C": {}, "_float_conf": lambda k, d: float(gk["C"].get(k, d))}
 for nm in ("RTC_KEY_S", "RTC_KEY_S_PC", "TCP_KEY_S"):
     exec(compile(const_src(BSM, BSS, nm), nm, "exec"), gk)
