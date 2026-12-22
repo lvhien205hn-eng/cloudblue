@@ -1,0 +1,383 @@
+# -*- coding: utf-8 -*-
+"""22/12c · cbkeep — Tự mở lại app/game đang mở khi bị văng (sập hoặc bị giết ngầm), KHÔNG mở lại khi khách tự đóng.
+Kiểm:
+  (a) phonectl.CBKEEP_SH == realphone.CBKEEP_SH == nội dung windows/cbkeep.sh
+  (b) Chạy thật sh windows/cbkeep.sh (CBKEEP_TEST=1) với 11 tình huống sự kiện Android 9–15 (+ pause, clone user)
+  (c) cpapi.py và realphone/real_api.py hết `am kill-all` trong nhánh mở clone; REAL_SOFT_RESTART_SH vẫn còn; cdiag có ---KEEP
+  (d) phonectl TUNE có set_sync_disabled_for_tests + max_phantom_processes + settings_enable_monitor_phantom_procs + KEEP_UP_SH;
+      đường cmd_perms (grant_perms -> PERM_SH) có KEEP_UP_SH; realphone install_keep / remove_keep hoạt động
+  (e) Đủ chuỗi MUST của phonectl.py và cpapi.py trong windows/sua-tat-ca.py + cb-gen >= 2026122201
+Chạy: python .github/win-check/test_2212c_keepalive.py"""
+import ast
+import importlib.util
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OK = [0, 0]
+
+
+def ck(name, cond, extra=""):
+    OK[1] += 1
+    if cond:
+        OK[0] += 1
+        print("  ✓", name, flush=True)
+    else:
+        print("  ✗", name, "→", str(extra)[:1500], flush=True)
+
+
+def rd(*parts):
+    return open(os.path.join(ROOT, *parts), encoding="utf-8").read()
+
+
+def load_mod(name, *parts):
+    path = os.path.join(ROOT, *parts)
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def find_sh():
+    sh = shutil.which("sh")
+    if sh:
+        return sh
+    for cand in (r"C:\Program Files\Git\bin\sh.exe", r"C:\Program Files (x86)\Git\bin\sh.exe"):
+        if os.path.isfile(cand):
+            return cand
+    return None
+
+
+# Dùng HOME tạm sạch (không có CBKEEP=0) để nạp phonectl ổn định
+_tmp_home = tempfile.mkdtemp(prefix="cb_2212c_home_")
+_orig_blue = os.environ.get("BLUE_HOME")
+os.environ["BLUE_HOME"] = _tmp_home
+
+try:
+    SH_FILE = os.path.join(ROOT, "windows", "cbkeep.sh")
+    SH_SRC = rd("windows", "cbkeep.sh")
+    pc = load_mod("phonectl_2212c", "windows", "phonectl.py")
+    rp = load_mod("realphone_2212c", "windows", "realphone.py")
+    CP_SRC = rd("cpapi.py")
+    RA_SRC = rd("realphone", "real_api.py")
+    PC_SRC = rd("windows", "phonectl.py")
+    RP_SRC = rd("windows", "realphone.py")
+    SUA_SRC = rd("windows", "sua-tat-ca.py")
+
+    # ============================================================== (a) Đồng nhất CBKEEP_SH
+    print("a. Đồng nhất windows/cbkeep.sh · phonectl.CBKEEP_SH · realphone.CBKEEP_SH")
+    ck("windows/cbkeep.sh tồn tại và có CBKEEP_V=1", os.path.isfile(SH_FILE) and "CBKEEP_V=1" in SH_SRC)
+    ck("windows/cbkeep.sh dùng kết thúc dòng LF (không CRLF)", b"\r\n" not in open(SH_FILE, "rb").read())
+    ck("phonectl.CBKEEP_SH == nội dung windows/cbkeep.sh", pc.CBKEEP_SH == SH_SRC,
+       (len(pc.CBKEEP_SH), len(SH_SRC)))
+    ck("realphone.CBKEEP_SH == nội dung windows/cbkeep.sh", rp.CBKEEP_SH == SH_SRC,
+       (len(rp.CBKEEP_SH), len(SH_SRC)))
+    ck("cbkeep.sh thuần POSIX (không [[ ]], không local)",
+       "[[" not in SH_SRC and not re.search(r"(?m)^\s*local\s+", SH_SRC))
+
+    # ============================================================== (b) Chạy thật sh windows/cbkeep.sh
+    print("\nb. Chạy thật sh windows/cbkeep.sh (CBKEEP_TEST=1)")
+    SH = find_sh()
+    if not SH:
+        print("  BỎ QUA — máy không có sh / Git Bash")
+    else:
+        def run_case(events, pre_files=None):
+            d = tempfile.mkdtemp(prefix="cbkeep_t_")
+            try:
+                if pre_files:
+                    for fn, content in pre_files.items():
+                        open(os.path.join(d, fn), "w", encoding="utf-8", newline="\n").write(content)
+                env = dict(os.environ, CBKEEP_TEST="1", CBKEEP_DIR=d.replace("\\", "/"))
+                r = subprocess.run(
+                    [SH, SH_FILE.replace("\\", "/")],
+                    input="\n".join(events) + "\n",
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    env=env,
+                    timeout=30,
+                )
+                log_p = os.path.join(d, "cbkeep.log")
+                log_txt = open(log_p, encoding="utf-8").read() if os.path.isfile(log_p) else ""
+                return r.returncode, r.stdout.strip().splitlines(), r.stderr.strip(), log_txt
+            finally:
+                shutil.rmtree(d, ignore_errors=True)
+
+        # Kiểm cú pháp sh cho cbkeep.sh, TUNE, PERM_SH, KEEP_UP_SH, KEEP_OFF_SH, _KEEP_BOOT_SH
+        for lbl, script in (
+            ("windows/cbkeep.sh", SH_SRC),
+            ("phonectl.KEEP_UP_SH", pc.KEEP_UP_SH),
+            ("phonectl.KEEP_OFF_SH", pc.KEEP_OFF_SH),
+            ("phonectl.TUNE", pc.TUNE),
+            ("phonectl.PERM_SH", pc.PERM_SH),
+            ("realphone._KEEP_BOOT_SH", rp._KEEP_BOOT_SH),
+        ):
+            chk = subprocess.run([SH, "-n"], input=script, capture_output=True, text=True, encoding="utf-8", timeout=20)
+            ck(f"cú pháp POSIX sh hợp lệ: {lbl}", chk.returncode == 0, chk.stderr)
+
+        # 1. Màn game + am_crash + proc_died adj 0 -> RELAUNCH (lý do sap)
+        rc, out, err, lg = run_case([
+            "1766402530.100  1483  2304 I wm_set_resumed_activity: [0,vn.skw.s09/.Main,resumeTopActivity]",
+            "1766402531.300  1483  2304 I am_crash: [0,14312,vn.skw.s09,550026820,java.lang.RuntimeException,boom,Foo.java,12,0]",
+            "1766402531.369  1483  2304 I am_proc_died: [0,14312,vn.skw.s09,0,2]",
+        ])
+        ck("1. màn game + am_crash + proc_died adj 0 → RELAUNCH (sap)",
+           rc == 0 and out == ["RELAUNCH vn.skw.s09 0"] and "RELAUNCH vn.skw.s09 0 sap" in lg, (rc, out, err, lg))
+
+        # 2. Màn game + proc_died adj 0, không crash/kill/finish -> RELAUNCH (lý do chet-ngam)
+        rc, out, err, lg = run_case([
+            "1766402530.100  1483  2304 I wm_set_resumed_activity: [0,com.x.game/.Main,resumeTopActivity]",
+            "1766402532.000  1483  2304 I am_proc_died: [0,22222,com.x.game,0,2]",
+        ])
+        ck("2. màn game + proc_died adj 0 (không crash/kill/finish) → RELAUNCH (chet-ngam)",
+           rc == 0 and out == ["RELAUNCH com.x.game 0"] and "RELAUNCH com.x.game 0 chet-ngam" in lg, (rc, out, err, lg))
+
+        # 3. am_kill "remove task" + proc_died adj 905 -> SKIP
+        rc, out, err, lg = run_case([
+            "1766402531.300  1483  1319 I am_kill : [0,32362,com.rongkhoinguyen.game,905,remove task]",
+            "1766402531.500  1483  1319 I am_proc_died: [0,32362,com.rongkhoinguyen.game,905,19]",
+        ])
+        ck("3. am_kill 'remove task' + proc_died adj 905 → SKIP",
+           rc == 0 and len(out) == 1 and out[0].startswith("SKIP com.rongkhoinguyen.game "), (rc, out, err))
+
+        # 4. Màn game + am_kill "stop com.x.game due to from pid 123" + proc_died adj 0 -> SKIP
+        rc, out, err, lg = run_case([
+            "1766402530.100  1483  1319 I wm_set_resumed_activity: [0,com.x.game/.Main,resumeTopActivity]",
+            "1766402531.300  1483  1319 I am_kill : [0,11111,com.x.game,0,stop com.x.game due to from pid 123]",
+            "1766402531.400  1483  1319 I am_proc_died: [0,11111,com.x.game,0,2]",
+        ])
+        ck("4. màn game + am_kill 'stop ... from pid 123' + proc_died adj 0 → SKIP kill:...",
+           rc == 0 and out == ["SKIP com.x.game kill:stop com.x.game due to from pid 123"], (rc, out, err))
+
+        # 5. wm_finish_activity app-request + proc_died adj 0 -> SKIP tu-thoat
+        rc, out, err, lg = run_case([
+            "1766402530.100  1483  1319 I wm_set_resumed_activity: [0,com.x.game/.Main,resumeTopActivity]",
+            "1766402531.300  1483  1319 I wm_finish_activity: [0,229874515,79,com.x.game/.Main,app-request]",
+            "1766402531.500  1483  1319 I am_proc_died: [0,11111,com.x.game,0,2]",
+        ])
+        ck("5. wm_finish_activity app-request + proc_died adj 0 → SKIP tu-thoat",
+           rc == 0 and out == ["SKIP com.x.game tu-thoat"], (rc, out, err))
+
+        # 6. proc_died adj 905 không phải màn trên cùng -> SKIP nen
+        rc, out, err, lg = run_case([
+            "1766402530.100  1483  1319 I wm_set_resumed_activity: [0,com.other.app/.Main,resumeTopActivity]",
+            "1766402531.500  1483  1319 I am_proc_died: [0,44444,com.x.game,905,19]",
+        ])
+        ck("6. proc_died adj 905 không phải màn trên cùng → SKIP nen",
+           rc == 0 and out == ["SKIP com.x.game nen"], (rc, out, err))
+
+        # 7. Lần văng thứ 4 trong 600 s -> SKIP lap
+        rc, out, err, lg = run_case([
+            "1766402500.000  1483  1319 I wm_set_resumed_activity: [0,com.x.game/.Main,resumeTopActivity]",
+            "1766402510.000  1483  1319 I am_proc_died: [0,1001,com.x.game,0,2]",
+            "1766402610.000  1483  1319 I am_proc_died: [0,1002,com.x.game,0,2]",
+            "1766402710.000  1483  1319 I am_proc_died: [0,1003,com.x.game,0,2]",
+            "1766402810.000  1483  1319 I am_proc_died: [0,1004,com.x.game,0,2]",
+        ])
+        ck("7. lần văng thứ 4 trong 600 s → SKIP lap",
+           rc == 0 and out == [
+               "RELAUNCH com.x.game 0",
+               "RELAUNCH com.x.game 0",
+               "RELAUNCH com.x.game 0",
+               "SKIP com.x.game lap",
+           ], (rc, out, err))
+
+        # 8. Tiến trình phụ com.x.game:remote -> không RELAUNCH
+        rc, out, err, lg = run_case([
+            "1766402530.100  1483  1319 I wm_set_resumed_activity: [0,com.x.game/.Main,resumeTopActivity]",
+            "1766402531.500  1483  1319 I am_proc_died: [0,55555,com.x.game:remote,0,2]",
+        ])
+        ck("8. tiến trình phụ com.x.game:remote → không RELAUNCH",
+           rc == 0 and not any(x.startswith("RELAUNCH") for x in out), (rc, out, err))
+
+        # 9. com.android.systemui adj 0 -> không RELAUNCH
+        rc, out, err, lg = run_case([
+            "1766402531.500  1483  1319 I am_proc_died: [0,999,com.android.systemui,0,0]",
+        ])
+        ck("9. com.android.systemui adj 0 → không RELAUNCH",
+           rc == 0 and not any(x.startswith("RELAUNCH") for x in out), (rc, out, err))
+
+        # 10. Có .cbkeep_off -> không RELAUNCH
+        rc, out, err, lg = run_case([
+            "1766402530.100  1483  1319 I wm_set_resumed_activity: [0,com.x.game/.Main,resumeTopActivity]",
+            "1766402531.500  1483  1319 I am_proc_died: [0,66666,com.x.game,0,2]",
+        ], pre_files={".cbkeep_off": "1\n"})
+        ck("10. có .cbkeep_off → không RELAUNCH",
+           rc == 0 and not any(x.startswith("RELAUNCH") for x in out), (rc, out, err))
+
+        # 11. Dạng Android 9 (3 trường) + đúng gói màn trên cùng -> RELAUNCH
+        rc, out, err, lg = run_case([
+            "1766402530.100  1483  1319 I am_set_resumed_activity: [0,com.old.game/.Main,resumeTopActivity]",
+            "1766402531.500  1483  1319 I am_proc_died: [0,77777,com.old.game]",
+        ])
+        ck("11. Android 9 (3 trường) + đúng gói màn trên cùng → RELAUNCH",
+           rc == 0 and out == ["RELAUNCH com.old.game 0"], (rc, out, err))
+
+        # Thêm: .cbkeep_pause trong 120 s -> SKIP pause · clone user 10 -> RELAUNCH user 10
+        rc, out, err, lg = run_case([
+            "1766402531.500  1483  1319 I am_proc_died: [0,88888,com.x.game,0,2]",
+        ], pre_files={".cbkeep_pause": "1766402500\n"})
+        ck("bổ sung: .cbkeep_pause < 120 s → SKIP pause",
+           rc == 0 and out == ["SKIP com.x.game pause"], (rc, out, err))
+
+        rc, out, err, lg = run_case([
+            "1766402530.100  1483  1319 I wm_set_resumed_activity: [10,com.x.game/.Main,resumeTopActivity]",
+            "1766402531.500  1483  1319 I am_proc_died: [10,99999,com.x.game,0,2]",
+        ])
+        ck("bổ sung: hồ sơ clone user 10 → RELAUNCH com.x.game 10",
+           rc == 0 and out == ["RELAUNCH com.x.game 10"], (rc, out, err))
+
+        # 22/12 Tech Lead: văng Java — Android đã đưa màn chính lên + đẩy oomAdj lên 900 trước khi tiến trình chết hẳn → vẫn mở lại
+        rc, out, err, lg = run_case([
+            "1766402530.000  1483  1319 I wm_set_resumed_activity: [0,com.x.game/.Main,resumeTopActivity]",
+            "1766402531.300  1483  2304 I am_crash: [0,14312,com.x.game,550026820,java.lang.NullPointerException,npe,Foo.java,12,0]",
+            "1766402531.320  1483  1319 I wm_finish_activity: [0,1234,55,com.x.game/.Main,crashed]",
+            "1766402531.350  1483  1319 I wm_set_resumed_activity: [0,app.lawnchair/.LawnchairLauncher,finish-top]",
+            "1766402531.900  1483  1319 I am_proc_died: [0,14312,com.x.game,900,16]",
+        ])
+        ck("22/12: sập lúc đang mở (am_crash khi game ở màn trên cùng) dù proc_died adj 900 → RELAUNCH (sap)",
+           rc == 0 and out == ["RELAUNCH com.x.game 0"] and "RELAUNCH com.x.game 0 sap" in lg, (rc, out, err, lg))
+        # sập NGẦM (game không ở màn trên cùng, vd Roblox WorkManager chạy nền) → không mở lại
+        rc, out, err, lg = run_case([
+            "1766402530.000  1483  1319 I wm_set_resumed_activity: [0,app.lawnchair/.LawnchairLauncher,resumeTopActivity]",
+            "1766402531.300  1483  2304 I am_crash: [0,14312,com.roblox.client,550026820,native crash,SIGSEGV,unknown,0,0]",
+            "1766402531.900  1483  1319 I am_proc_died: [0,14312,com.roblox.client,905,19]",
+        ])
+        ck("22/12: sập ngầm (không ở màn trên cùng) + adj 905 → SKIP nen",
+           rc == 0 and out == ["SKIP com.roblox.client nen"], (rc, out, err))
+        # adj âm = tiến trình hệ thống thường trú (Android tự bật lại) → không mở lại, kể cả gói lạ
+        rc, out, err, lg = run_case([
+            "1766402531.500  1483  1319 I am_proc_died: [0,1500,com.vendor.persist,-800,0]",
+            "1766402531.600  1483  1319 I am_proc_died: [0,1501,com.samsung.android.providers.context,0,2]",
+        ])
+        ck("22/12: adj âm (hệ thống thường trú) + gói com.samsung.* → không RELAUNCH",
+           rc == 0 and not any(x.startswith("RELAUNCH") for x in out), (rc, out, err))
+        # adj 905 nhưng sự kiện màn trên cùng (RES_PKG) vẫn là game (mất sự kiện về màn chính) → tin oomAdj, không mở lại
+        rc, out, err, lg = run_case([
+            "1766402530.000  1483  1319 I wm_set_resumed_activity: [0,com.x.game/.Main,resumeTopActivity]",
+            "1766402531.900  1483  1319 I am_proc_died: [0,14312,com.x.game,905,19]",
+        ])
+        ck("22/12: có oomAdj 905 → tin oomAdj (chạy nền) dù RES_PKG = game → SKIP nen",
+           rc == 0 and out == ["SKIP com.x.game nen"], (rc, out, err))
+
+    # ============================================================== (c) cpapi.py & real_api.py
+    print("\nc. cpapi.py & realphone/real_api.py — bỏ am kill-all mở clone + giữ REAL_SOFT_RESTART_SH + cdiag ---KEEP")
+    for label, src in (("cpapi.py", CP_SRC), ("realphone/real_api.py", RA_SRC)):
+        i0 = src.find('if act == "clone":')
+        i1 = src.find('if act == "home":', i0)
+        cl = src[i0:i1]
+        o0 = cl.find('if b.get("open"):')
+        o1 = cl.find("memu_cap = None", o0)
+        op = cl[o0:o1]
+        ck(f"{label}: nhánh mở clone KHÔNG còn am kill-all",
+           len(op) > 800 and "am kill-all" not in op and "need_close" in op and "close_main" in op)
+        c0 = src.find('if act == "cdiag"')
+        c1 = src.find('if act == "clog"', c0)
+        cd = src[c0:c1]
+        ck(f"{label}: cdiag có ---KEEP (cbkeep.log + .cbkeep.pid) trước ---LOG",
+           "echo ---KEEP; tail -n 40 /data/local/tmp/cbkeep.log" in cd
+           and ".cbkeep.pid" in cd
+           and cd.find("echo ---KEEP;") < cd.find("echo ---LOG;"))
+
+    sr0 = RA_SRC.find("REAL_SOFT_RESTART_SH = (")
+    sr1 = RA_SRC.find("\n)", sr0)
+    ck("realphone/real_api.py: REAL_SOFT_RESTART_SH vẫn còn am kill-all",
+       sr0 > 0 and sr1 > sr0 and "am kill-all" in RA_SRC[sr0:sr1])
+
+    # ============================================================== (d) phonectl TUNE / cmd_perms + realphone install_keep
+    print("\nd. phonectl TUNE + cmd_perms + realphone install_keep / remove_keep")
+    ck("phonectl.TUNE có set_sync_disabled_for_tests persistent + max_phantom_processes 2147483647 + settings_enable_monitor_phantom_procs false",
+       "device_config set_sync_disabled_for_tests persistent" in pc.TUNE
+       and "device_config put activity_manager max_phantom_processes 2147483647" in pc.TUNE
+       and "settings put global settings_enable_monitor_phantom_procs false" in pc.TUNE)
+    ck("phonectl.TUNE chứa KEEP_UP_SH ở cuối", pc.KEEP_UP_SH in pc.TUNE and pc.TUNE.endswith(pc.KEEP_UP_SH))
+    ck("phonectl.PERM_SH chứa KEEP_UP_SH ở cuối", pc.KEEP_UP_SH in pc.PERM_SH and pc.PERM_SH.endswith(pc.KEEP_UP_SH))
+    p0 = PC_SRC.find("def cmd_perms(")
+    p1 = PC_SRC.find("\ndef ", p0 + 10)
+    g0 = PC_SRC.find("def grant_perms(")
+    g1 = PC_SRC.find("\ndef ", g0 + 10)
+    ck("đường cmd_perms → grant_perms dùng PERM_SH (1 lệnh adb duy nhất)",
+       "grant_perms(" in PC_SRC[p0:p1] and "PERM_SH" in PC_SRC[g0:g1])
+    ck("CBKEEP=0 hỗ trợ tắt toàn máy chủ (KEEP_OFF_SH có touch .cbkeep_off + kill)",
+       'CONF.get("CBKEEP"' in PC_SRC and ".cbkeep_off" in pc.KEEP_OFF_SH and "kill " in pc.KEEP_OFF_SH)
+    ck("22/12: CBKEEP=0 ghi dấu 'srv' (đặt tay thì giữ) · bật lại CBKEEP=1 gỡ dấu 'srv' TRƯỚC khi kiểm .cbkeep_off",
+       "|| echo srv > /data/local/tmp/.cbkeep_off" in pc.KEEP_OFF_SH
+       and '= srv ] && rm -f /data/local/tmp/.cbkeep_off' in pc.KEEP_UP_SH
+       and pc.KEEP_UP_SH.index("= srv ]") < pc.KEEP_UP_SH.index("if [ ! -f /data/local/tmp/.cbkeep_off ]"))
+
+    # Kiểm realphone.Dev.install_keep & remove_keep trên thiết bị giả
+    cmds = []
+    def fake_sh(cmd, timeout=30):
+        cmds.append(cmd)
+        if "id -u" in cmd or "su -c id" in cmd:
+            return 0, "uid=0(root)"
+        if "echo KW_OK" in cmd:
+            return 0, "KW_OK"
+        if "echo KR_OK" in cmd:
+            return 0, "KR_OK"
+        return 0, ""
+
+    dev = rp.Dev(fake_sh, install=None, model="SM-G973F", log=lambda *a: None)
+    ok_ik = dev.install_keep()
+    ok_rk = dev.remove_keep()
+    ck("realphone.install_keep ghi /data/local/tmp/cbkeep.sh + /data/adb/service.d/cbkeep.sh và bật bằng setsid",
+       ok_ik is True
+       and any("/data/local/tmp/cbkeep.sh.new" in c and "/data/adb/service.d/cbkeep.sh.new" in c for c in cmds)
+       and any("setsid sh /data/local/tmp/cbkeep.sh" in c for c in cmds), cmds)
+    ck("realphone.remove_keep dừng tiến trình + xoá script và service.d",
+       ok_rk is True and any("rm -f /data/local/tmp/.cbkeep.pid /data/local/tmp/cbkeep.sh /data/adb/service.d/cbkeep.sh" in c for c in cmds))
+    ck("realphone gọi install_keep cùng các chỗ gọi install_guard",
+       RP_SRC.count("self.install_keep()") >= 2)
+    # 22/12 Tech Lead: dừng CẢ NHÓM tiến trình (setsid → pgid = pid): sh + logcat + vòng đọc — không để vòng đọc cũ mồ côi mở app 2 lần
+    ck("dừng cbkeep cũ bằng kill cả nhóm (kill -15 -pid) ở KEEP_UP_SH / KEEP_OFF_SH / install_keep / remove_keep",
+       'kill -15 -\"$_kp\"' in pc.KEEP_UP_SH and 'kill -15 -\"$_kp\"' in pc.KEEP_OFF_SH
+       and sum('kill -15 -\"$p\"' in c for c in cmds) == 2, cmds)
+    # install_guard (vòng canh 10 phút của cloudphoned / real_daemon / realtools) kèm install_keep; remove_guard kèm remove_keep
+    seq = []
+    class _D(rp.Dev):
+        def _install_guard(self, *a, **k): seq.append("guard"); return True
+        def install_keep(self): seq.append("keep"); return True
+        def remove_keep(self): seq.append("rmkeep"); return True
+    d2 = _D(fake_sh, install=None, model="SM-G973F", log=lambda *a: None)
+    ok_g = d2.install_guard()
+    d2.remove_guard()
+    ck("install_guard → cbguard rồi cbkeep; remove_guard → gỡ cbkeep trước",
+       ok_g is True and seq[:2] == ["guard", "keep"] and "rmkeep" in seq, seq)
+
+    # ============================================================== (e) MUST & cb-gen
+    print("\ne. Chuỗi MUST (windows/sua-tat-ca.py) & cb-gen")
+    must_ns = {}
+    for node in ast.parse(SUA_SRC).body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "MUST" for t in node.targets):
+            exec(compile(ast.Module(body=[node], type_ignores=[]), "sua-tat-ca.py", "exec"), must_ns)
+            break
+    MUST = must_ns["MUST"]
+    miss_pc = [m for m in MUST["phonectl.py"] if m not in PC_SRC]
+    miss_cp = [m for m in MUST["cpapi.py"] if m not in CP_SRC]
+    ck("đủ mọi chuỗi MUST của phonectl.py", not miss_pc, miss_pc)
+    ck("đủ mọi chuỗi MUST của cpapi.py", not miss_cp, miss_cp)
+
+    gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
+    ck("cb-gen >= 2026122201 cho cả 4 file Python",
+       all(gen(s) >= 2026122201 for s in (PC_SRC, CP_SRC, RA_SRC, RP_SRC)),
+       [gen(s) for s in (PC_SRC, CP_SRC, RA_SRC, RP_SRC)])
+
+finally:
+    if _orig_blue is None:
+        os.environ.pop("BLUE_HOME", None)
+    else:
+        os.environ["BLUE_HOME"] = _orig_blue
+    shutil.rmtree(_tmp_home, ignore_errors=True)
+
+print(f"\n{OK[0]}/{OK[1]} đạt")
+sys.exit(0 if OK[0] == OK[1] else 1)

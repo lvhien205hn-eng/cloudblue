@@ -63,8 +63,8 @@ if os.name == "nt" and os.path.isfile(cb_path):
     ck("cbrtc.exe -version báo 14.12b+", r.returncode == 0 and ("14.12b" in r.stdout or "14.12c" in r.stdout), r.stdout + r.stderr)
 
 print("2. bluestream 14/12b+ — nhảy bitrate ngay khi vào UDP · RTC_PD · chống vòng xoáy PLI · thoát sớm giữ trần")
-ck("RTC_PD ≤ [10, 50] · RTC_ON_BOOST_CELL ≥ 3500 · RTC_ON_BOOST_WIFI ≥ 4800",
-   bs.RTC_PD in ([10, 50], [10, 35]) and bs.RTC_ON_BOOST_CELL >= 3500 and bs.RTC_ON_BOOST_WIFI >= 4800,
+ck("RTC_PD 4G/5G = [10, 100] (22/12a: trần 50 quá thấp → giật, đo thật S25U) · RTC_ON_BOOST_CELL ≥ 3500 · RTC_ON_BOOST_WIFI ≥ 4800",
+   bs.RTC_PD == [10, 100] and bs.RTC_ON_BOOST_CELL >= 3500 and bs.RTC_ON_BOOST_WIFI >= 4800,
    (bs.RTC_PD, bs.RTC_ON_BOOST_CELL, bs.RTC_ON_BOOST_WIFI))
 
 # Test boost on UDP t="on" for 4G/5G and Wi-Fi
@@ -166,7 +166,7 @@ if node:
     ck(f"parse JS của play.html web-3.61 qua node --check ({len(scripts)} khối)", not bad, bad)
 
 print("4. sua-tat-ca VER 14/12b + guard")
-ck("sua-tat-ca VER == '14/12b+'", sua.VER in ("14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g"), sua.VER)
+ck("sua-tat-ca VER == '14/12b+'", sua.VER in ("14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a"), sua.VER)
 r_g = subprocess.run([sys.executable, os.path.join(ROOT, ".github", "guard", "check.py")], capture_output=True, text=True, timeout=30)
 ck(".github/guard/check.py đạt 0 lỗi", r_g.returncode == 0, r_g.stdout + r_g.stderr)
 
