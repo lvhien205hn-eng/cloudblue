@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122209 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122210 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        22/12j — 🧹 dọn bản nhận đơn thừa CHẠY ĐƯỢC trên máy chủ quá tải: win7 22/12 lượt 22/12i đếm được 5 bản mà lệnh đọc cha / con
+#                 quá 60 giây → « lượt sau dọn ». Nay chỉ hỏi WMI tiến trình python (lọc WQL) + hỏi riêng từng cha, gộp luôn kiểm « đang tạo
+#                 máy » vào cùng 1 lần đọc, chờ tới 120 giây + thử lại 1 lần (chỉ khi > 1 bản). Hỏi cha lỗi → không đoán (không tắt gì).
 #        22/12i — 🧹 DỌN BẢN NHẬN ĐƠN THỪA: win7 22/12 có 5 bản cloudphoned cùng chạy (lượt cập nhật cũ tự bật thêm lúc PowerShell quá giờ —
 #                 xem 22/12h). cloudphoned không giữ cổng nên bản thừa không tự thoát: bản nào cũng nhận đơn + chạy lệnh phonectl / adb riêng →
 #                 máy chủ càng quá tải (lệnh phonectl treo quá 5 phút). Bước kiểm thấy > 1 bản → tắt bản thừa, GIỮ bản do bảng CloudBlue quản
@@ -463,7 +466,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "22/12i"
+VER = "22/12j"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -1509,20 +1512,28 @@ def priv_fix():
     return []
 
 PANEL_RX = re.compile(r"(?i)panel\.pyw?\b|bluerobloxserver\.exe")     # 22/12i: cha là bảng CloudBlue (panel.py / BlueRobloxServer.exe)
+DEDUPE_PS_S = 120                                  # 22/12j: dọn bản thừa chờ PowerShell tới 120 giây (chỉ chạy khi > 1 bản — hiếm)
 
-def svc_tree(rx):
+SVC_TREE_PS = ("try { $py = @(Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" -ErrorAction Stop) } catch { exit 3 }; "
+               "@BUSY@"
+               "$py | Where-Object { $_.CommandLine -match '@RX@' } | ForEach-Object { "
+               "$pp = $null; try { $pp = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $_.ParentProcessId) -ErrorAction Stop } catch { exit 4 }; "
+               "$pc = if ($pp -and $pp.CreationDate -le $_.CreationDate) { [string]$pp.Name + ' ' + [string]$pp.CommandLine } else { '' }; "
+               "'{0}|{1}|{2}|{3}' -f $_.ProcessId, [int]((Get-Date) - $_.CreationDate).TotalSeconds, $_.ParentProcessId, ($pc -replace '[\\r\\n|]', ' ') }; "
+               "'CB_PS_OK'")
+SVC_TREE_BUSY = "$py | Where-Object { $_.CommandLine -match '@BRX@' } | ForEach-Object { 'BUSY ' + $_.ProcessId }; "
+
+def svc_tree(rx, busy_rx=None, t=60):
     """22/12i · [(pid, tuổi giây, pid cha, tên + dòng lệnh của cha)] các python* khớp rx · None = không đọc được (PowerShell quá giờ / lỗi).
-       Cha chỉ tính khi cha bật TRƯỚC con (pid cha bị tái dùng → coi như không có cha)."""
-    out = ps("try { $all = @(Get-CimInstance Win32_Process -ErrorAction Stop) } catch { exit 3 }; "
-             "$by = @{}; foreach ($p in $all) { $by[[int]$p.ProcessId] = $p }; "
-             "$all | Where-Object { $_.Name -like 'python*' -and $_.CommandLine -match '%s' } | ForEach-Object { "
-             "$pp = $by[[int]$_.ParentProcessId]; "
-             "$pc = if ($pp -and $pp.CreationDate -le $_.CreationDate) { [string]$pp.Name + ' ' + [string]$pp.CommandLine } else { '' }; "
-             "'{0}|{1}|{2}|{3}' -f $_.ProcessId, [int]((Get-Date) - $_.CreationDate).TotalSeconds, $_.ParentProcessId, ($pc -replace '[\\r\\n|]', ' ') }; "
-             "'CB_PS_OK'" % rx.replace("'", "''"), 60)
+       Cha chỉ tính khi cha bật TRƯỚC con (pid cha bị tái dùng → coi như không có cha); hỏi cha lỗi → None (KHÔNG coi là mồ côi).
+       22/12j · win7 22/12 quá tải: đọc toàn bộ tiến trình quá 60 giây → chỉ hỏi WMI tiến trình python (lọc WQL) + hỏi riêng từng cha;
+       busy_rx → thêm .busy = [pid…] khớp busy_rx (lệnh tạo / nâng máy) trong CÙNG 1 lần đọc."""
+    sc = SVC_TREE_PS.replace("@BUSY@", SVC_TREE_BUSY.replace("@BRX@", busy_rx.replace("'", "''")) if busy_rx else "").replace("@RX@", rx.replace("'", "''"))
+    out = ps(sc, t)
     if "CB_PS_OK" not in out: return None
-    res = []
+    res = _Procs(); res.busy = []
     for ln in out.splitlines():
+        if ln.startswith("BUSY ") and ln[5:].strip().isdigit(): res.busy.append(int(ln[5:].strip())); continue
         q = ln.split("|", 3)
         if len(q) == 4 and q[0].strip().isdigit() and q[1].strip().lstrip("-").isdigit() and int(q[0]) != os.getpid():
             res.append((int(q[0]), int(q[1]), int(q[2]) if q[2].strip().isdigit() else 0, q[3].strip()))
@@ -1534,12 +1545,12 @@ def dedupe_cloudphoned():
        (lệnh phonectl treo quá 5 phút). Tắt bản THỪA, giữ bản do bảng CloudBlue quản (cha là bảng → bảng không bị kích bật lại, không mất
        nhịp báo); không bản nào do bảng quản → giữ bản mới nhất. Từ 2 bản do bảng quản trở lên (nhiều bảng cùng mở) → KHÔNG tự tắt (các
        bảng sẽ bật lại lẫn nhau), chỉ báo. Đang tạo / nâng máy khách (hoặc không đọc được) → không tắt gì, lượt sau dọn. Trả câu báo ("" = không có gì làm)."""
-    rows = svc_tree(SVC_RX["cloudphoned"])
+    rows = svc_tree(SVC_RX["cloudphoned"], CREATE_RX, DEDUPE_PS_S)
+    if rows is None: rows = svc_tree(SVC_RX["cloudphoned"], CREATE_RX, DEDUPE_PS_S)     # 22/12j: máy chủ quá tải → thử lại 1 lần
     if rows is None: return "? không đọc được danh sách tiến trình (máy chủ quá tải) — chưa dọn bản thừa, lượt sau dọn"
     if len(rows) <= 1: return ""
-    cr = procs(CREATE_RX)                                   # đang tạo / nâng máy khách (hoặc không đọc được) → KHÔNG tắt bản nào, lượt sau dọn
-    if cr or procs_unknown(cr):
-        return ("⚠ đang tạo / nâng máy khách" if cr else "? không đọc được lệnh tạo máy (máy chủ quá tải)") + " — chưa dọn bản nhận đơn thừa, lượt sau dọn"
+    if getattr(rows, "busy", None):                         # đang tạo / nâng máy khách → KHÔNG tắt bản nào (bản thừa có thể đang giữ đơn đó), lượt sau dọn
+        return "⚠ đang tạo / nâng máy khách — chưa dọn bản nhận đơn thừa, lượt sau dọn"
     managed = [r for r in rows if PANEL_RX.search(r[3])]
     if len(managed) >= 2:
         return (f"⚠ {len(managed)} bản nhận đơn do {len(managed)} bảng CloudBlue cùng quản — KHÔNG tự tắt (các bảng sẽ bật lại lẫn nhau): "
@@ -1547,7 +1558,7 @@ def dedupe_cloudphoned():
     keep = managed[0] if managed else min(rows, key=lambda r: r[1])
     extra = [r for r in rows if r[0] != keep[0]]
     for pid, _, _, _ in extra: kill(pid)
-    left = svc_tree(SVC_RX["cloudphoned"])
+    left = svc_tree(SVC_RX["cloudphoned"], None, DEDUPE_PS_S)
     still = [r[0] for r in (left or []) if r[0] in {x[0] for x in extra}]
     return (f"{'⚠' if still else '✓'} đã tắt {len(extra) - len(still)}/{len(extra)} bản nhận đơn thừa (pid {', '.join(str(r[0]) for r in extra)}) — "
             f"giữ pid {keep[0]} ({'do bảng CloudBlue quản' if managed else 'mới nhất, bảng không quản bản nào'})"
