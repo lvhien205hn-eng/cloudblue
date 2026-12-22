@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122300 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -5672,19 +5672,55 @@ def cmd_waitboot(a):
     print("Android đã khởi động xong." if ok else "Chưa kết nối được, sẽ tự thử lại."); sys.exit(0 if ok else 5)
 
 def cmd_renew(a):
-    st, p = _need(a.name)
-    base = max(parse_dt(p["expires"]), now())
-    if getattr(a, "base", ""):                               # hạn trên web muộn hơn hạn ghi trong máy chủ → cộng từ hạn trên web (khách không thiệt)
-        try: base = max(base, parse_dt(a.base))
-        except Exception: pass
-    base = base + datetime.timedelta(days=a.days)
-    st = load(); q = rec(a.name, st)                          # ghi vào đúng bản trạng thái vừa đọc (không ghi đè thay đổi khác)
-    if not q: print("Không có máy tên này."); sys.exit(1)
-    q["expires"] = base.isoformat(); save(st); p["expires"] = q["expires"]
-    if parse_dt(rec(a.name)["expires"]) != base: print("❌ Chưa ghi được hạn mới vào phones.json."); sys.exit(3)
-    if not is_running(a.name, p) and not _asleep(q): start_phone(p); wait_boot(a.name, p["port"], apps=False)   # máy đang ngủ: để ngủ tiếp (khách mở là bật)
+    # 23/12a: GHI HẠN MỚI TRƯỚC — không hỏi giả lập. Bản cũ gọi _need() → IDX() → listvms (khoá memuc, chờ tới ~6 phút) RỒI MỚI ghi:
+    # MuMu treo / lệnh khác giữ khoá memuc lâu (máy chủ quá tải 22/12: rootfix --all giữ khoá 46 phút, MuMuNxMain không trả lời) → lệnh
+    # gia hạn chết trước khi ghi → web giữ « chờ cộng N ngày » hơn 1 ngày, cloudphoned cứ 15 giây chạy lại (khách đã trả tiền mà hạn
+    # trên web không đổi). Giờ: đọc phones.json → ghi hạn → in RENEW_OK → rồi mới CỐ bật lại máy đang tắt (lỗi / treo ở bước này
+    # không làm hỏng việc gia hạn: cloudphoned đo bằng hạn trong file, lần sau thấy đã cộng thì chỉ ghi lên web, không cộng 2 lần).
+    # Khoá riêng từng máy + so với hạn web (--base): 2 bản cloudphoned cùng gia hạn 1 máy → bản sau thấy hạn đã gồm lần này → KHÔNG cộng 2 lần.
+    try: lk = _Lock("renew_" + re.sub(r"[^\w.-]", "_", str(a.name)), wait=90); lk.__enter__()
+    except RuntimeError: print("❌ Đang có lệnh gia hạn khác cho máy này — thử lại sau."); sys.exit(3)
+    try:
+        st = load(); q = rec(a.name, st)
+        if not q: print("Không có máy tên này."); sys.exit(1)
+        cur = parse_dt(q["expires"]); wb = None
+        if getattr(a, "base", ""):                           # hạn trên web muộn hơn hạn ghi trong máy chủ → cộng từ hạn trên web (khách không thiệt)
+            try: wb = parse_dt(a.base)
+            except Exception: wb = None
+        add = datetime.timedelta(days=a.days)
+        if wb is not None and cur >= wb + add - datetime.timedelta(minutes=5):
+            base = cur                                       # hạn trong máy chủ ĐÃ gồm lần gia hạn này (lệnh trước / bản cloudphoned khác) → không cộng lại
+            print(f"   (hạn trong máy chủ đã gồm lần gia hạn +{a.days} ngày này — không cộng lần 2)", flush=True)
+        else:
+            base = max(cur, now(), wb or cur) + add
+            q["expires"] = base.isoformat(); save(st)
+            if parse_dt(rec(a.name)["expires"]) != base: print("❌ Chưa ghi được hạn mới vào phones.json."); sys.exit(3)
+    finally: lk.__exit__()
     print(f"🔄 '{a.name}' gia hạn +{a.days} ngày → hết hạn {fmt(base)}")
-    print("RENEW_OK " + base.isoformat())
+    print("RENEW_OK " + base.isoformat(), flush=True)
+    renew_boot(a.name, q)
+
+def renew_boot(name, q):
+    """23/12a · SAU khi đã ghi hạn mới: máy đang tắt (vd tạm dừng lúc hết hạn) mà không ngủ → bật lại. Máy đang ngủ: để ngủ tiếp (khách
+       mở là bật). Giả lập không trả lời / bật lỗi → gỡ dấu « cố ý tắt » (hold) để lượt tự bật máy mỗi phút bật lại khi giả lập trả lời,
+       KHÔNG làm hỏng lệnh gia hạn (hạn đã nằm trong phones.json)."""
+    if _asleep(q): return "ngu"
+    p = dict(q); why = ""
+    try:
+        if IDX(p) is None: why = "chưa thấy máy trong giả lập / giả lập chưa trả lời"
+        elif is_running(name, p): return "dangchay"
+        else:
+            r = start_phone(p)
+            if r is not None and not _start_failed(r):
+                wait_boot(name, p["port"], apps=False); return "dabat"
+            why = "giả lập chưa bật được máy" + (": " + (((r.stdout or "") + (r.stderr or "")).strip().splitlines() or ["?"])[-1][:160] if r is not None else "")
+    except Exception as e:
+        why = f"{type(e).__name__}: {str(e)[:160]}"
+    if q.get("hold"):
+        try: set_hold(name, False)
+        except Exception: pass
+    print(f"   (hạn mới ĐÃ ghi; {why} — lượt tự bật máy mỗi phút sẽ bật lại)", flush=True)
+    return "loi"
 
 def cmd_resize(a):
     st, p = _need(a.name)
