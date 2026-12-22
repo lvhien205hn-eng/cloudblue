@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122300 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -5675,8 +5675,8 @@ def cmd_renew(a):
     # 23/12a: GHI HẠN MỚI TRƯỚC — không hỏi giả lập. Bản cũ gọi _need() → IDX() → listvms (khoá memuc, chờ tới ~6 phút) RỒI MỚI ghi:
     # MuMu treo / lệnh khác giữ khoá memuc lâu (máy chủ quá tải 22/12: rootfix --all giữ khoá 46 phút, MuMuNxMain không trả lời) → lệnh
     # gia hạn chết trước khi ghi → web giữ « chờ cộng N ngày » hơn 1 ngày, cloudphoned cứ 15 giây chạy lại (khách đã trả tiền mà hạn
-    # trên web không đổi). Giờ: đọc phones.json → ghi hạn → in RENEW_OK → rồi mới CỐ bật lại máy đang tắt (lỗi / treo ở bước này
-    # không làm hỏng việc gia hạn: cloudphoned đo bằng hạn trong file, lần sau thấy đã cộng thì chỉ ghi lên web, không cộng 2 lần).
+    # trên web không đổi). Giờ: đọc phones.json → ghi hạn → in RENEW_OK → gỡ dấu tạm dừng (renew_boot, KHÔNG hỏi giả lập — 23/12b) →
+    # xong ngay; bật lại máy do lượt tự bật mỗi phút lo. cloudphoned đo bằng hạn trong file, thấy đã cộng thì chỉ ghi lên web, không cộng 2 lần.
     # Khoá riêng từng máy + so với hạn web (--base): 2 bản cloudphoned cùng gia hạn 1 máy → bản sau thấy hạn đã gồm lần này → KHÔNG cộng 2 lần.
     try: lk = _Lock("renew_" + re.sub(r"[^\w.-]", "_", str(a.name)), wait=90); lk.__enter__()
     except RuntimeError: print("❌ Đang có lệnh gia hạn khác cho máy này — thử lại sau."); sys.exit(3)
@@ -5701,26 +5701,18 @@ def cmd_renew(a):
     renew_boot(a.name, q)
 
 def renew_boot(name, q):
-    """23/12a · SAU khi đã ghi hạn mới: máy đang tắt (vd tạm dừng lúc hết hạn) mà không ngủ → bật lại. Máy đang ngủ: để ngủ tiếp (khách
-       mở là bật). Giả lập không trả lời / bật lỗi → gỡ dấu « cố ý tắt » (hold) để lượt tự bật máy mỗi phút bật lại khi giả lập trả lời,
-       KHÔNG làm hỏng lệnh gia hạn (hạn đã nằm trong phones.json)."""
+    """23/12a·b · SAU khi đã ghi hạn mới — KHÔNG hỏi giả lập (23/12a còn hỏi: giả lập treo / khoá memuc bị giữ → lệnh gia hạn treo thêm vài
+       phút, cloudphoned chỉ báo hạn mới lên web khi lệnh xong → khách vẫn thấy « chờ gia hạn »). Máy đang ngủ → để ngủ (khách mở là bật).
+       Máy bị giữ tắt (tạm dừng lúc hết hạn) → gỡ dấu giữ → lượt tự bật máy (bootall, bảng gọi mỗi phút) bật lại như mọi máy còn hạn.
+       Máy đang chạy / tắt ngoài ý muốn → không làm gì (bootall cũng tự bật máy còn hạn đang tắt)."""
     if _asleep(q): return "ngu"
-    p = dict(q); why = ""
-    try:
-        if IDX(p) is None: why = "chưa thấy máy trong giả lập / giả lập chưa trả lời"
-        elif is_running(name, p): return "dangchay"
-        else:
-            r = start_phone(p)
-            if r is not None and not _start_failed(r):
-                wait_boot(name, p["port"], apps=False); return "dabat"
-            why = "giả lập chưa bật được máy" + (": " + (((r.stdout or "") + (r.stderr or "")).strip().splitlines() or ["?"])[-1][:160] if r is not None else "")
+    if not q.get("hold"): return "khonggiu"
+    try: set_hold(name, False)
     except Exception as e:
-        why = f"{type(e).__name__}: {str(e)[:160]}"
-    if q.get("hold"):
-        try: set_hold(name, False)
-        except Exception: pass
-    print(f"   (hạn mới ĐÃ ghi; {why} — lượt tự bật máy mỗi phút sẽ bật lại)", flush=True)
-    return "loi"
+        print(f"   (hạn mới ĐÃ ghi; chưa gỡ được dấu tạm dừng: {type(e).__name__}: {str(e)[:160]} — lần gia hạn / bật tay sau sẽ gỡ)", flush=True)
+        return "loi"
+    print("   (gỡ dấu tạm dừng → lượt tự bật máy mỗi phút sẽ bật lại máy này)", flush=True)
+    return "gohold"
 
 def cmd_resize(a):
     st, p = _need(a.name)
