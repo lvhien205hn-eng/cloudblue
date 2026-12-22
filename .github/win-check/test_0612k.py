@@ -197,7 +197,7 @@ ck("… máy chủ gửi đều (quãng nghỉ cuối cách > 4,5 giây) mà v�
 o = sess(); L3.clear()
 for i in range(3): tickf(o, 1000.0 + i, 0.0)
 ck("… chưa có quãng nghỉ nào (t_sgap = 0) → tính như cũ", o.kbps_cur == 4500, (o.kbps_cur, L3))
-g5 = {"RTC_SGAP_S": 0.15, "RTC_VUI": False, "struct": __import__("struct"), "time": types.SimpleNamespace(time=lambda: T[0])}
+g5 = {"RTC_SGAP_S": 0.15, "RTC_VUI": False, "RTC_TS_GRID": False, "struct": __import__("struct"), "time": types.SimpleNamespace(time=lambda: T[0])}   # 22/12b: tắt lưới nhãn (bài này thử t_sgap)
 AU = []
 g5["RTC_HUB"] = types.SimpleNamespace(au=lambda sid, key, pts, data: AU.append(pts))
 src5 = method("Session", "_send_au")
@@ -230,7 +230,8 @@ ck("REAL_HD_MAXH mặc định 1920 (STREAM_REAL_HD_MAXH, kẹp 1280…2560) · 
    'REAL_HD_MAXH = max(1280, min(2560, _int_conf("STREAM_REAL_HD_MAXH", 1920)))' in BSS and re.search(r"^A9_HD_KBPS = 6000\b", BSS, re.M)
    and BSS.index("def _int_conf(") < BSS.index("REAL_HD_MAXH = "))
 g4.update({"A9_MAXH": 960, "RTC_AUTO_KBPS": 6000, "A9_HD_KBPS": 6000, "REAL_HD_MAXH": 1920,
-           "KEEP_RES_KBPS": 0, "REAL_UHD_MAXH": 2560, "REAL_UHD_KBPS": 16000, "REAL_2K_MAXH": 3200, "REAL_2K_KBPS": 20000})    # 12/12h: KEEP_RES_KBPS=0 = cách hạ cỡ cũ (bài này); mặc định 800 → test_1212h_sieunet
+           "KEEP_RES_KBPS": 0, "REAL_UHD_MAXH": 2560, "REAL_UHD_KBPS": 16000, "REAL_2K_MAXH": 3200, "REAL_2K_KBPS": 20000,
+           "RTC_CELL_MAX_KBPS": 0})    # 22/12b: trần UDP 4G/5G thử ở test_2212d_4g_ping.py    # 12/12h: KEEP_RES_KBPS=0 = cách hạ cỡ cũ (bài này); mặc định 800 → test_1212h_sieunet
 exec(compile("class S:\n    " + method("Session", "_dims"), "dims.py", "exec"), g4)
 def dims(phone, q="hd", a9=False, cw=1440, ch=3040, kbps_cur=None, kbps_req=0, maxh_req=0, rtc_on=False):
     o = g4["S"](); o.__dict__.update(dict(cur_q=q if q != "auto" else "bal", q=q, a9=a9, maxh_req=maxh_req, fps_req=60, phone=phone,
@@ -387,7 +388,7 @@ gen = lambda s: int(re.search(r"cb-gen: (\d+)", s).group(1))
 sua = load_mod("sua_0612k", os.path.join("windows", "sua-tat-ca.py"))
 grd = load_mod("grd_0612k", os.path.join(".github", "guard", "check.py"))
 SUA = rd("windows", "sua-tat-ca.py")
-ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
+ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
 ck("bluestream cb-gen ≥ 2026120610 · dấu FILES (BS_SUB 06/12g) + MARK_RUN khớp",
    gen(BSS) >= 2026120610 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS)

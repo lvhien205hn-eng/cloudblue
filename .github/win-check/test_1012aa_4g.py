@@ -317,7 +317,7 @@ ck("route_state: vt đếm khách đang xem (bỏ ô xem trước & đã đóng;
 # 10/12ab: _rtc_stop chỉ đếm "fall" khi UDP về TCP thật — "mở lại" không đếm, app đỗ nền → "park"
 gst = {"vt_note": lambda k, now=None: VTS.append(k), "log": lambda *a: None, "json": json,
        "RTC_HUB": types.SimpleNamespace(close=lambda sid: None), "S_RTC": 9,
-       "PRESETS": {"bal": (0, 0, 2500)}}
+       "PRESETS": {"bal": (0, 0, 2500)}, "RTC_EV": False, "rtc_mob": lambda s: False}      # 22/12b: nhớ trần khi sập 4G thử ở test_2212d_4g_ping.py
 exec(compile("class SS:\n    " + method_src(BSM, BSS, "Session", "_rtc_stop"), "s_stop.py", "exec"), gst)
 
 
