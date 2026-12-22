@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122205 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122206 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        22/12r6 — 🩺 máy chủ quá tải báo oan « 0 bản » + có thể bật thêm 1 bản dịch vụ: PowerShell quá giờ / lỗi = « không đếm được »
+#                 (không báo 0 bản, không bật thêm bản, không mở lại bảng). Cùng 22/12h của cloud phone.
 #        22/12r5 — 🔁 #2 APP / GAME VĂNG TỰ MỞ LẠI KỸ HƠN (cbkeep v2): sập lần 2 trong ~1 phút → Android hiện hộp « … đã dừng » và GIỮ
 #                 tiến trình (không có am_proc_died) → bản cũ không mở lại. Nay chờ 3 giây rồi dừng gói + mở lại; sửa so PID / user của
 #                 am_crash. Tối đa 3 lần / 10 phút, khách tự đóng không mở, ANR không đụng. Cùng 22/12g của cloud phone.
@@ -468,7 +470,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "22/12r5"
+VER = "22/12r6"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -594,15 +596,27 @@ def listening(ports):
     if not out.strip(): return None
     return {p for p in ports if re.search(r":%d\s+(?:0\.0\.0\.0|\[::\]|127\.0\.0\.1):0\s" % int(p), out)}
 
+class _Procs(list):
+    """22/12h · kết quả procs(): .fail = True khi PowerShell quá giờ / lỗi — KHÔNG đọc được danh sách, KHÔNG có nghĩa « không chạy »."""
+    fail = False
+
 def procs(rx):
-    """[(pid, số giây đã chạy)] các chương trình python* có dòng lệnh khớp rx."""
-    out = ps("Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'python*' -and $_.CommandLine -match '%s' } | "
-             "ForEach-Object { '{0} {1}' -f $_.ProcessId, [int]((Get-Date) - $_.CreationDate).TotalSeconds }" % rx.replace("'", "''"), 60)
-    res = []
+    """[(pid, số giây đã chạy)] các chương trình python* có dòng lệnh khớp rx.
+       22/12h · máy chủ quá tải (win7 22/12: CPU 89–100 %) → Get-CimInstance quá 60 giây → trước đây ra danh sách rỗng = « KHÔNG chạy »:
+       báo oan « nhận đơn: 0 bản » dù vẫn chạy, và có lúc tự bật THÊM 1 bản (chạy 2 bản nhận đơn). Giờ thiếu dòng CB_PS_OK → .fail = True."""
+    out = ps("try { $all = @(Get-CimInstance Win32_Process -ErrorAction Stop) } catch { exit 3 }; "
+             "$all | Where-Object { $_.Name -like 'python*' -and $_.CommandLine -match '%s' } | "
+             "ForEach-Object { '{0} {1}' -f $_.ProcessId, [int]((Get-Date) - $_.CreationDate).TotalSeconds }; 'CB_PS_OK'" % rx.replace("'", "''"), 60)
+    res = _Procs()
     for ln in out.splitlines():
         q = ln.split()
         if len(q) == 2 and q[0].isdigit() and q[1].lstrip("-").isdigit() and int(q[0]) != os.getpid(): res.append((int(q[0]), int(q[1])))
+    res.fail = "CB_PS_OK" not in out
     return res
+
+def procs_unknown(pr):
+    """22/12h · True = KHÔNG đọc được danh sách tiến trình (máy chủ quá tải) — đừng coi là « không chạy »."""
+    return not pr and bool(getattr(pr, "fail", False))
 
 def py_cmdlines():
     return ps("Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'python*' } | ForEach-Object { $_.CommandLine }", 60)
@@ -1389,10 +1403,13 @@ def svc_python(saved=None):
             return re.sub(r"pythonw\.exe$", "python.exe", m.group(1), flags=re.I)
     return os.path.join(os.path.dirname(sys.executable), "python.exe") if sys.executable.lower().endswith("pythonw.exe") else sys.executable
 
-def svc_start_direct(svc, saved=None):
+def svc_start_direct(svc, saved=None, killed=False):
     """05/12d · bảng CloudBlue không bật lại dịch vụ (bảng đã tắt / treo — 05/12 win54 + win82 mất "nhận đơn" sau lượt tự cập nhật, máy vẫn chạy)
        → TỰ bật, TÁCH RỜI khỏi sua-tat-ca, nhật ký ghi tiếp vào logs/<dịch vụ>.log như bảng. Bảng bật lại sau đó thì bảng tự tắt bản thừa (đã có từ 14/11)."""
-    if procs(SVC_RX[svc]): return "đã chạy"
+    cur = procs(SVC_RX[svc])
+    if cur: return "đã chạy"
+    if procs_unknown(cur) and not killed:              # 22/12h: không đọc được danh sách → KHÔNG bật thêm (tránh chạy 2 bản)
+        return "KHÔNG tự bật — không đọc được danh sách tiến trình (máy chủ quá tải), tránh chạy 2 bản"
     cmd = [svc_python(saved)] + SVC_ARGS[svc]
     os.makedirs(LOGS, exist_ok=True)
     lf = open(os.path.join(LOGS, SVC_LOG[svc]), "ab")
@@ -1421,6 +1438,11 @@ def restart_services(changed, done_new=()):
         fp = os.path.join(B, SVC_FILE[svc])
         if not os.path.isfile(fp): continue
         pr = procs(SVC_RX[svc])
+        if procs_unknown(pr):                               # 22/12h: máy chủ quá tải, PowerShell quá giờ → để nguyên (KHÔNG coi là chết, KHÔNG bật thêm)
+            say(f"   ⚠ {SVC_VN[svc]}: không đọc được danh sách tiến trình (máy chủ quá tải — PowerShell quá 60 giây) → để nguyên, không bật thêm bản"
+                + (" — bản mới chạy ở lượt cập nhật sau" if svc in changed else ""))
+            if svc in changed: probs.append(f"{SVC_VN[svc]} chưa chạy bản mới (máy chủ quá tải) — bấm Cập nhật lại sau")
+            continue
         if not pr:
             others = [o for o in ("cloudphoned", "bluestream", "cpapi") if o != svc and procs(SVC_RX[o])]
             if not others:
@@ -1452,14 +1474,18 @@ def restart_services(changed, done_new=()):
         since = log_size(svc); t0 = time.time()
         saved = svc_cmdlines(SVC_RX[svc])                    # 05/12d: nhớ dòng lệnh cũ (cùng python) để tự bật nếu bảng không bật lại
         for pid, _ in pr: kill(pid)
+        since_k = log_size(svc)                              # 22/12h: mốc nhật ký NGAY SAU lúc tắt (dòng mới từ đây = bản mới đã chạy)
         say(f"   … {SVC_VN[svc]}: đã tắt bản cũ (pid {', '.join(str(p) for p, _ in pr)}) — chờ bảng CloudBlue bật lại bản mới")
         ok = False; self_started = False
         while time.time() - t0 < 90 + (SVC_WAIT_PANEL if self_started else 0):
             time.sleep(3)
             if MARK_RUN[svc] in log_new(svc, since): ok = True; break
-            if not self_started and time.time() - t0 >= SVC_WAIT_PANEL and not procs(SVC_RX[svc]):
-                self_started = True                          # 05/12d: bảng không bật lại sau 45 giây (bảng tắt / treo) → tự bật
-                say(f"   ⚠ {SVC_VN[svc]}: bảng CloudBlue chưa bật lại sau {SVC_WAIT_PANEL} giây → tự bật: {svc_start_direct(svc, saved)}")
+            if not self_started and time.time() - t0 >= SVC_WAIT_PANEL:
+                cur = procs(SVC_RX[svc])
+                # 22/12h: không đọc được danh sách → nhật ký có dòng mới sau lúc tắt = bảng đã bật lại (chỉ dịch vụ ghi vào nhật ký) → chờ tiếp
+                if not cur and not (procs_unknown(cur) and log_new(svc, since_k).strip()):
+                    self_started = True                      # 05/12d: bảng không bật lại sau 45 giây (bảng tắt / treo) → tự bật
+                    say(f"   ⚠ {SVC_VN[svc]}: bảng CloudBlue chưa bật lại sau {SVC_WAIT_PANEL} giây → tự bật: {svc_start_direct(svc, saved, killed=True)}")
         newp = [p for p, _ in procs(SVC_RX[svc])]
         if ok:
             say(f"   ✓ {SVC_VN[svc]}: bản mới đã chạy sau {time.time() - t0:.0f} giây")
@@ -1715,8 +1741,14 @@ def panel_procs():
 def ensure_running(c):
     """Không dịch vụ nào chạy (bảng mở mà chưa bật gì / bảng chưa mở) → mở lại bảng CloudBlue kiểu TỰ BẬT A→Z."""
     sp = int(c.get("STREAM_PORT") or 8189)
-    up = listening([8000, 8010, sp]) or set()
-    if up or procs(SVC_RX["cloudphoned"]) or procs(SVC_RX["bluestream"]): return None
+    upl = listening([8000, 8010, sp]); up = upl or set()
+    if up: return None
+    pc = procs(SVC_RX["cloudphoned"])
+    if pc: return None
+    pb = procs(SVC_RX["bluestream"])
+    if pb: return None
+    if upl is None and (procs_unknown(pc) or procs_unknown(pb)):      # 22/12h: netstat + PowerShell đều quá giờ (máy chủ quá tải) → không biết → để nguyên
+        say("   ⚠ không kiểm được dịch vụ (máy chủ quá tải: netstat / PowerShell quá giờ) → để nguyên, không mở lại bảng"); return None
     pans = panel_procs()
     if ONLY_CHECK:
         say("   ✗ KHÔNG dịch vụ nào chạy (máy khách không bật, không nhận đơn) — mở bảng CloudBlue bấm ▶ Bật tất cả"); return "không dịch vụ nào chạy"
@@ -1815,7 +1847,9 @@ def check_net(c):
     say(f"   {'⚠' if over else '✓'} đã cấp {a_c:g} nhân · {a_r:g}GB cho {len(ph)} máy (trần {cap_c:g} nhân · {cap_r:g}GB)"
         + (" → ĐÃ ĐẦY: ngừng nhận máy mới tới khi xuống dưới trần (máy đang có vẫn chạy bình thường)" if over else ""))
     for svc in ("cloudphoned", "bluestream"):
-        n = len(procs(SVC_RX[svc]))
+        pr = procs(SVC_RX[svc]); n = len(pr)
+        if procs_unknown(pr):                               # 22/12h: win7 22/12 báo oan « 0 bản » lúc CPU 89–100 % (dịch vụ vẫn chạy, nhịp báo vẫn đều)
+            say(f"   ? {SVC_VN[svc]}: không đếm được tiến trình (máy chủ quá tải — PowerShell quá 60 giây) — xem nhịp báo máy chủ trên web"); continue
         say(f"   {'✓' if n == 1 else '✗' if n == 0 else '⚠'} {SVC_VN[svc]}: " + ("đang chạy" if n == 1 else "KHÔNG chạy" if n == 0 else f"{n} bản cùng chạy (nên chỉ 1)"))
         if n != 1: probs.append(f"{SVC_VN[svc]}: {n} bản")
     return probs
