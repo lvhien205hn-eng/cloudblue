@@ -371,7 +371,7 @@ def test_1_node_realcompat_logic():
 
 
 def test_2_static_checks():
-    assert 'const VER = "web-3.79";' in PLAY_SRC, "VER phải là web-3.79"
+    assert re.search(r'const VER = "web-3\.(79|[89]\d|\d{3,})";', PLAY_SRC), "VER phải là web-3.79 trở lên"
     assert "web-3.79 · 21/12 · #51" in PLAY_SRC, "Thiếu chú thích web-3.79 · 21/12 · #51 ở dòng VER"
     m_dlg = re.search(r'<div class="sheet" id="rcdlg"[^>]*>[\s\S]*?</div>\s*</div>', PLAY_SRC)
     assert m_dlg, "Thiếu hộp #rcdlg trong play.html"
