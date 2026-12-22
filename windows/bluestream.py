@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122201 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122202 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -112,6 +112,72 @@ class PtsMap:
         if ts <= self.out: ts = self.out + 1                      # luôn tăng (cbrtc: 2 khung cùng nhãn → tự đoán 16 ms)
         self.out = ts
         return ts
+
+
+class TsGrid:
+    """22/12b · NHÃN THỜI GIAN KHUNG ĐI UDP ĐỀU NHỊP. Giờ khung của máy (pts) rung ±1–3 ms quanh nhịp thật (đo 22/12 trên web: chỉ 81 % khung
+       cách đúng 33,3 ± 1,5 ms) → điện thoại 120 Hz (S25U) phát theo nhãn: khung lúc 3, lúc 5 nhịp màn = giật nhẹ dù mạng sạch. Học nhịp nguồn
+       (≥ 12 khung · 1 ô = 1 nhịp, khung bị bỏ = nhiều ô) rồi đặt nhãn đúng lưới; lưới bám pha + tần số nguồn từ từ (alpha-beta) nên không trôi.
+       Khung lệch lưới > min(0,3 ô, 10 ms) → giữ giờ gốc (khung lẻ) · ≥ 4 / 16 khung lệch → nhịp đổi (đổi FPS) → học lại · nghỉ ≥ 1 giây → đặt
+       lại lưới · pts lùi → giờ gốc (cbrtc tự theo đồng hồ thật). CHỈ dùng cho đường UDP (cbrtc) — đường TCP / sổ ACK giữ pts gốc.
+       Tắt: STREAM_RTC_TS_GRID=0."""
+    K1, K2, LEARN = 0.1, 0.005, 12                                # bám pha · bám tần số (alpha-beta: rung ±2,5 ms → ±0,15 ms) · số khoảng cách để học nhịp
+
+    def __init__(self):
+        self.p = 0.0; self.g = 0.0; self.lr = None; self.lo = None; self.mc = 0
+        self.dts = collections.deque(maxlen=self.LEARN); self.miss = collections.deque(maxlen=16)
+
+    @staticmethod
+    def _lim(p):
+        return min(0.3 * p, 10_000.0)
+
+    def _learn(self):
+        """Nhịp (µs / ô) từ các khoảng cách khung gần đây: lượng tử q (¼ nhỏ nhất) hoặc q/2 (30 FPS trên màn 60 Hz thỉnh thoảng cách 50 ms ·
+           24 / 25 FPS: 33 / 50 ms xen kẽ). Khoảng cách "khớp" = bội số nguyên của ô, lệch ≤ _lim. Mọi khoảng khớp q → q · thiếu 1 mà q/2 khớp
+           gần hết → q/2 · còn lại q khớp gần hết → q · không thì 0 (nguồn không đều nhịp → giữ giờ gốc)."""
+        s = sorted(self.dts); n = len(s); q = s[n // 4]; res = []
+        for cand in (q, q / 2.0):
+            fit = []
+            if cand >= 4_000:
+                lim = self._lim(cand)
+                for x in s:
+                    m = int(round(x / cand))
+                    if m >= 1 and abs(x - m * cand) <= lim: fit.append((x, m))
+            res.append((len(fit), sum(x for x, _ in fit) / sum(m for _, m in fit) if fit else 0.0))
+        (f1, p1), (f2, p2) = res
+        if f1 >= n: return p1
+        if f2 >= n - 1: return p2
+        return p1 if f1 >= n - 1 else 0.0
+
+    def put(self, pts):
+        r = int(pts); lr = self.lr; self.lr = r
+        if lr is None or r <= lr:                                 # khung đầu / pts lùi (bộ nén bật lại) → giờ gốc, học lại
+            self.p = 0.0; self.g = float(r); self.mc = 0; self.dts.clear(); self.miss.clear(); self.lo = r
+            return r
+        dt = r - lr
+        if dt >= 1_000_000:                                       # nghỉ ≥ 1 giây (màn đứng yên) → đặt lại lưới, giữ nhịp đã học
+            self.g = float(r); self.mc = 0
+            return self._out(r)
+        if self.p <= 0:                                           # đang học nhịp → giờ gốc
+            if 2_000 <= dt <= 250_000: self.dts.append(dt)
+            if len(self.dts) >= self.LEARN:
+                p = self._learn()
+                if p > 0: self.p = p; self.g = float(r); self.mc = 0; self.miss.clear()
+            return self._out(r)
+        m = max(1, int(round((r - self.g) / self.p)))
+        g = self.g + m * self.p; dev = r - g
+        if abs(dev) <= self._lim(self.p):
+            self.g = g + self.K1 * dev; self.p += self.K2 * dev / m; self.mc = 0; self.miss.append(0)
+            return self._out(int(round(g)))
+        self.miss.append(1); self.mc += 1
+        if sum(self.miss) >= 4: self.p = 0.0; self.dts.clear(); self.miss.clear()
+        self.g = float(r) if self.mc >= 2 else g                  # 1 khung lẻ không kéo lệch lưới · 2 khung lệch liền → bám theo nguồn
+        return self._out(r)
+
+    def _out(self, o):
+        if self.lo is not None and o <= self.lo: o = self.lo + 1_000
+        self.lo = o
+        return o
 
 
 def log(*a):
@@ -4214,6 +4280,17 @@ RTC_PD_WIFI = rtc_pd(C.get("STREAM_RTC_PD_WIFI", "10,80"))             # 22/12a:
 RTC_ON_BOOST_CELL = max(1500, _int_conf("STREAM_RTC_ON_BOOST_CELL", 3500))  # 20/12b: trả về 14/12b (14/12c nhảy 5000 → tràn hàng chờ trạm ngay giây đầu)
 RTC_ON_BOOST_MOB = max(1500, _int_conf("STREAM_RTC_ON_BOOST_MOB", 4500))    # 20/12b: điện thoại không báo loại mạng (iPhone…)
 RTC_AUTO_MOB_KBPS = max(1500, _int_conf("STREAM_RTC_AUTO_MOB_KBPS", 8000))  # 20/12b: trần Tự động cho 4G/5G + iPhone (Wi-Fi / máy tính giữ 12000)
+# 22/12b · 4G/5G "PING KHÁ CAO" (chủ shop 22/12 19:47, đo S25U 4G + nhật ký win5): khách chọn Nét / Siêu nét / Nét 2K thì trần đường UDP là 10000–12000
+#   (máy thật tới 20000) kể cả trên 4G — bộ nén vọt 13–15 Mbps mà trạm 4G chỉ chở ~6–9 Mbps (GCC ước lượng theo trễ 5600–6300) → trễ dồn +100…580 ms,
+#   hạ rồi "trả lại 10200" rồi leo lại 12000 (răng cưa mỗi 2–12 phút), có lần mất 70 % gói, đứng hình 3 giây, rơi về TCP. Nay:
+#   (1) 4G/5G + điện thoại không báo mạng: trần UDP RTC_CELL_MAX_KBPS ở MỌI mức nét (khách tự đặt kbps thì giữ ý khách);
+#   (2) không leo khi trễ dồn ≥ RTC_UP_D_MOB ms hoặc còn mất ≥ 1 % gói (hàng chờ trạm vừa bắt đầu dồn — trước leo tới khi trễ dồn 30 ms);
+#   (3) hạ vì nghẽn mà đang gửi thật (≥ 60 % mức) và ước lượng theo trễ thấp hẳn (< 90 %) → nhớ ước lượng đó là sức tải, KHÔNG coi là "sóng sụt
+#       thoáng qua" rồi trả lại 85 % mức đang chạy; (4) UDP sập trên 4G/5G (đứng hình → về TCP) → quên mức "trả lại", trần = 0,75 × mức lúc sập,
+#       tính là 1 lần hạ (giữ trần thích ứng). Tắt (1): STREAM_RTC_CELL_MAX_KBPS=0.
+RTC_CELL_MAX_KBPS = (lambda v: max(1500, v) if v > 0 else 0)(_int_conf("STREAM_RTC_CELL_MAX_KBPS", 8000))
+RTC_UP_D_MOB = max(5, _int_conf("STREAM_RTC_UP_D_MOB", 20))
+RTC_TS_GRID = str(C.get("STREAM_RTC_TS_GRID", "1")).strip() != "0"       # 22/12b: nhãn thời gian khung đi UDP đều nhịp (TsGrid)
 RTC_ON_BOOST_WIFI = max(1500, _int_conf("STREAM_RTC_ON_BOOST_WIFI", 8000))  # 14/12c: vừa vào UDP trên Wi-Fi → nhảy ngay 8000 kbps (nét 2K tức thì)
 def rtc_boost_k(s):
     """Mức nhảy ngay khi vừa vào đường UDP (cũng là mức được leo tới khi màn đang đứng yên — 20/12b)."""
@@ -4270,6 +4347,7 @@ def rtc_capk(f, now, cur, sent, est, loss=0.0):
     c = max(c, cur * 0.35)
     if ok and cur > ok * 1.05: c = max(c, min(ok, cur))                       # mức trước khi leo vẫn chạy yên → về đó
     elif own or again: f["okk"] = 0                                           # mức từng yên mà nay nghẽn lặp lại → bỏ
+    elif 0 < est < cur * 0.9 and sent >= cur * 0.6: f["okk"] = 0            # 22/12b: đang gửi thật mà ước lượng thấp hẳn → trạm hết sức, không phải sóng sụt
     else: c = cur                                                             # sóng sụt thoáng qua → nhớ mức đang chạy
     f["rd_on"] = False; f["own"] = own; f["back"] = int(c * 0.85); f["nf"] = min(12, int(f.get("nf") or 0) + 1) if f.get("esc") and now - float(f.get("up_at") or 0.0) < 12 else int(f.get("nf") or 0); f["esc"] = 0      # nf = số lần thử vượt mức cũ mà trượt
     return int(c)
@@ -5344,6 +5422,8 @@ class Session:
             kbps = max(kbps, RTC_AUTO_MOB_KBPS if RTC_EV and rtc_mob(self) else RTC_AUTO_KBPS)   # 20/12b: 4G/5G + iPhone trần riêng · 06/12a + 14/12c: đường UDP chịu tải tốt → Tự động lên tới 12 Mbps + mở cỡ Full HD / 2K (hết mờ 592p)
             if not self.a9:
                 maxh = max(maxh, REAL_UHD_MAXH if (self.phone or {}).get("real") else 1920)
+        if RTC_CELL_MAX_KBPS and self.rtc_on and not self.kbps_req and RTC_EV and rtc_mob(self):
+            kbps = min(kbps, RTC_CELL_MAX_KBPS)                               # 22/12b: 4G/5G — Nét / Siêu nét / Nét 2K cũng không vượt sức trạm (xem RTC_CELL_MAX_KBPS)
         self.kbps_cap = kbps
         if self.kbps_cur is None or self.kbps_cur > kbps: self.kbps_cur = kbps
         kbps = self.kbps_cur                                   # tự hạ theo mạng khách (đo bằng ACK)
@@ -5745,7 +5825,12 @@ class Session:
     async def _send_au(self, it):
         gen, data, key, cfg, pts, tp = it
         if self.rtc_sid:                                       # 06/12a: đường UDP đang mở → đưa nguyên khung sang cbrtc
-            RTC_HUB.au(self.rtc_sid, key, pts, self._rtc_vui(data) if (key or cfg) and RTC_VUI else data)
+            rpts = pts
+            if RTC_TS_GRID:                                    # 22/12b: nhãn đều nhịp (mỗi phiên cbrtc một lưới) — đường TCP bên dưới vẫn dùng pts gốc
+                tg = self.__dict__.get("_tsg")
+                if tg is None or tg[0] != self.rtc_sid: tg = self._tsg = (self.rtc_sid, TsGrid())
+                rpts = tg[1].put(pts)
+            RTC_HUB.au(self.rtc_sid, key, rpts, self._rtc_vui(data) if (key or cfg) and RTC_VUI else data)
             if self.rtc_on:                                    # web đã nhận hình qua UDP → thôi gửi hình trên TCP (điều khiển / tiếng vẫn đi TCP)
                 now_ = time.time()
                 if self.t_au > 0 and now_ - self.t_au > RTC_SGAP_S: self.t_sgap = now_   # 06/12k: máy chủ ngừng gửi (màn đứng yên / bộ nén bật lại)
@@ -5976,12 +6061,29 @@ class Session:
             if note and not self.closed: vt_note(note)          # 10/12ab: "mở lại" không đếm · app đỗ nền → "park" (không phải UDP hỏng)
             self.wait_key = True; self.inflight.clear(); self.ack_pts = None
             if self._kcmd(): self._cbv_key(force=True)
+            if note == "fall" and RTC_EV and rtc_mob(self): self._rtc_fall_mem()      # 22/12b
             cap = PRESETS.get(self.cur_q, PRESETS["bal"])[2]
             if not self.kbps_req and self.kbps_cur and self.kbps_cur > cap:      # đang ở mức chỉ đường UDP chịu được → về mức của TCP
                 self.kbps_cur = cap; self.restart_req = self.restart_req or "quality"
             log(f"  {self.name}: hình về đường TCP ({why}){self._rtc_diag()}")
         if tell and not self.closed:
             self.link.send_nowait(S_RTC, json.dumps({"t": "down", "why": why}, ensure_ascii=False).encode())
+
+    def _rtc_fall_mem(self):
+        """22/12b: đường UDP vừa SẬP trên 4G/5G (đứng hình / mất gói nặng → về TCP). Đo S25U 4G 22/12: sập ở 12000, nối lại UDP là "trả lại 1660
+           → 10200" (mức nhớ của lần hạ ngay trước khi sập) → 26 giây sau sập tiếp. Nay quên mức trả lại + mức "từng yên", trần = 0,75 × mức lúc
+           sập (lấy mức vừa hạ nếu thấp hơn) — 3 phút sau đó leo êm dưới trần — và tính là 1 lần hạ (sập lặp lại → giữ trần thích ứng)."""
+        f = self._fq_get(); now = time.time(); cur = int(self.kbps_cur or self.kbps_cap or 0)
+        f.update(back=0, rd_on=False, lchk=None, okk=0, okn=0, good=0, mod=0)
+        if cur <= 0: return
+        if f.get("ceil") and now - float(f.get("ceil_t") or 0.0) < 60: cur = min(cur, int(f["ceil"]))
+        c = int(max(MIN_KBPS, cur * 0.75))
+        f.update(own=True, ceil=c, ceil_t=now, drop_t=now, chk=False)
+        f.setdefault("cuts", collections.deque(maxlen=20)).append((now, cur, c, c))
+        if not self.kbps_req and self.kbps_cur and self.kbps_cur > c:
+            self.kbps_cur = c; self.rate_t = now; self.restart_req = self.restart_req or "quality"
+        log(f"  {self.name}: đường UDP sập trên 4G/5G → nhớ trần {c} kbps, không trả lại mức cũ")
+        if len(f["cuts"]) >= 3: self._rtc_hold(f, now)
 
     def _rtc_diag(self):
         """06/12g: số liệu UDP lúc về TCP (để biết vì mạng mất gói hay vì máy khách): mất gói · ước lượng băng thông · gói gửi lại ·
@@ -6288,7 +6390,8 @@ class Session:
             if low: pass
             elif f["ceil"] and now - f["ceil_t"] < (60 if mob and rep else 15 if mob else 20): new = int(min(new, max(cur, f["ceil"] * (0.9 if mob else 0.95))))
             elif mob and kc and new > kc * 0.9: new = min(new, max(int(cur * (1.06, 1.06, 1.15, 1.3, 1.3)[min(esc, 4)]), int(kc * 0.9)))     # 20/12b: gần mức từng nghẽn → nhích 6 % rồi nhanh dần
-            if mob and d >= 30: new = min(new, int(cur * 1.1))             # trễ đang nhích lên → leo nhẹ tay
+            if mob and (d >= RTC_UP_D_MOB or loss >= 0.01): new = cur        # 22/12b: hàng chờ trạm vừa bắt đầu dồn → KHÔNG leo (S25U 4G 22/12: leo lúc trễ dồn 26 ms → 2 giây sau sập)
+            elif mob and d >= 10: new = min(new, int(cur * 1.1))           # trễ đang nhích lên → leo nhẹ tay
             if RTC_EV and not used: new = min(new, max(cur, int(min(rtc_boost_k(self), (kc or f["ceil"]) * 0.9 if low and now - f["drop_t"] < 60 else 1800 if low else kc * 0.85 if kc else 10 ** 9))))   # chưa dùng tới mức hiện tại → không leo mù
             hu = float(f.get("hold_u") or 0.0); probe = False
             if now < hu: new = min(new, int(f.get("hold_c") or new))       # 10/12ac: đang giữ trần (đường lên chập chờn) → không vượt

@@ -72,7 +72,9 @@ for nhan, p in (("cloud phone", ("windows", "bluestream.py")), ("máy thật", (
     a.giay(3, 0.9, rtt=640, bwe=3000); k1 = a.s.kbps_cur
     ck("nghẽn thật (trễ dồn +600 ms, đường chỉ 3000) → hạ ngay dưới sức tải", k1 < 3000 and k1 >= k0 * 0.3, (k0, k1))
     a.giay(5, 0.9, bwe=3000); k2 = a.s.kbps_cur
-    ck("sóng sụt thoáng qua (mức cũ từng chạy yên), hàng chờ rút → ≤ 5 giây trả lại ~85 % mức cũ, không leo lại từ đáy", 0.8 * k0 <= k2 <= 0.9 * k0, (k0, k1, k2))
+    # 22/12b: trễ dồn +600 ms LÚC ĐANG GỬI THẬT mà GCC ước lượng 3000 = trạm hết sức (S25U 4G 22/12: « trả lại 10200 » 16 giây sau dồn +380 ms)
+    #   → không trả lại 85 % mức cũ nữa, ở quanh sức tải đo được; đường khoẻ lại thì leo về (xem test_2212d_4g_ping.py)
+    ck("trễ dồn lúc đang gửi thật, ước lượng theo trễ 3000 → hàng chờ rút KHÔNG trả lại 85 % mức cũ, ở quanh sức tải đo được (22/12b)", k2 <= 3100, (k0, k1, k2))
     a.giay(3, 0.9, rtt=640, bwe=3000); k3 = a.s.kbps_cur; a.giay(5, 0.9, bwe=3000); k4 = a.s.kbps_cur
     ck("nghẽn LẶP LẠI (đường yếu hẳn) → lần này về theo sức tải đo được ~3000, không bật lại mức cũ", k3 < 3000 and 1800 <= k4 <= 3100, (k3, k4))
     q = tre = 0.0; h0 = a.ha                                                   # nối tiếp 2 phút với hàng chờ trạm thật: đường 3000 kbps, đệm 700 ms
