@@ -1,7 +1,12 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122208 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122209 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        22/12i — 🧹 DỌN BẢN NHẬN ĐƠN THỪA: win7 22/12 có 5 bản cloudphoned cùng chạy (lượt cập nhật cũ tự bật thêm lúc PowerShell quá giờ —
+#                 xem 22/12h). cloudphoned không giữ cổng nên bản thừa không tự thoát: bản nào cũng nhận đơn + chạy lệnh phonectl / adb riêng →
+#                 máy chủ càng quá tải (lệnh phonectl treo quá 5 phút). Bước kiểm thấy > 1 bản → tắt bản thừa, GIỮ bản do bảng CloudBlue quản
+#                 (bảng không bị kích bật lại, không mất nhịp báo); bảng không quản bản nào → giữ bản mới nhất; ≥ 2 bảng cùng mở → chỉ báo.
+#                 Đang tạo / nâng máy khách → lượt sau dọn. Lệnh kiểm (--chi-kiem) và máy chính (MAY_CHINH) không tự tắt gì.
 #        22/12h — 🩺 MÁY CHỦ QUÁ TẢI BÁO OAN « nhận đơn / phát hình: 0 bản »: win7 22/12 (CPU 89–100 %) Get-CimInstance quá 60 giây → danh sách
 #                 tiến trình rỗng bị hiểu là « KHÔNG chạy » dù nhịp báo vẫn đều + cổng phát hình vẫn mở; lượt cập nhật còn có thể tự bật THÊM 1 bản
 #                 (chạy 2 bản nhận đơn). Nay PowerShell quá giờ / lỗi = « không đếm được »: không báo 0 bản, không bật thêm bản, không mở lại bảng;
@@ -458,7 +463,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "22/12h"
+VER = "22/12i"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -1503,6 +1508,51 @@ def priv_fix():
     if "khong_admin" in kq: return ["chưa sửa được máy chạy sai quyền — chạy lệnh A bằng PowerShell (Admin)"]
     return []
 
+PANEL_RX = re.compile(r"(?i)panel\.pyw?\b|bluerobloxserver\.exe")     # 22/12i: cha là bảng CloudBlue (panel.py / BlueRobloxServer.exe)
+
+def svc_tree(rx):
+    """22/12i · [(pid, tuổi giây, pid cha, tên + dòng lệnh của cha)] các python* khớp rx · None = không đọc được (PowerShell quá giờ / lỗi).
+       Cha chỉ tính khi cha bật TRƯỚC con (pid cha bị tái dùng → coi như không có cha)."""
+    out = ps("try { $all = @(Get-CimInstance Win32_Process -ErrorAction Stop) } catch { exit 3 }; "
+             "$by = @{}; foreach ($p in $all) { $by[[int]$p.ProcessId] = $p }; "
+             "$all | Where-Object { $_.Name -like 'python*' -and $_.CommandLine -match '%s' } | ForEach-Object { "
+             "$pp = $by[[int]$_.ParentProcessId]; "
+             "$pc = if ($pp -and $pp.CreationDate -le $_.CreationDate) { [string]$pp.Name + ' ' + [string]$pp.CommandLine } else { '' }; "
+             "'{0}|{1}|{2}|{3}' -f $_.ProcessId, [int]((Get-Date) - $_.CreationDate).TotalSeconds, $_.ParentProcessId, ($pc -replace '[\\r\\n|]', ' ') }; "
+             "'CB_PS_OK'" % rx.replace("'", "''"), 60)
+    if "CB_PS_OK" not in out: return None
+    res = []
+    for ln in out.splitlines():
+        q = ln.split("|", 3)
+        if len(q) == 4 and q[0].strip().isdigit() and q[1].strip().lstrip("-").isdigit() and int(q[0]) != os.getpid():
+            res.append((int(q[0]), int(q[1]), int(q[2]) if q[2].strip().isdigit() else 0, q[3].strip()))
+    return res
+
+def dedupe_cloudphoned():
+    """22/12i · win7 22/12: 5 bản nhận đơn (cloudphoned) cùng chạy — lượt cập nhật cũ tự bật thêm lúc PowerShell quá giờ (xem 22/12h).
+       cloudphoned không giữ cổng nên bản thừa KHÔNG tự thoát: bản nào cũng nhận đơn, chạy lệnh phonectl / adb riêng → máy chủ càng quá tải
+       (lệnh phonectl treo quá 5 phút). Tắt bản THỪA, giữ bản do bảng CloudBlue quản (cha là bảng → bảng không bị kích bật lại, không mất
+       nhịp báo); không bản nào do bảng quản → giữ bản mới nhất. Từ 2 bản do bảng quản trở lên (nhiều bảng cùng mở) → KHÔNG tự tắt (các
+       bảng sẽ bật lại lẫn nhau), chỉ báo. Đang tạo / nâng máy khách (hoặc không đọc được) → không tắt gì, lượt sau dọn. Trả câu báo ("" = không có gì làm)."""
+    rows = svc_tree(SVC_RX["cloudphoned"])
+    if rows is None: return "? không đọc được danh sách tiến trình (máy chủ quá tải) — chưa dọn bản thừa, lượt sau dọn"
+    if len(rows) <= 1: return ""
+    cr = procs(CREATE_RX)                                   # đang tạo / nâng máy khách (hoặc không đọc được) → KHÔNG tắt bản nào, lượt sau dọn
+    if cr or procs_unknown(cr):
+        return ("⚠ đang tạo / nâng máy khách" if cr else "? không đọc được lệnh tạo máy (máy chủ quá tải)") + " — chưa dọn bản nhận đơn thừa, lượt sau dọn"
+    managed = [r for r in rows if PANEL_RX.search(r[3])]
+    if len(managed) >= 2:
+        return (f"⚠ {len(managed)} bản nhận đơn do {len(managed)} bảng CloudBlue cùng quản — KHÔNG tự tắt (các bảng sẽ bật lại lẫn nhau): "
+                "đóng bớt bảng CloudBlue (chỉ để 1) hoặc khởi động lại máy chủ lúc vắng khách")
+    keep = managed[0] if managed else min(rows, key=lambda r: r[1])
+    extra = [r for r in rows if r[0] != keep[0]]
+    for pid, _, _, _ in extra: kill(pid)
+    left = svc_tree(SVC_RX["cloudphoned"])
+    still = [r[0] for r in (left or []) if r[0] in {x[0] for x in extra}]
+    return (f"{'⚠' if still else '✓'} đã tắt {len(extra) - len(still)}/{len(extra)} bản nhận đơn thừa (pid {', '.join(str(r[0]) for r in extra)}) — "
+            f"giữ pid {keep[0]} ({'do bảng CloudBlue quản' if managed else 'mới nhất, bảng không quản bản nào'})"
+            + (f" · chưa tắt được pid {', '.join(map(str, still))}" if still else ""))
+
 def panel_procs():
     out = ps("Get-CimInstance Win32_Process | Where-Object { ($_.Name -like 'python*' -and $_.CommandLine -match 'panel\\.py') -or $_.Name -eq 'BlueRobloxServer.exe' } | "
              "ForEach-Object { '{0} {1}' -f $_.ProcessId, $_.Name }", 60)
@@ -1620,6 +1670,13 @@ def check_net(c):
         pr = procs(SVC_RX[svc]); n = len(pr)
         if procs_unknown(pr):                               # 22/12h: win7 22/12 báo oan « 0 bản » lúc CPU 89–100 % (dịch vụ vẫn chạy, nhịp báo vẫn đều)
             say(f"   ? {SVC_VN[svc]}: không đếm được tiến trình (máy chủ quá tải — PowerShell quá 60 giây) — xem nhịp báo máy chủ trên web"); continue
+        if svc == "cloudphoned" and n > 1 and not ONLY_CHECK and not may_chinh(c):     # 22/12i: win7 22/12 — 5 bản nhận đơn cùng chạy
+            say(f"   ⚠ {SVC_VN[svc]}: {n} bản cùng chạy (nên chỉ 1) → dọn bản thừa…")
+            msg = dedupe_cloudphoned()
+            if msg: say("     " + msg)
+            pr = procs(SVC_RX[svc]); n = len(pr)
+            if procs_unknown(pr):
+                say(f"   ? {SVC_VN[svc]}: không đếm được tiến trình (máy chủ quá tải — PowerShell quá 60 giây) — xem nhịp báo máy chủ trên web"); continue
         say(f"   {'✓' if n == 1 else '✗' if n == 0 else '⚠'} {SVC_VN[svc]}: " + ("đang chạy" if n == 1 else "KHÔNG chạy" if n == 0 else f"{n} bản cùng chạy (nên chỉ 1)"))
         if n != 1: probs.append(f"{SVC_VN[svc]}: {n} bản")
     return probs
