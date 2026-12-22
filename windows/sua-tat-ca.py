@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122203 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122204 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        22/12d — 📶 #6 4G/5G ĐỨNG HÌNH UDP do KHUNG KHOÁ DÀY: lịch « khung khoá 15 giây trên đường UDP » (10/12aa) chưa bao giờ có tác dụng
+#                 ở cloud phone — ScrcpyVideo kẹp ≤ 5 giây (đo web PC: 13 khung khoá / 40 giây không ai xin). Nay trần 30 thật, tin ngay khi máy có
+#                 bản cbsec, bộ nén không có lệnh K vẫn 1 giây · app xin khung khoá → lệnh K tại chỗ (trước: bật lại cả bộ nén) · PLI dồn
+#                 dập cách nhau ≥ 0,6 giây. Cùng gốc lỗi máy thật 21/12r10 (#54). Chỉ bluestream (cloud phone + VPS GPU).
 #        22/12c — 📶 #6 4G/5G vẫn đứng hình rồi về TCP (đo S25U 4G 22/12 20:04–20:21): mỗi lượt UDP bắt đầu ~200–300 kbps, leo qua
 #                 3–5 bậc cỡ hình = bật lại bộ nén 3–5 lần trong 30 giây → app 0 khung > 3 giây → về TCP. Nay 4G/5G đi UDP mà TĂNG
 #                 cần đổi cỡ → tăng bitrate tại chỗ, giữ cỡ, 15 giây sau bật lại 1 lần ở cỡ đúng (STREAM_DIMS_UP_LAG_S) · UDP sập khi
@@ -439,7 +443,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "22/12c"
+VER = "22/12d"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -471,7 +475,7 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12z", "cloud
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
-        "bluestream.py": ("sess.last_rx = time.time()", "def rtc_ev(", "def rtc_mob(", "def rtc_capk(", "if time.time() - self.last_rx <= 15:", "def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "def hr_us(", "class PtsMap", "class TsGrid", "def _rtc_fall_mem(", "DIMS_UP_LAG_S = "),
+        "bluestream.py": ("sess.last_rx = time.time()", "def rtc_ev(", "def rtc_mob(", "def rtc_capk(", "if time.time() - self.last_rx <= 15:", "def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "def hr_us(", "class PtsMap", "class TsGrid", "def _rtc_fall_mem(", "DIMS_UP_LAG_S = ", "def cmd_jar_ok(", "def _ask_key("),
         "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _is_real_node_row(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all("),
         "panel.py": ("def ask_identity(", "def handoff_admin("),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan(", "KEEP_UP_SH = ("),
