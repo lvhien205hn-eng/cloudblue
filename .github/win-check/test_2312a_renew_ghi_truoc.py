@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""23/12a · gia hạn máy khách KHÔNG còn phụ thuộc giả lập (windows/phonectl.py cmd_renew + renew_boot):
+"""23/12a·b · gia hạn máy khách KHÔNG còn phụ thuộc giả lập (windows/phonectl.py cmd_renew + renew_boot):
   1. MuMu treo (IDX / listvms ném lỗi hoặc không trả lời) → hạn mới VẪN được ghi vào phones.json + in RENEW_OK, lệnh không treo trước khi ghi.
   2. Hạn trong máy chủ đã gồm lần gia hạn này (so với --base = hạn web) → KHÔNG cộng lần 2 (2 bản cloudphoned cùng gia hạn 1 máy).
   3. Không có --base → cộng như cũ; hạn web muộn hơn → cộng từ hạn web; máy đã hết hạn → cộng từ bây giờ.
   4. 2 tiến trình renew chạy CÙNG LÚC cho 1 máy → chỉ cộng 1 lần (khoá renew_<tên>).
-  5. renew_boot: máy ngủ → để ngủ; đang chạy → không bật; tắt → bật + chờ lên; bật lỗi / giả lập không trả lời → gỡ hold (lượt tự bật bật lại).
-  6. Đọc mã nguồn: cmd_renew không gọi _need() / IDX() trước khi ghi; RENEW_OK in TRƯỚC renew_boot; cb-gen ≥ 2026122300.
+  5. renew_boot (23/12b): KHÔNG hỏi giả lập — máy ngủ → để ngủ; không bị giữ → thôi; bị giữ tắt (tạm dừng lúc hết hạn) → gỡ hold (bootall bật lại).
+  6. Đọc mã nguồn: cmd_renew + renew_boot không gọi _need() / IDX() / giả lập; RENEW_OK in TRƯỚC renew_boot; cb-gen ≥ 2026122301.
 """
 import contextlib
 import datetime
@@ -90,7 +90,7 @@ try:
         calls.append("IDX"); raise RuntimeError("đợi khoá quá lâu")
 
     # ============================================================== 1. MuMu treo → vẫn ghi hạn
-    print("1. MuMu treo (IDX ném lỗi) → hạn mới vẫn ghi + RENEW_OK")
+    print("1. MuMu treo (IDX ném lỗi) → hạn mới vẫn ghi + RENEW_OK, không hỏi giả lập")
     E0 = NOW + datetime.timedelta(hours=6)
     write_state(pc, [{"name": "cp_x1", "idx": 3, "port": 16448, "expires": iso(E0), "ram": 4, "cpu": 4},
                      {"name": "cp_khac", "idx": 4, "port": 16480, "expires": iso(E0), "ram": 4, "cpu": 4}])
@@ -104,10 +104,8 @@ try:
     ck("mã thoát 0", code == 0, (code, out))
     ck("phones.json: hạn = hạn cũ + 3 ngày", pc.parse_dt(x1["expires"]) == want, x1["expires"])
     ck("in RENEW_OK <hạn mới>", ("RENEW_OK " + want.isoformat()) in out, out)
-    ck("báo 'hạn mới ĐÃ ghi' khi giả lập lỗi", "hạn mới ĐÃ ghi" in out, out)
-    ck("RENEW_OK in TRƯỚC dòng báo giả lập lỗi", out.find("RENEW_OK") < out.find("hạn mới ĐÃ ghi"), out)
     ck("máy khác không bị đổi", next(p for p in st["phones"] if p["name"] == "cp_khac")["expires"] == iso(E0))
-    ck("IDX chỉ được gọi SAU khi ghi (1 lần, ở renew_boot)", calls == ["IDX"], calls)
+    ck("KHÔNG hỏi giả lập lần nào (cả lúc ghi lẫn lúc bật lại)", calls == [], calls)
     ck("không còn khoá renew_ sót lại", not [f for f in os.listdir(os.path.dirname(pc.STATE)) if f.startswith("renew_")],
        os.listdir(os.path.dirname(pc.STATE)))
 
@@ -177,47 +175,41 @@ try:
     ck("cả 2 in RENEW_OK cùng 1 hạn", txt.count("RENEW_OK " + (E6 + datetime.timedelta(days=3)).isoformat()) == 2, txt)
 
     # ============================================================== 5. renew_boot
-    print("\n5. renew_boot: ngủ / đang chạy / tắt / bật lỗi / giả lập không thấy máy")
+    print("\n5. renew_boot (23/12b): không hỏi giả lập · ngủ / không giữ / bị giữ tắt / gỡ giữ lỗi")
     seen = []
+    def no_emu(*a, **k): raise AssertionError("renew_boot KHÔNG được hỏi giả lập")
+    pc.IDX = pc.is_running = pc.start_phone = pc.wait_boot = pc.vms = pc.memuc = no_emu
     pc.set_hold = lambda name, on, sleep=False: seen.append(("hold", name, on))
-    pc.wait_boot = lambda name, port, apps=True: seen.append(("wait_boot", name, port, apps))
-    pc.IDX = lambda p, _v=None: (_ for _ in ()).throw(AssertionError("máy ngủ: không hỏi giả lập"))
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
+    with contextlib.redirect_stdout(io.StringIO()):
         r = pc.renew_boot("cp_n", {"name": "cp_n", "port": 1, "sleep": 123, "hold": True})
-    ck("máy đang NGỦ → 'ngu', không hỏi giả lập, không gỡ hold", r == "ngu" and not seen, (r, seen))
-    pc.IDX = lambda p, _v=None: 2
-    pc.is_running = lambda name, p=None, _v=None: True
+    ck("máy đang NGỦ → 'ngu', không gỡ hold", r == "ngu" and not seen, (r, seen))
     with contextlib.redirect_stdout(io.StringIO()):
         r = pc.renew_boot("cp_r", {"name": "cp_r", "port": 2})
-    ck("đang chạy → 'dangchay', không bật", r == "dangchay" and not seen, (r, seen))
-    pc.is_running = lambda name, p=None, _v=None: False
-    pc.start_phone = lambda p, guard=None, par=None: (seen.append(("start", p["name"])), subprocess.CompletedProcess([], 0, "ok", ""))[1]
-    with contextlib.redirect_stdout(io.StringIO()):
+    ck("không bị giữ (đang chạy / tắt ngoài ý muốn → bootall lo) → 'khonggiu', không làm gì", r == "khonggiu" and not seen, (r, seen))
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
         r = pc.renew_boot("cp_t", {"name": "cp_t", "port": 16512, "hold": True})
-    ck("tắt (tạm dừng lúc hết hạn) → bật + chờ lên → 'dabat'", r == "dabat" and seen == [("start", "cp_t"), ("wait_boot", "cp_t", 16512, False)], (r, seen))
+    ck("bị giữ tắt (tạm dừng lúc hết hạn) → gỡ hold → 'gohold'", r == "gohold" and seen == [("hold", "cp_t", False)], (r, seen))
+    ck("  báo lượt tự bật mỗi phút sẽ bật lại", "lượt tự bật máy mỗi phút" in buf.getvalue(), buf.getvalue())
     seen.clear()
-    pc.start_phone = lambda p, guard=None, par=None: subprocess.CompletedProcess([], 1, "", "start vm failed")
+    def bad_hold(name, on, sleep=False): raise OSError("phones.json đang bị khoá")
+    pc.set_hold = bad_hold
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         r = pc.renew_boot("cp_f", {"name": "cp_f", "port": 3, "hold": True})
-    ck("bật lỗi + hold → gỡ hold (lượt tự bật bật lại) → 'loi'", r == "loi" and seen == [("hold", "cp_f", False)], (r, seen))
-    ck("  báo lý do giả lập", "start vm failed" in buf.getvalue() and "hạn mới ĐÃ ghi" in buf.getvalue(), buf.getvalue())
-    seen.clear()
-    pc.IDX = lambda p, _v=None: None
-    with contextlib.redirect_stdout(io.StringIO()):
-        r = pc.renew_boot("cp_g", {"name": "cp_g", "port": 4})
-    ck("giả lập không thấy máy, không hold → 'loi', không gỡ hold", r == "loi" and not seen, (r, seen))
-    pc.IDX = lambda p, _v=None: (_ for _ in ()).throw(RuntimeError("đợi khoá quá lâu"))
-    with contextlib.redirect_stdout(io.StringIO()):
-        r = pc.renew_boot("cp_h", {"name": "cp_h", "port": 5, "hold": True})
-    ck("giả lập treo (ném lỗi) + hold → gỡ hold → 'loi'", r == "loi" and seen == [("hold", "cp_h", False)], (r, seen))
-    q = {"name": "cp_i", "port": 6, "idx": 1}
-    pc.IDX = lambda p, _v=None: (p.update(idx=9, port=99), 9)[1]
-    pc.is_running = lambda name, p=None, _v=None: True
-    with contextlib.redirect_stdout(io.StringIO()):
-        pc.renew_boot("cp_i", q)
-    ck("renew_boot dùng bản sao p: dict q của người gọi giữ idx/port cũ", q == {"name": "cp_i", "port": 6, "idx": 1}, q)
+    ck("gỡ hold lỗi → 'loi' + báo 'hạn mới ĐÃ ghi', không ném lỗi", r == "loi" and "hạn mới ĐÃ ghi" in buf.getvalue(), (r, buf.getvalue()))
+
+    print("\n5b. Trọn lệnh: máy tạm dừng lúc hết hạn (hold) gia hạn → hạn mới + gỡ hold trong phones.json, không hỏi giả lập")
+    _set_hold_real = load_pc("b").set_hold
+    pc.set_hold = lambda name, on, sleep=False: _set_hold_real(name, on, sleep)
+    OLD7 = NOW - datetime.timedelta(hours=1)
+    write_state(pc, [{"name": "cp_x7", "idx": 3, "port": 16448, "expires": iso(OLD7), "ram": 4, "cpu": 4, "hold": True}])
+    t0 = pc.now(); code, out = run_renew(pc, "cp_x7", 2, iso(OLD7)); t1 = pc.now()
+    x7 = read_state(pc)["phones"][0]
+    e7 = pc.parse_dt(x7["expires"])
+    ck("mã thoát 0 + RENEW_OK", code == 0 and "RENEW_OK " in out, (code, out))
+    ck("hạn = bây giờ + 2 ngày", t0 + datetime.timedelta(days=2) <= e7 <= t1 + datetime.timedelta(days=2), e7)
+    ck("hold đã gỡ (bootall sẽ bật lại)", not x7.get("hold"), x7)
 
     # ============================================================== 6. mã nguồn
     print("\n6. Mã nguồn")
@@ -229,9 +221,12 @@ try:
        not re.search(r"\b(IDX|is_running|start_phone|vms|memuc)\(", code_only), re.findall(r"\b(IDX|is_running|start_phone|vms|memuc)\(", code_only))
     ck("RENEW_OK in (flush) trước renew_boot", body.find('print("RENEW_OK "') < body.find("renew_boot(a.name, q)") and "flush=True" in body[body.find('print("RENEW_OK "'):])
     ck("khoá renew_<tên> chỉ bao phần đọc / ghi (nhả trước RENEW_OK)", body.find("finally: lk.__exit__()") < body.find('print("RENEW_OK "'))
-    ck("renew_boot gỡ hold khi lỗi", "set_hold(name, False)" in boot)
+    boot_code = "\n".join(ln.split("#", 1)[0] for ln in boot.split('"""')[-1].splitlines())
+    ck("renew_boot KHÔNG gọi giả lập (IDX / is_running / start_phone / wait_boot / vms / memuc)",
+       not re.search(r"\b(IDX|is_running|start_phone|wait_boot|vms|memuc)\(", boot_code), re.findall(r"\b(IDX|is_running|start_phone|wait_boot|vms|memuc)\(", boot_code))
+    ck("renew_boot gỡ hold", "set_hold(name, False)" in boot_code)
     m = re.search(r"cb-gen:\s*(\d+)", PC_SRC)
-    ck("phonectl cb-gen ≥ 2026122300", m and int(m.group(1)) >= 2026122300, m and m.group(1))
+    ck("phonectl cb-gen ≥ 2026122301", m and int(m.group(1)) >= 2026122301, m and m.group(1))
     ck("có def renew_boot( (gọi từ cmd_renew)", PC_SRC.count("def renew_boot(") == 1 and "renew_boot(a.name, q)" in body)
     cp = rd("cloudphoned.py")
     ck("cloudphoned do_renew vẫn đo bằng hạn trong file + gửi --base (không đổi)",
