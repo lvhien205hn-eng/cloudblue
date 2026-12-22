@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122205 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122206 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -471,6 +471,18 @@ SEC_ADBROOT = str(C.get("STREAM_SECURE_ADBROOT", "1")).strip().lower() not in ("
 #   Bản cbsec không ra hình ở máy nào → máy đó về scrcpy gốc 6 giờ. Tắt: STREAM_CMD=0 trong cloudphone.conf.
 STREAM_CMD = (C.get("STREAM_CMD") or "1").strip().lower() not in ("0", "off", "false", "no")
 CMD_BAD_S = 6 * 3600
+# 22/12f · 4G/5G — BỘ NÉN TRONG MÁY ẢO PHÁT VƯỢT MỨC ĐẶT (cùng cách máy thật 21/12r9 · 21/12r10). Quét nhật ký 18 máy chủ 22/12: 425 lần đường UDP
+#   sập về TCP, ngay trước lúc sập cbrtc gửi THẬT trung vị 1,5 lần mức đặt (mức ≤ 800 kbps ~2 lần; S25U 4G: đặt 541 → ra 1,7–2,6 Mbps). Bộ nén
+#   phần mềm c2.android.avc.encoder chia bit theo số khung KHAI mà MuMu ra nhiều khung hơn số đã xin, cộng khung khoá to → bộ điều mức "hạ" mà
+#   đường 4G vẫn nghẽn → app kẹt giải mã → về TCP (rồi chờ 15 giây – 5 phút mới thử lại UDP). Nay phiên 4G/5G (và điện thoại không báo loại mạng):
+#   đo lượng hình THẬT bộ nén ra mỗi OVER_WIN giây (bỏ khung khoá + gói to nhất) → bù mức gửi xuống bộ nén bằng lệnh B tại chỗ cho khớp mức phiên
+#   xin (mức danh nghĩa + bộ điều mức giữ nguyên) · lúc xin khung khoá hạ mức còn KEY_DIP trong ~1 khung cho khung khoá nhỏ lại.
+#   Wi-Fi / máy tính / Android 9 / ô xem trước như cũ. Tắt: STREAM_CLOUD_OVER=0 · STREAM_KEY_DIP=0.
+OVER_ON = str(C.get("STREAM_CLOUD_OVER", "1")).strip().lower() not in ("0", "off", "false", "no")
+OVER_WIN, OVER_MIN_K, OVER_PK = 0.5, 250, 6        # cửa sổ đo (giây) · dưới mức này không bù · số gói tối thiểu / cửa sổ (ít hơn = màn gần như đứng yên)
+OVER_LO, OVER_LO0, OVER_MEM_S = 0.35, 0.6, 6 * 3600   # hệ số thấp nhất lúc chạy (MuMu ra tới ~3 lần số khung xin) · lúc bật bộ nén · nhớ theo máy 6 giờ
+KEY_DIP = max(0.0, min(1.0, _float_conf("STREAM_KEY_DIP", 0.4)))
+KEY_DIP_MAX_S = 0.4                                                      # chừng này giây chưa thấy khung khoá → trả lại mức cũ
 DIMS_LAG_S = max(0.0, _float_conf("STREAM_DIMS_LAG_S", 20.0))      # 06/12g: hạ vì nghẽn → giữ cỡ hình, đổi cỡ sau 20 giây nếu mạng vẫn yếu
 # 22/12c · 4G/5G đi UDP mà bitrate thấp (< 2500, CELL_KEEP_RES_KBPS) thì cỡ hình theo bậc AUTO_TIERS; leo từ đáy 180 → 2500 kbps qua 5 bậc =
 #   bật lại bộ nén 5 lần trong ~30 giây (S25U 4G 22/12 20:04–20:21: mỗi lượt UDP lên 272x480 → 352x624 → 480x848 rồi đứng hình > 3 giây → về TCP,
@@ -1811,6 +1823,7 @@ _CBV_BAD = {}                                     # serial → lúc hết "cbvid
 _CMD_BAD = {}                                     # 06/12g · serial → lúc hết "bản cbsec (lệnh K / B) không ra hình ở máy này" (dùng scrcpy gốc tới lúc đó)
 _CMD_JAR = {}                                     # 06/12g · serial → đã chép bản cbsec vào máy (bật lại nhanh khỏi hỏi adb)
 _CMD_SAID = {}                                    # 06/12g · serial → lúc đã ghi "CBCMD on" (6 giờ / lần)
+_OVER_MEM = {}                                    # 22/12f · serial → (hệ số bù bitrate của bộ nén, lúc ghi)
 
 
 def _md5_file(fp):
@@ -2593,12 +2606,33 @@ def cmd_mark_bad(serial, why, secs=None):
     log(f"  [hình {serial}] scrcpy-cbsec (lệnh K / B) {why} → máy này dùng scrcpy gốc {max(1, secs // 60)} phút")
 
 
+def over_get(serial, now=None):
+    """22/12f (như máy thật 21/12r9): hệ số bù đã học của máy (kẹp OVER_LO0–1; chưa có / quá hạn → 1.0)."""
+    now = time.time() if now is None else now
+    m = _OVER_MEM.get(serial)
+    return max(OVER_LO0, min(1.0, m[0])) if m and 0 <= now - m[1] < OVER_MEM_S else 1.0
+
+
+def over_put(serial, v, now=None):
+    if len(_OVER_MEM) > 2000: _OVER_MEM.clear()
+    _OVER_MEM[serial] = (float(v), time.time() if now is None else now)
+
+
+def over_next(over, kbps, m):
+    """22/12f (như máy thật 21/12r9) · Hàm thuần: hệ số bù kế tiếp. m = kbps bộ nén ra THẬT khi đang ở hệ số over, kbps = mức phiên xin.
+       Vượt > 15 % → hạ ngay đúng tỉ lệ (1 bước tối đa còn một nửa) · thiếu > 5 % → nhả từ từ · ở giữa → giữ nguyên (không dao động)."""
+    if m > kbps * 1.15: return max(OVER_LO, over * max(0.5, kbps / m))
+    if m < kbps * 0.95 and over < 1.0: return min(1.0, over * min(1.12 if m < kbps * 0.75 else 1.06, max(1.0, kbps / max(1.0, m))))
+    return over
+
+
 class ScrcpyVideo:
     """Hình lấy THẲNG từ Android: scrcpy-server 2.4 (video=true, control=false) mã hoá H.264 ngay trong máy → từng khung Annex-B → on_au.
        Dùng khi Windows không quay được cửa sổ giả lập (Windows 10 trước 1903: PrintWindow chỉ ra màn ĐEN với MEmu).
        Cùng giao diện với Encoder (start / stop / proc / enc / failed_early). Khung khoá mỗi ~1 giây; máy xoay → on_size(rộng, cao)."""
-    def __init__(self, serial, max_size, fps, kbps, on_au, on_size=None, iframe=1.0, quick=False, ready_wait=12.0, kind="scrcpy", decl=0):
+    def __init__(self, serial, max_size, fps, kbps, on_au, on_size=None, iframe=1.0, quick=False, ready_wait=12.0, kind="scrcpy", decl=0, ov=False):
         self.serial, self.max_size, self.fps, self.kbps, self.on_au, self.on_size = serial, int(max_size), int(fps), int(kbps), on_au, on_size
+        self.ov = bool(ov) and kind != "cbv"                             # 22/12f: phiên 4G/5G → bù khi bộ nén phát vượt mức (xem OVER_ON)
         self.decl = max(0, int(decl or 0)) if kind != "cbv" else 0       # 05/12b: số khung/giây khai cho bộ nén (0 = scrcpy khai 60 như cũ)
         self.quick, self.ready_wait = bool(quick), float(ready_wait)   # quick: phiên này vừa chạy scrcpy tốt → bật lại khỏi hỏi adb / kiểm file (đỡ ~0,3 giây đứng hình)
         try: self.iframe = max(0.1, min(30.0, float(iframe)))           # 22/12d: tới 30 (trước kẹp 5 → lịch thưa 15 giây của đường UDP không có tác dụng)
@@ -2613,6 +2647,10 @@ class ScrcpyVideo:
         self.sec = None                                                  # 04/12: cách chạy root khi lấy hình bằng màn ảo BẢO MẬT (uid 1000) · None = cách cũ
         self.cmdjar = False                                              # 06/12g: chạy bản cbsec (có lệnh K / B) dù không cần màn ảo bảo mật
         self.cmd_ok = False                                              # 06/12g: tiến trình này báo "CBCMD on" → hiểu lệnh K / B
+        self._cmd_lk = threading.Lock()                                  # 22/12f: lệnh K / B gửi từ 2 luồng (phiên xem + luồng đọc khung) không xen byte
+        self._over = over_get(serial) if OVER_ON and self.ov else 1.0    # 22/12f: hệ số bù bitrate (xem OVER_ON)
+        self._dip_t = 0.0; self.kf_kb = 0; self.kf_dip = 0                # 22/12f: đang hạ mức chờ khung khoá (từ lúc) · cỡ khung khoá gần nhất (KB): tự có / có hạ mức
+        self._ov_w = None; self._ov_skip = 0.0; self._ov_log = (0.0, 1.0); self._ov_kc = False   # [lúc đầu, byte, gói, gói to nhất] · bỏ số đo trước lúc này · nhật ký · đang ở lát của khung khoá
         self.t_cmd = 0.0                                                 # 06/12g: lúc gửi lệnh K / B gần nhất (bộ nén dừng ngay sau đó → máy này không chịu lệnh)
 
     def start(self):
@@ -2656,12 +2694,14 @@ class ScrcpyVideo:
         elif self.sec is None and scrcpy_short_args(self.serial):
             # 05/12: điện thoại THẬT Samsung (S10 Android 12 đo thật): app_process SẬP "stack corruption detected" trong
             # ACodec::reconfigEncoder4OtherApps khi tổng đối số ≥ ~260 byte (245 / 255 chạy, 265 sập; xấu nhất ở đây 254) → chỉ ghi tuỳ chọn KHÁC mặc định.
-            cmd = scrcpy_short_cmd(SEC_DEV if self.cmdjar else JAR_DEV, scid, self.max_size, self.fps, self.kbps, self.iframe, self.decl)
+            if not self.cmdjar: self._over = 1.0                           # 22/12f: scrcpy gốc không đổi bitrate tại chỗ được → không bù
+            cmd = scrcpy_short_cmd(SEC_DEV if self.cmdjar else JAR_DEV, scid, self.max_size, self.fps, self._kout(self.kbps), self.iframe, self.decl)
         else:
+            if self.sec is None and not self.cmdjar: self._over = 1.0      # 22/12f: scrcpy gốc không đổi bitrate tại chỗ được → không bù
             cmd = (f"CLASSPATH={SEC_DEV if (self.sec is not None or self.cmdjar) else JAR_DEV} app_process / com.genymobile.scrcpy.Server 2.4 scid={scid:08x} log_level=warn "
                    "video=true audio=false control=false tunnel_forward=true send_device_meta=false send_dummy_byte=true "
                    "send_codec_meta=true send_frame_meta=true cleanup=false power_on=false video_codec=h264 "
-                   f"max_size={self.max_size} max_fps={self.fps} video_bit_rate={self.kbps * 1000} video_codec_options="
+                   f"max_size={self.max_size} max_fps={self.fps} video_bit_rate={self._kout(self.kbps) * 1000} video_codec_options="
                    + ("i-frame-interval=1" if abs(self.iframe - 1.0) < 1e-6 else f"i-frame-interval:float={self.iframe:g}")
                    + (f",frame-rate={self.decl}" if self.decl > 0 else ""))           # 05/12b: khai đúng số khung thật (bộ nén phần mềm chia bit theo số khung khai)
             if self.sec is not None: cmd = sec_wrap(self.sec, cmd)      # 04/12: uid 1000 → màn ảo bảo mật
@@ -2803,6 +2843,7 @@ class ScrcpyVideo:
                     continue
                 key = bool(pf & (1 << 62)); self.pk_in += 1
                 fm = _first_mb(data) if SLICE_JOIN else None
+                self._key_seen(key, n); self._over_tick(n, key, bool(fm))      # 22/12f: cỡ khung khoá · lượng hình thật → bù khi bộ nén phát vượt mức
                 if fm:                                               # lát TIẾP THEO của cùng 1 khung (16/11k)
                     self.cont_in += 1
                     if not self.multi:
@@ -2871,7 +2912,12 @@ class ScrcpyVideo:
         if self.kind != "cbv" and not self.cmd_ok: return False
         s = self.sock
         if not s: return False
-        try: s.sendall(b"K")
+        dip = KEY_DIP > 0 and self.ov and self.cmd_ok and self.kind == "scrcpy" and self.kbps >= 1000 and self.frames_in > 30
+        if dip:                                                          # 22/12f (như máy thật 21/12r10): khung khoá to → xin ở mức thấp, thấy khung khoá là trả lại ngay
+            t = time.monotonic(); self._ov_w = None; self._ov_skip = t + KEY_DIP_MAX_S + OVER_WIN
+            if self._send_b(s, self._kout(self.kbps) * KEY_DIP): self._dip_t = t
+        try:
+            with self._cmd_lk: s.sendall(b"K")
         except OSError: return False
         if self.cmd_ok: self.t_cmd = time.time()
         return True
@@ -2883,10 +2929,64 @@ class ScrcpyVideo:
         if not self.cmd_ok or self.stopped: return False
         p, s = self.proc, self.sock
         if not s or p is None or p.poll() is not None: return False
-        try: s.sendall(b"B" + struct.pack(">i", max(100, min(60000, int(kbps))) * 1000))
-        except (OSError, ValueError): return False
+        if not self._send_b(s, self._kout(kbps)): return False
         self.kbps = int(kbps); self.t_cmd = time.time()
+        self._ov_w = None; self._ov_skip = time.monotonic() + OVER_WIN    # 22/12f: bộ nén cần chút thời gian nhận mức mới → chưa đo ngay
         return True
+
+    def _key_seen(self, key, n):
+        """22/12f (như máy thật 21/12r10): gọi cho mỗi gói khung bộ nén gửi ra: ghi cỡ khung khoá; đang hạ mức để xin khung khoá thì trả lại mức
+           khi khung khoá đã ra / quá giờ."""
+        t0 = self._dip_t
+        if key:
+            if t0: self.kf_dip = n // 1024
+            else: self.kf_kb = n // 1024
+        if t0 and (key or time.monotonic() - t0 > KEY_DIP_MAX_S):
+            self._dip_t = 0.0; s = self.sock
+            if s and not self.stopped: self._send_b(s, self._kout(self.kbps))
+
+    def _send_b(self, s, k):
+        """Gói lệnh B xuống bộ nén: k kbps (kẹp 100–60000). True = đã gửi."""
+        try:
+            with self._cmd_lk: s.sendall(b"B" + struct.pack(">i", max(100, min(60000, int(k))) * 1000))
+            return True
+        except (OSError, ValueError): return False
+
+    def _kout(self, kbps):
+        """22/12f: mức gửi THẬT xuống bộ nén cho mức danh nghĩa kbps (bộ nén phát vượt → gửi thấp hơn). Không bù → y như cũ."""
+        return max(100, int(round(kbps * self._over))) if self._over < 1.0 and kbps >= OVER_MIN_K else int(kbps)
+
+    def _over_tick(self, nbytes, key=False, cont=False, now=None):
+        """22/12f (như máy thật 21/12r9): gọi cho mỗi gói khung bộ nén gửi ra (luồng đọc khung). Đủ 1 cửa sổ OVER_WIN thì so lượng hình thật
+           với mức phiên xin (self.kbps) → đổi hệ số bù + gửi lệnh B. Không tính khung khoá + các lát tiếp của nó (MuMu chia lát) và gói to nhất
+           cửa sổ; cửa sổ ít gói → bỏ, giữ hệ số. Không đụng t_cmd: lệnh bù đi thường xuyên, phiên ngắt gần lúc đó không bị đổ lỗi cho bản cbsec."""
+        try:
+            if not (OVER_ON and self.ov and self.cmd_ok and self.kbps >= OVER_MIN_K) or self.kind != "scrcpy" or self.stopped: return
+            if key or (cont and self._ov_kc): self._ov_kc = True; return
+            self._ov_kc = False
+            t = time.monotonic() if now is None else now
+            if t < self._ov_skip or self._dip_t: return
+            w = self._ov_w
+            if w is None: self._ov_w = [t, nbytes, 1, nbytes]; return
+            dt = t - w[0]
+            if dt < OVER_WIN:
+                w[1] += nbytes; w[2] += 1; w[3] = max(w[3], nbytes); return
+            self._ov_w = [t, nbytes, 1, nbytes]
+            if w[2] < OVER_PK or dt > OVER_WIN * 2: return
+            k, old = self.kbps, self._over
+            m = (w[1] - w[3]) * w[2] / (w[2] - 1) * 8 / 1000.0 / dt
+            new = over_next(old, k, m)
+            if abs(new - old) < old * 0.04 and not (new >= 1.0 > old): return
+            s = self.sock
+            if not s: return
+            self._over = new
+            if not self._send_b(s, self._kout(k)): self._over = old; return
+            self._ov_w = None; self._ov_skip = t + OVER_WIN
+            over_put(self.serial, new)
+            if abs(new - self._ov_log[1]) >= 0.1 and t - self._ov_log[0] >= 60:
+                self._ov_log = (t, new)
+                log(f"  [hình {self.serial}] bộ nén ra {m:.0f} kbps khi chỉ xin {k} → bù còn {new * 100:.0f} %")
+        except Exception: pass
 
 
 # GIỮ CÚ BẤM (MẶC ĐỊNH TẮT): nhận "đặt ngón" → chờ tối đa TAP_HOLD giây xem có "nhấc ngón" không. Có → gửi đặt + nhấc
@@ -5030,6 +5130,20 @@ class Session:
         """27/11f: phiên đang lấy hình bằng cbvideo (xin được khung IDR ngay → bỏ khung rẻ)."""
         return getattr(self.enc, "enc", "") == "cbvideo"
 
+    def _ov_want(self):
+        """22/12f: bù bộ nén phát vượt mức (OVER_ON) cho phiên này? Chỉ khách 4G/5G (+ điện thoại không báo loại mạng) xem máy ảo;
+           Wi-Fi / máy tính / Android 9 / ô xem trước / máy thật như cũ."""
+        return bool(OVER_ON and not self.is_preview and not self.a9 and not (self.phone or {}).get("real") and rtc_mob(self))
+
+    def _ov_note(self, now):
+        """22/12f: đường UDP đang bù bộ nén phát vượt mức → 1 dòng nhật ký có "đường UDP" (admin/rtclog thấy) khi hệ số đổi ≥ 15 % (≤ 1 dòng / 30 giây)."""
+        e = getattr(self, "enc", None)
+        if not getattr(e, "ov", False): return
+        ov = float(getattr(e, "_over", 1.0) or 1.0); last = self.__dict__.get("_ovn") or (0.0, 1.0)
+        if abs(ov - last[1]) >= 0.15 and now - last[0] >= 30:
+            self._ovn = (now, ov); k = int(getattr(e, "kbps", 0) or 0)
+            log(f"  {self.name}: đường UDP — bộ nén trong máy phát vượt mức {k} kbps → lệnh bộ nén còn {ov * 100:.0f} % ({e._kout(k)} kbps) cho hình gửi đúng mức")
+
     def _kcmd(self):
         """06/12g: bộ nén xin được khung IDR ngay (cbvideo, hoặc scrcpy bản cbsec đã báo "CBCMD on") → bỏ khung rẻ, không bật lại bộ nén."""
         return self._cbv() or bool(getattr(self.enc, "cmd_ok", False))
@@ -5557,7 +5671,7 @@ class Session:
         def mk(kd, qk):
             dc = self._decl(fps) if kd != "cbv" else 0                 # 05/12b
             return ScrcpyVideo(self.serial, msz, fps, kbps, lambda d, k, c, p: self._on_au(g, d, k, c, p), lambda w, h: self._on_vsize(g, w, h),
-                               iframe=self._iframe(fps, kbps, dc), quick=qk, ready_wait=wait, kind=kd, decl=dc)
+                               iframe=self._iframe(fps, kbps, dc), quick=qk, ready_wait=wait, kind=kd, decl=dc, ov=self._ov_want())
         enc = mk(kind, quick)
         if quick and kind == "cbv": enc.oh264 = getattr(old_enc, "oh264", None)    # 27/11h: bật lại nhanh → đúng bộ nén lần trước (libcbenc đã chép vào máy hay chưa)
         self.enc = enc
@@ -6192,6 +6306,7 @@ class Session:
         # 13/12b · #142: phát hiện kẹt giải mã phía app (nhận ≥ 15 gói/s nhưng giải mã ≤ 2 khung/s dù RTT thấp — vd rớt gói lớn / 2K quá nặng trên 4G/5G)
         stall = fresh_cs and int(cs.get("pk") or 0) >= 15 and int(cs.get("fd") or 0) <= 2
         if (frz or stall) and now - float(getattr(self, "t_sgap", 0.0) or 0.0) < RTC_SGAP_HOLD: frz = False; stall = False   # 06/12k: màn đứng yên ≠ mạng nghẽn
+        self._ov_note(now)                                               # 22/12f
         if self._rtc_fast_ok(j) and self._rtc_fast(now, j, cur, loss, bwe, frz, stall): return     # 10/12a: bám trễ thật, đổi bitrate tại chỗ
         bloat = self._rtt_bloat(now, j.get("rtt"))                       # 06/12k: 4G/5G không mất gói mà hàng chờ trạm dồn → trễ tăng dần
         bad = loss >= RTC_LOSS_BAD or frz or bloat > 0 or (bwe > 0 and sent >= cur * 0.5 and bwe < cur * 0.6)
@@ -6785,6 +6900,9 @@ class Session:
                 if self._adm():                                        # 28/11a: thông số kỹ thuật CHỈ cho admin (khách không thấy cách máy chủ làm)
                     st["ctl"] = self.ctl.mode if self.ctl and self.ctl.ready.is_set() else "…"
                     st["efps"] = round((self.n_in - i0) / dt, 1)       # 27/11e: bộ nén ra bao nhiêu khung/giây (kể cả khung bị bỏ)
+                    if getattr(self.enc, "kf_kb", 0): st["kfk"] = self.enc.kf_kb       # 22/12f: cỡ khung khoá gần nhất (KB)
+                    if getattr(self.enc, "kf_dip", 0): st["kfd"] = self.enc.kf_dip     # … khi xin bằng lệnh K có hạ mức
+                    if float(getattr(self.enc, "_over", 1.0) or 1.0) < 1.0: st["ovr"] = round(self.enc._over, 2)   # 22/12f: hệ số bù bộ nén phát vượt mức
                     st["rs"] = self.n_restart; st["rk"] = self.n_keyfix   # số lần bật lại bộ nén · trong đó vì chờ khung khoá
                     if int(getattr(self.enc, "decl", 0) or 0) > 0: st["dfps"] = self.enc.decl   # 05/12b: số khung/giây đang khai cho bộ nén
                     if getattr(self, "aud", None) is not None or getattr(self, "aud_sent", 0) > a0:

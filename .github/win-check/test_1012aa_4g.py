@@ -144,7 +144,7 @@ gc.update(RTC_EV=False, rtc_mob=lambda s: getattr(s, "net", "") == "c", rtc_capk
 for nm in ("RTC_FAST", "RTC_CONG", "RTC_CONG_GAP", "RTC_Q_SEV", "RTC_Q_MOD"):
     exec(compile(const_src(BSM, BSS, nm), nm, "exec"), gc)
 ck("mặc định: RTC_CONG bật · RTC_CONG_GAP = 1,0", gc["RTC_CONG"] is True and gc["RTC_CONG_GAP"] == 1.0)
-src_s = "class S:\n" + "\n".join("    " + method_src(BSM, BSS, "Session", n) for n in ("_fq_get", "_rtc_fast_ok", "_rtc_cong", "_rtc_fast", "_rtc_stats", "_rtt_bloat"))
+src_s = "class S:\n" + "\n".join("    " + method_src(BSM, BSS, "Session", n) for n in ("_fq_get", "_ov_note", "_rtc_fast_ok", "_rtc_cong", "_rtc_fast", "_rtc_stats", "_rtt_bloat"))
 exec(compile(src_s, "s_cong.py", "exec"), gc)
 
 

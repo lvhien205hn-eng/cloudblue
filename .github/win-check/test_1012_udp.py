@@ -60,7 +60,7 @@ g.update(RTC_EV=False, rtc_mob=lambda s: getattr(s, "net", "") == "c", rtc_capk=
 for c in ("RTC_FAST", "RTC_Q_SEV", "RTC_Q_MOD"):
     exec(compile(const(c), c, "exec"), g)
 ck("mặc định: bật · nặng 200 ms · vừa 60 ms", g["RTC_FAST"] is True and g["RTC_Q_SEV"] == 200 and g["RTC_Q_MOD"] == 60)
-src = "class S:\n" + "\n".join("    " + method("Session", n) for n in ("_fq_get", "_rtc_stats", "_rtt_bloat", "_rtc_fast_ok", "_rtc_fast", "_rtc_raise_ok"))
+src = "class S:\n" + "\n".join("    " + method("Session", n) for n in ("_fq_get", "_ov_note", "_rtc_stats", "_rtt_bloat", "_rtc_fast_ok", "_rtc_fast", "_rtc_raise_ok"))
 exec(compile(src, "s.py", "exec"), g)
 def sess(cur=3000, cap=6000, net="", enc=True):
     o = g["S"]()

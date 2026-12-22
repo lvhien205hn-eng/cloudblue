@@ -77,10 +77,11 @@ ck("jar có lớp CbCmd + CbSec + dòng 'CBCMD on K B'", b"Lcom/genymobile/scrcp
 print("3. ScrcpyVideo · cmd_jar")
 LOG = []
 CLK = [1.8e9]
-g = {"time": types.SimpleNamespace(time=lambda: CLK[0]), "struct": struct, "os": os, "log": lambda *a: LOG.append(" ".join(str(x) for x in a)),
+g = {"time": types.SimpleNamespace(time=lambda: CLK[0], monotonic=lambda: CLK[0]), "struct": struct, "os": os, "log": lambda *a: LOG.append(" ".join(str(x) for x in a)),
      "RTC": "R", "SEC_FILE": ("scrcpy-server-cbsec", "77e883ba"), "SEC_DEV": "/data/local/tmp/x.jar", "STREAM_CMD": True, "CMD_BAD_S": 6 * 3600,
      "AdbGone": type("AdbGone", (Exception,), {}), "_sec_mark": lambda *a: None, "_sec_say": lambda *a: None, "sec_bad": lambda *a: None,
-     "_cbv_stat": lambda t: None, "threading": __import__("threading")}
+     "_cbv_stat": lambda t: None, "threading": __import__("threading"),
+     "KEY_DIP": 0.4, "KEY_DIP_MAX_S": 0.4, "OVER_ON": True, "OVER_WIN": 0.5, "OVER_MIN_K": 250, "OVER_PK": 6, "OVER_LO": 0.35, "OVER_LO0": 0.6}   # 22/12f
 pick({"ScrcpyVideo", "cmd_jar", "cmd_mark_bad", "_CMD_BAD", "_CMD_JAR", "_CMD_SAID"}, g)
 SV = g["ScrcpyVideo"]
 
@@ -100,6 +101,7 @@ class Proc:
 def mkv(kind="scrcpy", cmd_ok=False, sock=None, proc=None):
     v = SV.__new__(SV)
     v.kind, v.cmd_ok, v.sock, v.proc, v.stopped, v.kbps, v.serial, v.sec = kind, cmd_ok, sock, proc, False, 4000, "127.0.0.1:16384", None
+    v.ov, v._cmd_lk, v._over, v._dip_t, v.frames_in, v._ov_w, v._ov_skip = False, __import__("threading").Lock(), 1.0, 0.0, 0, None, 0.0   # 22/12f: phiên Wi-Fi (không bù)
     return v
 
 
@@ -450,7 +452,7 @@ SUA = rd("windows", "sua-tat-ca.py")
 ck("bluestream BS_SUB 06/12g · cb-gen ≥ 2026120606 · dòng khởi động", re.search(r'^BS_SUB = "06/12g"', BSS, re.M) and gen(BSS) >= 2026120606
    and 'log("bản 06/12g: lệnh tại chỗ cho bộ nén — "' in BSS)
 ck("sua-tat-ca VER 06/12g · cb-gen ≥ 2026120606 · FILES · MARK_RUN khớp dòng khởi động · lịch sử",
-   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b", "22/12c", "22/12d", "22/12e") and gen(SUA) >= 2026120606 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
+   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b", "22/12c", "22/12d", "22/12e", "22/12f") and gen(SUA) >= 2026120606 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and sua.MARK_RUN["bluestream"] == "bản 06/12g: lệnh tại chỗ cho bộ nén" and 'log("' + sua.MARK_RUN["bluestream"] in BSS and "#        06/12g —" in SUA)
 ck("MUST bluestream có set_rate + cmd_jar · sua-tat-ca và guard GIỐNG HỆT",
    "def set_rate(" in sua.MUST["bluestream.py"] and "def cmd_jar(" in sua.MUST["bluestream.py"]
