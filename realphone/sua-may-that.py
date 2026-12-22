@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122208 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122209 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        22/12r9 — 🧹 nhiều bảng CloudBlue cùng mở → vẫn tắt bản nhận đơn mồ côi, giữ bản do bảng quản + báo. Cùng 22/12k của cloud phone.
 #        22/12r8 — 🧹 dọn bản nhận đơn thừa chạy được trên máy chủ quá tải (lọc WQL python + hỏi riêng từng cha, gộp kiểm đang tạo máy,
 #                 chờ 120 giây + thử lại 1 lần). Cùng 22/12j của cloud phone.
 #        22/12r7 — 🧹 dọn bản nhận đơn (cloudphoned) thừa: > 1 bản → tắt bản thừa, giữ bản do bảng CloudBlue quản (không quản bản nào →
@@ -474,7 +475,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "22/12r8"
+VER = "22/12r9"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -1769,8 +1770,8 @@ def dedupe_cloudphoned():
     """22/12i · win7 22/12: 5 bản nhận đơn (cloudphoned) cùng chạy — lượt cập nhật cũ tự bật thêm lúc PowerShell quá giờ (xem 22/12h).
        cloudphoned không giữ cổng nên bản thừa KHÔNG tự thoát: bản nào cũng nhận đơn, chạy lệnh phonectl / adb riêng → máy chủ càng quá tải
        (lệnh phonectl treo quá 5 phút). Tắt bản THỪA, giữ bản do bảng CloudBlue quản (cha là bảng → bảng không bị kích bật lại, không mất
-       nhịp báo); không bản nào do bảng quản → giữ bản mới nhất. Từ 2 bản do bảng quản trở lên (nhiều bảng cùng mở) → KHÔNG tự tắt (các
-       bảng sẽ bật lại lẫn nhau), chỉ báo. Đang tạo / nâng máy khách (hoặc không đọc được) → không tắt gì, lượt sau dọn. Trả câu báo ("" = không có gì làm)."""
+       nhịp báo); không bản nào do bảng quản → giữ bản mới nhất. Từ 2 bản do bảng quản trở lên (nhiều bảng cùng mở) → KHÔNG tắt bản do bảng
+       quản (các bảng sẽ bật lại lẫn nhau), chỉ tắt bản mồ côi + báo (22/12k). Đang tạo / nâng máy khách (hoặc không đọc được) → không tắt gì, lượt sau dọn. Trả câu báo ("" = không có gì làm)."""
     rows = svc_tree(SVC_RX["cloudphoned"], CREATE_RX, DEDUPE_PS_S)
     if rows is None: rows = svc_tree(SVC_RX["cloudphoned"], CREATE_RX, DEDUPE_PS_S)     # 22/12j: máy chủ quá tải → thử lại 1 lần
     if rows is None: return "? không đọc được danh sách tiến trình (máy chủ quá tải) — chưa dọn bản thừa, lượt sau dọn"
@@ -1778,17 +1779,21 @@ def dedupe_cloudphoned():
     if getattr(rows, "busy", None):                         # đang tạo / nâng máy khách → KHÔNG tắt bản nào (bản thừa có thể đang giữ đơn đó), lượt sau dọn
         return "⚠ đang tạo / nâng máy khách — chưa dọn bản nhận đơn thừa, lượt sau dọn"
     managed = [r for r in rows if PANEL_RX.search(r[3])]
-    if len(managed) >= 2:
-        return (f"⚠ {len(managed)} bản nhận đơn do {len(managed)} bảng CloudBlue cùng quản — KHÔNG tự tắt (các bảng sẽ bật lại lẫn nhau): "
-                "đóng bớt bảng CloudBlue (chỉ để 1) hoặc khởi động lại máy chủ lúc vắng khách")
-    keep = managed[0] if managed else min(rows, key=lambda r: r[1])
-    extra = [r for r in rows if r[0] != keep[0]]
+    multi = (f"{len(managed)} bản do {len(managed)} bảng CloudBlue cùng quản (pid {', '.join(str(r[0]) for r in managed)}) — KHÔNG tự tắt "
+             "(các bảng sẽ bật lại lẫn nhau): đóng bớt bảng CloudBlue (chỉ để 1) hoặc khởi động lại máy chủ lúc vắng khách") if len(managed) >= 2 else ""
+    if multi:                                               # 22/12k: win7 22/12 — 2 bảng + 3 bản mồ côi → vẫn tắt bản MỒ CÔI (không bảng nào bật lại)
+        extra = [r for r in rows if not PANEL_RX.search(r[3])]
+        if not extra: return "⚠ " + multi
+        keep_txt = "còn " + multi
+    else:
+        keep = managed[0] if managed else min(rows, key=lambda r: r[1])
+        extra = [r for r in rows if r[0] != keep[0]]
+        keep_txt = f"giữ pid {keep[0]} ({'do bảng CloudBlue quản' if managed else 'mới nhất, bảng không quản bản nào'})"
     for pid, _, _, _ in extra: kill(pid)
     left = svc_tree(SVC_RX["cloudphoned"], None, DEDUPE_PS_S)
     still = [r[0] for r in (left or []) if r[0] in {x[0] for x in extra}]
-    return (f"{'⚠' if still else '✓'} đã tắt {len(extra) - len(still)}/{len(extra)} bản nhận đơn thừa (pid {', '.join(str(r[0]) for r in extra)}) — "
-            f"giữ pid {keep[0]} ({'do bảng CloudBlue quản' if managed else 'mới nhất, bảng không quản bản nào'})"
-            + (f" · chưa tắt được pid {', '.join(map(str, still))}" if still else ""))
+    return (f"{'⚠' if (still or multi) else '✓'} đã tắt {len(extra) - len(still)}/{len(extra)} bản nhận đơn thừa (pid {', '.join(str(r[0]) for r in extra)}) — "
+            + keep_txt + (f" · chưa tắt được pid {', '.join(map(str, still))}" if still else ""))
 
 def panel_procs():
     out = ps("Get-CimInstance Win32_Process | Where-Object { ($_.Name -like 'python*' -and $_.CommandLine -match 'panel\\.py') -or $_.Name -eq 'BlueRobloxServer.exe' } | "

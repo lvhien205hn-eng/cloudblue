@@ -126,7 +126,7 @@ print("2. Phiên bản & kiểm tĩnh (#248)")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck("bluestream.py cb-gen >= 2026121724", gen(BSS) >= 2026121724, gen(BSS))
 ck("sua-tat-ca.py VER == '17/12f' + cb-gen >= 2026121724 + dòng nhật ký #248",
-   sua.VER in ("17/12f", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b", "22/12c", "22/12d", "22/12e", "22/12f", "22/12g", "22/12h", "22/12i", "22/12j") and gen(SUA) >= 2026121724
+   sua.VER in ("17/12f", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b", "22/12c", "22/12d", "22/12e", "22/12f", "22/12g", "22/12h", "22/12i", "22/12j", "22/12k") and gen(SUA) >= 2026121724
    and "17/12f — ⌨ #248 Termux / ô TYPE_NULL tự hiện bàn phím + giữ bàn phím khách tự mở" in SUA,
    (sua.VER, gen(SUA)))
 
