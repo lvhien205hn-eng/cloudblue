@@ -62,8 +62,9 @@ print("2. bluestream: gửi B cho cbvideo bản mới")
 SRS = method("ScrcpyVideo", "set_rate")
 ck("set_rate không còn chặn kind != scrcpy (chỉ đòi cmd_ok — cbvideo cũ không báo CBCMD nên vẫn không nhận B)",
    "if not self.cmd_ok or self.stopped: return False" in SRS and 'self.kind != "scrcpy"' not in SRS)
-ns = {"struct": struct, "time": time}
-exec("class V:\n" + "\n".join("    " + x[4:] if x.startswith("    ") else "    " + x for x in SRS.split("\n")), ns)
+ns = {"struct": struct, "time": time, "OVER_WIN": 0.5, "OVER_MIN_K": 250}   # 22/12f: set_rate gửi qua _send_b(_kout(kbps))
+SRC_V = "\n".join(m_ for m_ in (SRS, method("ScrcpyVideo", "_send_b"), method("ScrcpyVideo", "_kout")))
+exec("class V:\n" + "\n".join("    " + x[4:] if x.startswith("    ") else "    " + x for x in SRC_V.split("\n")), ns)
 class Sock:
     def __init__(self): self.d = []
     def sendall(self, b): self.d.append(bytes(b))
@@ -71,7 +72,8 @@ class Proc:
     def __init__(self, rc=None): self.rc = rc
     def poll(self): return self.rc
 def mkv(kind="cbv", cmd_ok=True, stopped=False, rc=None):
-    v = ns["V"](); v.kind = kind; v.cmd_ok = cmd_ok; v.stopped = stopped; v.proc = Proc(rc); v.sock = Sock(); v.kbps = 3000; v.t_cmd = 0.0; return v
+    v = ns["V"](); v.kind = kind; v.cmd_ok = cmd_ok; v.stopped = stopped; v.proc = Proc(rc); v.sock = Sock(); v.kbps = 3000; v.t_cmd = 0.0
+    v._over = 1.0; v._cmd_lk = __import__("threading").Lock(); return v                       # 22/12f
 v = mkv()
 r = v.set_rate(1500)
 ck("cbvideo báo CBCMD: gửi b'B' + int32 big-endian 1 500 000 · nhớ kbps + lúc gửi (để biết 'dừng ngay sau lệnh')",
@@ -155,7 +157,7 @@ gen = lambda s: int(re.search(r"cb-gen: (\d+)", s).group(1))
 sua = load_mod("sua_0612i", os.path.join("windows", "sua-tat-ca.py"))
 grd = load_mod("grd_0612i", os.path.join(".github", "guard", "check.py"))
 SUA = rd("windows", "sua-tat-ca.py")
-ck("sua-tat-ca VER 06/12i · cb-gen ≥ 2026120608 · lịch sử 06/12i", sua.VER in ("06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b", "22/12c", "22/12d", "22/12e") and gen(SUA) >= 2026120608 and "#        06/12i —" in SUA)
+ck("sua-tat-ca VER 06/12i · cb-gen ≥ 2026120608 · lịch sử 06/12i", sua.VER in ("06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b", "22/12c", "22/12d", "22/12e", "22/12f") and gen(SUA) >= 2026120608 and "#        06/12i —" in SUA)
 ck("bluestream cb-gen ≥ 2026120608 · dấu FILES (BS_SUB 06/12g) + MARK_RUN khớp",
    gen(BSS) >= 2026120608 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS)

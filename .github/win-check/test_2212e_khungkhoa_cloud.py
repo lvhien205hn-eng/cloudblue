@@ -20,13 +20,15 @@ NS = {"C": {}, "time": Clk, "threading": threading, "struct": struct, "log": lam
       "SEC_FILE": ("x.jar", "m" * 32), "SCR_IFRAME": 1.0, "SCR_IFRAME_A9": 5.0, "RTC_HUB": types.SimpleNamespace(ready=True), "FILE_OK": [False],
       "_float_conf": lambda k, d: float(NS["C"].get(k, d)), "_int_conf": lambda k, d: int(NS["C"].get(k, d))}
 NS["ensure_cmd_file"] = lambda wait=True: NS["FILE_OK"][0]
-WANT = {"SCR_KEY_S", "LOW_KEY_KBPS", "RTC_KEY_S", "RTC_KEY_S_PC", "TCP_KEY_S", "RTC_PLI_GAP", "CBV_KEY_GAP", "CBV_KEY_MAX_S", "SCRCPY_ARGS_MAX"}
+WANT = {"SCR_KEY_S", "LOW_KEY_KBPS", "RTC_KEY_S", "RTC_KEY_S_PC", "TCP_KEY_S", "RTC_PLI_GAP", "CBV_KEY_GAP", "CBV_KEY_MAX_S", "SCRCPY_ARGS_MAX",
+        # 22/12f — ScrcpyVideo.__init__ đọc thêm bộ bù vượt mức
+        "OVER_ON", "OVER_WIN", "OVER_MIN_K", "OVER_PK", "OVER_LO", "OVER_LO0", "OVER_MEM_S", "KEY_DIP", "KEY_DIP_MAX_S", "_OVER_MEM"}
 for n in TREE.body:
     nm = getattr(n, "name", "")
     if isinstance(n, ast.Assign):
         t = n.targets[0]; ids = [e.id for e in (t.elts if isinstance(t, ast.Tuple) else [t]) if isinstance(e, ast.Name)]
         if ids and all(i in WANT for i in ids): exec(ast.get_source_segment(SRC, n), NS)
-    elif nm in ("scrcpy_short_cmd", "key_base_s", "key_every", "cmd_jar_ok"): exec(ast.get_source_segment(SRC, n), NS)
+    elif nm in ("scrcpy_short_cmd", "key_base_s", "key_every", "cmd_jar_ok", "over_get", "over_put", "over_next"): exec(ast.get_source_segment(SRC, n), NS)
 SV = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == "ScrcpyVideo")
 SVS = ast.get_source_segment(SRC, SV)
 SES = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == "Session")

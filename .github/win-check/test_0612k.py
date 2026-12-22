@@ -136,7 +136,7 @@ g3 = {"collections": collections, "RTC_BLOAT_MS": 100, "RTC_RTT_WIN": 30.0, "RTC
       "CEIL_S": 600.0, "RATE_HOLD_MIN": 40.0, "RTC_START_KBPS": 3000, "RTC_SGAP_HOLD": 4.5, "time": types.SimpleNamespace(time=lambda: T[0]),
       "RTC_FAST": True, "RTC_EV": False, "rtc_mob": lambda s: getattr(s, "net", "") == "c", "rtc_capk": lambda f, now, cur, *a: int(cur), "ScrcpyVideo": type("ScrcpyVideo", (), {}), "RTC_Q_SEV": 200, "RTC_Q_MOD": 60, "vt_note": lambda k, now=None: None}   # 10/12a: phiên giả không có bộ nén nhận B → luật cũ
 L3 = []; g3["log"] = L3.append
-exec(compile("class S:\n    " + method("Session", "_rtt_bloat") + "\n    " + method("Session", "_rtc_stats") + "\n    " + method("Session", "_rtc_fast_ok")
+exec(compile("class S:\n    " + method("Session", "_rtt_bloat") + "\n    " + method("Session", "_ov_note") + "\n    " + method("Session", "_rtc_stats") + "\n    " + method("Session", "_rtc_fast_ok")
              + "\n    " + method("Session", "_rtc_fast"), "rs.py", "exec"), g3)     # 10/12a: phiên giả không có bộ nén nhận B → luật cũ
 def sess():
     o = g3["S"](); o.__dict__.update(dict(rtc_st=None, rtc_sth=collections.deque(maxlen=10), rtc_on=True, closed=False, is_preview=False,
@@ -388,7 +388,7 @@ gen = lambda s: int(re.search(r"cb-gen: (\d+)", s).group(1))
 sua = load_mod("sua_0612k", os.path.join("windows", "sua-tat-ca.py"))
 grd = load_mod("grd_0612k", os.path.join(".github", "guard", "check.py"))
 SUA = rd("windows", "sua-tat-ca.py")
-ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b", "22/12c", "22/12d", "22/12e") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
+ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b", "22/12c", "22/12d", "22/12e", "22/12f") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
 ck("bluestream cb-gen ≥ 2026120610 · dấu FILES (BS_SUB 06/12g) + MARK_RUN khớp",
    gen(BSS) >= 2026120610 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS)

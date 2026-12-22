@@ -79,7 +79,7 @@ ck("không khai → công thức cũ (giây ở 60 khung) giữ nguyên",
    abs(bs.Session._iframe(f, 30, 3000) - max(0.1, min(5.0, bs.SCR_KEY_S * k * 30 / 60.0))) < 1e-9)
 ck("kf_legacy → SCR_IFRAME dù có khai", bs.Session._iframe(sess(kf_legacy=True), 60, 3000, 30) == bs.SCR_IFRAME)
 ck("_start_video_scrcpy: mk() tính decl mỗi lần bật (cbv = 0) và đưa vào cả _iframe lẫn ScrcpyVideo",
-   'dc = self._decl(fps) if kd != "cbv" else 0' in BSS and "iframe=self._iframe(fps, kbps, dc), quick=qk, ready_wait=wait, kind=kd, decl=dc)" in BSS)
+   'dc = self._decl(fps) if kd != "cbv" else 0' in BSS and bool(__import__("re").search(r"iframe=self\._iframe\(fps, kbps, dc\), quick=qk, ready_wait=wait, kind=kd, decl=dc(, ov=self\._ov_want\(\))?\)", BSS)))   # 22/12f: + ov
 
 print("4. đo số khung thật → nhớ + bật lại bộ nén khi lệch")
 logs = []
@@ -124,7 +124,7 @@ print("6. phát hành")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck("bluestream BS_SUB 05/12d · số đời ≥ 2026120509", 'BS_SUB = "06/12g"' in BSS and gen(BSS) >= 2026120509)
 ck("sua-tat-ca VER 05/12d · số đời ≥ 2026120509 · dấu bản bluestream 05/12d",
-   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b", "22/12c", "22/12d", "22/12e") and gen(SUA) >= 2026120509 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES)
+   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b", "22/12c", "22/12d", "22/12e", "22/12f") and gen(SUA) >= 2026120509 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES)
 ck("lớp bảo vệ phải có (MUST) thêm decl_fps — sua-tat-ca và guard giống nhau, có thật trong file",
    "def decl_fps(" in sua.MUST["bluestream.py"] and '"def sec_daemon_up(", "def decl_fps("' in GRD and all(m in BSS for m in sua.MUST["bluestream.py"]))
 ck("ghi chú 05/12b ở đầu sua-tat-ca · dòng khởi động của bản mới (sua-tat-ca chờ dòng này sau khi bật lại) có trong bluestream",
