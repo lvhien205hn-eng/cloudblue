@@ -25,7 +25,7 @@ def guard(state):
     ok = d.install_guard(85, "SM-G965F")
     return ok, [c for c in seen if "no_factory_reset" in c], logs
 ok, c, lg = guard(S9 + "OBIT=1")
-ck("ROM gốc S9+: gỡ lệnh cấm, không bao giờ đặt", ok and len(c) == 1 and "no_factory_reset 0" in c[0] and not lg, (c, lg))
+ck("ROM gốc S9+: gỡ lệnh cấm, không bao giờ đặt", ok and len(c) == 1 and "no_factory_reset 0" in c[0] and not [x for x in lg if "cbkeep" not in x], (c, lg))   # 22/12: install_guard kèm cbkeep (sh giả trả GW_OK → nhật ký cbkeep riêng)
 ok, c, lg = guard(S9 + "OBIT=0")
 ck("ROM gốc S9+ đã tắt « Mở khoá OEM » → gỡ + cảnh báo", "no_factory_reset 0" in c[0] and any("Mở khoá OEM" in x for x in lg), (c, lg))
 ck("S10 ROM gốc cũng không đặt", "no_factory_reset 0" in guard(S10 + "OBIT=0")[1][0])

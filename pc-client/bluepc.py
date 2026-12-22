@@ -1466,6 +1466,7 @@ class Viewer:
         self.full = False; self.fit = None; self.geo = {}  # fit = (rộng, cao) hình lúc chỉnh cỡ cửa sổ lần trước · geo = cỡ hình đã dùng cho từng hướng
         self.notice = None; self.notice_rect = None       # (chữ, hết hạn lúc, việc khi bấm vào) — thông báo nhỏ trên hình
         self.cp = None; self.gen = 0                      # cp = cổng công cụ máy (xoay, chụp màn…) · gen: tải lại hình thì bỏ sự kiện của luồng cũ
+        self._pc_off_n = 0                                # 22/12: số lượt máy PC chưa online (lùi dần 1,5 s ×3 → 3 s ×3 → 5 s)
         # 16/11: gợi ý của máy chủ khi báo lỗi (fix = "reboot" → cho khởi động lại máy · boot = 1 → máy đang được bật, tự thử lại)
         self.err_x = {}; self.fix_arm = 0.0; self.fixing = False; self.auto_at = 0.0; self.auto_n = 0
         self.weak = False; self.stall = False; self.slow = False      # mạng yếu (máy chủ đã giảm nét) · đang đứng hình · chờ máy chủ lâu
@@ -1554,15 +1555,18 @@ class Viewer:
         ep = self.auth.rpc("pc_endpoint" if self.pc else "cloudphone_endpoint", {"p_id": self.pid}) or {}
         if g0 != self.gen: return
         self.name = ep.get("name") or self.name
-        if self.pc:                                      # máy PC: chưa nối tới máy chủ phát hình (đang tắt / khởi động / cài Windows) → tự hỏi lại sau 10 giây
+        if self.pc:                                      # máy PC: chưa nối tới máy chủ phát hình (đang tắt / khởi động / cài Windows) → tự hỏi lại lùi dần (1,5 → 3 → 5 giây)
             if not ep.get("online"):
+                self._pc_off_n = getattr(self, "_pc_off_n", 0) + 1
+                wait = 1.5 if self._pc_off_n <= 3 else (3.0 if self._pc_off_n <= 6 else 5.0)
                 self.state = ("connecting", L("Máy PC chưa sẵn sàng (đang tắt, khởi động hoặc cài Windows) — tự thử lại…",
                                               "The PC isn't ready yet (off, starting or installing Windows) — retrying…")); self._post()
-                def later(g1=self.gen):
-                    time.sleep(10)
+                def later(g1=self.gen, w=wait):
+                    time.sleep(w)
                     if g1 == self.gen and self.cli is None: self._connect_bg()
                 threading.Thread(target=later, daemon=True).start()
                 return
+            self._pc_off_n = 0
         elif ep.get("status") and ep.get("status") != "active":
             raise ApiError(0, "Máy chưa chạy (đang tạo, tạm dừng hoặc đã hết hạn).")
         if self.cp is None and not self.pc: self.cp = CpClient(self.auth, self.pid); self.cp.ep = ep

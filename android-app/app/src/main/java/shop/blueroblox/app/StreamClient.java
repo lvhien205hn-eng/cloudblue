@@ -177,6 +177,7 @@ public final class StreamClient {
     // chỉ luồng mạng dùng
     private String node = "";
     private boolean hadVideo = false;
+    private int pcOffTries = 0;
 
     public StreamClient(Context c, String phoneId, String quality, Listener listener) {
         app = c.getApplicationContext();
@@ -571,9 +572,13 @@ public final class StreamClient {
     /** Nối SO LE (xem race): LAN trực tiếp (400 ms) → IP công khai / VPS trong nước (2 s) → WebSocket (8 s), cách nhau 0,5 giây; đường nối được lần trước thử đầu tiên. */
     private Session open(JSONObject ep) throws Exception {
         String st = str(ep, "status");
-        if (pc) {                                   // máy PC: "status" là trạng thái trong kho (Đang thuê / Sẵn sàng…), máy chưa nối tới trạm → chờ
-            if (!ep.optBoolean("online", false))
-                throw new Retry("OFFLINE", Ui.L("Máy PC chưa sẵn sàng (đang tắt, đang khởi động hoặc đang cài Windows)", "The PC isn't ready yet (off, starting or installing Windows)"), true, 10000);
+        if (pc) {                                   // máy PC: "status" là trạng thái trong kho (Đang thuê / Sẵn sàng…), máy chưa nối tới trạm → chờ lùi dần
+            if (!ep.optBoolean("online", false)) {
+                pcOffTries++;
+                long wait = pcOffTries <= 3 ? 1500L : pcOffTries <= 6 ? 3000L : 5000L;
+                throw new Retry("OFFLINE", Ui.L("Máy PC chưa sẵn sàng (đang tắt, đang khởi động hoặc đang cài Windows)", "The PC isn't ready yet (off, starting or installing Windows)"), true, wait);
+            }
+            pcOffTries = 0;
             st = "";
         }
         if (!st.isEmpty() && !"active".equals(st))

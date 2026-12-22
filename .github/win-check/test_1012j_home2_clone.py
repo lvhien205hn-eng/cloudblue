@@ -82,7 +82,7 @@ ck("409 need_close + main_pkg + câu Nâng cấp RAM 6GB+",
    "self.send_json(409, {" in OPEN and '"need_close": True, "main_pkg": pkg' in OPEN and "Nâng cấp RAM lên 6GB+" in OPEN
    and "không đủ RAM chạy 2 bản game cùng lúc (còn trống ~{avail} MB)" in OPEN and 'not b.get("close_main")' in OPEN)
 ck("close_main → am force-stop --user 0", 'b.get("close_main")' in OPEN and 'f"am force-stop --user 0 {q}"' in OPEN)
-ck("máy < 5.5 GB → am kill-all trước am start", OPEN.find("am kill-all") < OPEN.find("tries = ("), OPEN.find("am kill-all"))
+ck("máy < 5.5 GB KHÔNG am kill-all (22/12: giết oan game nền)", "am kill-all" not in OPEN)
 ck("chờ bản clone đứng trên cùng → gửi lại am start trơn → câu 'đang tải'",
    "clone_top_wait(port, u, pkg, 6)" in OPEN and 'f"am start --user {u} -n {qc} 2>&1", 40' in OPEN
    and "app đang tải, chờ 10–20 giây " in OPEN and "(vẫn không thấy thì bấm ▶ Mở lại)." in OPEN and 'log("clone open chưa thấy đứng trước", pkg, u)' in OPEN)
@@ -204,7 +204,7 @@ print("6. phát hành 10/12j")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck('CPAPI_VER = "10/12j" + chú thích · dòng khởi động', cp.CPAPI_VER == "10/12j" and "\n# 10/12j: " in SRC and "cpapi bản 10/12j chạy ở" in SRC and "cpapi bản 10/12h chạy ở" not in SRC)
 ck("cb-gen: cpapi / sua-tat-ca ≥ 2026121010 · phonectl / cloudphoned tăng", gen(SRC) >= 2026121010 and gen(SUA) >= 2026121010 and gen(PCS) >= 2026121010 and gen(CPD) >= 2026121010)
-ck("sua-tat-ca VER 10/12j · FILES + MARK_RUN · lịch sử", re.search(r'^VER = "(10/12j|12/12[cfhij]|13/12[ab]|14/12[a-z]|15/12[a-z]|17/12[a-z]|19/12[a-z]|20/12[a-z])"$', SUA, re.M) and '("cpapi.py", "cpapi.py", "cpapi bản 10/12j", "cpapi")' in SUA
+ck("sua-tat-ca VER 10/12j · FILES + MARK_RUN · lịch sử", re.search(r'^VER = "(10/12j|12/12[cfhij]|13/12[ab]|14/12[a-z]|15/12[a-z]|17/12[a-z]|19/12[a-z]|20/12[a-z]|22/12[a-z])"$', SUA, re.M) and '("cpapi.py", "cpapi.py", "cpapi bản 10/12j", "cpapi")' in SUA
    and '"cpapi": "cpapi bản 10/12j"' in SUA and """("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12j"', None)""" in SUA and "#        10/12j — " in SUA)
 ck("MUST cpapi còn đủ", all(SRC.count(m) == 1 for m in ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(")))
 new = SRC[SRC.find("# 10/12j ·"):SRC.find("def home2_on(") + 600] + PCS[PCS.find("# 10/12j · CloudBlue Home 2"):PCS.find("def set_launcher(")] + CPD[CPD.find("# 10/12j · file CloudBlue Home"):CPD.find("REAL_MODEL_MAP")]

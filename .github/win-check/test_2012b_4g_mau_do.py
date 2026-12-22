@@ -57,9 +57,9 @@ for nhan, p in (("cloud phone", ("windows", "bluestream.py")), ("máy thật", (
     ck("4G/5G + iPhone + Android không báo mạng = di động; Wi-Fi + máy tính = không",
        [m.rtc_mob(NS(net=n, os=o)) for n, o in (("c", "win"), ("", "ios 18.7"), ("", "iPadOS 17"), ("", "android 14"), ("w", "ios 18"), ("w", "android 14"), ("", "win"), ("", ""))]
        == [True, True, True, True, False, False, False, False])
-    ck("mức vào UDP: 4G 3500 · iPhone 4500 · Wi-Fi 8000 · đệm 10–50 / 0–20 · trần 8000 / 12000",
+    ck("mức vào UDP: 4G 3500 · iPhone 4500 · Wi-Fi 8000 · đệm 10–100 / 10–80 (22/12a) · trần 8000 / 12000",
        [m.rtc_boost_k(NS(net=n, os=o)) for n, o in (("c", "android"), ("", "ios 18"), ("w", "android"), ("", "win"))] == [3500, 4500, 8000, 8000]
-       and m.RTC_PD == [10, 50] and m.RTC_PD_WIFI == [0, 20] and (m.RTC_AUTO_MOB_KBPS, m.RTC_AUTO_KBPS) == (8000, 12000))
+       and m.RTC_PD == [10, 100] and m.RTC_PD_WIFI == [10, 80] and (m.RTC_AUTO_MOB_KBPS, m.RTC_AUTO_KBPS) == (8000, 12000))
     a = May(m, "c", "android 14", 4000)
     for _ in range(20): a.giay(1, 20, loss=0.5, lost=1); a.giay(2, 20)
     ck("màn đứng yên, cứ 3 giây rớt 1 trong 2 gói (báo « mất 50 % ») suốt 1 phút → không hạ lần nào", a.ha == 0 and a.s.kbps_cur >= 4000, (a.ha, a.s.kbps_cur))

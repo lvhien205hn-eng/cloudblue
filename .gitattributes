@@ -1,0 +1,2 @@
+# 22/12: script chạy trên Android (sh) — luôn LF kể cả khi lấy về Windows (core.autocrlf=true)
+windows/cbkeep.sh text eol=lf

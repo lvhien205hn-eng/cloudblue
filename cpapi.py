@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121950 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122201 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -4320,6 +4320,7 @@ class H(BaseHTTPRequestHandler):
                             "echo ---PS; ps -A -o USER,PID,RSS,NAME 2>/dev/null | grep -iE 'chrom|zygote|webview|sandbox|privileged'; "
                             "echo ---MEM; grep -E 'MemTotal|MemAvailable|SwapFree' /proc/meminfo; "
                             f"echo ---PROC; dumpsys activity processes {pk_} 2>/dev/null | grep -E 'ProcessRecord|isolated|bad|crash' | head -n 30; "
+                            "echo ---KEEP; tail -n 40 /data/local/tmp/cbkeep.log 2>/dev/null; cat /data/local/tmp/.cbkeep.pid 2>/dev/null; "
                             "echo ---LOG; logcat -d -t 20000 2>/dev/null | grep -vE 'nemuinit|RecentTaskMonitor|Watchdog|gpu fence|AccService|TranslateGame' "
                             "| grep -iE 'chromium|cr_|ChildProcess|Sandboxed|isolat|AppZygote|zygote|ActivityManager.*(chrom|denied|Unable|Start proc|Killing|died)|seccomp|SELinux|avc:' "
                             "| tail -n 140", 120)
@@ -4584,7 +4585,6 @@ class H(BaseHTTPRequestHandler):
                                                              "mở bản clone lúc này Android sẽ tự tắt app và mất hình. Tắt bản chính rồi mở bản clone, "
                                                              "hoặc Nâng cấp RAM lên 6GB+ để chạy song song.", "need_close": True, "main_pkg": pkg})
                     if b.get("close_main") and main_on: shell(port, f"am force-stop --user 0 {q}", 30)      # khách đã đồng ý tắt bản chính
-                    if low: shell(port, "am kill-all >/dev/null 2>&1", 30)        # chỉ giết tiến trình nền đã cache — dọn RAM trước khi mở
                 # Thử LẦN LƯỢT, dừng ở kiểu đầu tiên mở được (khách Android 12: kiểu toàn màn --windowingMode/--display ném exception)
                 tries = (f"{FULLSCREEN_SH}am start $W --user {u} {AS_ICON} -n {qc} 2>&1",          # mở TOÀN MÀN (không cửa sổ nổi) → game tự xoay ngang
                          f"am start --user {u} {AS_ICON} -n {qc} 2>&1",                              # như bấm biểu tượng, không ép màn

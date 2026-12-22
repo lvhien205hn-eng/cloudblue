@@ -36,6 +36,7 @@ import org.webrtc.audio.JavaAudioDeviceModule;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.lang.reflect.Method;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.ByteBuffer;
@@ -73,6 +74,21 @@ final class RtcLink implements StreamClient.RtcBridge {
     private static final long HEALTHY_RESET_MS = 60_000L;
     private static final long TICK_MS = 1_000L;
     private static final long[] RETRY_BACKOFF_MS = {15_000L, 60_000L, 300_000L};
+
+    // 22/12: đệm chống giật tự chỉnh (giống web play.html rtcSetJB / rtcAdjJB), sàn 10 ms (không bao giờ về 0)
+    private static final int JB_MIN_MS = 10;
+    private static final int JB_MAX_MS = 200;
+    private static final int JB_INIT_CELL_MS = 40;
+    private static final int JB_INIT_WIFI_MS = 20;
+    private static final int JB_CAP_CELL = 60;
+    private static final int JB_CAP_CELL_HI = 100;
+    private static final int JB_CAP_WIFI = 35;
+    private static final int JB_CAP_WIFI_HI = 70;
+    private static final double JB_MIN_SEC = 0.010;
+    private static final double JB_MAX_SEC = 0.200;
+    private static volatile boolean jbMethodChecked = false;
+    private static volatile boolean jbUnsupported = false;
+    private static volatile Method jbSetDelayMethod = null;
 
     // ---- dùng chung toàn tiến trình (khởi tạo lười trên luồng nền "BRS-rtc") ----
     private static final Object FACTORY_LOCK = new Object();
@@ -282,6 +298,12 @@ final class RtcLink implements StreamClient.RtcBridge {
     private boolean srvRelay = false;                                // 14/12a · #144: ép RELAY khi 4G/5G hoặc reice
     private VideoTrack videoTrack;
     private VideoSink frameSink;
+    private RtpReceiver videoReceiver;                               // 22/12: RtpReceiver luồng video để gọi setJitterBufferMinimumDelay qua reflection
+    private int jbTargetMs = JB_INIT_WIFI_MS;
+    private int jbAppliedMs = -1;
+    private int jbGood = 0;
+    private int jbTick = 0;
+    private final List<Integer> jbFrzAt = new ArrayList<>();
     private boolean waitingIce = false;
     private Runnable iceTimeoutTask;
     private long startAt = 0L;
@@ -645,6 +667,7 @@ final class RtcLink implements StreamClient.RtcBridge {
                     MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO,
                     new RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY));
             preferH264Packetization1(tr);
+            initJbInternal(tr != null ? tr.getReceiver() : null);
 
             DataChannel.Init dcInit = new DataChannel.Init();
             dcInit.ordered = true;
@@ -804,9 +827,14 @@ final class RtcLink implements StreamClient.RtcBridge {
         }
     }
 
-    private void attachRemoteTrack(int my, MediaStreamTrack track) {
+    private void attachRemoteTrack(int my, RtpReceiver rx, MediaStreamTrack track) {
         if (my != seq || pc == null || released) return;
         if (!(track instanceof VideoTrack)) return;
+        if (rx != null && rx != videoReceiver) {
+            videoReceiver = rx;
+            jbAppliedMs = -1;
+        }
+        if (videoReceiver != null) applyJbDelay(jbTargetMs);
         if (videoTrack == track) return;
         if (videoTrack != null && frameSink != null) {
             try { videoTrack.removeSink(frameSink); } catch (Throwable ignored) { }
@@ -1025,6 +1053,7 @@ final class RtcLink implements StreamClient.RtcBridge {
         long pk = numLong(im.get("packetsReceived"));
         long pdis = numLong(im.get("packetsDiscarded"));
         double fps = numDouble(im.get("framesPerSecond"));
+        double jitMs = Math.max(0.0, numDouble(im.get("jitter")) * 1000.0);
 
         boolean had = havePrevStats;
         long oBytes = prevBytes, oFrz = prevFrz, oLost = prevLost, oJbn = prevJbn;
@@ -1047,8 +1076,19 @@ final class RtcLink implements StreamClient.RtcBridge {
 
         long dFrz = Math.max(0L, frz - oFrz);
         long dLost = Math.max(0L, lost - oLost);
+        long dFdr = Math.max(0L, fdr - oFdr);
+        long dNack = Math.max(0L, nack - oNack);
+        long dPk = Math.max(0L, pk - oPk);
         long dJn = jbn - oJbn;
         long jbMs = dJn > 0L ? Math.max(0L, Math.round(1000.0 * (jbd - oJbd) / dJn)) : 0L;
+
+        double lossRate = 0.0;
+        if (dLost + dPk > 0L) {
+            double lrLost = (double) dLost / (double) (dLost + dPk);
+            double lrNack = dPk > 0L ? (double) dNack / (double) dPk : 0.0;
+            lossRate = Math.max(lrLost, lrNack);
+        }
+        adjJb(jitMs, dFrz, lossRate, dFdr, rttMs > 0 ? rttMs : 0);
 
         try {
             JSONObject j = new JSONObject()
@@ -1057,17 +1097,114 @@ final class RtcLink implements StreamClient.RtcBridge {
                     .put("frz", dFrz)
                     .put("lost", dLost)
                     .put("jb", jbMs)
+                    .put("jb_t", jbTargetMs)
                     .put("rtt", rttMs >= 0 ? rttMs : JSONObject.NULL)
                     .put("pair", pair)
                     .put("fr", Math.max(0L, fr - oFr))                // 06/12g: khung ghép xong từ gói RTP trong nhịp này
                     .put("fd", Math.max(0L, fd - oFd))                // … bộ giải mã đã xuất (fr > fd lâu = bộ giải mã giữ khung)
-                    .put("fdr", Math.max(0L, fdr - oFdr))
-                    .put("nk", Math.max(0L, nack - oNack))
+                    .put("fdr", dFdr)
+                    .put("nk", dNack)
                     .put("pli", Math.max(0L, pli - oPli))
-                    .put("pk", Math.max(0L, pk - oPk))                // 06/12g: gói RTP nhận trong nhịp (pk > 0 mà fr = 0 = có gói, không ghép được khung)
+                    .put("pk", dPk)                                   // 06/12g: gói RTP nhận trong nhịp (pk > 0 mà fr = 0 = có gói, không ghép được khung)
                     .put("pdis", Math.max(0L, pdis - oPdis));
             c.sendRtc(j);
         } catch (Throwable ignored) { }
+    }
+
+    /** 22/12: phân biệt 4G/5G bằng đúng hàm dò loại mạng sẵn có của app (StreamClient.netTag). */
+    private boolean isCellNet() {
+        return "c".equals(StreamClient.netTag(app));
+    }
+
+    /** 22/12: khởi tạo đệm chống giật khi mở kết nối mới (4G 40 ms · Wi-Fi 20 ms, sàn 10 ms). */
+    private void initJbInternal(RtpReceiver rx) {
+        videoReceiver = rx;
+        jbTargetMs = isCellNet() ? JB_INIT_CELL_MS : JB_INIT_WIFI_MS;
+        jbAppliedMs = -1;
+        jbGood = 0;
+        jbTick = 0;
+        jbFrzAt.clear();
+        if (rx != null) applyJbDelay(jbTargetMs);
+    }
+
+    /** 22/12: tự chỉnh đệm chống giật mỗi nhịp ~1 giây theo jitter / mất gói / đứng hình / RTT (giống web play.html rtcAdjJB), sàn 10 ms. */
+    private void adjJb(double jitMs, long dFrz, double lossRate, long dDrp, int rtt) {
+        boolean mob = isCellNet();
+        int c0 = mob ? JB_CAP_CELL : JB_CAP_WIFI;
+        int c1 = mob ? JB_CAP_CELL_HI : JB_CAP_WIFI_HI;
+        jbTick++;
+        if (dFrz > 0L && jbTargetMs >= c0 && (jitMs > 8.0 || lossRate > 0.003)) {
+            jbFrzAt.add(jbTick);
+        }
+        while (!jbFrzAt.isEmpty() && jbTick - jbFrzAt.get(0) >= 30) {
+            jbFrzAt.remove(0);
+        }
+        int cap = jbFrzAt.size() >= 2 ? c1 : c0;
+        int njb = jbTargetMs;
+        boolean lossy = lossRate > 0.01;
+        if (jitMs > 15.0 || lossy || (dFrz > 0L && (jitMs > 8.0 || lossRate > 0.003))) {
+            int want = (int) Math.round(mob ? jitMs * 3.0 + 20.0 : jitMs * 2.5 + 15.0);
+            if (lossy && rtt > 0) {
+                int rttWant = (int) Math.round(mob ? rtt * 1.2 + jitMs * 2.0 + 20.0 : rtt * 1.1 + jitMs * 1.8 + 15.0);
+                if (rttWant > want) want = rttWant;
+            }
+            njb = Math.min(cap, Math.max(njb, want));
+            if (dFrz > 0L) njb = Math.min(cap, njb + (mob ? 30 : 20));
+            jbGood = 0;
+        } else if (dDrp > 0L) {
+            jbGood = 0;
+        } else {
+            jbGood++;
+            if (jbGood >= (mob ? 5 : 3)) {
+                jbGood = 0;
+                njb = Math.max(JB_MIN_MS, njb - (mob ? 20 : 15));
+            }
+        }
+        njb = Math.max(JB_MIN_MS, Math.min(JB_MAX_MS, njb));
+        if (njb != jbTargetMs) {
+            jbTargetMs = njb;
+            applyJbDelay(jbTargetMs);
+        }
+    }
+
+    private static Method resolveJbMethod(Class<?> cls) {
+        try {
+            return cls.getMethod("setJitterBufferMinimumDelay", Double.class);
+        } catch (NoSuchMethodException ignored) { }
+        try {
+            return cls.getMethod("setJitterBufferMinimumDelay", double.class);
+        } catch (NoSuchMethodException ignored) { }
+        return null;
+    }
+
+    /** 22/12: gọi RtpReceiver.setJitterBufferMinimumDelay(seconds) qua reflection, kẹp 0.010..0.200 s; không có hàm → tắt êm & log 1 lần. */
+    private void applyJbDelay(int ms) {
+        if (jbUnsupported) return;
+        RtpReceiver rx = videoReceiver;
+        if (rx == null) return;
+        int clampedMs = Math.max(JB_MIN_MS, Math.min(JB_MAX_MS, ms));
+        if (clampedMs == jbAppliedMs) return;
+        if (!jbMethodChecked) {
+            jbMethodChecked = true;
+            Method m = resolveJbMethod(rx.getClass());
+            if (m == null) {
+                jbUnsupported = true;
+                Log.i(TAG, "22/12: RtpReceiver không có setJitterBufferMinimumDelay — tắt tự chỉnh đệm");
+                return;
+            }
+            jbSetDelayMethod = m;
+        }
+        Method m = jbSetDelayMethod;
+        if (m == null || jbUnsupported) return;
+        double sec = Math.max(JB_MIN_SEC, Math.min(JB_MAX_SEC, clampedMs / 1000.0));
+        try {
+            m.invoke(rx, sec);
+            jbAppliedMs = clampedMs;
+            Log.d(TAG, "22/12: setJitterBufferMinimumDelay=" + String.format(Locale.US, "%.3f", sec) + "s (" + clampedMs + " ms)");
+        } catch (Throwable t) {
+            jbUnsupported = true;
+            Log.w(TAG, "22/12: lỗi setJitterBufferMinimumDelay, tắt tự chỉnh đệm: " + shortErr(t));
+        }
     }
 
     // ================================================================ Lùi về TCP & đóng sạch
@@ -1127,6 +1264,11 @@ final class RtcLink implements StreamClient.RtcBridge {
         VideoSink fs = frameSink;
         videoTrack = null;
         frameSink = null;
+        videoReceiver = null;
+        jbAppliedMs = -1;
+        jbGood = 0;
+        jbTick = 0;
+        jbFrzAt.clear();
         if (vt != null && fs != null) {
             try { vt.removeSink(fs); } catch (Throwable ignored) { }
         }
@@ -1309,13 +1451,14 @@ final class RtcLink implements StreamClient.RtcBridge {
         @Override public void onAddTrack(RtpReceiver receiver, MediaStream[] streams) {
             if (receiver == null) return;
             final MediaStreamTrack tr = receiver.track();
-            if (tr != null) rtcH.post(() -> attachRemoteTrack(my, tr));
+            if (tr != null) rtcH.post(() -> attachRemoteTrack(my, receiver, tr));
         }
 
         @Override public void onTrack(RtpTransceiver transceiver) {
             if (transceiver == null || transceiver.getReceiver() == null) return;
-            final MediaStreamTrack tr = transceiver.getReceiver().track();
-            if (tr != null) rtcH.post(() -> attachRemoteTrack(my, tr));
+            final RtpReceiver rx = transceiver.getReceiver();
+            final MediaStreamTrack tr = rx.track();
+            if (tr != null) rtcH.post(() -> attachRemoteTrack(my, rx, tr));
         }
     }
 

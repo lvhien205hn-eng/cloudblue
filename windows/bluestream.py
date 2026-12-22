@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122007 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122201 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -75,6 +75,43 @@ B = os.path.dirname(os.path.abspath(__file__))
 RTC = os.path.join(B, "rtc"); os.makedirs(RTC, exist_ok=True)
 NOWIN = 0x08000000 if WIN else 0
 SELFTEST = "--selftest" in sys.argv
+
+
+# 22/12a · ĐỒNG HỒ ĐỘ PHÂN GIẢI CAO cho giờ khung (pts). time.monotonic() trên Windows chỉ nhích mỗi 15,6 ms → nhãn giờ RTP của khung
+#   30 FPS ra 31 / 47 ms xen kẽ (đo thật 22/12 trên web: 622 khung 31 ms · 110 khung 47 ms) → app / web phát theo nhãn = GIẬT dù mạng sạch.
+#   hr_mono() cùng gốc với time.monotonic() lúc nạp file nhưng chính xác tới micro giây (perf_counter). Mọi phép trừ với pts dùng hr_mono().
+_HR0 = (time.perf_counter(), time.monotonic())
+
+
+def hr_mono():
+    return _HR0[1] + (time.perf_counter() - _HR0[0])
+
+
+def hr_us():
+    return int(hr_mono() * 1e6)
+
+
+class PtsMap:
+    """22/12a · quy giờ khung của NGUỒN (pts máy Android / nhãn RTP của bộ nén, micro giây, tăng dần) về hr_mono của máy chủ: giữ đúng
+       NHỊP nguồn (khung cách 33,3 ms ra đúng 33,3 ms) thay vì giờ nhận (dồn theo adb / bộ nén / mạng). Gốc bám độ trễ NHỎ NHẤT đã thấy
+       → nhãn không vượt giờ thật; trễ tăng > 150 ms (máy treo / lệch đồng hồ) hoặc pts lùi / đứng / nhảy > 2 giây → đặt lại gốc theo giờ nhận."""
+    RESYNC_US = 150_000
+
+    def __init__(self):
+        self.base = None; self.last = None; self.out = 0
+
+    def map(self, src_us):
+        now = hr_us(); last = self.last; self.last = src_us
+        if src_us <= 0 or last is None or src_us <= last or src_us - last > 2_000_000:
+            self.base = (now - src_us) if src_us > 0 else None
+            ts = now
+        else:
+            cand = now - src_us; b = self.base
+            if b is None or cand < b or cand - b > self.RESYNC_US: self.base = b = cand
+            ts = b + src_us
+        if ts <= self.out: ts = self.out + 1                      # luôn tăng (cbrtc: 2 khung cùng nhãn → tự đoán 16 ms)
+        self.out = ts
+        return ts
 
 
 def log(*a):
@@ -1503,6 +1540,7 @@ class Encoder:
     def _rtp(self):
         """Ghép gói RTP (RFC 6184) thành từng khung H.264 Annex-B. Bit marker = hết khung → gửi NGAY (không chờ khung sau)."""
         SC = b"\x00\x00\x00\x01"; au = []; key = cfg = False; bad = False; last_seq = None; fu = None; sock = self.sock
+        ptsm = PtsMap(); rprev = None; racc = 0                # 22/12a: pts theo nhãn RTP của ffmpeg (bộ nạp gửi ĐỀU n × 90000/fps), không theo giờ ra khung
         while self.alive:
             try: pkt, _ = sock.recvfrom(65536)
             except socket.timeout:
@@ -1511,7 +1549,7 @@ class Encoder:
             except OSError: break
             if len(pkt) < 13 or (pkt[0] >> 6) != 2: continue
             cc = pkt[0] & 0x0F; ext = pkt[0] & 0x10; pad = pkt[0] & 0x20
-            marker = pkt[1] & 0x80; seq = (pkt[2] << 8) | pkt[3]
+            marker = pkt[1] & 0x80; seq = (pkt[2] << 8) | pkt[3]; rts = (pkt[4] << 24) | (pkt[5] << 16) | (pkt[6] << 8) | pkt[7]
             off = 12 + 4 * cc
             if ext and len(pkt) >= off + 4: off += 4 + 4 * struct.unpack(">H", pkt[off + 2:off + 4])[0]
             end = len(pkt) - (pkt[-1] if pad else 0)
@@ -1542,7 +1580,12 @@ class Encoder:
                     au.append(bytes(fu)); fu = None
                     if nt == 5: key = True
             if marker:
-                if au and not bad: self.on_au(b"".join(au), key, cfg, int(time.monotonic() * 1e6))
+                if au and not bad:
+                    if rprev is not None:
+                        d = (rts - rprev) & 0xFFFFFFFF
+                        if d < 0x80000000: racc += d
+                    rprev = rts
+                    self.on_au(b"".join(au), key, cfg, ptsm.map(racc * 100 // 9 + 1))
                 elif bad: self.on_au(None, False, False, 0)
                 au = []; key = cfg = bad = False; fu = None
 
@@ -2631,7 +2674,7 @@ class ScrcpyVideo:
         if now - c[0] > 300:
             log(f"  [hình {self.serial}] {c[1]} khung thiếu lát (máy ảo đang bận / bộ nén gửi dở) → KHÔNG gửi khung vỡ, chờ khung khoá kế")
             c[0] = now; c[1] = 0
-        self.on_au(None, False, False, int(time.monotonic() * 1e6))
+        self.on_au(None, False, False, hr_us())
 
     def _flush(self, held, natural=False):
         """Chốt khung đang ghép. natural=True: gói đầu của khung kế (hoặc gói cấu hình) đã tới → khung chắc chắn đủ lát → gửi; khác cách
@@ -2644,6 +2687,7 @@ class ScrcpyVideo:
         self._emit(held, natural)
 
     def _reader(self, s):
+        ptsm = PtsMap()                                          # 22/12a: pts của máy (giờ chụp khung) → nhịp đều, không dồn theo adb
         cfg = b""; held = None; first = SLICE_JOIN               # 17/11f: khung ĐẦU luôn giữ 1 nhịp (chưa biết bộ nén có chia lát không)
         try:
             while not self.stopped:
@@ -2651,7 +2695,7 @@ class ScrcpyVideo:
                     lay = self.layout
                     hint = lay or self._lay_c                                   # cách chia đã tin, hoặc mới thấy ở khung trước (chưa tin) → chỉ dùng để CHỜ thêm
                     if hint and len(held[4]) < len(hint) and tuple(held[4]) == hint[:len(held[4])]:    # còn thiếu lát → chờ thêm (máy ảo bận)
-                        w = max(SLICE_WAIT, SLICE_WAIT_MAX - (time.monotonic() - held[3] / 1e6))
+                        w = max(SLICE_WAIT, SLICE_WAIT_MAX - (hr_mono() - held[5]))
                     else: w = SLICE_WAIT if lay else SLICE_WAIT_NEW
                     try: rd = select.select([s], [], [], w)[0]
                     except (OSError, ValueError): rd = [s]
@@ -2696,8 +2740,8 @@ class ScrcpyVideo:
                 if self._cut_to:                                     # vừa bỏ 1 khung "thiếu lát" mà gói kế lại là khung MỚI → khung đó vốn đủ (bộ nén chia
                     self._cut_to = False; self._unlearn(var=True)    # lát không cố định) → thôi tin cách chia, không bỏ oan nữa
                 self.frames_in += 1
-                au = cfg + data if key and cfg else data; ts = int(time.monotonic() * 1e6)
-                if self.multi or first: held = [bytearray(au), key, key and bool(cfg), ts, [0]]
+                au = cfg + data if key and cfg else data; ts = ptsm.map(pf & ((1 << 62) - 1))
+                if self.multi or first: held = [bytearray(au), key, key and bool(cfg), ts, [0], hr_mono()]     # [5] = giờ nhận lát đầu (chờ lát)
                 else: self.on_au(au, key, key and bool(cfg), ts)
                 first = False
         except Exception:
@@ -4157,15 +4201,16 @@ def rtc_pd(v):
         a, b = [int(float(x)) for x in str(v).replace(" ", "").split(",")]
     except (TypeError, ValueError):
         return None
-    return [a, b] if 0 <= a <= b <= 1000 else None
+    if not (0 <= a <= b <= 1000): return None
+    a = max(a, 5); return [a, max(a, b)]                         # 22/12a: KHÔNG BAO GIỜ min 0 (min 0 → libwebrtc vẽ khung ngay khi tới, bỏ nhịp → giật)
 def rtc_mob(s):
     """20/12b: khách đang (hoặc CÓ THỂ đang) đi 4G/5G. net "c" = 4G/5G · "w" = Wi-Fi. iPhone / iPad và vài trình duyệt Android KHÔNG báo được loại mạng:
        từ 14/12c bị xếp nhầm vào Wi-Fi → đệm 0–20 ms, nhảy thẳng 8000 kbps, leo 35 % mỗi 2,5 giây trên sóng di động. Máy tính không báo mạng → như Wi-Fi."""
     net = getattr(s, "net", "") or ""
     if net: return net == "c"
     return str(getattr(s, "os", "") or "").strip().lower().startswith(("ios", "ipados", "android"))
-RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,50"))                       # 20/12b: trả về 14/12b (14/12c rút còn 35 ms → sóng 4G/5G rung là khựng)
-RTC_PD_WIFI = rtc_pd(C.get("STREAM_RTC_PD_WIFI", "0,20"))              # 14/12c: Wi-Fi / LAN dùng đệm 0..20 ms (gần 0 độ trễ, không chờ jitter buffer)
+RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,100"))                      # 22/12a: 4G/5G 10..100 ms (trần 50 ms quá thấp: khung tới trễ bị vẽ dồn → khựng)
+RTC_PD_WIFI = rtc_pd(C.get("STREAM_RTC_PD_WIFI", "10,80"))             # 22/12a: Wi-Fi 10..80 ms (bỏ 0..20: min 0 = vẽ khung ngay khi tới → giật theo mạng; đo 22/12 chỉ 26–33 % khung đúng nhịp)
 RTC_ON_BOOST_CELL = max(1500, _int_conf("STREAM_RTC_ON_BOOST_CELL", 3500))  # 20/12b: trả về 14/12b (14/12c nhảy 5000 → tràn hàng chờ trạm ngay giây đầu)
 RTC_ON_BOOST_MOB = max(1500, _int_conf("STREAM_RTC_ON_BOOST_MOB", 4500))    # 20/12b: điện thoại không báo loại mạng (iPhone…)
 RTC_AUTO_MOB_KBPS = max(1500, _int_conf("STREAM_RTC_AUTO_MOB_KBPS", 8000))  # 20/12b: trần Tự động cho 4G/5G + iPhone (Wi-Fi / máy tính giữ 12000)
@@ -4687,7 +4732,7 @@ class RtcHub:
         is_cell = rtc_mob(s)                              # 20/12b: + iPhone / Android không báo loại mạng
         _pd_w = globals().get("RTC_PD_WIFI")
         pd_use = RTC_PD if is_cell else (_pd_w if (RTC_PD is not None and _pd_w is not None) else RTC_PD)
-        if pd_use: o["pd"] = pd_use                       # 06/12k + 14/12c: Wi-Fi 0..20 ms (không đệm) · 4G/5G 10..35 ms
+        if pd_use: o["pd"] = pd_use                       # 22/12a: 4G/5G 10..100 ms · Wi-Fi 10..80 ms (bộ đệm tự co giãn theo mạng, không bao giờ 0)
         if vps and "vpsrelay" in self.caps: o["vps"] = True  # 13/12b: khách 4G/5G → ưu tiên TURN VPS (ICETransportPolicyRelay)
         self._send(self.T_OFFER, sid, json.dumps(o).encode())
         try:
@@ -5322,7 +5367,7 @@ class Session:
 
     def _on_au(self, gen, data, key, cfg, pts):                # luồng bộ nén → vòng chính
         if gen != self.gen or self.closed: return
-        t = time.monotonic()
+        t = hr_mono()
         try: self.loop.call_soon_threadsafe(self._enqueue, (gen, data, key, cfg, pts, t))
         except RuntimeError: pass
 
@@ -5659,7 +5704,7 @@ class Session:
                 while not self.aq.empty(): items.append(self.aq.get_nowait())
                 items = [x for x in items if x[0] == self.gen]
                 if not items: continue
-                if time.monotonic() - items[0][5] > (A9_QWAIT if self._a9slow() else (0.045 if self.rtc_on and not rtc_mob(self) else 0.15)):     # 14/12c: UDP bỏ khung chờ > 45 ms (không tích trễ 150 ms)
+                if hr_mono() - items[0][5] > (A9_QWAIT if self._a9slow() else (0.045 if self.rtc_on and not rtc_mob(self) else 0.15)):     # 14/12c: UDP bỏ khung chờ > 45 ms (không tích trễ 150 ms)
                     ki = max((i for i, x in enumerate(items) if x[2] and x[1] is not None), default=None)
                     if ki is None:
                         self.drop += len(items); self._dropx("q", len(items)); self.wait_key = True; self._congested(hard=True); continue
@@ -5854,7 +5899,7 @@ class Session:
 
     def _on_ack(self, ack):
         now = time.time(); self.ack_pts = ack; self.ack_t = now
-        self.lag_ms = int(time.monotonic() * 1000 - ack / 1000)
+        self.lag_ms = int(hr_mono() * 1000 - ack / 1000)
         got = 0; last_t = None
         while self.inflight and self.inflight[0][0] <= ack:
             _, n, last_t = self.inflight.popleft(); got += n
