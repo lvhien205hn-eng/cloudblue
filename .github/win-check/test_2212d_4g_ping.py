@@ -9,8 +9,11 @@
    3. rtc_capk: hạ vì nghẽn mà đang gửi thật + ước lượng theo trễ thấp hẳn → nhớ ước lượng (không trả lại 85 % mức đang chạy).
    4. Không leo khi trễ dồn ≥ 20 ms / mất ≥ 1 % (4G/5G).
    5. UDP sập trên 4G/5G → quên mức trả lại, trần 0,75 × mức lúc sập; đỗ nền / Wi-Fi không đụng.
+   22/12c (S25U 4G 20:04–20:21: mỗi lượt UDP bắt đầu ~200–300 kbps, leo qua 3 bậc AUTO_TIERS = bật lại bộ nén 3 lần → app 0 khung > 3 giây → về TCP):
+   7. 4G/5G đi UDP mà TĂNG cần đổi cỡ → tăng bitrate tại chỗ, giữ cỡ, 15 giây sau bật lại 1 lần ở cỡ đúng; Wi-Fi / máy tính / TCP như cũ.
+   8. UDP sập khi mức đang < 1200 kbps (RTC_LOW_K) → không ghìm trần (sập không do bitrate).
    Chạy: python .github/win-check/test_2212d_4g_ping.py"""
-import asyncio, collections, importlib.util, io, os, random, re, sys, tempfile, types
+import asyncio, collections, importlib.util, io, os, random, re, struct, sys, tempfile, threading, types
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -220,6 +223,100 @@ for nhan, rel in (("bluestream (cloud phone · VPS GPU)", ("windows", "bluestrea
     ck("có mặt đủ: TsGrid · RTC_CELL_MAX_KBPS · _rtc_fall_mem · luật leo 20 ms",
        all(x in S for x in ("class TsGrid:", "RTC_CELL_MAX_KBPS", "def _rtc_fall_mem(self):", "if mob and (d >= RTC_UP_D_MOB or loss >= 0.01): new = cur")))
 
+    # ------------------------------------------------------------------ 7. 22/12c: 4G/5G đi UDP mà TĂNG cần đổi cỡ → tăng tại chỗ, hoãn đổi cỡ
+    m = load(rel)
+
+    class Sk:
+        def __init__(s): s.out = b""
+        def sendall(s, b): s.out += b
+
+    class Pr:
+        def poll(s): return None
+
+    def venc(mx, kbps, fps=30):
+        e = m.ScrcpyVideo.__new__(m.ScrcpyVideo)
+        e.cmd_ok, e.stopped, e.proc, e.sock, e.max_size, e.fps, e.decl, e.kbps, e.t_cmd = True, False, Pr(), Sk(), mx, fps, 0, kbps, 0.0
+        e._over, e._cmd_lk = 1.0, threading.Lock()                     # máy thật (21/12r9): hệ số bù 1 = gửi đúng mức
+        return e
+
+    def rs(e, want, net="c", os_="android 14", rtc=True, kbps=450):
+        o = types.SimpleNamespace(enc=e, closed=False, kbps=kbps, name="t", rtc_on=rtc, net=net, os=os_, src=types.SimpleNamespace(cw=1080, ch=2340),
+                                  _dims_due=0.0, restart_req=None, t_rate0=0.0, n_live=0, want=want)
+        o._dims = lambda: o.want; o._decl = lambda fps, now=None: 0
+        for n_ in ("_rate_live", "_dims_check"): setattr(o, n_, types.MethodType(getattr(m.Session, n_), o))
+        return o
+
+    MX = lambda side: m._scr_max(1080, 2340, side)
+    M640, M1024 = MX(640), MX(1024)
+    t0 = m.time.t; m.LOGS.clear(); e = venc(M640, 450); o = rs(e, (472, 1024, 30, 1300))
+    ck("4G/5G qua UDP: TĂNG mà bậc mới đổi cỡ (640 → 1024) → 'B' 1300 kbps tại chỗ, KHÔNG bật lại, giữ cỡ · hẹn đổi cỡ sau 15 giây · ghi nhật ký",
+       o._rate_live() is True and e.sock.out == b"B" + struct.pack(">i", 1300000) and o.kbps == 1300 and e.max_size == M640 and o._dims_due == t0 + 15.0
+       and any("tăng bitrate tại chỗ 450 → 1300 kbps, giữ cỡ hình" in x for x in m.LOGS), (e.sock.out, o.kbps, o._dims_due - t0, m.LOGS[-2:]))
+    m.time.t += 5; e.sock.out = b""; o.want = (592, 1280, 30, 2000)
+    ck("… 5 giây sau leo tiếp (bậc 1280) → vẫn tăng tại chỗ, KHÔNG dời hẹn", o._rate_live() is True and e.sock.out == b"B" + struct.pack(">i", 2000000)
+       and o._dims_due == t0 + 15.0, (e.sock.out, o._dims_due - t0))
+    m.time.t += 5
+    ck("… chưa tới hạn → _dims_check không làm gì", o._dims_check(m.time.t) is False and o.restart_req is None and o._dims_due == t0 + 15.0)
+    m.time.t = t0 + 15.0; e.sock.out = b""
+    ck("… tới hạn, bậc vẫn cần cỡ mới → bật lại ĐÚNG 1 lần: restart_req 'dims' (vòng chính bật lại thẳng, không qua _rate_live để hoãn tiếp) · xoá hẹn",
+       o._dims_check(m.time.t) is True and o.restart_req == "dims" and o._dims_due == 0.0 and e.sock.out == b"", (o.restart_req, o._dims_due, e.sock.out))
+    ck("… vòng chính: chỉ lý do 'quality' mới thử đổi tại chỗ — 'dims' bật lại thẳng",
+       'if not (rq == "quality" and self._rate_live(defer=down)): await self.restart_video()' in S and 'self.restart_req = "dims"' in S)
+    e = venc(M640, 450); o = rs(e, (472, 1024, 30, 1300)); o._rate_live(); m.time.t = o._dims_due; o.want = (360, 640, 30, 600); e.sock.out = b""
+    ck("… tới hạn mà mạng đã hạ về đúng cỡ đang chạy → chỉ đổi bitrate, KHÔNG bật lại",
+       o._dims_check(m.time.t) is False and o.restart_req is None and o.kbps == 600 and e.sock.out == b"B" + struct.pack(">i", 600000))
+    e = venc(M640, 450); o = rs(e, (472, 1024, 30, 1300))
+    ck("_rate_live(up=False) (tới hạn) → không hoãn nữa: False", o._rate_live(up=False) is False and e.sock.out == b"")
+    for lb, kw in (("Wi-Fi", dict(net="w")), ("máy tính (không báo mạng)", dict(net="", os_="windows 10")), ("đường TCP", dict(rtc=False))):
+        e = venc(M640, 450); o = rs(e, (472, 1024, 30, 1300), **kw)
+        ck(f"{lb}: TĂNG mà đổi cỡ → bật lại như cũ (False, không gửi lệnh)", o._rate_live() is False and e.sock.out == b"" and o._dims_due == 0.0)
+    e = venc(M640, 450); o = rs(e, (472, 1024, 30, 1300), net="", os_="ios 18.7")
+    ck("iPhone không báo loại mạng (coi như 4G/5G) → tăng tại chỗ, hoãn đổi cỡ", o._rate_live() is True and o._dims_due > 0)
+    e = venc(M640, 450, fps=20); o = rs(e, (472, 1024, 30, 1300))
+    ck("bậc mới đổi cả số khung (20 → 30) → vẫn tăng tại chỗ, giữ cỡ + số khung tới hạn", o._rate_live() is True and e.fps == 20)
+    e = venc(M1024, 1300); o = rs(e, (360, 640, 30, 450), kbps=1300)
+    ck("HẠ vì nghẽn mà đổi cỡ → vẫn theo 06/12g: hạ tại chỗ, hẹn DIMS_LAG_S (20 giây)",
+       o._rate_live(defer=True) is True and o.kbps == 450 and o._dims_due == m.time.t + m.DIMS_LAG_S, (o.kbps, o._dims_due - m.time.t))
+    e = venc(M1024, 1300); o = rs(e, (360, 640, 30, 450), kbps=1300)
+    ck("HẠ mà không defer → False (luật mới chỉ cho TĂNG)", o._rate_live() is False and e.sock.out == b"")
+    m.DIMS_UP_LAG_S = 0.0; e = venc(M640, 450); o = rs(e, (472, 1024, 30, 1300))
+    ck("công tắc STREAM_DIMS_UP_LAG_S=0 → bật lại ngay như trước", o._rate_live() is False and e.sock.out == b"")
+    m.DIMS_UP_LAG_S = 15.0; m.RTC_EV = False; e = venc(M640, 450); o = rs(e, (472, 1024, 30, 1300))
+    ck("STREAM_RTC_EV=0 → như cũ", o._rate_live() is False and e.sock.out == b"")
+    m.RTC_EV = True
+    ck("hằng số DIMS_UP_LAG_S = 15 giây, đọc từ conf", 'DIMS_UP_LAG_S = max(0.0, _float_conf("STREAM_DIMS_UP_LAG_S", 15.0))' in S and load(rel).DIMS_UP_LAG_S == 15.0)
+
+    def tier(k):
+        for lim, side, fps in m.AUTO_TIERS:
+            if k < lim: return (0, side, fps, k)
+        return (1080, 2340, 30, k)
+
+    def climb(lag):
+        """S25U 22/12: UDP bắt đầu ~200 kbps, leo 1 bậc mỗi 3 giây tới 3200 → đếm số lần bật lại bộ nén trong 40 giây."""
+        m.DIMS_UP_LAG_S = lag; steps = [200, 300, 450, 800, 1300, 2000, 2600, 3200]; w0 = tier(200)
+        e = venc(MX(w0[1]), 200, fps=w0[2]); o = rs(e, w0, kbps=200); n = 0; ts = m.time.t
+
+        def rst():
+            w = o._dims(); e.max_size, e.fps, e.kbps = MX(max(w[0], w[1])), w[2], w[3]; o.kbps = w[3]; o.restart_req = None; o._dims_due = 0.0
+        for t in range(41):
+            m.time.t = ts + t; k = steps[min(len(steps) - 1, t // 3)]
+            if k != o.kbps:
+                o.want = tier(k)
+                if not o._rate_live(): rst(); n += 1
+            if o._dims_check(m.time.t): rst(); n += 1
+        m.DIMS_UP_LAG_S = 15.0; return n, e.max_size
+    n_old, mx_old = climb(0.0); n_new, mx_new = climb(15.0)
+    ck(f"mô phỏng S25U leo 200 → 3200 kbps: bật lại bộ nén {n_old} lần (cũ) → {n_new} lần (22/12c), cuối cùng vẫn đúng cỡ đầy đủ",
+       n_old >= 5 and n_new <= 2 and mx_new == mx_old == MX(2340), (n_old, n_new, mx_old, mx_new))
+
+    # ------------------------------------------------------------------ 8. 22/12c: sập ở mức thấp → không ghìm trần
+    m = load(rel); s = sess(m, kbps=300, cap=8000); tick(m, s, 1, 0.95, rtt=40); k0 = s.kbps_cur
+    s._rtc_stop("web báo đứng hình UDP 3.4 giây", tell=False, note="fall"); f = s._fq_get()
+    ck("UDP sập khi mức đang < 1200 kbps (S25U: sập ở 202–316 vì bộ nén bật lại / sóng) → KHÔNG ghìm trần (22/12b ghìm 202) · vẫn quên mức trả lại",
+       k0 < m.RTC_LOW_K and not f.get("ceil") and s.kbps_cur >= k0 and f.get("back") == 0 and not any("nhớ trần" in x for x in m.LOGS), (k0, f.get("ceil"), s.kbps_cur, f.get("back")))
+    s = sess(m, kbps=1600, cap=8000); s._rtc_stop("web báo đứng hình UDP 3 giây", tell=False, note="fall"); f = s._fq_get()
+    ck("… mức lúc sập ≥ 1200 → vẫn ghìm trần 0,75 × (1600 → 1200)", f.get("ceil") == 1200 and s.kbps_cur <= 1200, (f.get("ceil"), s.kbps_cur))
+
 
 def sect(s, a, b):
     i = s.index(a); return s[i:s.index(b, i + len(a))]
@@ -232,8 +329,12 @@ ck("TsGrid + bộ điều mức + _rtc_fall_mem + _send_au (phần UDP) của 2 
    and sect(BS, "def rtc_mob(", "\nRTC_BUF_MAX") == sect(RS, "def rtc_mob(", "\nRTC_BUF_MAX")
    and sect(BS, "    def _rtc_fall_mem(", "\n    def ") == sect(RS, "    def _rtc_fall_mem(", "\n    def ")
    and sect(BS, "    async def _send_au(", "        if self.rtc_on:") == sect(RS, "    async def _send_au(", "        if self.rtc_on:"))
+ck("22/12c: _rate_live + _dims_check + DIMS_UP_LAG_S của 2 file giống hệt nhau",
+   sect(BS, "    def _rate_live(", "\n    def ") == sect(RS, "    def _rate_live(", "\n    def ")
+   and sect(BS, "    def _dims_check(", "\n    def ") == sect(RS, "    def _dims_check(", "\n    def ")
+   and sect(BS, "# 22/12c · 4G/5G đi UDP", "\nRTC_IDLE_KEY_S") == sect(RS, "# 22/12c · 4G/5G đi UDP", "\nRTC_IDLE_KEY_S"))
 gb = re.search(r"cb-gen:\s*(\d+)", BS).group(1); gr = re.search(r"cb-gen:\s*(\d+)", RS).group(1)
-ck("số đời 2 file ≥ 2026122202", int(gb) >= 2026122202 and int(gr) >= 2026122202, (gb, gr))
+ck("số đời 2 file ≥ 2026122203", int(gb) >= 2026122203 and int(gr) >= 2026122203, (gb, gr))
 
 print(f"\n{OK} đạt · {FAIL} lỗi")
 sys.exit(1 if FAIL else 0)

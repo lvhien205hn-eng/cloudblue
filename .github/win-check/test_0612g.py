@@ -189,7 +189,8 @@ ck("start(): bản cbsec không bật được → cmd_mark_bad 30 phút + chạ
 # ========================================================================= 4
 print("4. Session · _kcmd · _rate_live")
 g4 = dict(g)
-g4.update({"PRESETS": {}, "_scr_max": lambda cw, ch, m: m - (m % 16), "DIMS_LAG_S": 20.0})
+g4.update({"PRESETS": {}, "_scr_max": lambda cw, ch, m: m - (m % 16), "DIMS_LAG_S": 20.0,
+           "DIMS_UP_LAG_S": 15.0, "RTC_EV": True, "rtc_mob": lambda s: False})     # 22/12c: hoãn đổi cỡ khi TĂNG chỉ cho 4G/5G đi UDP (thử ở test_2212d)
 SESS = [n for n in BSM.body if isinstance(n, ast.ClassDef) and n.name == "Session"][0]
 meth = [n for n in SESS.body if isinstance(n, ast.FunctionDef) and n.name in ("_cbv", "_kcmd", "_rate_live", "_dims_check", "_cbv_key", "_kbps_start", "_unpark", "_rate_save", "_rate_key", "_mem_ok", "_rtc_idle_key")]
 cls = ast.ClassDef(name="S", bases=[], keywords=[], body=meth, decorator_list=[])
@@ -242,8 +243,8 @@ g4["DIMS_LAG_S"] = 20.0
 od.restart_req = None; CLK[0] += 10
 ck("_dims_check: chưa tới hạn → không làm gì", od._dims_check(CLK[0]) is False and od.restart_req is None and od._dims_due > 0)
 CLK[0] += 11
-ck("_dims_check: tới hạn, mạng vẫn cần cỡ nhỏ → restart_req 'quality' (bật lại 1 lần ở cỡ mới) · xoá hẹn",
-   od._dims_check(CLK[0]) is True and od.restart_req == "quality" and od._dims_due == 0.0)
+ck("_dims_check: tới hạn, mạng vẫn cần cỡ nhỏ → restart_req 'dims' (22/12c: bật lại thẳng 1 lần ở cỡ mới) · xoá hẹn",
+   od._dims_check(CLK[0]) is True and od.restart_req == "dims" and od._dims_due == 0.0)
 er = venc(); orr = mks(er, dims=(720, 1280, 30, 1500)); orr._dims_due = CLK[0] - 1
 ck("_dims_check: tới hạn mà mạng đã khoẻ lại (mức hiện tại về đúng cỡ đang chạy) → chỉ đổi bitrate tại chỗ, KHÔNG bật lại",
    orr._dims_check(CLK[0]) is False and orr.restart_req is None and orr._dims_due == 0.0 and er.sock.out == b"B" + struct.pack(">i", 1500000))
@@ -449,7 +450,7 @@ SUA = rd("windows", "sua-tat-ca.py")
 ck("bluestream BS_SUB 06/12g · cb-gen ≥ 2026120606 · dòng khởi động", re.search(r'^BS_SUB = "06/12g"', BSS, re.M) and gen(BSS) >= 2026120606
    and 'log("bản 06/12g: lệnh tại chỗ cho bộ nén — "' in BSS)
 ck("sua-tat-ca VER 06/12g · cb-gen ≥ 2026120606 · FILES · MARK_RUN khớp dòng khởi động · lịch sử",
-   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b") and gen(SUA) >= 2026120606 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
+   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b", "22/12c") and gen(SUA) >= 2026120606 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and sua.MARK_RUN["bluestream"] == "bản 06/12g: lệnh tại chỗ cho bộ nén" and 'log("' + sua.MARK_RUN["bluestream"] in BSS and "#        06/12g —" in SUA)
 ck("MUST bluestream có set_rate + cmd_jar · sua-tat-ca và guard GIỐNG HỆT",
    "def set_rate(" in sua.MUST["bluestream.py"] and "def cmd_jar(" in sua.MUST["bluestream.py"]

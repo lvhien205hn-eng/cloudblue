@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122202 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122203 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -484,6 +484,10 @@ OVER_ON = str(C.get("STREAM_REAL_OVER", "1")).strip().lower() not in ("0", "off"
 OVER_WIN, OVER_MIN_K, OVER_PK = 0.5, 500, 6        # cửa sổ đo (giây) · dưới mức này không bù · số gói tối thiểu / cửa sổ (ít hơn = màn gần như đứng yên)
 OVER_LO, OVER_LO0, OVER_MEM_S = 0.45, 0.6, 6 * 3600   # hệ số thấp nhất lúc chạy · lúc bật bộ nén · nhớ theo máy 6 giờ
 DIMS_LAG_S = max(0.0, _float_conf("STREAM_DIMS_LAG_S", 20.0))      # 06/12g: hạ vì nghẽn → giữ cỡ hình, đổi cỡ sau 20 giây nếu mạng vẫn yếu
+# 22/12c · 4G/5G đi UDP mà bitrate thấp (< 2500, CELL_KEEP_RES_KBPS) thì cỡ hình theo bậc AUTO_TIERS; leo từ đáy 180 → 2500 kbps qua 5 bậc =
+#   bật lại bộ nén 5 lần trong ~30 giây (S25U 4G 22/12 20:04–20:21: mỗi lượt UDP lên 272x480 → 352x624 → 480x848 rồi đứng hình > 3 giây → về TCP,
+#   5 lượt liền). Nay TĂNG mà cần đổi cỡ → tăng bitrate TẠI CHỖ ngay, giữ cỡ; DIMS_UP_LAG_S giây sau mới bật lại 1 lần ở cỡ đúng. Tắt: =0.
+DIMS_UP_LAG_S = max(0.0, _float_conf("STREAM_DIMS_UP_LAG_S", 15.0))
 RTC_IDLE_KEY_S = max(0.0, _float_conf("STREAM_RTC_IDLE_KEY_S", 0.0))   # 06/12g: TẮT mặc định — đo S10 thật: màn đứng yên Samsung không ra khung nên lệnh K chỉ biến lần chạm sau thành khung khoá ~300 KB (dồn gói, 4G lag); app / web nay dùng số "la" nên không cần giữ ≥ 1 khung/giây
 RTC_VUI = _int_conf("STREAM_RTC_VUI", 1) != 0                              # 06/12g: khung khoá đi UDP → SPS khai "không xếp lại khung" (bộ giải mã Android xuất khung ngay)
 CMD_DIE_S = 5.0                                    # 06/12g: bộ nén (bản cbsec) dừng trong 5 giây sau lệnh K / B → máy đó về scrcpy gốc CMD_BAD_S
@@ -5380,10 +5384,11 @@ class Session:
         """06/12g: bộ nén xin được khung IDR ngay (cbvideo, hoặc scrcpy bản cbsec đã báo "CBCMD on") → bỏ khung rẻ, không bật lại bộ nén."""
         return self._cbv() or bool(getattr(self.enc, "cmd_ok", False))
 
-    def _rate_live(self, defer=False):
+    def _rate_live(self, defer=False, up=True):
         """06/12g: chỉ đổi bitrate (cỡ hình / số khung / khai khung không đổi) mà bộ nén nhận lệnh B → đổi TẠI CHỖ, khỏi bật lại (đứng hình).
            defer=True (HẠ vì nghẽn): mức mới phải đổi cả cỡ hình / số khung → vẫn hạ bitrate tại chỗ NGAY (mạng đỡ nghẽn liền, không đứng hình,
            không khung khoá to giữa lúc mạng yếu), giữ cỡ hình; DIMS_LAG_S giây sau mạng vẫn yếu mới bật lại ở cỡ mới (4G thường chỉ chập chờn vài giây).
+           22/12c: 4G/5G đang đi UDP mà TĂNG cần đổi cỡ → tăng tại chỗ, giữ cỡ, DIMS_UP_LAG_S giây sau mới đổi cỡ (up=False: tới hạn, đổi luôn).
            True = đã đổi · False = phải bật lại như cũ."""
         e = self.enc
         if not isinstance(e, ScrcpyVideo) or not e.cmd_ok or self.closed: return False
@@ -5392,13 +5397,17 @@ class Session:
             same = (_scr_max(self.src.cw, self.src.ch, max(ow, oh)) == e.max_size and int(fps) == e.fps and self._decl(fps) == e.decl)
         except Exception:
             return False
-        if not same and not (defer and DIMS_LAG_S > 0 and 0 < kbps < int(e.kbps or 0)): return False
+        rise = (up and not same and DIMS_UP_LAG_S > 0 and kbps > int(e.kbps or 0) and self.rtc_on and RTC_EV and rtc_mob(self))
+        if not same and not rise and not (defer and DIMS_LAG_S > 0 and 0 < kbps < int(e.kbps or 0)): return False
         old = self.kbps
         if not e.set_rate(kbps): return False
         self.kbps = kbps; self.t_rate0 = time.time(); self.n_live = getattr(self, "n_live", 0) + 1
         if same:
             self._dims_due = 0.0
             log(f"  {self.name}: đổi bitrate tại chỗ {old} → {kbps} kbps (không bật lại bộ nén)")
+        elif rise:
+            self._dims_due = getattr(self, "_dims_due", 0.0) or (time.time() + DIMS_UP_LAG_S)
+            log(f"  {self.name}: tăng bitrate tại chỗ {old} → {kbps} kbps, giữ cỡ hình (4G/5G: {DIMS_UP_LAG_S:g} giây sau mới đổi cỡ)")
         else:
             self._dims_due = getattr(self, "_dims_due", 0.0) or (time.time() + DIMS_LAG_S)
             log(f"  {self.name}: hạ bitrate tại chỗ {old} → {kbps} kbps, giữ cỡ hình (mạng vẫn yếu sau {DIMS_LAG_S:g} giây mới đổi cỡ)")
@@ -5419,8 +5428,8 @@ class Session:
         due = getattr(self, "_dims_due", 0.0)
         if not due or now < due or self.restart_req: return False
         self._dims_due = 0.0
-        if self._rate_live(): return False
-        self.restart_req = "quality"
+        if self._rate_live(up=False): return False                     # 22/12c: tới hạn → đổi cỡ luôn (không hoãn lần nữa)
+        self.restart_req = "dims"                                      # 22/12c: bật lại thẳng ("quality" làm vòng chính gọi _rate_live lần nữa → có thể hoãn tiếp)
         return True
 
     def _a9slow(self):
@@ -6490,6 +6499,7 @@ class Session:
         f.update(back=0, rd_on=False, lchk=None, okk=0, okn=0, good=0, mod=0)
         if cur <= 0: return
         if f.get("ceil") and now - float(f.get("ceil_t") or 0.0) < 60: cur = min(cur, int(f["ceil"]))
+        if cur < RTC_LOW_K: return                                     # 22/12c: mức lúc sập đã thấp → sập không do bitrate (sóng / bộ nén bật lại): không ghìm trần
         c = int(max(MIN_KBPS, cur * 0.75))
         f.update(own=True, ceil=c, ceil_t=now, drop_t=now, chk=False)
         f.setdefault("cuts", collections.deque(maxlen=20)).append((now, cur, c, c))
@@ -7072,7 +7082,7 @@ class Session:
                 if not self.is_preview and getattr(self.enc, "enc", "") == "scrcpy": self._fps_watch()
                 if getattr(self, "_aud_retry_at", 0.0) and time.time() >= self._aud_retry_at and not self._aud_starting and not self._aud_off_sent:
                     self._aud_retry_at = 0.0; threading.Thread(target=self._audio_start_bg, daemon=True).start()
-                _min_rs = 8.0 if ((self.phone or {}).get("real") and self.restart_req in ("key", "quality") and not self._kcmd()) else 1.0
+                _min_rs = 8.0 if ((self.phone or {}).get("real") and self.restart_req in ("key", "quality", "dims") and not self._kcmd()) else 1.0
                 if self.restart_req and time.time() - self.last_restart > _min_rs:
                     rq = self.restart_req; self.restart_req = None
                     down = rq == "quality" and self.kbps_cur is not None and int(self.kbps_cur) < int(self.kbps or 0)

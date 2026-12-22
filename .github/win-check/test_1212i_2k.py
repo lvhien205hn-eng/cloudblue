@@ -96,7 +96,7 @@ print("3. Kiểm tĩnh")
 gen = lambda x: int(re.search(r"cb-gen:\s*(\d+)", x).group(1))
 SUA = rd("windows", "sua-tat-ca.py")
 sua = load_mod("sua_1212i", "windows", "sua-tat-ca.py")
-ck("sua-tat-ca VER 12/12i · cb-gen sua + bluestream ≥ 2026121208 · lịch sử 12/12i", sua.VER in ("12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b") and gen(SUA) >= 2026121208
+ck("sua-tat-ca VER 12/12i · cb-gen sua + bluestream ≥ 2026121208 · lịch sử 12/12i", sua.VER in ("12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b", "22/12c") and gen(SUA) >= 2026121208
    and gen(BSS) >= 2026121208 and "12/12i — " in SUA, (sua.VER, gen(SUA), gen(BSS)))
 ck("MUST bluestream vẫn đủ (q_pick …) và có thật trong file", "def q_pick(" in sua.MUST["bluestream.py"] and all(m in BSS for m in sua.MUST["bluestream.py"]))
 ck("dòng khởi động 'bản 12/12i: Nét 2K'", "bản 12/12i: Nét 2K" in BSS)
