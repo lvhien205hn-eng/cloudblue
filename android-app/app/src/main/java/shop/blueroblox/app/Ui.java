@@ -157,10 +157,13 @@ public final class Ui {
     // 16/11 · CỠ GIAO DIỆN do khách tự chỉnh (Tài khoản › Giao diện): 80–130%, nhớ theo máy. Mọi kích thước (dp) + cỡ chữ (text / button /
     // input) của app đều đi qua lớp này nên chỉ cần nhân 1 hệ số ở đây — không đụng cài đặt hệ thống, không cần quyền gì. 100% = y như cũ.
     public static final int SCALE_MIN = 80, SCALE_MAX = 130, SCALE_STEP = 5;
+    // 23/12p (#21) · khách CHƯA tự chỉnh → mặc định NHỎ 80 % (trước là 100 %): nhiều máy màn nhỏ / máy phóng to sẵn bị cắt chữ « Trang… · Máy c… ».
+    // Khách đã tự kéo thanh (đã lưu "scale") thì giữ nguyên cỡ đã chọn.
+    public static final int SCALE_DEF = 80;
     private static float scale = 1f;
     public static int scalePct(Context c) {
-        int v = 100;
-        try { v = c.getSharedPreferences("ui", Context.MODE_PRIVATE).getInt("scale", 100); } catch (Exception ignored) { }
+        int v = SCALE_DEF;
+        try { v = c.getSharedPreferences("ui", Context.MODE_PRIVATE).getInt("scale", SCALE_DEF); } catch (Exception ignored) { }
         return Math.max(SCALE_MIN, Math.min(SCALE_MAX, v));
     }
     /** Lưu cỡ giao diện (%). Màn đang mở phải vẽ lại (recreate) mới thấy. */

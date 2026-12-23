@@ -2729,7 +2729,7 @@ public class MainActivity extends Activity {
         sb.setContentDescription(Ui.L("Cỡ chữ và nút của app", "App text and button size"));
         final Runnable txt = () -> {
             int v = Ui.SCALE_MIN + sb.getProgress() * Ui.SCALE_STEP;
-            lab.setText("🔍 " + Ui.L("Cỡ chữ & nút: ", "Text & button size: ") + v + "%" + (v == 100 ? Ui.L(" (mặc định)", " (default)") : ""));
+            lab.setText("🔍 " + Ui.L("Cỡ chữ & nút: ", "Text & button size: ") + v + "%" + (v == Ui.SCALE_DEF ? Ui.L(" (mặc định)", " (default)") : ""));
         };
         final Runnable apply = () -> {
             int v = Ui.SCALE_MIN + sb.getProgress() * Ui.SCALE_STEP;
