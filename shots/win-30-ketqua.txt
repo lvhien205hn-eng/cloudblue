@@ -1,0 +1,8 @@
+38/38
+OK kéo thanh trên cùng của cửa sổ (chạm) → cửa sổ dời xuống
+OK kéo góc dưới phải (chạm) → cửa sổ to ra
+NO màn chính của máy này xoay ngang được (máy ảo Pixel: màn chính chỉ dọc)
+OK Phóng to = toàn màn thật
+OK … khung game KHÍT phần app thấy (lần dựng hình đầu đã trừ thanh tiêu đề): app thấy (364, 249) · khung game (364, 249)
+OK … không còn kiểu Android thu nhỏ hình (size compat): []
+OK … khung game KHÍT phần app thấy sau Vừa khung: app thấy (455, 311) · khung game (455, 311)

@@ -1,0 +1,24 @@
+E1 như hiện nay (ép đổi cỡ) · game 4 không đổi cỡ: cửa sổ freeform 640x616 · app thấy 640x532 · khung game 640x532 → ?
+E1 kết quả=?
+E2 tắt ép đổi cỡ + cho app không đổi cỡ vào cửa sổ · game 4: cửa sổ freeform 640x616 · app thấy 640x532 · khung game 640x532 → ?
+E2 kết quả=?
+E3a cùng cài đặt E2 · game 5 KHAI BÁO đổi cỡ được: cửa sổ freeform 640x616 · app thấy 640x532 · khung game 640x532 → ?
+E3a kết quả=?
+E3 lệnh am compat: Unknown command: compat
+E3b + am compat FORCE_NON_RESIZE_APP · game 5: cửa sổ freeform 640x616 · app thấy 640x532 · khung game 640x532 → ?
+E3b kết quả=?
+E4 đổi cài đặt lúc game đang chạy · game 4: cửa sổ freeform 640x616 · app thấy 640x532 · khung game 640x532 → ?
+E4 kết quả=?
+E5 lệnh am compat --no-kill: Unknown command: compat
+E5 am compat --no-kill lúc game đang chạy rồi thu nhỏ · game 5: cửa sổ freeform 640x616 · app thấy 640x532 · khung game 640x532 → ?
+E5 kết quả=? · game không bị tắt=True
+E6 mở lại game trong cửa sổ: chỗ cũ (0, 664, 640, 1280) · mở lại vào (0, 664, 640, 1280) (giữ chỗ)
+E6 mở lại game trong cửa sổ · game 4: cửa sổ freeform 640x616 · app thấy 640x532 · khung game 640x532 → ?
+E6 kết quả=?
+B am task focus (đưa tab lên không gửi lệnh mở): Setting focus to task 32
+B0 có 2 tab nhỏ: trạng thái {'3': 'RESUMED', '4': 'RESUMED'} · pid {3: '22743', 4: '22691'}
+B1 mở app 1 toàn màn đè lên 15 giây: trạng thái {'1': 'RESUMED', '3': 'RESUMED', '4': 'RESUMED'} · pid giữ nguyên=True · tải lại=False ({3: 1, 4: 1}→{3: 1, 4: 1})
+B1 oom_score_adj (càng cao càng dễ bị Android tắt khi thiếu RAM): 3:101 4:102
+B2 app mới thành cửa sổ to (đổi=True): trạng thái {'1': 'RESUMED', '3': 'STOPPED', '4': 'STOPPED'} · tải lại=False ({3: 1, 4: 1}) · oom 3:900 4:910
+B3 Sắp xếp tab: 200 Đã xếp 3 tab nhỏ (1 cột × 3 hàng). 2 game đã mở lại để vẽ vừa ô mới. Màn nhỏ nên tab chồng nhau — tăng 📐 Độ rộng nhỏ nhất (VD 600 dp) để tab không đè nhau. · trạng thái {'3': 'RESUMED', '4': 'RESUMED', '1': 'RESUMED'} · pid giữ nguyên=False · tải lại=True (trước Sắp xếp {3: 1, 4: 1} → sau {3: 1, 4: 2})
+B nhật ký app 3/4: 12-23 11:19:38.501 22743 22743 I wintest : n=3 u=0 pause · 12-23 11:19:38.502 22691 22691 I wintest : n=4 u=0 pause · 12-23 11:19:38.503 22691 22691 I wintest : n=4 u=0 stop · 12-23 11:19:38.504 22743 22743 I wintest : n=3 u=0 stop · 12-23 11:19:46.567 22691 22691 I wintest : n=4 u=0 start · 12-23 11:19:46.567 22691 22691 I wintest : n=4 u=0 resume · 12-23 11:19:46.667 22743 22743 I wintest : n=3 u=0 start · 12-23 11:19:46.667 22743 22743 I wintest : n=3 u=0 resume · 12-23 11:19:46.723 22743 22743 I wintest : n=3 u=0 size=640x356 · 12-23 11:19:47.000 22691 22691 I wintest : n=4 u=0 pause · 12-23 11:19:47.001 22691 22691 I wintest : n=4 u=0 stop · 12-23 11:19:47.001 22743 22743 I wintest : n=3 u=0 pause · 12-23 11:19:47.001 22743 22743 I wintest : n=3 u=0 stop · 12-23 11:19:48.503 23243 23243 I wintest : n=4 u=0 create pid=23243 · 12-23 11:19:48.539 23243 23243 I wintest : n=4 u=0 start · 12-23 11:19:48.540 23243 23243 I wintest : n=4 u=0 resume · 12-23 11:19:48.653 22743 22743 I wintest : n=3 u=0 start · 12-23 11:19:48.654 22743 22743 I wintest : n=3 u=0 resume

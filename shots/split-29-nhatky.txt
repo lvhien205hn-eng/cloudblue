@@ -1,0 +1,138 @@
+
+==================== THỬ CHIA ĐÔI · Android API 29 ====================
+cài wintest5: forming Incremental Install
+Unknown command: install-incremental
+Performing Streamed Install
+Success
+cài đặt: ['1', '1', 'Physical size: 320x640', 'Override size: 640x1280', 'Physical density: 160', 'Override density: 320']
+
+— K1: 2 GAME ép ngang, không đổi cỡ (wintest1 + wintest2) —
+   [k1-truoc] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab  10 freeform   vis=1 b=(-48, 246, 592, 686) vn.cloudblue.wintest2 u0
+      tab   9 freeform   vis=1 b=(-48, 48, 592, 488) vn.cloudblue.wintest1 u0
+• k1-chia-doi-2-game: win_run(split) → 200 · 3.6 giây · 19 lệnh
+   {"ok": true, "n": 2, "ids": [10, 9], "b": [[0, 48, 640, 664], [0, 664, 640, 1280]], "re": 2, "fit": null, "msg": "Đã chia đôi màn hình: wintest2 (trên) · wintest1 (dưới). Bấm ⛶ Phóng to tab để đưa app đang chọn về toàn màn. 2 game đã mở lại để vẽ vừa ô mới."}
+     $ dumpsys activity activities 2>/dev/null | grep -E 'Hist +#[0-9]+: ActivityRecord|[oO]rientation=|resizeMode='
+       → '* Hist #0: ActivityRecord{39ea677 u0 vn.cloudblue.wintest2/vn.cloudblue.wintest.Main t10}\n          resizeMode=RESIZE_MODE_UNRESIZEABLE\n      * Hist #0: ActivityRecord{225e22b u0 vn.cloudblue.wintest1/vn.cloudblue.wintest.Main t9}\n          resizeMode=RESIZE_M'
+     $ am task resize 9 0 664 640 1280 2>&1
+       → ''
+     $ am task resize 10 0 48 640 664 2>&1
+       → ''
+     $ input keyevent 3
+       → ''
+     $ am kill --user 0 vn.cloudblue.wintest2; am kill --user 0 vn.cloudblue.wintest1 2>&1
+       → ''
+     $ ps -A -o USER,PID,NAME 2>/dev/null | grep -F ' vn.cloudblue.wintest2'
+       → ''
+     $ ps -A -o USER,PID,NAME 2>/dev/null | grep -F ' vn.cloudblue.wintest1'
+       → ''
+     $ am task resize 9 0 664 640 1280 2>&1
+       → ''
+     $ am start --user 0 --display 0 --windowingMode 5 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10008000 -n vn.cloudblue.wintest1/vn.cloudblue.wintest.Main 2>&1
+       → 'Starting: Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 cmp=vn.cloudblue.wintest1/vn.cloudblue.wintest.Main }'
+     $ am task resize 10 0 48 640 664 2>&1
+       → ''
+     $ am start --user 0 --display 0 --windowingMode 5 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10008000 -n vn.cloudblue.wintest2/vn.cloudblue.wintest.Main 2>&1
+       → 'Starting: Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 cmp=vn.cloudblue.wintest2/vn.cloudblue.wintest.Main }'
+     $ am stack list 2>&1
+       → 'Stack id=16 bounds=[0,0][640,1280] displayId=0 userId=0\n configuration={1.0 310mcc260mnc [en_US] ldltr sw320dp w320dp h616dp 320dpi nrml long port finger qwerty/v/v -nav/h winConfig={ mBounds=Rect(0, 0 - 640, 1280) mAppBounds=Rect(0, 0 - 640, 1280) mWindowingM'
+     $ ps -A -o USER,PID,NAME 2>/dev/null | grep -F ' vn.cloudblue.wintest2'
+       → 'u0_a147      18006 vn.cloudblue.wintest2'
+     $ ps -A -o USER,PID,NAME 2>/dev/null | grep -F ' vn.cloudblue.wintest1'
+       → 'u0_a146      17974 vn.cloudblue.wintest1'
+     $ cmd deviceidle whitelist +vn.cloudblue.wintest1 >/dev/null 2>&1; am set-standby-bucket --user 0 vn.cloudblue.wintest1 active >/dev/null 2>&1; cmd appops set --user 0 vn.cloudblue.wintest1 RUN_ANY_IN_B
+       → ''
+   [k1-chia-doi-2-game] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab  10 freeform   vis=1 b=(0, 48, 640, 664) vn.cloudblue.wintest2 u0
+      tab   9 freeform   vis=1 b=(0, 664, 640, 1280) vn.cloudblue.wintest1 u0
+   đo: {'phu': 1.0, 'de': 0, 'trong_vung': True}
+• k1b-bam-lai: win_run(split) → 200 · 1.3 giây · 7 lệnh
+   {"ok": true, "n": 2, "ids": [10, 9], "b": [[0, 48, 640, 664], [0, 664, 640, 1280]], "re": 0, "fit": "ask", "msg": "Đã chia đôi màn hình: wintest2 (trên) · wintest1 (dưới). Bấm ⛶ Phóng to tab để đưa app đang chọn về toàn màn."}
+   [k1b-bam-lai] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab  10 freeform   vis=1 b=(0, 48, 640, 664) vn.cloudblue.wintest2 u0
+      tab   9 freeform   vis=1 b=(0, 664, 640, 1280) vn.cloudblue.wintest1 u0
+   đo: {'phu': 1.0, 'de': 0, 'trong_vung': True}
+• k1c-phong-to: win_run(full) → 200 · 3.1 giây · 12 lệnh
+   {"ok": true, "n": 1, "msg": "Đã phóng to wintest2 ra toàn màn. Game đã mở lại để vẽ đủ toàn màn."}
+   [k1c-phong-to] màn 1280x640 · vùng (0, 48, 1280, 640) · min 440 · free True
+      tab  10 fullscreen vis=1 b=(0, 0, 1280, 640) vn.cloudblue.wintest2 u0
+      tab   9 freeform   vis=0 b=(544, 48, 1160, 688) vn.cloudblue.wintest1 u0
+• k1d-chia-doi-lai-sau-phong-to: win_run(split) → 200 · 5.8 giây · 25 lệnh
+   {"ok": true, "n": 2, "ids": [10, 9], "b": [[0, 48, 640, 492], [0, 492, 640, 1280]], "re": 2, "fit": null, "msg": "Đã chia đôi màn hình: wintest2 (trên) · wintest1 (dưới). Bấm ⛶ Phóng to tab để đưa app đang chọn về toàn màn. 2 game đã mở lại để vẽ vừa ô mới."}
+   [k1d-chia-doi-lai-sau-phong-to] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab   9 freeform   vis=1 b=(0, 492, 640, 1280) vn.cloudblue.wintest1 u0
+      tab  10 freeform   vis=1 b=(0, 48, 640, 492) vn.cloudblue.wintest2 u0
+   đo: {'phu': 1.0, 'de': 0, 'trong_vung': True}
+
+— K2: app thường đổi cỡ được (wintest3) trên cùng + game (wintest1) —
+   [k2-truoc] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab  12 freeform   vis=1 b=(0, 664, 640, 1280) vn.cloudblue.wintest3 u0
+      tab  11 freeform   vis=1 b=(0, 492, 640, 1280) vn.cloudblue.wintest1 u0
+• k2-app-thuong-va-game: win_run(split) → 200 · 3.4 giây · 17 lệnh
+   {"ok": true, "n": 2, "ids": [12, 11], "b": [[0, 48, 640, 664], [0, 664, 640, 1280]], "re": 1, "fit": null, "msg": "Đã chia đôi màn hình: wintest3 (trên) · wintest1 (dưới). Bấm ⛶ Phóng to tab để đưa app đang chọn về toàn màn. 1 game đã mở lại để vẽ vừa ô mới."}
+   [k2-app-thuong-va-game] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab  12 freeform   vis=1 b=(0, 48, 640, 664) vn.cloudblue.wintest3 u0
+      tab  11 freeform   vis=1 b=(0, 664, 640, 1280) vn.cloudblue.wintest1 u0
+   đo: {'phu': 1.0, 'de': 0, 'trong_vung': True}
+
+— K3: Cài đặt + app thường (wintest3) —
+   [k3-truoc] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab  14 fullscreen vis=1 b=(0, 0, 640, 1280) com.android.settings u0
+      tab  13 freeform   vis=0 b=(0, 48, 640, 664) vn.cloudblue.wintest3 u0
+• k3-cai-dat-va-app: win_run(split) → 200 · 4.0 giây · 13 lệnh
+   {"ok": true, "n": 2, "ids": [14, 13], "b": [[0, 48, 640, 664], [0, 664, 640, 1280]], "re": 0, "fit": null, "msg": "Đã chia đôi màn hình: settings (trên) · wintest3 (dưới). Bấm ⛶ Phóng to tab để đưa app đang chọn về toàn màn."}
+   [k3-cai-dat-va-app] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab  13 freeform   vis=1 b=(0, 664, 640, 1280) vn.cloudblue.wintest3 u0
+      tab  14 freeform   vis=1 b=(0, 48, 640, 664) com.android.settings u0
+   đo: {'phu': 1.0, 'de': 0, 'trong_vung': True}
+• k3b-sap-xep-sau-chia-doi: win_run(tile) → 200 · 1.4 giây · 7 lệnh
+   {"ok": true, "n": 2, "re": 0, "msg": "Đã xếp 2 tab nhỏ (1 cột × 2 hàng)."}
+   [k3b-sap-xep-sau-chia-doi] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab  13 freeform   vis=1 b=(0, 48, 640, 664) vn.cloudblue.wintest3 u0
+      tab  14 freeform   vis=1 b=(0, 664, 640, 1280) com.android.settings u0
+
+— K4: 3 app đang mở (wintest1, 2, 3) → chỉ chia 2 app trên cùng —
+   [k4-truoc] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab  17 freeform   vis=1 b=(0, 48, 640, 664) vn.cloudblue.wintest3 u0
+      tab  16 freeform   vis=1 b=(0, 48, 640, 492) vn.cloudblue.wintest2 u0
+      tab  15 freeform   vis=1 b=(0, 664, 640, 1280) vn.cloudblue.wintest1 u0
+• k4-ba-app: win_run(split) → 200 · 4.1 giây · 19 lệnh
+   {"ok": true, "n": 2, "ids": [17, 16], "b": [[0, 48, 640, 664], [0, 664, 640, 1280]], "re": 1, "fit": null, "msg": "Đã chia đôi màn hình: wintest3 (trên) · wintest2 (dưới). Bấm ⛶ Phóng to tab để đưa app đang chọn về toàn màn. 1 game đã mở lại để vẽ vừa ô mới."}
+   [k4-ba-app] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab  17 freeform   vis=1 b=(0, 48, 640, 664) vn.cloudblue.wintest3 u0
+      tab  16 freeform   vis=1 b=(0, 664, 640, 1280) vn.cloudblue.wintest2 u0
+      tab  15 freeform   vis=1 b=(0, 664, 640, 1280) vn.cloudblue.wintest1 u0
+   đo: {'phu': 1.0, 'de': 0, 'trong_vung': True}
+
+— K5: 2 GAME CŨ (wintest4 không đổi cỡ + wintest5 đổi cỡ được) —
+   [k5-truoc] màn 1280x640 · vùng (0, 48, 1280, 640) · min 440 · free True
+      tab  19 fullscreen vis=1 b=(0, 0, 1280, 640) vn.cloudblue.wintest5 u0
+      tab  18 freeform   vis=0 b=(48, 48, 664, 688) vn.cloudblue.wintest4 u0
+• k5-hai-game-cu: win_run(split) → 200 · 6.2 giây · 23 lệnh
+   {"ok": true, "n": 2, "ids": [19, 18], "b": [[0, 48, 640, 664], [0, 664, 640, 1280]], "re": 1, "fit": "ask", "msg": "Đã chia đôi màn hình: wintest5 (trên) · wintest4 (dưới). Bấm ⛶ Phóng to tab để đưa app đang chọn về toàn màn. 1 game đã mở lại để vẽ vừa ô mới."}
+   [k5-hai-game-cu] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab  18 freeform   vis=1 b=(0, 664, 640, 1280) vn.cloudblue.wintest4 u0
+      tab  19 freeform   vis=1 b=(0, 48, 640, 664) vn.cloudblue.wintest5 u0
+   đo: {'phu': 1.0, 'de': 0, 'trong_vung': True}
+
+— K6: chỉ 1 app —
+• k6-mot-app: win_run(split) → 409 · 0.1 giây · 1 lệnh
+   {"error": "Cần mở ít nhất 2 app rồi mới chia đôi được — mở thêm app thứ hai rồi bấm lại."}
+   [k6-mot-app] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab  20 freeform   vis=1 b=(0, 48, 640, 664) vn.cloudblue.wintest3 u0
+
+— K7: đã có 1 cửa sổ nhỏ (mini) rồi mở thêm 1 app toàn màn → chia đôi —
+• k7a-thu-nho: win_run(mini) → 409 · 0.1 giây · 1 lệnh
+   {"error": "Các tab đang là cửa sổ nhỏ rồi — mở thêm tab khác (VD bản clone) rồi bấm Thu nhỏ tab."}
+   [k7a-thu-nho] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab  21 freeform   vis=1 b=(0, 664, 640, 1280) vn.cloudblue.wintest1 u0
+   [k7-truoc] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab  22 freeform   vis=1 b=(0, 48, 640, 664) vn.cloudblue.wintest3 u0
+      tab  21 freeform   vis=1 b=(0, 664, 640, 1280) vn.cloudblue.wintest1 u0
+• k7-mini-roi-chia-doi: win_run(split) → 200 · 1.3 giây · 7 lệnh
+   {"ok": true, "n": 2, "ids": [22, 21], "b": [[0, 48, 640, 664], [0, 664, 640, 1280]], "re": 0, "fit": "ask", "msg": "Đã chia đôi màn hình: wintest3 (trên) · wintest1 (dưới). Bấm ⛶ Phóng to tab để đưa app đang chọn về toàn màn."}
+   [k7-mini-roi-chia-doi] màn 640x1280 · vùng (0, 48, 640, 1280) · min 440 · free True
+      tab  22 freeform   vis=1 b=(0, 48, 640, 664) vn.cloudblue.wintest3 u0
+      tab  21 freeform   vis=1 b=(0, 664, 640, 1280) vn.cloudblue.wintest1 u0
+   đo: {'phu': 1.0, 'de': 0, 'trong_vung': True}
+==================== HẾT THỬ CHIA ĐÔI ====================

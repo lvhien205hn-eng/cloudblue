@@ -1,0 +1,10 @@
+37/39
+XX đọc được loại app + pid: app 1 khai báo không đổi cỡ + ép ngang → app KIỂU CŨ, có đúng 1 tiến trình → ({3: {'old': True, 'fixed': ''}, 2: {'old': False, 'fixed': ''}}, [5408])
+XX … các tab xếp đúng lưới của màn ngang (app kiểu cũ: cửa sổ đúng tỉ lệ game trong ô) → ([(0, 26, 426, 333), (427, 26, 853, 333), (589, 26, 1015, 333), (0, 333, 426, 640), (427, 333, 853, 640)], [(0, 26, 426, 333), (427, 26, 853, 333), (854, 26, 1280, 333), (0, 333, 426, 640), (427, 333, 853, 640)])
+OK kéo thanh trên cùng của cửa sổ (chạm) → cửa sổ dời xuống
+NO kéo góc dưới phải (chạm) → cửa sổ to ra
+NO màn chính của máy này xoay ngang được (máy ảo Pixel: màn chính chỉ dọc)
+OK Phóng to = toàn màn thật
+OK … khung game KHÍT phần app thấy (lần dựng hình đầu đã trừ thanh tiêu đề): app thấy (364, 205) · khung game (364, 205)
+OK … không còn kiểu Android thu nhỏ hình (size compat): []
+OK … khung game KHÍT phần app thấy sau Vừa khung: app thấy (455, 267) · khung game (455, 267)
