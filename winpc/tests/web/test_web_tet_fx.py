@@ -135,10 +135,10 @@ def main():
     html = open(HTML, encoding="utf-8").read()
     chrome = find_chrome()
 
-    print("0. Kiểm tĩnh: tệp tet/fx.js tồn tại, TET_VER = '4', nhãn admin #tet-fx đã cập nhật")
+    print("0. Kiểm tĩnh: tệp tet/fx.js tồn tại, TET_VER = '5', nhãn admin #tet-fx đã cập nhật")
     fx_path = os.path.join(TET_DIR, "fx.js")
     ck("Tệp blueroblox-site/tet/fx.js tồn tại", os.path.isfile(fx_path), fx_path)
-    ck("index.html đặt TET_VER = \"4\"", 'TET_VER = "4"' in html)
+    ck("index.html đặt TET_VER = \"5\"", 'TET_VER = "5"' in html)
     ck("Nhãn admin #tet-fx khớp nghĩa mới (Pháo hoa & thiệp chúc Tết)", "Pháo hoa &amp; thiệp chúc Tết" in html)
 
     with sync_playwright() as pw:
@@ -156,7 +156,7 @@ def main():
            (s.tet_reqs, st, s.errors))
         s.close()
 
-        print("2. Tết BẬT (t05) → tải fx.js 1 lần kèm ?v=4, bảng 26 mẫu & ≥10 kiểu, chế độ trang trí chạy, lời chào đầu phiên 1 lần/phiên")
+        print("2. Tết BẬT (t05) → tải fx.js 1 lần kèm ?v=5, bảng 26 mẫu & ≥10 kiểu, chế độ trang trí chạy, lời chào đầu phiên 1 lần/phiên")
         # 23/12f: lời chào đợi trang yên ≈ 2 giây (không đè lên hộp Nội quy / tin app) → chờ 3,6 giây rồi mới đọc
         s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t05"}, wait=3600, extra_init_js=RAF_FX_WRAP_JS)
         st = s.js("""() => {
@@ -183,7 +183,7 @@ def main():
             };
         }""")
         fx_urls = [u for u in s.tet_full_urls if "/tet/fx.js" in u]
-        ck("fx.js chỉ tải 1 lần kèm ?v=4", len(fx_urls) == 1 and "?v=4" in fx_urls[0], fx_urls)
+        ck("fx.js chỉ tải 1 lần kèm ?v=5", len(fx_urls) == 1 and "?v=5" in fx_urls[0], fx_urls)
         ck("TetFx có ≥ 10 kiểu (8 kiểu pháo hoa + firecracker + confetti) và đủ 26 mẫu, mẫu ban ngày không bắn pháo hoa đêm",
            st["hasFx"] and len(st["styles"]) >= 10 and "firecracker" in st["styles"] and "confetti" in st["styles"]
            and "crossette" in st["styles"] and "heart" in st["styles"] and "palm" in st["styles"] and "strobe" in st["styles"]
@@ -381,6 +381,207 @@ def main():
         ck("fx.js lỗi 500: 0 pageerror, trang bình thường, tetCelebrate vẫn hiện thiệp + canvas dự phòng",
            not s.errors and not fb["hasFx"] and fb["bn"] and fb["cv"], (fb, s.errors))
         s.close()
+
+        print("10. Pháo hoa góc toàn trang (PAGE engine)")
+        p10_errors = []
+        PAGE_RAF_WRAP = RAF_FX_WRAP_JS + """
+(() => {
+  const _orig2 = window.requestAnimationFrame.bind(window);
+  window.__PAGE_RAF = 0;
+  window.requestAnimationFrame = function (cb) {
+    if (cb && cb.name === 'tetFxPageTick') window.__PAGE_RAF++;
+    return _orig2(cb);
+  };
+})();"""
+
+        # 10.1 - 10.5: /?tet_try=t03 at 1366x768
+        s = FxSite(br, html, vp=(1366, 768), path="/?tet_try=t03", wait=1200, extra_init_js=PAGE_RAF_WRAP)
+        p1 = s.js("""() => {
+            const cvs = [...document.querySelectorAll('canvas#tet-page-cv[data-tet-fx="page"]')];
+            const cv = cvs[0];
+            const cs = cv ? getComputedStyle(cv) : null;
+            const pts = [[4, 4], [innerWidth - 5, 4], [4, innerHeight - 5], [innerWidth - 5, innerHeight - 5]];
+            const hits = pts.map(([x, y]) => document.elementFromPoint(x, y) === cv);
+            return {
+              cnt: cvs.length,
+              pos: cs ? cs.position : '',
+              pe: cs ? cs.pointerEvents : '',
+              zi: cs ? cs.zIndex : '',
+              anyHit: hits.some(Boolean)
+            };
+        }""")
+        ck("10.1 /?tet_try=t03 (1366×768): đúng 1 canvas#tet-page-cv[data-tet-fx=page], fixed, pointer-events:none, z-index:39, 4 góc không trúng canvas",
+           p1["cnt"] == 1 and p1["pos"] == "fixed" and p1["pe"] == "none" and p1["zi"] == "39" and not p1["anyHit"], p1)
+
+        # Sample up to 5s (total ~6.2s) for opening + both halves painted + light luminance
+        both_halves = False
+        lum_samples = []
+        last_info = None
+        for _ in range(20):
+            st = s.js("""() => {
+                const info = window.TetFx && window.TetFx.pageInfo ? window.TetFx.pageInfo() : null;
+                const cv = document.getElementById('tet-page-cv');
+                let lPix = 0, rPix = 0, lumSum = 0, lumCnt = 0;
+                if (cv && cv.width > 0 && cv.height > 0) {
+                  const ctx = cv.getContext('2d');
+                  const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+                  const hw = cv.width >> 1;
+                  for (let y = 0; y < cv.height; y += 2) {
+                    const row = y * cv.width;
+                    for (let x = 0; x < cv.width; x += 2) {
+                      const idx = (row + x) * 4;
+                      const a = d[idx + 3];
+                      if (a > 24) {
+                        if (x < hw) lPix++; else rPix++;
+                        lumSum += (0.2126 * d[idx] + 0.7152 * d[idx + 1] + 0.0722 * d[idx + 2]) / 255;
+                        lumCnt++;
+                      }
+                    }
+                  }
+                }
+                return { info, lPix, rPix, avgLum: lumCnt ? lumSum / lumCnt : null, lumCnt };
+            }""")
+            last_info = st["info"]
+            if st["lPix"] > 0 and st["rPix"] > 0:
+                both_halves = True
+            if st["lumCnt"] >= 20 and st["avgLum"] is not None:
+                lum_samples.append(st["avgLum"])
+            if both_halves and last_info and last_info.get("n", 0) >= 3 and len(lum_samples) >= 2:
+                break
+            s.page.wait_for_timeout(250)
+
+        last_arr = (last_info or {}).get("last") or []
+        w_cur = (last_info or {}).get("w") or 1366
+        h_cur = (last_info or {}).get("h") or 768
+        p2_ok = bool(last_arr) and all(
+            (it["sx"] < 0 or it["sx"] > w_cur) and it["sy"] > h_cur
+            and (it["tx"] <= w_cur * 0.32 or it["tx"] >= w_cur * 0.68)
+            and it["ty"] <= h_cur * 0.52
+            for it in last_arr
+        )
+        ck("10.2 Mở màn: pageInfo().last xuất phát ngoài góc dưới (sx<0 hoặc >w, sy>h), tx ≤32% hoặc ≥68%, ty ≤52%",
+           p2_ok, (last_info, last_arr))
+
+        ck("10.3 Trong 6 giây: pageInfo().n >= 3 và cả nửa trái + phải canvas có điểm ảnh không trong suốt",
+           bool(last_info) and last_info.get("n", 0) >= 3 and both_halves, (last_info, both_halves))
+
+        avg_lum = sum(lum_samples) / len(lum_samples) if lum_samples else 1.0
+        day_light = bool(last_info and last_info.get("day") is True)
+        s.js("() => document.documentElement.setAttribute('data-theme', 'dark')")
+        s.page.wait_for_timeout(120)
+        day_dark = s.js("() => window.TetFx.pageInfo().day")
+        s.js("() => document.documentElement.setAttribute('data-theme', 'light')")
+        ck("10.4 Giao diện Sáng: day===true & độ sáng trung bình điểm ảnh < 0.80; đổi sang Tối → day===false",
+           day_light and avg_lum < 0.80 and day_dark is False, (day_light, round(avg_lum, 3), day_dark))
+
+        # 10.5 Modal pause
+        s.js("() => { if (window.TetFx) window.TetFx.stopShow(); const g = document.getElementById('tet-greet-banner'); if (g) g.remove(); const m = document.querySelector('.modal'); if (m) { m.hidden = false; window.__TEST_MODAL = m; } }")
+        n_before = s.js("() => window.TetFx.pageInfo().n")
+        s.page.wait_for_timeout(3600)
+        s.js("() => { window.__PAGE_RAF = 0; }")
+        s.page.wait_for_timeout(500)
+        m_mid = s.js("""() => ({
+            n: window.TetFx.pageInfo().n,
+            parts: window.TetFx.pageInfo().parts,
+            pageRaf: window.__PAGE_RAF,
+            active: window.TetFx.activeCount(),
+            hasAmb: !!document.querySelector('[data-tet-fx="ambient"]')
+        })""")
+        s.js("() => { if (window.__TEST_MODAL) window.__TEST_MODAL.hidden = true; }")
+        resumed = False
+        for _ in range(24):
+            s.page.wait_for_timeout(250)
+            if s.js("() => window.TetFx.pageInfo().n") > m_mid["n"]:
+                resumed = True
+                break
+        n_after = s.js("() => window.TetFx.pageInfo().n")
+        ck("10.5 Mở .modal → 4s liền n không tăng & vòng rAF lớp trang dừng; đóng lại → n tăng tiếp",
+           m_mid["n"] == n_before and m_mid["pageRaf"] == 0 and m_mid["active"] <= (1 if m_mid["hasAmb"] else 0) and resumed,
+           (n_before, m_mid, n_after, resumed))
+        p10_errors += s.errors
+        s.close()
+
+        # 10.6 lite / tet_fx=false / admin / Tet off
+        s_lite = FxSite(br, html, path="/?tet_try=t03", lite=True, wait=1400, extra_init_js=RAF_FX_WRAP_JS)
+        c_lite = s_lite.js("() => ({ cv: document.querySelectorAll('[data-tet-fx=\"page\"]').length, raf: window.__FX_RAF })")
+        p10_errors += s_lite.errors
+        s_lite.close()
+
+        s_nofx = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t03", "tet_fx": False}, wait=1400)
+        c_nofx = s_nofx.js("() => document.querySelectorAll('[data-tet-fx=\"page\"]').length")
+        p10_errors += s_nofx.errors
+        s_nofx.close()
+
+        s_adm = FxSite(br, html, path="/admin", settings={"tet_on": True, "tet_theme": "t03"}, wait=1400)
+        c_adm = s_adm.js("() => document.querySelectorAll('[data-tet-fx=\"page\"]').length")
+        p10_errors += s_adm.errors
+        s_adm.close()
+
+        s_off = FxSite(br, html, settings={"tet_on": False}, wait=1200)
+        c_off = (s_off.js("() => document.querySelectorAll('[data-tet-fx=\"page\"]').length"), len(s_off.tet_reqs))
+        p10_errors += s_off.errors
+        s_off.close()
+        ck("10.6 html.lite (0 canvas, 0 __FX_RAF) · tet_fx=false · /admin · Tết tắt (0 canvas, 0 /tet/)",
+           c_lite["cv"] == 0 and c_lite["raf"] == 0 and c_nofx == 0 and c_adm == 0 and c_off == (0, 0),
+           (c_lite, c_nofx, c_adm, c_off))
+
+        # 10.7 Switch theme t05 -> t14 & turn off preview
+        s = FxSite(br, html, path="/?tet_try=t05&petals=0", wait=1400, extra_init_js=RAF_FX_WRAP_JS)
+        s.js("() => { TET.preview = 't14'; tetApply(); }")
+        s.page.wait_for_timeout(1200)
+        sw_cnt = s.js("() => document.querySelectorAll('canvas#tet-page-cv[data-tet-fx=\"page\"]').length")
+        s.page.click("#tet-trybar button")
+        s.page.wait_for_timeout(200)
+        s.js("() => { window.__FX_RAF = 0; }")
+        s.page.wait_for_timeout(1200)
+        sw_off = s.js("() => ({ cv: document.querySelectorAll('[data-tet-fx=\"page\"]').length, act: window.TetFx ? window.TetFx.activeCount() : -1, raf: window.__FX_RAF })")
+        ck("10.7 Đổi mẫu t05→t14 còn đúng 1 canvas trang; tắt xem thử → gỡ sạch, activeCount===0, __FX_RAF không tăng",
+           sw_cnt == 1 and sw_off["cv"] == 0 and sw_off["act"] == 0 and sw_off["raf"] == 0, (sw_cnt, sw_off))
+        p10_errors += s.errors
+        s.close()
+
+        # 10.8 Mobile 390x844
+        s = FxSite(br, html, vp=(390, 844), path="/?tet_try=t03", wait=1600)
+        mob_max_parts = 0
+        mob_last = []
+        for _ in range(8):
+            mi = s.js("() => ({ cv: document.querySelectorAll('canvas#tet-page-cv[data-tet-fx=\"page\"]').length, sw: document.documentElement.scrollWidth, iw: innerWidth, info: window.TetFx.pageInfo() })")
+            if mi["info"]["parts"] > mob_max_parts:
+                mob_max_parts = mi["info"]["parts"]
+            if mi["info"]["last"]:
+                mob_last = mi["info"]["last"]
+            s.page.wait_for_timeout(250)
+        mob_tx_ok = bool(mob_last) and all(
+            (0.12 * 390 <= it["tx"] <= 0.26 * 390) or (0.74 * 390 <= it["tx"] <= 0.88 * 390)
+            for it in mob_last
+        )
+        ck("10.8 Điện thoại 390×844: có canvas trang, không tràn ngang, parts ≤ 220, tx trong 12–26% hoặc 74–88%",
+           mi["cv"] == 1 and mi["sw"] <= mi["iw"] and mob_max_parts <= 220 and mob_tx_ok,
+           (mi["cv"], mi["sw"], mi["iw"], mob_max_parts, mob_last))
+        p10_errors += s.errors
+        s.close()
+
+        # 10.9 reduced_motion="reduce"
+        s = FxSite(br, html, path="/?tet_try=t03", reduced_motion=True, wait=1600)
+        rm_cv = s.js("() => document.querySelectorAll('canvas#tet-page-cv[data-tet-fx=\"page\"]').length")
+        rm_n1 = s.js("() => window.TetFx.pageInfo().n")
+        s.page.wait_for_timeout(1500)
+        rm_n2 = s.js("() => window.TetFx.pageInfo().n")
+        ck("10.9 reduced_motion='reduce' → canvas trang VẪN có và n tăng",
+           rm_cv == 1 and rm_n1 >= 1 and rm_n2 > rm_n1, (rm_cv, rm_n1, rm_n2))
+        p10_errors += s.errors
+        s.close()
+
+        # 10.10 petals theme
+        s = FxSite(br, html, path="/?tet_try=petals", wait=1400)
+        pt_st = s.js("() => ({ pageCv: document.querySelectorAll('canvas#tet-page-cv[data-tet-fx=\"page\"]').length, petal: !!document.getElementById('tet-petalfall') })")
+        ck("10.10 Mẫu petals (/?tet_try=petals) → có cả canvas trang lẫn #tet-petalfall",
+           pt_st["pageCv"] == 1 and pt_st["petal"], pt_st)
+        p10_errors += s.errors
+        s.close()
+
+        # 10.11 0 pageerror throughout section 10
+        ck("10.11 Suốt mục 10: 0 pageerror", len(p10_errors) == 0, p10_errors)
 
         br.close()
 
