@@ -300,6 +300,8 @@ jobs:
         run: python3 .github/win-check/test_2112r10_khungkhoa.py
       - name: "23/12c — #7 🎲 Đổi thiết bị cho ĐT đám mây ảo (phonectl devget / devset + cpapi /device · gia hạn không bị đụng)"
         run: python3 .github/win-check/test_2312c_device.py
+      - name: "23/12r1 — #19 Máy thật: khoá trang Cài đặt làm mất kết nối (cbguard 23.12r1 · REAL_PAGE_LOCK · keep_net)"
+        run: python3 .github/win-check/test_2312r1_khoatrang.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

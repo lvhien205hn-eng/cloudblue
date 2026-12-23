@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122209 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        23/12r1 — 🔒 #19 KHOÁ CÁC TRANG CÀI ĐẶT LÀM MẤT KẾT NỐI (cbguard 23.12r1): tắt điểm vào Ethernet / USB trong Cài đặt, canh logcat SettingsActivity đóng ngay Cài đặt khi khách mở trang Ethernet / USB / Tuỳ chọn nhà phát triển / Đặt lại (+ thông báo CloudBlue), tự bật lại Ethernet khi bị tắt (eth_disabled=0 / nháy eth0 / khởi động lại khi Mở khoá OEM bật, giãn 6 giờ). REAL_PAGE_LOCK=0 để tắt (CHỈ MÁY THẬT, KHÔNG ĐỤNG CLOUD PHONE).
 #        22/12r9 — 🧹 nhiều bảng CloudBlue cùng mở → vẫn tắt bản nhận đơn mồ côi, giữ bản do bảng quản + báo. Cùng 22/12k của cloud phone.
 #        22/12r8 — 🧹 dọn bản nhận đơn thừa chạy được trên máy chủ quá tải (lọc WQL python + hỏi riêng từng cha, gộp kiểm đang tạo máy,
 #                 chờ 120 giây + thử lại 1 lần). Cùng 22/12j của cloud phone.
@@ -475,7 +476,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "22/12r9"
+VER = "23/12r1"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -508,7 +509,7 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
          ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r14"', "cloudphoned"),    # 17/12r14 · Box P30 LAN + hiệu chỉnh số khe box theo đèn/USB + gợi ý cứu USB/OTG
-         ("windows/realphone.py", "realphone.py", 'GUARD_VER = "21.12r10"', "cloudphoned"),  # 17/12r1 · vòng đời máy thật + SAI APK installer + chẩn đoán sâu root/model box
+         ("windows/realphone.py", "realphone.py", 'GUARD_VER = "23.12r1"', "cloudphoned"),  # 23/12r1 · #19 khoá trang Cài đặt + vòng đời máy thật + SAI APK installer + chẩn đoán sâu root/model box
          ("windows/realtools.py", "realtools.py", "def real_rootcfg_get(", "cpapi"),       # 17/12r1 · công cụ máy thật + selftest + probe + real_sh_validate
          ("windows/remake.py", "remake.py", "def is_real_phone_row(", None),               # 14/12j · phân tách máy thật khi kiểm làm mới máy khách
          ("windows/bang-may-that.pyw", "bang-may-that.pyw", 'LAN_VER = "17/12r1"', None),   # 17/12r1 · bảng điều khiển máy chủ máy thật (+ cột Khe + dòng tổng Box)

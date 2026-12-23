@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122207
+# cb-gen: 2026122301
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -847,7 +847,8 @@ OEM_STATE_SH = (
     "su -c 'p=$(getprop ro.frp.pst); [ -e \"$p\" ] && echo OBIT=$(tail -c 1 \"$p\" | od -An -tu1)'"
 )
 OEM_REBOOT_MSG = ("Máy đang TẮT « Mở khoá OEM » — khởi động lại lúc này sẽ bị chặn (Custom binary blocked by OEM Lock). "
-                  "Mở máy, vào Cài đặt › Tuỳ chọn nhà phát triển, bật lại « Mở khoá OEM » rồi mới khởi động lại.")
+                  "Mở máy, vào Cài đặt › Tuỳ chọn nhà phát triển, bật lại « Mở khoá OEM » rồi mới khởi động lại. "
+                  "(23/12r1: trang này đang khoá với khách — ở admin › Máy thật đặt máy sang « Tắt » để mở được, xong đặt lại như cũ.)")
 
 
 def parse_oem_state(out: str) -> dict:
@@ -1332,9 +1333,12 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     nối lại dữ liệu (S10 thật: 04:14 có điện, USB_STATE đứng ở DISCONNECTED 26 phút tới khi rút cáp cắm lại). Có điện từ máy tính
 #     (power_supply/usb/online=1) mà cổng USB chưa 'configured' liên tục ≥ 60 giây → ghi disconnect / connect vào soft_connect của
 #     UDC (máy cũ không có thì tắt-bật sys.usb.config). 4 lần đầu mỗi 60 giây, sau đó 10 phút / lần (cục sạc thường / PC tắt hẳn).
+#   · 23/12r1 · #19 KHOÁ TRANG CÀI ĐẶT LÀM MẤT KẾT NỐI: tắt điểm vào Ethernet / USB trong Cài đặt, canh logcat SettingsActivity đóng
+#     ngay Cài đặt khi khách mở trang Ethernet / USB / Tuỳ chọn nhà phát triển / Đặt lại (+ thông báo CloudBlue), và tự bật lại
+#     Ethernet khi bị tắt (eth_disabled=0 → nháy eth0 → khởi động lại nếu mở OEM, giãn 6 giờ). REAL_PAGE_LOCK=0 để tắt; /data/adb/cb_pages_off để tạm mở.
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "21.12r10"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "23.12r1"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
@@ -1344,6 +1348,7 @@ GUARD_VER = "21.12r10"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả
                        # 15.12d: #190 — chống chặn game máy thật toàn diện (che dấu vết ROM tuỳ biến / USB debug / thư mục anti-cheat / mock location / adb_wifi + phát hiện chính xác Box P30 spoofed ROM qua ro.product.board & Frankenstein fingerprint + chẩn đoán sâu)
                        # 15.12f: #190 — dọn /data/local/tmp/cb-su-* & scrcpy rác, sạch install_non_market_apps/package_verifier Android 10+, thêm TrickyStore + keybox.xml, sửa _remove_accounts_ui ưu tiên email trước 'google' (tránh bấm nhầm Autofill trên AOSP 12L) + stayon true cho LAN
                        # 21.12r9 · #52 #53: bo không pin (battery/temp <= -100) → trần mặc định NOBAT_PCT (60%), tự học hạ 5% (tối thiểu 45%) khi sụt áp SP* và hồi sau 3 ngày ổn định; giữ trần CPU liên tục 0,5s không nâng lên
+                       # 23.12r1 · #19: khoá trang Cài đặt làm mất kết nối (tắt điểm vào Ethernet/USB + canh logcat SettingsActivity đóng Cài đặt cho Ethernet/USB/Development/Reset + thông báo CloudBlue + keep_net tự bật lại eth_disabled=0 / nháy eth0 / khởi động lại khi OEM mở)
 REAL_GAME_STAB_VER = "15.12f"
 ANTICHEAT_SDCARD_JUNK = (
     "TWRP", "OrangeFox", "Fox", "PBRP", "SHRP", "Magisk",
@@ -1859,8 +1864,11 @@ MAGISK_GH_URLS = (
 )
 GUARD_PID = "/data/adb/cbguard.pid"
 GUARD_WPID = "/data/adb/cbguard.wpid"   # tiến trình con canh tắt nguồn (resetprop -w)
+GUARD_LPID = "/data/adb/cbguard.lpid"   # tiến trình con canh trang Cài đặt
 GUARD_NB = "/data/adb/cbguard.nb"       # 21.12r9 · #52 #53: trạng thái tự học nguồn bo không pin (p boot ts n)
 GUARD_ON = True            # cloudphoned đặt theo REAL_GUARD trong cloudphone.conf
+PAGE_LOCK = True           # cloudphoned đặt theo REAL_PAGE_LOCK trong cloudphone.conf (0 = tắt)
+PAGE_LOCK_MSG = "Mục này đã khoá để máy không bị mất kết nối. (Locked to keep this phone connected.)"
 PERF_PCT = 85              # cloudphoned đặt theo REAL_PERF_PCT (50–100; 100 = không giới hạn)
 NOBAT_PCT = 60             # cloudphoned đặt theo REAL_NOBAT_PCT (45–100) cho bo không pin
 NOBAT_MIN = 45             # trần thấp nhất khi tự học hạ áp bo không pin
@@ -1871,12 +1879,18 @@ _GUARD_SH = """#!/system/bin/sh
 PCT=__PCT__
 NBP=__NBP__
 RB=__RB__
+PG=__PG__
 R=${CBG_ROOT:-}
 PF=$R/data/adb/cbguard.pid
 WF=$R/data/adb/cbguard.wpid
 FF=$R/data/adb/cbguard.fifo
 LG=$R/data/adb/cbguard.log
 NF=$R/data/adb/cbguard.nb
+LPF=$R/data/adb/cbguard.lpid
+PQ=$R/data/adb/cbguard.pq
+NK=$R/data/adb/cbguard.net
+NRB=$R/data/adb/cbguard.netrb
+PGA='com.android.settings/.Settings$EthernetSettingsActivity com.android.settings/.Settings$UsbDetailsActivity'
 E=$PCT
 lg() { [ -f $LG ] && [ $(wc -c < $LG) -gt 65536 ] && : > $LG; echo "$(date '+%d/%m %H:%M:%S') $*" >> $LG; }
 sd() {
@@ -1886,6 +1900,54 @@ sd() {
   esac
   return 0
 }
+bad_page() {
+  case "$1" in
+    *[Ee]thernet*) return 0 ;;
+    *.usb.*|*UsbDetails*|*UsbSettings*) return 0 ;;
+    *[Dd]evelopment*) return 0 ;;
+    *MasterClear*|*MainClear*|*FactoryReset*|*ResetNetwork*|*ResetSettings*|*ResetDashboard*|*.Reset*) return 0 ;;
+  esac
+  return 1
+}
+if [ "$1" = "--badpage" ]; then bad_page "$2"; exit $?; fi
+if [ "$1" = "--pages" ]; then
+  lc=; nt=0
+  trap 'kill $lc 2>/dev/null; rm -f $PQ; exit 0' TERM INT
+  msg=$(echo __PGMSG__ | base64 -d 2>/dev/null)
+  # trang Cai dat da mo san tu truoc khi bat dau canh (truoc khi co khoa / luc cbguard dang cai lai) quay lai KHONG ghi dong nhat ky nao
+  # -> dong 1 lan cho sach. Chi lam khi Cai dat dang co man hinh mo (luc may vua khoi dong thi khong co -> khong dung gi)
+  if [ ! -f "$R/data/adb/cb_pages_off" ] && dumpsys activity activities 2>/dev/null | grep -q "Hist.*ActivityRecord{[^}]* com.android.settings/"; then
+    cmd activity force-stop com.android.settings >/dev/null 2>&1 || am force-stop com.android.settings >/dev/null 2>&1
+    lg "bat dau canh trang: Cai dat dang mo san -> dong 1 lan"
+  fi
+  while true; do
+    rm -f $PQ; mkfifo $PQ 2>/dev/null || { [ -n "$CBG_ONCE" ] && exit 1; sleep 60; continue; }
+    logcat -b main -v brief -T 1 -s SettingsActivity:D > $PQ 2>/dev/null &
+    lc=$!
+    while IFS= read -r ln; do
+      case "$ln" in *"Switching to fragment "*) ;; *) continue ;; esac
+      fr=${ln##*Switching to fragment }
+      fr=${fr%%[!A-Za-z0-9_.$]*}
+      if [ -z "$CBG_ONCE" ]; then
+        o=; read o < $PF 2>/dev/null
+        if [ -z "$o" ] || ! grep -q cbguard /proc/$o/cmdline 2>/dev/null || ! grep -q -e "--pages" "$0" 2>/dev/null; then kill $lc 2>/dev/null; rm -f $PQ; exit 0; fi
+      fi
+      [ -f "$R/data/adb/cb_pages_off" ] && continue
+      bad_page "$fr" || continue
+      cmd activity force-stop com.android.settings >/dev/null 2>&1 || am force-stop com.android.settings >/dev/null 2>&1
+      lg "khach mo trang bi khoa ($fr) -> dong Cai dat"
+      now=$(date +%s 2>/dev/null); case "$now" in ''|*[!0-9]*) now=0 ;; esac
+      if [ $((now - nt)) -ge 30 ] || [ "$now" -lt "$nt" ]; then
+        nt=$now
+        # thong bao phai gui duoi quyen shell (uid 2000): gui bang root thi Android bo qua (khong co goi nao ten root) -> su -lp 2000, hong moi gui thang
+        [ -n "$msg" ] && { su -lp 2000 -c "cmd notification post -S bigtext -t CloudBlue cbpage '$msg'" </dev/null || cmd notification post -S bigtext -t CloudBlue cbpage "$msg"; } >/dev/null 2>&1
+      fi
+    done < $PQ
+    kill $lc 2>/dev/null; wait $lc 2>/dev/null; lc=
+    [ -n "$CBG_ONCE" ] && { rm -f $PQ; exit 0; }
+    sleep 5
+  done
+fi
 if [ "$1" = "--watch" ]; then
   # tien trinh canh tat nguon: resetprop -w cho sys.shutdown.requested doi (khong ton CPU khi cho)
   rp=
@@ -1917,6 +1979,13 @@ start_watch() {
   command -v resetprop >/dev/null 2>&1 || return 1
   sh $0 --watch </dev/null >/dev/null 2>&1 &
   echo $! > $WF; WATCH=1
+}
+PAGES=0
+start_pages() {
+  [ "$PG" = 1 ] || return 1
+  command -v logcat >/dev/null 2>&1 || return 1
+  sh $0 --pages </dev/null >/dev/null 2>&1 &
+  echo $! > $LPF; PAGES=1
 }
 best_le() { b=0; mn=0; for f in $2; do [ "$f" -gt 0 ] 2>/dev/null || continue; [ "$mn" -eq 0 ] || [ "$f" -lt "$mn" ] && mn=$f; [ "$f" -le "$1" ] 2>/dev/null && [ "$f" -gt "$b" ] && b=$f; done; [ "$b" -gt 0 ] || b=$mn; echo $b; }
 eff_pct() {
@@ -2096,6 +2165,50 @@ usb_fix() {
     setprop sys.usb.config none; sleep 2; setprop sys.usb.config "$c"
   fi
 }
+lock_entries() {
+  for c in $PGA; do
+    if [ "$PG" = 1 ]; then pm disable "$c" >/dev/null 2>&1
+    else pm default-state "$c" >/dev/null 2>&1 || pm enable "$c" >/dev/null 2>&1; fi
+  done
+}
+eth_ip() { ip -4 addr show eth0 2>/dev/null | grep -q "inet "; }
+oem_ok() {
+  case "$(getprop ro.build.fingerprint)" in samsung/*|Samsung/*) ;; *) return 0 ;; esac
+  op=$(getprop ro.frp.pst)
+  [ -n "$op" ] && [ -e "$R$op" ] || return 1
+  [ "$(tail -c 1 "$R$op" 2>/dev/null | od -An -tu1 | tr -d ' ')" = "1" ]
+}
+keep_net() {
+  [ "$PG" = 1 ] || return 0
+  if grep -q 'name="eth_disabled" value="1"' "$R/data/system/users/0/settings_system.xml" 2>/dev/null && [ "$(settings get system eth_disabled 2>/dev/null)" = "1" ]; then
+    settings put system eth_disabled 0
+    lg "khach TAT Ethernet (eth_disabled=1) -> bat lai"
+    # lan dau: ghi moc roi cho 1 nhip. Nhip sau van thay 1 (dat lai khong an / khach tat tiep) -> KHONG lap vo han o day, di tiep cac buoc duoi
+    [ -f "$NK" ] || { echo "1 0" > "$NK"; return 0; }
+  fi
+  [ -f "$NK" ] || return 0
+  ns=; nc=
+  read ns nc _z < "$NK" 2>/dev/null
+  case "$ns$nc" in ''|*[!0-9]*) rm -f "$NK"; return 0 ;; esac
+  if eth_ip; then rm -f "$NK"; lg "Ethernet da co mang lai"; return 0; fi
+  nc=$((nc + 1))
+  if [ "$ns" = 1 ]; then
+    echo "2 $nc" > "$NK"
+    lg "Ethernet chua len -> tat/bat lai cong eth0"
+    ip link set eth0 down 2>/dev/null; sleep 1; ip link set eth0 up 2>/dev/null
+    return 0
+  fi
+  if [ "$nc" -lt 3 ]; then echo "$ns $nc" > "$NK"; return 0; fi
+  rm -f "$NK"
+  [ -d "$R/sys/class/net/eth0" ] || { lg "Ethernet van chua len - khong con cong eth0, khong khoi dong lai"; return 0; }
+  now=$(date +%s 2>/dev/null); case "$now" in ''|*[!0-9]*) now=0 ;; esac
+  tl=0; [ -f "$NRB" ] && read tl < "$NRB" 2>/dev/null; case "$tl" in ''|*[!0-9]*) tl=0 ;; esac
+  if [ "$tl" -gt 0 ] && [ $((now - tl)) -lt 21600 ]; then lg "Ethernet van chua len - da khoi dong lai trong 6 gio qua"; return 0; fi
+  if ! oem_ok; then lg "Ethernet van chua len - KHONG khoi dong lai: Mo khoa OEM dang tat"; return 0; fi
+  echo "$now" > "$NRB"
+  lg "Ethernet van chua len -> khoi dong lai may"
+  setprop sys.powerctl "$RB"
+}
 hide_root_apps() {
   # 14.12k: che dau hieu mo khoa bootloader/Knox/recovery/debug bang resetprop + tu them app/game khong cap root vao Magisk DenyList
   if command -v resetprop >/dev/null 2>&1; then
@@ -2153,16 +2266,21 @@ keep_game_stab() {
   device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2>&1 || true
 }
 [ -z "$CBG_ONCE" ] && start_watch
+[ -z "$CBG_ONCE" ] && start_pages
 eff_pct
-lg "chay ban __VER__ (PCT=$PCT NBP=$NBP E=$E RB=$RB canh=$WATCH ngu=$ZF)"
+lg "chay ban __VER__ (PCT=$PCT NBP=$NBP E=$E RB=$RB PG=$PG canh=$WATCH trang=$PAGES ngu=$ZF)"
 n=0
 while true; do
   if [ "$WATCH" != 1 ]; then sd "$(getprop sys.shutdown.requested)" || { [ -n "$CBG_ONCE" ] || sleep 5; }; fi
   if [ $((n % 60)) -eq 0 ]; then
-    cap; keep_adb; keep_lan_adb; usb_fix
+    cap; keep_adb; keep_lan_adb; usb_fix; keep_net
     if [ "$WATCH" = 1 ]; then
       w=$(cat $WF 2>/dev/null)
       if [ -z "$w" ] || ! grep -q cbguard /proc/$w/cmdline 2>/dev/null; then lg "tien trinh canh tat nguon da dung -> chay lai"; start_watch; fi
+    fi
+    if [ "$PAGES" = 1 ]; then
+      w=$(cat $LPF 2>/dev/null)
+      if [ -z "$w" ] || ! grep -q cbguard /proc/$w/cmdline 2>/dev/null; then lg "tien trinh canh trang Cai dat da dung -> chay lai"; start_pages; fi
     fi
   fi
   [ $((n % 10)) -eq 0 ] && cold_cap
@@ -2173,6 +2291,7 @@ while true; do
   if [ -n "$GT" ]; then gv=; read gv < $GF 2>/dev/null; [ "$gv" = "$GT" ] || echo $GT > $GF 2>/dev/null; fi
   # CPU: giu tran scaling_max_freq moi 0,5 giay, khong nang len khi Samsung dang de thap hon (khong tao tien trinh con)
   for x in $CP; do cf=${x%%=*}; ct=${x#*=}; cv=; read cv < $cf 2>/dev/null; [ "$cv" -gt "$ct" ] 2>/dev/null && echo $ct > $cf 2>/dev/null; done
+  [ $((n % 7200)) -eq 0 ] && lock_entries
   [ -n "$CBG_ONCE" ] && exit 0
   n=$((n + 1)); zz 0.5
 done
@@ -2278,7 +2397,7 @@ def game_anticheat_hardening_cmds(sdk: int = 0, rooted: bool = False) -> list:
     return cmds
 
 
-def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None) -> str:
+def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None, page_lock=None) -> str:
     """Hàm thuần: nội dung cbguard.sh. S10 (root qua recovery) khởi động lại vào recovery để giữ Magisk."""
     try:
         pct = int(perf_pct)
@@ -2290,12 +2409,16 @@ def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None) -> str:
     except (TypeError, ValueError):
         nbp = 60
     nbp = max(NOBAT_MIN, min(100, nbp))
+    pg = 1 if (PAGE_LOCK if page_lock is None else bool(page_lock)) else 0
+    pgmsg = base64.b64encode(PAGE_LOCK_MSG.encode("utf-8")).decode("ascii")
     rb = "reboot,recovery" if model_root_via_recovery(model) else "reboot,cbguard"
     return (
         _GUARD_SH.replace("__VER__", GUARD_VER)
         .replace("__PCT__", str(pct))
         .replace("__NBP__", str(nbp))
         .replace("__RB__", rb)
+        .replace("__PG__", str(pg))
+        .replace("__PGMSG__", pgmsg)
     )
 
 
@@ -3298,16 +3421,18 @@ def magisk_apk_fetch(dirs, get=None, log=None) -> str:
 
 
 def parse_guard_status(out: str) -> dict:
-    """Hàm thuần: kết quả lệnh kiểm cbguard → {'alive': bool, 'ver': str, 'pct': int, 'nb': int}."""
+    """Hàm thuần: kết quả lệnh kiểm cbguard → {'alive': bool, 'ver': str, 'pct': int, 'nb': int, 'pg': int}."""
     s = out or ""
     m = re.search(r"cbguard ([0-9][0-9A-Za-z.]*)", s)
     p = re.search(r"^PCT=(\d+)\s*$", s, re.M)
     nb = re.search(r"^NBP=(\d+)\s*$", s, re.M)
+    pg = re.search(r"^PG=(\d+)\s*$", s, re.M)
     return {
         "alive": "GUARD_OK" in s,
         "ver": m.group(1) if m else "",
         "pct": int(p.group(1)) if p else 0,
         "nb": int(nb.group(1)) if nb else 0,
+        "pg": int(pg.group(1)) if pg else -1,
     }
 
 
@@ -4331,7 +4456,8 @@ class Dev:
         _, out = self._sh(
             f"su -c 'p=$(cat {GUARD_PID} 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && echo GUARD_OK; "
             f"head -n 2 {GUARD_DEV} 2>/dev/null | grep -o \"cbguard [0-9][0-9A-Za-z.]*\"; "
-            f"grep -m1 \"^PCT=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^NBP=\" {GUARD_DEV} 2>/dev/null; echo GUARD_ST'",
+            f"grep -m1 \"^PCT=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^NBP=\" {GUARD_DEV} 2>/dev/null; "
+            f"grep -m1 \"^PG=\" {GUARD_DEV} 2>/dev/null; echo GUARD_ST'",
             timeout=15,
         )
         return parse_guard_status(out)
@@ -4348,10 +4474,10 @@ class Dev:
         )
         return parse_power_state(out)
 
-    def install_guard(self, perf_pct=None, model: str = "", nobat_pct=None) -> bool:
+    def install_guard(self, perf_pct=None, model: str = "", nobat_pct=None, page_lock=None) -> bool:
         """05/12 · Cài / cập nhật cbguard vào Magisk service.d rồi chạy ngay (tách khỏi phiên adb). Đã đúng bản + đang chạy → bỏ qua.
         22/12: kèm cbkeep (canh app đang mở) — vòng canh 10 phút của cloudphoned / real_daemon tự cài lại nếu chết / khác bản."""
-        ok = self._install_guard(perf_pct, model, nobat_pct)
+        ok = self._install_guard(perf_pct, model, nobat_pct, page_lock)
         if ok:
             try:
                 self.install_keep()
@@ -4359,7 +4485,7 @@ class Dev:
                 self.log(f"[realphone] cài cbkeep: {e}")
         return ok
 
-    def _install_guard(self, perf_pct=None, model: str = "", nobat_pct=None) -> bool:
+    def _install_guard(self, perf_pct=None, model: str = "", nobat_pct=None, page_lock=None) -> bool:
         if not GUARD_ON or not self.has_root():
             return False
         try:
@@ -4370,11 +4496,12 @@ class Dev:
             want_nb = max(NOBAT_MIN, min(100, int(NOBAT_PCT if nobat_pct is None else nobat_pct)))
         except (TypeError, ValueError):
             want_nb = 60
+        want_pg = 1 if (PAGE_LOCK if page_lock is None else bool(page_lock)) else 0
         st = self.guard_status()
-        if st["alive"] and st["ver"] == GUARD_VER and st["pct"] == want_pct and st["nb"] == want_nb:
+        if st["alive"] and st["ver"] == GUARD_VER and st["pct"] == want_pct and st["nb"] == want_nb and st.get("pg") == want_pg:
             return True
         model = model or self._resolve_model(self.model)
-        body = guard_script(want_pct, model, want_nb)
+        body = guard_script(want_pct, model, want_nb, want_pg)
         b64 = base64.b64encode(body.encode("utf-8")).decode("ascii")
         _, out = self._sh(
             f"su -c 'mkdir -p /data/adb/service.d && echo {b64} | base64 -d > {GUARD_DEV}.new && chmod 755 {GUARD_DEV}.new "
@@ -4385,8 +4512,9 @@ class Dev:
             self.log(f"[realphone] chưa ghi được cbguard: {out.strip()[:120]}")
             return False
         self._sh(
-            f"su -c 'for f in {GUARD_PID} {GUARD_WPID}; do p=$(cat $f 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && kill $p; done; "
-            f"rm -f {GUARD_PID} {GUARD_WPID}; setsid sh {GUARD_DEV} </dev/null >/dev/null 2>&1 &'",
+            f"su -c 'for f in {GUARD_PID} {GUARD_WPID} {GUARD_LPID}; do p=$(cat $f 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && kill $p; done; "
+            f"pkill -f \"SettingsActivity:[D]\" 2>/dev/null; "   # logcat mồ côi của vòng canh trang (tiến trình mẹ chết đột ngột) — [D] để không khớp chính dòng lệnh này
+            f"rm -f {GUARD_PID} {GUARD_WPID} {GUARD_LPID} /data/adb/cbguard.pq; setsid sh {GUARD_DEV} </dev/null >/dev/null 2>&1 &'",
             timeout=20,
         )
         oem = parse_oem_state(self._sh(OEM_STATE_SH, timeout=20)[1])
@@ -4720,13 +4848,14 @@ class Dev:
             self.remove_keep()
         except Exception as e:
             self.log(f"[realphone] gỡ cbkeep: {e}")
-        # tắt cbguard trước, rồi chạy 1 vòng bản 100% (CBG_ONCE) để trả CPU / GPU về xung gốc — không thì máy kẹt ở X % tới lần khởi động lại sau
-        b64 = base64.b64encode(guard_script(100, "").encode("utf-8")).decode("ascii")
+        # tắt cbguard trước, rồi chạy 1 vòng bản 100% + PG=0 (CBG_ONCE) để trả CPU / GPU về xung gốc và mở lại mục Cài đặt — không thì máy kẹt tới lần khởi động lại sau
+        b64 = base64.b64encode(guard_script(100, "", page_lock=False).encode("utf-8")).decode("ascii")
         tmp = "/data/local/tmp/cbg-uncap.sh"
         _, out = self._sh(
-            f"su -c 'for f in {GUARD_PID} {GUARD_WPID}; do p=$(cat $f 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && kill $p; done; "
+            f"su -c 'for f in {GUARD_PID} {GUARD_WPID} {GUARD_LPID}; do p=$(cat $f 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && kill $p; done; "
+            f"pkill -f \"SettingsActivity:[D]\" 2>/dev/null; "
             f"echo {b64} | base64 -d > {tmp} && CBG_ONCE=1 sh {tmp} </dev/null >/dev/null 2>&1; "
-            f"rm -f {tmp} {GUARD_PID} {GUARD_WPID} /data/adb/cbguard.fifo {GUARD_DEV}; echo GR_OK'",
+            f"rm -f {tmp} {GUARD_PID} {GUARD_WPID} {GUARD_LPID} /data/adb/cbguard.fifo /data/adb/cbguard.pq /data/adb/cbguard.net /data/adb/cbguard.netrb {GUARD_DEV}; echo GR_OK'",
             timeout=30,
         )
         self._sh("su -c 'pm set-user-restriction no_factory_reset 0'", timeout=20)

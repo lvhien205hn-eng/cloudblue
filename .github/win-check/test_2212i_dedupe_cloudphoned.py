@@ -188,7 +188,7 @@ ck("hai file giống hệt đoạn gọi dọn ở bước kiểm",
    body(SUA, "        if svc == \"cloudphoned\" and n > 1", "        say(f\"   {'✓'") == body(SMT, "        if svc == \"cloudphoned\" and n > 1", "        say(f\"   {'✓'"))
 sua, smt = MODS[0][1], MODS[1][1]
 ck('sua-tat-ca VER ≥ "22/12i" + nhật ký 22/12i + 22/12j + 22/12k', bool(re.fullmatch(r"22/12[i-z]", sua.VER)) and "#        22/12j — 🧹" in SUA and "#        22/12k — 🧹" in SUA and "#        22/12i — 🧹 DỌN BẢN NHẬN ĐƠN THỪA" in SUA, sua.VER)
-ck('sua-may-that VER ≥ "22/12r7" + nhật ký 22/12r7 + 22/12r8 + 22/12r9', bool(re.fullmatch(r"22/12r([7-9]|\d\d)", smt.VER)) and "#        22/12r8 — 🧹" in SMT and "#        22/12r9 — 🧹" in SMT and "#        22/12r7 — 🧹 dọn bản nhận đơn" in SMT, smt.VER)
+ck('sua-may-that VER ≥ "22/12r7" + nhật ký 22/12r7 + 22/12r8 + 22/12r9', bool(re.fullmatch(r"(?:22/12r([7-9]|\d\d)|23/12r\d+)", smt.VER)) and "#        22/12r8 — 🧹" in SMT and "#        22/12r9 — 🧹" in SMT and "#        22/12r7 — 🧹 dọn bản nhận đơn" in SMT, smt.VER)
 g1 = int(re.search(r"cb-gen: (\d+)", SUA).group(1)); g2 = int(re.search(r"cb-gen: (\d+)", SMT).group(1))
 ck("cb-gen tăng (sua-tat-ca ≥ 2026122211 · sua-may-that ≥ 2026122209)", g1 >= 2026122211 and g2 >= 2026122209, (g1, g2))
 grd = load("guard_2212i", ".github", "guard", "check.py")
