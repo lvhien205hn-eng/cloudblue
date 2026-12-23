@@ -6,16 +6,15 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.Shader;
-import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -45,7 +44,7 @@ import java.text.NumberFormat;
 import java.util.Locale;
 
 /** Màu, chữ, nút, thẻ… dùng chung cho mọi màn hình.
- *  Giao diện CLOUD BLUE (mệnh Thuỷ) giống web: 2 chế độ Sáng / Tối, nền chấm bong bóng, viền xanh neon. */
+ *  Giao diện CLOUD BLUE (mệnh Thuỷ) giống web: 2 chế độ Sáng (« Trời xanh ») / Tối (« Đêm xanh »), viền xanh neon. */
 public final class Ui {
     public static int BG, PANEL, PANEL2, LINE, LINE2, FG, MUTED, BLUE, SKY, OK, WAIT, BAD, SUNK, RING, HINT, MONEY;   // MONEY: màu tiền & ưu đãi
     public static int BG2, CARD2, BLUE2, CYAN;                                                // 12/12a · token web thêm (SPEC VTX2 1.3)
@@ -76,7 +75,6 @@ public final class Ui {
             OK = Color.rgb(60, 224, 176); WAIT = Color.rgb(255, 214, 102); BAD = Color.rgb(255, 107, 129);     // #3ce0b0 · #ffd666 · #ff6b81
             SUNK = Color.rgb(6, 17, 42); RING = Color.argb(77, 90, 175, 255); HINT = Color.argb(150, 159, 180, 216);
         }
-        bubbles = null;
     }
 
     /** 12/12a (#109 · bảng 1.2) · màu dải của 4 sản phẩm, đúng thứ tự cố định: 0 Cloud Phone · 1 VPS GPU · 2 VPS ảo hoá · 3 Cloud thật. */
@@ -223,24 +221,29 @@ public final class Ui {
         return g;
     }
 
-    /** Nền "bảng bong bóng" như logo: chấm tròn nhỏ lặp lại, vẽ 1 lần, rất nhẹ. */
-    private static BitmapDrawable bubbles;
+    /** Nền màn hình chính / đăng nhập: Sáng → « Trời xanh » (Sky), Tối → « Đêm xanh » (Night). */
     public static Drawable bubbles(Context c) {
-        if (LIGHT) return new Sky();                                   // 03/12: giao diện Sáng → nền trời + mây + sóng biển (web 3.27)
-        if (bubbles == null) {
-            int s = Math.max(24, dp(30));
-            Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
-            Canvas cv = new Canvas(b);
-            cv.drawColor(BG);
-            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            float r = s * .23f;
-            p.setColor(LIGHT ? Color.argb(20, 12, 40, 100) : Color.argb(70, 0, 0, 0)); cv.drawCircle(s / 2f + 1, s / 2f + 2, r + 1, p);
-            p.setColor(LIGHT ? Color.WHITE : Color.argb(22, 120, 180, 255)); cv.drawCircle(s / 2f, s / 2f, r, p);
-            p.setColor(LIGHT ? Color.argb(230, 255, 255, 255) : Color.argb(26, 160, 205, 255)); cv.drawCircle(s / 2f - r * .3f, s / 2f - r * .32f, r * .32f, p);
-            bubbles = new BitmapDrawable(c.getResources(), b);
-            bubbles.setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        return LIGHT ? new Sky() : new Night();
+    }
+
+    /** Vẽ 1 đám mây (khung 120 × 60) dùng chung cho Sky (Sáng) và Night (Tối). */
+    static void cloud(Canvas cv, Paint p, Path path, float x, float y, float k, int color) {
+        path.reset(); path.moveTo(x + 20 * k, y + 52 * k);
+        path.cubicTo(x + 6 * k, y + 52 * k, x + 2 * k, y + 36 * k, x + 16 * k, y + 32 * k);
+        path.cubicTo(x + 14 * k, y + 16 * k, x + 38 * k, y + 10 * k, x + 46 * k, y + 24 * k);
+        path.cubicTo(x + 54 * k, y + 8 * k, x + 84 * k, y + 10 * k, x + 84 * k, y + 30 * k);
+        path.cubicTo(x + 102 * k, y + 26 * k, x + 112 * k, y + 46 * k, x + 96 * k, y + 52 * k);
+        path.close(); p.setColor(color); cv.drawPath(path, p);
+    }
+
+    /** Vẽ 1 lớp sóng biển ở đáy màn, dùng chung cho Sky (Sáng) và Night (Tối). */
+    static void wave(Canvas cv, Paint p, Path path, Rect b, float y, float amp, int n, int color) {
+        float seg = b.width() / (float) n; path.reset(); path.moveTo(b.left, b.top + y);
+        for (int i = 0; i < n; i++) {
+            float x0 = b.left + seg * i, sg = (i % 2 == 0) ? -1f : 1f;
+            path.cubicTo(x0 + seg / 3f, b.top + y + amp * sg, x0 + seg * 2f / 3f, b.top + y + amp * sg, x0 + seg, b.top + y);
         }
-        return bubbles.getConstantState().newDrawable(c.getResources());
+        path.lineTo(b.right, b.bottom); path.lineTo(b.left, b.bottom); path.close(); p.setColor(color); cv.drawPath(path, p);
     }
 
     /** 03/12 · Nền "Trời xanh" của giao diện Sáng (đồng bộ web 3.27): trời chuyển màu, vài đám mây, 3 lớp sóng biển ở đáy màn.
@@ -250,32 +253,66 @@ public final class Ui {
         private final Path path = new Path();
         @Override public void draw(Canvas cv) {
             Rect b = getBounds(); float w = b.width(), h = b.height(); if (w <= 0 || h <= 0) return;
+            p.setColor(Color.WHITE);
             p.setShader(new LinearGradient(0, b.top, 0, b.bottom, new int[]{Color.rgb(191, 228, 255), Color.rgb(216, 238, 255), Color.rgb(230, 244, 255)},   // 12/12a: #BFE4FF → #D8EEFF → #E6F4FF (web)
                     new float[]{0f, .55f, 1f}, Shader.TileMode.CLAMP));
             cv.drawRect(b, p); p.setShader(null);
             float u = dp(1);
-            cloud(cv, b.left + w * .60f, b.top + u * 30, u * 1.2f, 235);
-            cloud(cv, b.left + w * .05f, b.top + u * 150, u * .8f, 190);
-            cloud(cv, b.left + w * .74f, b.top + h * .40f, u * .9f, 150);
-            wave(cv, b, h - u * 150, u * 9, 3, Color.argb(140, 143, 216, 223));
-            wave(cv, b, h - u * 118, u * 8, 4, Color.rgb(159, 223, 230));
-            wave(cv, b, h - u * 82, u * 7, 5, Color.rgb(105, 191, 204));
+            Ui.cloud(cv, p, path, b.left + w * .60f, b.top + u * 30, u * 1.2f, Color.argb(235, 255, 255, 255));
+            Ui.cloud(cv, p, path, b.left + w * .05f, b.top + u * 150, u * .8f, Color.argb(190, 255, 255, 255));
+            Ui.cloud(cv, p, path, b.left + w * .74f, b.top + h * .40f, u * .9f, Color.argb(150, 255, 255, 255));
+            Ui.wave(cv, p, path, b, h - u * 150, u * 9, 3, Color.argb(140, 143, 216, 223));
+            Ui.wave(cv, p, path, b, h - u * 118, u * 8, 4, Color.rgb(159, 223, 230));
+            Ui.wave(cv, p, path, b, h - u * 82, u * 7, 5, Color.rgb(105, 191, 204));
         }
-        private void cloud(Canvas cv, float x, float y, float k, int alpha) {          // cùng hình đám mây của web (khung 120 × 60)
-            path.reset(); path.moveTo(x + 20 * k, y + 52 * k);
-            path.cubicTo(x + 6 * k, y + 52 * k, x + 2 * k, y + 36 * k, x + 16 * k, y + 32 * k);
-            path.cubicTo(x + 14 * k, y + 16 * k, x + 38 * k, y + 10 * k, x + 46 * k, y + 24 * k);
-            path.cubicTo(x + 54 * k, y + 8 * k, x + 84 * k, y + 10 * k, x + 84 * k, y + 30 * k);
-            path.cubicTo(x + 102 * k, y + 26 * k, x + 112 * k, y + 46 * k, x + 96 * k, y + 52 * k);
-            path.close(); p.setColor(Color.argb(alpha, 255, 255, 255)); cv.drawPath(path, p);
-        }
-        private void wave(Canvas cv, Rect b, float y, float amp, int n, int color) {
-            float seg = b.width() / (float) n; path.reset(); path.moveTo(b.left, b.top + y);
-            for (int i = 0; i < n; i++) {
-                float x0 = b.left + seg * i, sg = (i % 2 == 0) ? -1f : 1f;
-                path.cubicTo(x0 + seg / 3f, b.top + y + amp * sg, x0 + seg * 2f / 3f, b.top + y + amp * sg, x0 + seg, b.top + y);
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(ColorFilter cf) { }
+        @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+    }
+
+    /** 23/12g (#15) · Nền "Đêm xanh" của giao diện Tối: trời đêm chuyển màu, 56 sao cố định, trăng có quầng, 3 đám mây mờ, 3 lớp sóng xanh đêm. */
+    static final class Night extends Drawable {
+        private static final int[] STAR_COL = {Color.rgb(255, 255, 255), Color.rgb(223, 233, 255), Color.rgb(207, 224, 255)};   // #FFFFFF · #DFE9FF · #CFE0FF
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        @Override public void draw(Canvas cv) {
+            Rect b = getBounds(); float w = b.width(), h = b.height(); if (w <= 0 || h <= 0) return;
+            p.setColor(Color.WHITE);
+            p.setShader(new LinearGradient(0, b.top, 0, b.bottom,
+                    new int[]{Color.rgb(6, 16, 42), Color.rgb(11, 28, 68), Color.rgb(10, 25, 60)},   // #06102A → #0B1C44 (0.55) → #0A193C
+                    new float[]{0f, .55f, 1f}, Shader.TileMode.CLAMP));
+            cv.drawRect(b, p); p.setShader(null);
+            float u = dp(1);
+            long s = 2027L;
+            for (int i = 0; i < 56; i++) {
+                s = (s * 1103515245L + 12345L) & 0x7FFFFFFFL;
+                float x = b.left + (s % 10000L) / 10000f * w;
+                s = (s * 1103515245L + 12345L) & 0x7FFFFFFFL;
+                float y = b.top + (s % 10000L) / 10000f * h * 0.78f;
+                s = (s * 1103515245L + 12345L) & 0x7FFFFFFFL;
+                float r = (0.6f + (s % 100L) / 100f * 0.9f) * u;
+                s = (s * 1103515245L + 12345L) & 0x7FFFFFFFL;
+                int a = (int) (110 + (s % 146L));
+                int col = STAR_COL[i % 3];
+                if (i % 9 == 0) {
+                    p.setColor(alpha(col, 40));
+                    cv.drawCircle(x, y, r * 2.6f, p);
+                }
+                p.setColor(alpha(col, a));
+                cv.drawCircle(x, y, r, p);
             }
-            path.lineTo(b.right, b.bottom); path.lineTo(b.left, b.bottom); path.close(); p.setColor(color); cv.drawPath(path, p);
+            float mx = b.left + w * 0.66f, my = b.top + 46f * u;
+            p.setColor(Color.WHITE);
+            p.setShader(new RadialGradient(mx, my, 46f * u, Color.argb(77, 190, 210, 255), Color.argb(0, 190, 210, 255), Shader.TileMode.CLAMP));
+            cv.drawCircle(mx, my, 46f * u, p); p.setShader(null);
+            p.setColor(Color.rgb(233, 238, 255));                                         // #E9EEFF
+            cv.drawCircle(mx, my, 13f * u, p);
+            Ui.cloud(cv, p, path, b.left + w * .60f, b.top + u * 96, u * 1.2f, Color.argb(40, 185, 200, 238));    // #B9C8EE
+            Ui.cloud(cv, p, path, b.left + w * .05f, b.top + u * 170, u * .8f, Color.argb(32, 185, 200, 238));
+            Ui.cloud(cv, p, path, b.left + w * .74f, b.top + h * .40f, u * .9f, Color.argb(26, 185, 200, 238));
+            Ui.wave(cv, p, path, b, h - u * 150, u * 9, 3, Color.argb(120, 27, 90, 122));
+            Ui.wave(cv, p, path, b, h - u * 118, u * 8, 4, Color.rgb(19, 74, 102));                               // #134A66
+            Ui.wave(cv, p, path, b, h - u * 82, u * 7, 5, Color.rgb(14, 58, 82));                                 // #0E3A52
         }
         @Override public void setAlpha(int a) { }
         @Override public void setColorFilter(ColorFilter cf) { }
