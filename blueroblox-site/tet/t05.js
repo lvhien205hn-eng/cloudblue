@@ -16,7 +16,7 @@ if(html!==undefined&&html!==null)n.innerHTML=html;
 n.setAttribute('aria-hidden','true');
 return n;
 }
-var mql=window.matchMedia?window.matchMedia('(prefers-reduced-motion: reduce)'):null;
+var mql=null;
 function isCalm(){return H.classList.contains('lite')||H.classList.contains('tet-calm')||(mql&&mql.matches)}
 var win=document.querySelector('.m3h-win');
 var layer=null,hny=null,M={w:524,h:446,bt:128,bb:128,sl:94,sr:94,mob:false};

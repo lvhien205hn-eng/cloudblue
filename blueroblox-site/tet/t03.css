@@ -1,5 +1,5 @@
 /* t03: Giao Thừa Hồ Gươm */
-html.tt03{--tet-petal:off}
+html.tt03{--tet-petal:mix}
 html.tt03 .m3h-win,html.tt03[data-theme] .m3h-win{
 background:linear-gradient(180deg,#050b2e 0%,#0d1f5c 55%,#1b3a8a 100%)!important;
 box-shadow:0 22px 46px -16px rgba(0,0,0,.42),inset 0 0 0 2.5px #9cc7ff,inset 0 0 0 5px rgba(5,11,46,.5)!important;
@@ -88,7 +88,6 @@ animation:tt03-rise .75s ease-out .15s both;
 .tt03-layer.tt03-mob .tt03-lake{height:44px}
 @keyframes tt03-rise{0%{opacity:0;transform:translateY(12px)}100%{opacity:1;transform:none}}
 html.lite .tt03-lake,html.tet-calm .tt03-lake{opacity:1!important;transform:none!important}
-@media(prefers-reduced-motion:reduce){.tt03-lake{opacity:1!important;transform:none!important}}
 html.lite .tt03-layer,html.lite .tt03-layer *,html.lite .tt03-layer *::before,html.lite .tt03-layer *::after,
 html.tet-calm .tt03-layer,html.tet-calm .tt03-layer *,html.tet-calm .tt03-layer *::before,html.tet-calm .tt03-layer *::after{
 animation:none!important;transition:none!important;
@@ -96,8 +95,4 @@ animation:none!important;transition:none!important;
 html.lite .tt03-hny,html.lite .tt03-hny-t,html.lite .tt03-hny-y,html.lite .tt03-d,
 html.tet-calm .tt03-hny,html.tet-calm .tt03-hny-t,html.tet-calm .tt03-hny-y,html.tet-calm .tt03-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt03-layer,.tt03-layer *,.tt03-layer *::before,.tt03-layer *::after{animation:none!important;transition:none!important}
-.tt03-hny,.tt03-hny-t,.tt03-hny-y,.tt03-d{opacity:1!important;transform:none!important}
 }

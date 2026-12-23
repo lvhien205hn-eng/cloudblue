@@ -1,5 +1,5 @@
 /* t26: Sum Vầy Đêm Giao Thừa */
-html.tt26{--tet-petal:off}
+html.tt26{--tet-petal:mix}
 html.tt26 .m3h-win,html.tt26[data-theme] .m3h-win{
 background:linear-gradient(160deg,#3b1d0f 0%,#6b3415 55%,#b5651d 100%)!important;
 box-shadow:0 22px 46px -16px rgba(0,0,0,.42),inset 0 0 0 2.5px #ffcf70,inset 0 0 0 5px rgba(59,29,15,.5)!important;
@@ -92,7 +92,6 @@ animation:tt26-stm 3.6s ease-out infinite;
 100%{opacity:0;transform:translateY(-26px) translateX(5px) scaleX(1.35)}
 }
 html.lite .tt26-steam,html.tet-calm .tt26-steam{opacity:.3!important;transform:translateY(-10px)!important}
-@media(prefers-reduced-motion:reduce){.tt26-steam{opacity:.3!important;transform:translateY(-10px)!important}}
 .tt26-wbg{
 position:absolute;z-index:0;background:linear-gradient(180deg,#050b24,#0f1f4d);
 border:3px solid #d97706;border-radius:6px;box-shadow:inset 0 0 12px rgba(0,0,0,.6);
@@ -114,8 +113,4 @@ animation:none!important;transition:none!important;
 html.lite .tt26-hny,html.lite .tt26-hny-t,html.lite .tt26-hny-y,html.lite .tt26-d,
 html.tet-calm .tt26-hny,html.tet-calm .tt26-hny-t,html.tet-calm .tt26-hny-y,html.tet-calm .tt26-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt26-layer,.tt26-layer *,.tt26-layer *::before,.tt26-layer *::after{animation:none!important;transition:none!important}
-.tt26-hny,.tt26-hny-t,.tt26-hny-y,.tt26-d{opacity:1!important;transform:none!important}
 }

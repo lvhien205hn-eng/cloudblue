@@ -1,5 +1,5 @@
 /* t11: Trống Đồng Lạc Việt */
-html.tt11{--tet-petal:off}
+html.tt11{--tet-petal:mix}
 html.tt11 .m3h-win,html.tt11[data-theme] .m3h-win{
 background:linear-gradient(160deg,#1f1409 0%,#3b2713 52%,#6b4a1f 100%)!important;
 box-shadow:0 22px 46px -16px rgba(0,0,0,.42),inset 0 0 0 2.5px #e3b35a,inset 0 0 0 5px rgba(31,20,9,.6)!important;
@@ -96,8 +96,4 @@ animation:none!important;transition:none!important;
 html.lite .tt11-hny,html.lite .tt11-hny-t,html.lite .tt11-hny-y,html.lite .tt11-d,
 html.tet-calm .tt11-hny,html.tet-calm .tt11-hny-t,html.tet-calm .tt11-hny-y,html.tet-calm .tt11-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt11-layer,.tt11-layer *,.tt11-layer *::before,.tt11-layer *::after{animation:none!important;transition:none!important}
-.tt11-hny,.tt11-hny-t,.tt11-hny-y,.tt11-d{opacity:1!important;transform:none!important}
 }

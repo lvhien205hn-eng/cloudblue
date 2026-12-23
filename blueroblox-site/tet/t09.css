@@ -98,7 +98,3 @@ html.lite .tt09-hny,html.lite .tt09-hny-t,html.lite .tt09-hny-y,html.lite .tt09-
 html.tet-calm .tt09-hny,html.tet-calm .tt09-hny-t,html.tet-calm .tt09-hny-y,html.tet-calm .tt09-d{
 opacity:1!important;transform:none!important;
 }
-@media(prefers-reduced-motion:reduce){
-.tt09-layer,.tt09-layer *,.tt09-layer *::before,.tt09-layer *::after{animation:none!important;transition:none!important}
-.tt09-hny,.tt09-hny-t,.tt09-hny-y,.tt09-d{opacity:1!important;transform:none!important}
-}

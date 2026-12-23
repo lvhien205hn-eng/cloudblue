@@ -117,11 +117,9 @@ opacity:0;animation:tt01-fshade 2.2s ease-in-out infinite;animation-delay:var(--
 @keyframes tt01-fshade{0%,100%{opacity:var(--fs,0)}50%{opacity:0}}
 html.lite .tt01-flag,html.tet-calm .tt01-flag,
 html.lite .tt01-fs,html.tet-calm .tt01-fs{transform:none!important}
-@media(prefers-reduced-motion:reduce){.tt01-flag,.tt01-fs{transform:none!important}}
 .tt01-bl{position:absolute;z-index:3;animation:tt01-bloom .42s cubic-bezier(.22,1.25,.36,1) both}
 @keyframes tt01-bloom{0%{opacity:0;transform:scale(0)}70%{opacity:1;transform:scale(1.08)}100%{opacity:1;transform:scale(1)}}
 html.lite .tt01-bl,html.tet-calm .tt01-bl{opacity:1!important;transform:scale(1)!important}
-@media(prefers-reduced-motion:reduce){.tt01-bl{opacity:1!important;transform:scale(1)!important}}
 .tt01-flag{left:14px;top:10px}
 .tt01-flag-pole{height:clamp(64px,calc(var(--h) * .26),120px)}
 .tt01-flag-cloth{width:min(78px,calc((var(--bt) - 18px) * 1.5));height:min(52px,calc(var(--bt) - 18px))}
@@ -138,7 +136,6 @@ animation:tt01-maienter .7s ease-out .15s both,tt01-maisway 5.2s ease-in-out 1s 
 @keyframes tt01-maienter{0%{opacity:0;transform:translateY(12px) scale(.96)}100%{opacity:1;transform:none}}
 @keyframes tt01-maisway{0%,100%{transform:rotate(-1deg)}50%{transform:rotate(1deg)}}
 html.lite .tt01-mai,html.tet-calm .tt01-mai{opacity:1!important;transform:none!important}
-@media(prefers-reduced-motion:reduce){.tt01-mai{opacity:1!important;transform:none!important}}
 html.lite .tt01-layer,html.lite .tt01-layer *,html.lite .tt01-layer *::before,html.lite .tt01-layer *::after,
 html.tet-calm .tt01-layer,html.tet-calm .tt01-layer *,html.tet-calm .tt01-layer *::before,html.tet-calm .tt01-layer *::after{
 animation:none!important;transition:none!important;
@@ -146,8 +143,4 @@ animation:none!important;transition:none!important;
 html.lite .tt01-hny,html.lite .tt01-hny-t,html.lite .tt01-hny-y,html.lite .tt01-d,
 html.tet-calm .tt01-hny,html.tet-calm .tt01-hny-t,html.tet-calm .tt01-hny-y,html.tet-calm .tt01-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt01-layer,.tt01-layer *,.tt01-layer *::before,.tt01-layer *::after{animation:none!important;transition:none!important}
-.tt01-hny,.tt01-hny-t,.tt01-hny-y,.tt01-d{opacity:1!important;transform:none!important}
 }

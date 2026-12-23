@@ -1,5 +1,5 @@
 /* t22: Biển Đảo Quê Hương */
-html.tt22{--tet-petal:off}
+html.tt22{--tet-petal:mix}
 html.tt22 .m3h-win,html.tt22[data-theme] .m3h-win{
 background:linear-gradient(180deg,#ffb36b 0%,#ff7e5f 48%,#0b6fa8 52%,#084a7a 100%)!important;
 box-shadow:0 22px 46px -16px rgba(0,0,0,.42),inset 0 0 0 2.5px #ffe9a8,inset 0 0 0 5px rgba(8,74,122,.45)!important;
@@ -117,7 +117,6 @@ opacity:0;animation:tt22-fshade 2.2s ease-in-out infinite;animation-delay:var(--
 @keyframes tt22-fshade{0%,100%{opacity:var(--fs,0)}50%{opacity:0}}
 html.lite .tt22-flag,html.tet-calm .tt22-flag,
 html.lite .tt22-fs,html.tet-calm .tt22-fs{transform:none!important}
-@media(prefers-reduced-motion:reduce){.tt22-flag,.tt22-fs{transform:none!important}}
 .tt22-wvwrap{position:absolute;left:0;right:0;bottom:0;overflow:hidden;z-index:3}
 .tt22-wv{position:absolute;left:0;bottom:0;width:200%;height:100%;display:flex;will-change:transform}
 .tt22-wv svg{width:50%;height:100%;flex-shrink:0;display:block}
@@ -162,7 +161,6 @@ animation:tt22-bbob 3.4s ease-in-out infinite;
 @keyframes tt22-gfly{0%,100%{transform:translate(0,0)}50%{transform:translate(16px,-6px)}}
 html.lite .tt22-boat,html.tet-calm .tt22-boat,
 html.lite .tt22-flag,html.tet-calm .tt22-flag{transform:none!important}
-@media(prefers-reduced-motion:reduce){.tt22-boat,.tt22-flag{transform:none!important}}
 html.lite .tt22-layer,html.lite .tt22-layer *,html.lite .tt22-layer *::before,html.lite .tt22-layer *::after,
 html.tet-calm .tt22-layer,html.tet-calm .tt22-layer *,html.tet-calm .tt22-layer *::before,html.tet-calm .tt22-layer *::after{
 animation:none!important;transition:none!important;
@@ -170,8 +168,4 @@ animation:none!important;transition:none!important;
 html.lite .tt22-hny,html.lite .tt22-hny-t,html.lite .tt22-hny-y,html.lite .tt22-d,
 html.tet-calm .tt22-hny,html.tet-calm .tt22-hny-t,html.tet-calm .tt22-hny-y,html.tet-calm .tt22-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt22-layer,.tt22-layer *,.tt22-layer *::before,.tt22-layer *::after{animation:none!important;transition:none!important}
-.tt22-hny,.tt22-hny-t,.tt22-hny-y,.tt22-d{opacity:1!important;transform:none!important}
 }

@@ -1,5 +1,5 @@
 /* t12: Sài Gòn Rực Sáng */
-html.tt12{--tet-petal:off}
+html.tt12{--tet-petal:mix}
 html.tt12 .m3h-win,html.tt12[data-theme] .m3h-win{
 background:linear-gradient(160deg,#12052e 0%,#3a0a5e 52%,#7a1fa2 100%)!important;
 box-shadow:0 22px 46px -16px rgba(0,0,0,.42),inset 0 0 0 2.5px #ff5ad1,inset 0 0 0 5px rgba(90,240,255,.32)!important;
@@ -89,7 +89,6 @@ html.tt12 #grid>article span.hot{z-index:6!important}
 .tt12-win{animation:tt12-wbl 3s steps(2,end) infinite}
 @keyframes tt12-wbl{0%,100%{opacity:.95}50%{opacity:.12}}
 html.lite .tt12-sky,html.tet-calm .tt12-sky{opacity:1!important;transform:none!important}
-@media(prefers-reduced-motion:reduce){.tt12-sky{opacity:1!important;transform:none!important}}
 html.lite .tt12-layer,html.lite .tt12-layer *,html.lite .tt12-layer *::before,html.lite .tt12-layer *::after,
 html.tet-calm .tt12-layer,html.tet-calm .tt12-layer *,html.tet-calm .tt12-layer *::before,html.tet-calm .tt12-layer *::after{
 animation:none!important;transition:none!important;
@@ -97,8 +96,4 @@ animation:none!important;transition:none!important;
 html.lite .tt12-hny,html.lite .tt12-hny-t,html.lite .tt12-hny-y,html.lite .tt12-d,
 html.tet-calm .tt12-hny,html.tet-calm .tt12-hny-t,html.tet-calm .tt12-hny-y,html.tet-calm .tt12-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt12-layer,.tt12-layer *,.tt12-layer *::before,.tt12-layer *::after{animation:none!important;transition:none!important}
-.tt12-hny,.tt12-hny-t,.tt12-hny-y,.tt12-d{opacity:1!important;transform:none!important}
 }

@@ -1,5 +1,5 @@
 /* t25: Tết Công Nghệ 8-bit */
-html.tt25{--tet-petal:off}
+html.tt25{--tet-petal:mix}
 html.tt25 .m3h-win,html.tt25[data-theme] .m3h-win{
 background:linear-gradient(180deg,#06122e 0%,#0b2a6b 100%)!important;
 box-shadow:0 22px 46px -16px rgba(0,0,0,.42),inset 0 0 0 3px #5af0ff,inset 0 0 0 6px #06122e!important;
@@ -100,8 +100,4 @@ animation:none!important;transition:none!important;
 html.lite .tt25-hny,html.lite .tt25-hny-t,html.lite .tt25-hny-y,html.lite .tt25-d,
 html.tet-calm .tt25-hny,html.tet-calm .tt25-hny-t,html.tet-calm .tt25-hny-y,html.tet-calm .tt25-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt25-layer,.tt25-layer *,.tt25-layer *::before,.tt25-layer *::after{animation:none!important;transition:none!important}
-.tt25-hny,.tt25-hny-t,.tt25-hny-y,.tt25-d{opacity:1!important;transform:none!important}
 }

@@ -120,7 +120,6 @@ background:rgba(200,16,46,.92);color:#fff7ed;border:1.5px solid #fde047;
 font:800 12px/1.2 'Be Vietnam Pro',sans-serif;box-shadow:0 3px 8px rgba(122,12,20,.3);
 }
 html.lite .tt10-goat,html.tet-calm .tt10-goat{transform:none!important}
-@media(prefers-reduced-motion:reduce){.tt10-goat{transform:none!important}}
 html.lite .tt10-layer,html.lite .tt10-layer *,html.lite .tt10-layer *::before,html.lite .tt10-layer *::after,
 html.tet-calm .tt10-layer,html.tet-calm .tt10-layer *,html.tet-calm .tt10-layer *::before,html.tet-calm .tt10-layer *::after{
 animation:none!important;transition:none!important;
@@ -128,8 +127,4 @@ animation:none!important;transition:none!important;
 html.lite .tt10-hny,html.lite .tt10-hny-t,html.lite .tt10-hny-y,html.lite .tt10-d,
 html.tet-calm .tt10-hny,html.tet-calm .tt10-hny-t,html.tet-calm .tt10-hny-y,html.tet-calm .tt10-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt10-layer,.tt10-layer *,.tt10-layer *::before,.tt10-layer *::after{animation:none!important;transition:none!important}
-.tt10-hny,.tt10-hny-t,.tt10-hny-y,.tt10-d{opacity:1!important;transform:none!important}
 }

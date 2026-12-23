@@ -1,5 +1,5 @@
 /* t17: Kim Tiền Phú Quý */
-html.tt17{--tet-petal:off}
+html.tt17{--tet-petal:mix}
 html.tt17 .m3h-win,html.tt17[data-theme] .m3h-win{
 background:linear-gradient(160deg,#0b0b0f 0%,#1a1410 55%,#2a1f0e 100%)!important;
 box-shadow:0 22px 46px -16px rgba(0,0,0,.42),inset 0 0 0 1.5px #d4af37,inset 0 0 0 5px rgba(212,175,55,.28)!important;
@@ -86,7 +86,6 @@ html.tt17 #grid>article span.hot{z-index:6!important}
 .tt17-deco-path path{stroke-dasharray:260;stroke-dashoffset:0;animation:tt17-draw .9s ease-out .15s both}
 @keyframes tt17-draw{0%{stroke-dashoffset:260;opacity:.3}100%{stroke-dashoffset:0;opacity:1}}
 html.lite .tt17-deco-path path,html.tet-calm .tt17-deco-path path{stroke-dashoffset:0!important;opacity:1!important}
-@media(prefers-reduced-motion:reduce){.tt17-deco-path path{stroke-dashoffset:0!important;opacity:1!important}}
 html.lite .tt17-layer,html.lite .tt17-layer *,html.lite .tt17-layer *::before,html.lite .tt17-layer *::after,
 html.tet-calm .tt17-layer,html.tet-calm .tt17-layer *,html.tet-calm .tt17-layer *::before,html.tet-calm .tt17-layer *::after{
 animation:none!important;transition:none!important;
@@ -94,8 +93,4 @@ animation:none!important;transition:none!important;
 html.lite .tt17-hny,html.lite .tt17-hny-t,html.lite .tt17-hny-y,html.lite .tt17-d,
 html.tet-calm .tt17-hny,html.tet-calm .tt17-hny-t,html.tet-calm .tt17-hny-y,html.tet-calm .tt17-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt17-layer,.tt17-layer *,.tt17-layer *::before,.tt17-layer *::after{animation:none!important;transition:none!important}
-.tt17-hny,.tt17-hny-t,.tt17-hny-y,.tt17-d{opacity:1!important;transform:none!important}
 }

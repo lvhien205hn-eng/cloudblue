@@ -5,7 +5,7 @@
 
   var H = D.documentElement;
   var PI2 = Math.PI * 2;
-  var mql = W.matchMedia ? W.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  var mql = null;   /* 23/12k: không tắt theo « giảm chuyển động » của Windows — chỉ tắt khi khách bật Chế độ nhẹ (html.lite) */
 
   function isCalm() {
     return H.classList.contains('lite') || H.classList.contains('tet-calm') || !!(mql && mql.matches);
