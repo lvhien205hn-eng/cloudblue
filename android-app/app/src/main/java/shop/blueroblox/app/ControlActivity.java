@@ -1580,6 +1580,7 @@ public class ControlActivity extends Activity {
                 {"apps", "▦", Ui.L("Ứng dụng", "Apps"), FI, (Runnable) this::apps, null},
                 {"clone", "🧬", "Clone tab", FI, (Runnable) this::cloneTab, null},
                 {"winmini", "↙️", Ui.L("Thu nhỏ tab", "Minimize tab"), WI, (Runnable) () -> winTab("mini"), null},
+                {"winsplit", "◫", Ui.L("Chia đôi màn hình", "Split screen"), WI, (Runnable) () -> winTab("split"), null},
                 {"wintile", "🔲", Ui.L("Sắp xếp tab", "Arrange tabs"), WI, (Runnable) () -> winTab("tile"), null},
                 {"winfull", "↗️", Ui.L("Phóng to tab", "Maximize tab"), WI, (Runnable) () -> winTab("full"), null},
                 {"winrefit", "🖼️", Ui.L("Vừa khung", "Refit"), WI, (Runnable) () -> { if (!pc && id != null) WinTab.refit(this, api, id); }, null},   // 23/11b

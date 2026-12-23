@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122302 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        23/12r2 — ◫ #14 CHIA ĐÔI MÀN HÌNH cho máy thật (real_api /win do=split: 2 app trên cùng thành 2 nửa kín màn; chọn 2 app khác nhau; app không thu nhỏ được thì báo đúng tên app + trả màn như cũ) + câu « chưa bật được cửa sổ nhỏ » của máy thật nay giống cloud phone (bấm ⚡ Khởi động lại máy — không còn chỉ vào Tuỳ chọn nhà phát triển đã khoá ở 23/12r1). Cùng 23/12h của cloud phone.
 #        23/12r1 — 🔒 #19 KHOÁ CÁC TRANG CÀI ĐẶT LÀM MẤT KẾT NỐI (cbguard 23.12r1): tắt điểm vào Ethernet / USB trong Cài đặt, canh logcat SettingsActivity đóng ngay Cài đặt khi khách mở trang Ethernet / USB / Tuỳ chọn nhà phát triển / Đặt lại (+ thông báo CloudBlue), tự bật lại Ethernet khi bị tắt (eth_disabled=0 / nháy eth0 / khởi động lại khi Mở khoá OEM bật, giãn 6 giờ). REAL_PAGE_LOCK=0 để tắt (CHỈ MÁY THẬT, KHÔNG ĐỤNG CLOUD PHONE).
 #        22/12r9 — 🧹 nhiều bảng CloudBlue cùng mở → vẫn tắt bản nhận đơn mồ côi, giữ bản do bảng quản + báo. Cùng 22/12k của cloud phone.
 #        22/12r8 — 🧹 dọn bản nhận đơn thừa chạy được trên máy chủ quá tải (lọc WQL python + hỏi riêng từng cha, gộp kiểm đang tạo máy,
@@ -476,7 +477,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "23/12r1"
+VER = "23/12r2"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")

@@ -619,7 +619,7 @@ spec = importlib.util.spec_from_file_location("sua_may_that_2312r1", os.path.joi
 sua = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sua)
 ck("6b. sua-may-that.py VER == '23/12r1', cb-gen >= 2026122301, FILES đòi GUARD_VER = '23.12r1', có dòng nhật ký 23/12r1",
-   sua.VER == "23/12r1"
+   sua.VER in ("23/12r1", "23/12r2")
    and sua.gen_of(SUA_SRC.encode()) >= 2026122301
    and ("windows/realphone.py", "realphone.py", 'GUARD_VER = "23.12r1"', "cloudphoned") in sua.FILES
    and "#        23/12r1 — " in SUA_SRC,

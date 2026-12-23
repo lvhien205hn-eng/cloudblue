@@ -10220,18 +10220,20 @@ class ToolsDlg(Dlg):
         f = self.section("Tab cửa sổ nhỏ", parent=pg)                     # 23/11 · 🗗 như Redfinger
         self.muted(f, "Mở app (VD Roblox) rồi bấm Thu nhỏ tab: app thành cửa sổ nhỏ ngay trên màn hình máy, vẫn chạy và bấm được. "
                       "Mở tab khác (VD bản clone) rồi thu nhỏ tiếp. Kéo thanh trên cùng của cửa sổ để dời, kéo mép để đổi cỡ.")
+        self.muted(f, "Chia đôi màn hình: mở 2 app rồi bấm — 2 app chia đôi kín màn (màn dọc: trên / dưới · màn ngang: trái / phải). Game ép ngang giữ đúng tỉ lệ hình nên 2 game xếp chồng có thể còn 1 dải trống.")
         self.muted(f, "Game bị tràn viền trong cửa sổ: bấm vào cửa sổ đó rồi bấm Mở lại vừa khung (game khởi động lại, vẽ đúng cỡ cửa sổ).")
         r = tk.Frame(f, bg=BG); r.pack(fill="x", pady=(8, 0))
-        self.app.btn(r, "Thu nhỏ tab", lambda: self.win("mini")).pack(side="left")
-        self.app.btn(r, "Sắp xếp tab", lambda: self.win("tile"), "soft").pack(side="left", padx=(8, 0))
-        self.app.btn(r, "Phóng to tab", lambda: self.win("full"), "soft").pack(side="left", padx=(8, 0))
+        self.app.btn(r, "Thu nhỏ tab", lambda: self.win_do("mini")).pack(side="left")
+        self.app.btn(r, "Chia đôi màn hình", lambda: self.win_do("split"), "soft").pack(side="left", padx=(8, 0))
+        self.app.btn(r, "Sắp xếp tab", lambda: self.win_do("tile"), "soft").pack(side="left", padx=(8, 0))
+        self.app.btn(r, "Phóng to tab", lambda: self.win_do("full"), "soft").pack(side="left", padx=(8, 0))
         r = tk.Frame(f, bg=BG); r.pack(fill="x", pady=(8, 0))                                      # 23/11b · hàng riêng (chữ dài)
         self.app.btn(r, "Mở lại vừa khung", self.win_refit, "soft").pack(side="left")
         self.muted(f, "Bấm vào 1 cửa sổ rồi bấm Cửa sổ to hơn / nhỏ hơn để đổi cỡ cửa sổ đó. Màn ngang rộng: màn chính nằm ngang, chữ nhỏ lại, "
                       "xếp được nhiều tab clone hơn.")
         r = tk.Frame(f, bg=BG); r.pack(fill="x", pady=(8, 0))                                      # 23/11c · khách tự cho cửa sổ to / nhỏ
-        self.app.btn(r, "Cửa sổ to hơn", lambda: self.win("grow"), "soft").pack(side="left")
-        self.app.btn(r, "Cửa sổ nhỏ hơn", lambda: self.win("shrink"), "soft").pack(side="left", padx=(8, 0))
+        self.app.btn(r, "Cửa sổ to hơn", lambda: self.win_do("grow"), "soft").pack(side="left")
+        self.app.btn(r, "Cửa sổ nhỏ hơn", lambda: self.win_do("shrink"), "soft").pack(side="left", padx=(8, 0))
         r = tk.Frame(f, bg=BG); r.pack(fill="x", pady=(8, 0))                                      # 03/12e · màn hình chính CloudBlue trong máy to / nhỏ hơn
         self.app.btn(r, "Hiển thị to hơn", lambda: self.home_ui("bigger"), "soft").pack(side="left")
         self.app.btn(r, "Hiển thị nhỏ hơn", lambda: self.home_ui("smaller"), "soft").pack(side="left", padx=(8, 0))
@@ -10239,7 +10241,7 @@ class ToolsDlg(Dlg):
         except Exception: pass
         r = tk.Frame(f, bg=BG); r.pack(fill="x", pady=(8, 0))                                      # 23/11c · màn ngang rộng (600 dp + khoá ngang)
         self.app.btn(r, "Màn ngang rộng", self.win_wide, "soft").pack(side="left")
-        self.app.btn(r, "Màn dọc như cũ", lambda: self.win("narrow"), "soft").pack(side="left", padx=(8, 0))
+        self.app.btn(r, "Màn dọc như cũ", lambda: self.win_do("narrow"), "soft").pack(side="left", padx=(8, 0))
         self.win_msg = self.msg(f)
         f = self.section("Xoay màn", parent=pg)
         self.muted(f, "Khoá màn máy NGANG hoặc DỌC (giữ luôn cả khi tắt app). Game chỉ chạy màn ngang vẫn tự xoay ngang. "
@@ -10278,9 +10280,9 @@ class ToolsDlg(Dlg):
                                           else L("Chữ và biểu tượng đã nhỏ hơn — bấm lần nữa để nhỏ thêm.", "Text and icons are smaller — click again for more.")), OK)
         self.bg(job, ok, lambda m: self.say(self.win_msg, "✗ " + missing(m), BAD))
 
-    def win(self, what):
-        """🗗 Tab cửa sổ nhỏ: thu nhỏ app đang mở / sắp xếp / phóng to / mở lại vừa khung (cpapi /win)."""
-        self.say(self.win_msg, {"mini": "Đang thu nhỏ tab…", "tile": "Đang sắp xếp tab…", "refit": "Đang mở lại game trong cửa sổ…",
+    def win_do(self, what):
+        """🗗 Tab cửa sổ nhỏ: thu nhỏ app đang mở / chia đôi màn hình / sắp xếp / phóng to / mở lại vừa khung (cpapi /win)."""
+        self.say(self.win_msg, {"mini": "Đang thu nhỏ tab…", "split": "Đang chia đôi màn hình…", "tile": "Đang sắp xếp tab…", "refit": "Đang mở lại game trong cửa sổ…",
                                 "grow": "Đang cho cửa sổ to hơn…", "shrink": "Đang cho cửa sổ nhỏ hơn…", "wide": "Đang bật màn ngang rộng…",
                                 "narrow": "Đang trả màn dọc như cũ…"}.get(what, "Đang phóng to tab…"), WARN)
         def ok(j):
@@ -10288,7 +10290,13 @@ class ToolsDlg(Dlg):
             if j.get("fit") == "ask" and what != "refit":    # 23/11d: game chưa chắc vẽ lại theo cỡ cửa sổ → nhắc nút Mở lại vừa khung ngay bên dưới
                 m += L(" Hình game chưa vừa cửa sổ thì bấm Mở lại vừa khung.", " If the game doesn't fit its window, click Refit to window.")
             self.say(self.win_msg, "✓ " + m, OK)
-        self.bg(lambda: self.cp.json("POST", "win", {"do": what}, timeout=100), ok, lambda m: self.say(self.win_msg, "✗ " + missing(m), BAD))
+        def err(m):
+            if what == "split" and "Thiếu việc cần làm" in str(m):
+                m = L("Máy chủ của máy này chưa có tính năng này — đang được cập nhật, thử lại sau.", "This phone's server doesn't have this feature yet — try again later.")
+            else:
+                m = missing(m)
+            self.say(self.win_msg, "✗ " + m, BAD)
+        self.bg(lambda: self.cp.json("POST", "win", {"do": what}, timeout=100), ok, err)
 
     def win_refit(self):
         """23/11b · 🖼 Mở lại vừa khung: game "cũ" dựng khung 1 lần → thu nhỏ bị tràn viền → máy chủ mở lại game NGAY TRONG cửa sổ trên cùng
@@ -10296,14 +10304,14 @@ class ToolsDlg(Dlg):
         import tkinter.messagebox as mb
         if not mb.askyesno("Mở lại vừa khung", "Mở lại game của cửa sổ trên cùng (cửa sổ bạn vừa bấm vào) ngay trong cửa sổ đó cho vừa khung?\n\n"
                                                "Game sẽ khởi động lại — vào lại trận nếu cần.", parent=self.win_msg.winfo_toplevel()): return
-        self.win("refit")
+        self.win_do("refit")
 
     def win_wide(self):
         """23/11c · 🖥 Màn ngang rộng: độ rộng nhỏ nhất 600 dp + khoá ngang → màn chính nằm ngang, chứa nhiều tab clone. App đang mở có thể vẽ lại → hỏi trước."""
         import tkinter.messagebox as mb
         if not mb.askyesno("Màn ngang rộng", "Bật màn ngang rộng? Màn chính nằm ngang, chữ / biểu tượng nhỏ lại để xếp được nhiều tab clone hơn.\n\n"
                                              "App đang mở có thể tải lại giao diện. Bấm Màn dọc như cũ để trả lại.", parent=self.win_msg.winfo_toplevel()): return
-        self.win("wide")
+        self.win_do("wide")
 
     def rotate(self, to):
         land = to == "land"; self.say(self.rot_msg, "Đang xoay ngang…" if land else "Đang xoay dọc…", WARN)
