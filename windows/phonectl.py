@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122303 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122304 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -9003,9 +9003,9 @@ def dev_plan(body, cur, dev0, fields, rnd=None):
     if not want: raise ValueError("Máy đang dùng đúng thông tin này rồi — chưa có mục nào thay đổi.")
     return "set", want
 def _dev_can(allk):
-    if EMU != "mumu": return False, "Máy chủ này chạy giả lập khác — chưa đổi được thông tin thiết bị."
+    if EMU != "mumu": return False, "Máy chủ này chạy giả lập khác — chưa đổi được thông tin máy."
     if not allk: return False, "Chưa đọc được cài đặt của máy — thử lại sau ít phút."
-    if "phone_brand" not in allk and "phone_imei" not in allk: return False, "Giả lập trên máy chủ này là bản cũ, chưa có mục đổi thiết bị — báo hỗ trợ để cập nhật."
+    if "phone_brand" not in allk and "phone_imei" not in allk: return False, "Giả lập trên máy chủ này là bản cũ, chưa có mục đổi thông tin máy — báo hỗ trợ để cập nhật."
     return True, ""
 def _dev_sim_ok():
     """MuMu bản này có lệnh simulation (đổi Android ID / MAC)? Hỏi trang trợ giúp của lệnh — không đụng máy nào."""
@@ -9102,7 +9102,7 @@ def cmd_devset(a):
     st, p = _need(a.name); nm = p["name"]
     if EMU != "mumu": refuse(_dev_can({})[1])
     i = IDX(p)
-    if p.get("hold") or _asleep(p): refuse("Máy đang tạm dừng — bật máy lên rồi mới đổi thiết bị.")
+    if p.get("hold") or _asleep(p): refuse("Máy đang tạm dừng — bật máy lên rồi mới đổi thông tin máy.")
     if _mv_moving_idx(i): refuse("Máy đang được chuyển sang máy chủ khác — đợi chuyển xong rồi thử lại.")
     if _op_busy(i): refuse("Máy đang khởi động lại / đổi cấu hình — đợi xong rồi thử lại.")
     allk = _mumu_all(i); can, why = _dev_can(allk)

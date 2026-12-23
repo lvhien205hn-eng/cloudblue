@@ -605,15 +605,15 @@ try:
     ck("đang đổi mà bấm lần nữa → 409, không chạy lệnh thứ 2", c2 == 409 and len(POPENS) == 1, (c2, j2, len(POPENS)))
     c3, j3 = call(CLOUD + "/info", method="GET")
     ck("  /info báo busy trong lúc đổi", c3 == 200 and j3.get("busy") is True, j3)
-    m0 = job_wait(jid, want_msg="Đang tắt máy để đổi thiết bị…", t=3)
-    pp.go(1); m1 = job_wait(jid, want_msg="Đang tắt máy để đổi thiết bị…", t=3)
-    pp.go(3); m2 = job_wait(jid, want_msg="Đang ghi thông tin thiết bị mới…", t=3)
+    m0 = job_wait(jid, want_msg="Đang tắt máy để đổi thông tin máy…", t=3)
+    pp.go(1); m1 = job_wait(jid, want_msg="Đang tắt máy để đổi thông tin máy…", t=3)
+    pp.go(3); m2 = job_wait(jid, want_msg="Đang ghi thông tin máy mới…", t=3)
     pp.go(4); m3 = job_wait(jid, want_msg="Đang bật lại máy…", t=3)
-    ck("chữ tiến độ đúng hợp đồng: tắt máy → ghi → bật lại", m0.get("state") == "running" and m1.get("msg") == "Đang tắt máy để đổi thiết bị…"
-       and m2.get("msg") == "Đang ghi thông tin thiết bị mới…" and m3.get("msg") == "Đang bật lại máy…", (m0, m1, m2, m3))
+    ck("chữ tiến độ đúng hợp đồng: tắt máy → ghi → bật lại", m0.get("state") == "running" and m1.get("msg") == "Đang tắt máy để đổi thông tin máy…"
+       and m2.get("msg") == "Đang ghi thông tin máy mới…" and m3.get("msg") == "Đang bật lại máy…", (m0, m1, m2, m3))
     pp.go(); m4 = job_wait(jid, want_state="done")
-    ck("kết quả: « Đã đổi sang Samsung Galaxy S25 Ultra (SM-S9380). Máy đã bật lại — mở lại app để nhận thiết bị mới. »",
-       m4.get("state") == "done" and m4.get("msg") == "Đã đổi sang Samsung Galaxy S25 Ultra (SM-S9380). Máy đã bật lại — mở lại app để nhận thiết bị mới.", m4)
+    ck("kết quả: « Đã đổi sang Samsung Galaxy S25 Ultra (SM-S9380). Máy đã bật lại — mở lại app / game để nhận thông tin mới. »",
+       m4.get("state") == "done" and m4.get("msg") == "Đã đổi sang Samsung Galaxy S25 Ultra (SM-S9380). Máy đã bật lại — mở lại app / game để nhận thông tin mới.", m4)
     time.sleep(0.2)
     c, j = call(CLOUD + "/device", body={"random": True})
     ck("vừa đổi xong (< 120 giây) → 429 kèm số giây chờ; hết bận (/info busy false)", c == 429 and re.search(r"đợi \d+ giây", j.get("error", "")) and call(CLOUD + "/info", method="GET")[1].get("busy") is False, (c, j))
@@ -621,7 +621,7 @@ try:
     c, j = call(CLOUD + "/device", tok="t-admin", body={"imei": "new", "android_id": "new"})
     POPENS[-1].go(); m = job_wait(j.get("job", ""), want_state="done", tok="t-admin")
     ck("admin không bị chặn 120 giây · chỉ đổi IMEI / Android ID → « Đã đổi sang Android ID / IMEI mới. … »",
-       c == 200 and m.get("msg") == "Đã đổi sang Android ID / IMEI mới. Máy đã bật lại — mở lại app để nhận thiết bị mới.", (c, m))
+       c == 200 and m.get("msg") == "Đã đổi sang Android ID / IMEI mới. Máy đã bật lại — mở lại app / game để nhận thông tin mới.", (c, m))
     ck("  việc của admin: chủ máy không xem được (việc chỉ thuộc người bấm)", call("job?id=" + j.get("job", ""), method="GET")[1].get("state") is None)
     cp._dev_t.clear()
     FakePopen.script = ["DEV_STEP stop", "DEV_STEP write", "DEV_STEP start", 'DEV_RESET_OK {"brand": "Samsung", "model": "Galaxy A15 5G", "miit": "SM-A156E", "keys": ["model"], "up": true, "boot": true}']
@@ -630,12 +630,12 @@ try:
     cp._dev_t.clear()
     FakePopen.script = ["DEV_STEP stop", "DEV_STEP write", "DEV_STEP start", "DEV_FAIL giả lập không nhận mã model"]
     c, j = call(CLOUD + "/device", body={"random": True}); POPENS[-1].go(); m = job_wait(j.get("job", ""), want_state="error")
-    ck("lỗi → « Chưa đổi được thiết bị: <lý do>. Máy đã được bật lại như cũ. » + hết bận + KHÔNG tính 120 giây chờ",
-       m.get("state") == "error" and m.get("msg") == "Chưa đổi được thiết bị: giả lập không nhận mã model. Máy đã được bật lại như cũ."
+    ck("lỗi → « Chưa đổi được thông tin máy: <lý do>. Máy đã được bật lại như cũ. » + hết bận + KHÔNG tính 120 giây chờ",
+       m.get("state") == "error" and m.get("msg") == "Chưa đổi được thông tin máy: giả lập không nhận mã model. Máy đã được bật lại như cũ."
        and call(CLOUD + "/info", method="GET")[1].get("busy") is False and CLOUD not in cp._dev_t, m)
-    FakePopen.script = ["DEV_REFUSE Máy đang tạm dừng — bật máy lên rồi mới đổi thiết bị."]
+    FakePopen.script = ["DEV_REFUSE Máy đang tạm dừng — bật máy lên rồi mới đổi thông tin máy."]
     c, j = call(CLOUD + "/device", body={"random": True}); POPENS[-1].go(); m = job_wait(j.get("job", ""), want_state="error")
-    ck("phonectl từ chối → đưa nguyên câu cho khách", m.get("msg") == "Máy đang tạm dừng — bật máy lên rồi mới đổi thiết bị.", m)
+    ck("phonectl từ chối → đưa nguyên câu cho khách", m.get("msg") == "Máy đang tạm dừng — bật máy lên rồi mới đổi thông tin máy.", m)
     FakePopen.script = ["usage: phonectl.py [-h] {create,...}", "phonectl.py: error: argument c: invalid choice: 'devset' (choose from 'create')"]
     c, j = call(CLOUD + "/device", body={"random": True}); POPENS[-1].go(); m = job_wait(j.get("job", ""), want_state="error")
     ck("phonectl bản cũ (không có devset) → « chưa cập nhật »", "chưa cập nhật" in m.get("msg", ""), m)
@@ -716,6 +716,48 @@ try:
     a6 = PC_SRC.index("def cmd_devset(a):"); b6 = PC_SRC.index("\ndef cmd_wallpaper(", a6); body6 = PC_SRC[a6:b6]
     ck("devset: chỉ đặt tên khi máy đã bật xong (ok) và có đổi model / mã model; nằm SAU wait_boot",
        'if ok and any(k in want for k in ("model", "miit")):' in body6 and body6.index("wait_boot(") < body6.index("_dev_name_sync("))
+    # ============================================================== 7. tên gọi cho khách (23/12f)
+    print("\n7. 23/12f — #11: câu báo cho khách dùng chữ « đổi thông tin máy » (khách không hiểu « đổi thiết bị »)")
+    OLD_CP = ["Đang tắt máy để đổi thiết bị…", "Đang ghi thông tin thiết bị mới…", "thông tin thiết bị của máy này", "bản có Đổi thiết bị",
+              "Chưa đọc được thông tin thiết bị", "Máy vừa đổi thiết bị xong", '"Đổi thiết bị")', "Máy chưa đổi được thiết bị", "Chưa đổi được thiết bị",
+              "'thiết bị mới'", "để nhận thiết bị mới"]
+    left = [x for x in OLD_CP if x in CP_SRC]
+    ck("cpapi: không còn câu cũ nào của công cụ này", not left, left)
+    NEW_CP = {'"stop": "Đang tắt máy để đổi thông tin máy…"': 1, '"write": "Đang ghi thông tin máy mới…"': 1, '"start": "Đang bật lại máy…"': 1,
+              '"Chỉ chủ máy mới xem / đổi được thông tin của máy này."': 1,
+              '"Máy chủ chưa cập nhật bản có Đổi thông tin máy — báo hỗ trợ để cập nhật."': 2,
+              '"Chưa đọc được thông tin máy — thử lại sau ít phút."': 1,
+              'f"Máy vừa đổi thông tin xong — đợi {int(gap) + 1} giây nữa rồi thử lại."': 1,
+              'new_job(me["uid"], "Đổi thông tin máy")': 1, '"Máy chưa đổi được thông tin lúc này."': 1,
+              'f"Chưa đổi được thông tin máy: {why}."': 1,
+              '"Chưa đổi được thông tin máy: máy chủ không trả lời — đợi 1–2 phút rồi mở lại công cụ để xem máy đã đổi chưa."': 1,
+              "what or 'thông tin máy mới'": 1, '" Máy đã bật lại — mở lại app / game để nhận thông tin mới."': 1,
+              '" Máy đang bật lại, đợi thêm 1–2 phút rồi mở lại app."': 1}
+    bad = {k: CP_SRC.count(k) for k, n in NEW_CP.items() if CP_SRC.count(k) != n}
+    ck("cpapi: đủ 14 câu theo bảng S1–S12 (đúng từng chữ, đúng số chỗ) — app / web dịch theo đúng các câu này", not bad, bad)
+    OLD_PC = ["chưa đổi được thông tin thiết bị.", "chưa có mục đổi thiết bị", "rồi mới đổi thiết bị."]
+    NEW_PC = ['"Máy chủ này chạy giả lập khác — chưa đổi được thông tin máy."',
+              '"Giả lập trên máy chủ này là bản cũ, chưa có mục đổi thông tin máy — báo hỗ trợ để cập nhật."',
+              '"Máy đang tạm dừng — bật máy lên rồi mới đổi thông tin máy."']
+    ck("phonectl: 3 câu S13–S15 đã đổi, không còn câu cũ", not [x for x in OLD_PC if x in PC_SRC] and all(PC_SRC.count(x) == 1 for x in NEW_PC),
+       ([x for x in OLD_PC if x in PC_SRC], [PC_SRC.count(x) for x in NEW_PC]))
+
+    def khach_thay(src):
+        """Dòng mã (bỏ phần chú thích sau dấu #, bỏ dòng ghi nhật ký print và dòng mở docstring) còn chữ « đổi thiết bị »."""
+        out_ = []
+        for no, ln in enumerate(src.splitlines(), 1):
+            code = ln.split("#", 1)[0]
+            if "print(" in code or code.lstrip().startswith('"""'): continue
+            if "đổi thiết bị" in code.lower(): out_.append(no)
+        return out_
+    ck("không dòng mã nào của cpapi / phonectl còn đưa chữ « đổi thiết bị » cho khách", not khach_thay(CP_SRC) and not khach_thay(PC_SRC),
+       (khach_thay(CP_SRC), khach_thay(PC_SRC)))
+    m4_, m5_ = re.search(r"cb-gen:\s*(\d+)", PC_SRC), re.search(r"cb-gen:\s*(\d+)", CP_SRC)
+    ck("số đời 23/12f: phonectl ≥ 2026122304 · cpapi ≥ 2026122304 (máy chủ mới chịu nhận bản này)",
+       m4_ and int(m4_.group(1)) >= 2026122304 and m5_ and int(m5_.group(1)) >= 2026122304, (m4_ and m4_.group(1), m5_ and m5_.group(1)))
+    ck("PCTL_SUB vẫn « 10/12j » · không thêm lệnh / đường API nào (chỉ đổi chữ)",
+       'PCTL_SUB = "10/12j"' in PC_SRC and PC_SRC.count("def cmd_dev") == 2 and CP_SRC.count('if act == "device":') == 1,
+       (PC_SRC.count("def cmd_dev"), CP_SRC.count('if act == "device":')))
 finally:
     subprocess.run, subprocess.Popen = _real_run, _real_popen
     for k, v in _env0.items():

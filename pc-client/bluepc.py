@@ -10200,7 +10200,7 @@ class ToolsDlg(Dlg):
         elif self.tab == "more" and not self.real: self.load_device()
 
     def _bgjob(self, lbl, start, first, on_done=None):
-        """Việc chạy lâu trên máy chủ (root, khởi động lại, đổi thiết bị…): gửi → theo dõi mã việc → báo kết quả vào lbl."""
+        """Việc chạy lâu trên máy chủ (root, khởi động lại, đổi thông tin máy…): gửi → theo dõi mã việc → báo kết quả vào lbl."""
         if lbl in self.jobs_on: return
         self.jobs_on.add(lbl); self.say(lbl, first, WARN)
         def job():
@@ -10574,10 +10574,13 @@ class ToolsDlg(Dlg):
             self.app.btn(r, "Nút nguồn (tắt / mở màn)", self.power, "soft").pack(side="left", padx=(8, 0))
             self.more_msg = self.msg(f)
             return
-        f = self.section("Đổi thiết bị (thông tin máy mà app / game nhìn thấy)", parent=pg)
+        f = self.section("Đổi thông tin máy (xem và đổi thông tin máy mà app / game nhìn thấy)", parent=pg)
         self.dv_cfg = None
+        self.dv_before = None
+        self.dv_done = False
+        self._dv_orig = {}
         self.dv_box = tk.Frame(f, bg=BG); self.dv_box.pack(fill="x", pady=(6, 0))
-        self.label(self.dv_box, "Đang đọc thông tin thiết bị…", self.app.f_s, DIM).pack(fill="x")
+        self.label(self.dv_box, "Đang đọc thông tin máy…", self.app.f_s, DIM).pack(fill="x")
         self.dv_msg = self.msg(f, (6, 0))
         f = self.section("Vị trí GPS giả (máy Android 12 trở lên)", parent=pg)
         self.muted(f, "Nhập toạ độ dạng: vĩ độ, kinh độ — trên Google Maps bấm chuột phải vào 1 điểm rồi bấm dòng số để copy. VD Hà Nội: 21.0285, 105.8542")
@@ -10654,15 +10657,26 @@ class ToolsDlg(Dlg):
             tot += d
         return tot % 10 == 0
 
-    def load_device(self):
+    @staticmethod
+    def _dv_fmt(k, v):
+        s = str(v or "").strip()
+        if s: return s
+        if k == "number": return "chưa đặt"
+        if k in ("imei", "android_id", "mac"): return "mặc định của máy"
+        return "—"
+
+    def load_device(self, keep_cmp=False):
         if self.real or not getattr(self, "dv_box", None): return
         self.loaded.add("more")
+        if not keep_cmp:
+            self.dv_before = None
+            self.dv_done = False
         for w in self.dv_box.winfo_children(): w.destroy()
-        self.label(self.dv_box, "Đang đọc thông tin thiết bị…", self.app.f_s, DIM).pack(fill="x")
+        self.label(self.dv_box, "Đang đọc thông tin máy…", self.app.f_s, DIM).pack(fill="x")
         def fail(m):
             if not self.alive or not self.dv_box.winfo_exists(): return
             for w in self.dv_box.winfo_children(): w.destroy()
-            self.app.btn(self.dv_box, "Đọc lại", self.load_device, "soft").pack(anchor="w")
+            self.app.btn(self.dv_box, "🔄  Kiểm tra lại", lambda: self.load_device(keep_cmp=keep_cmp), "soft").pack(anchor="w")
             self.say(self.dv_msg, "✗ " + missing(m), BAD)
         self.bg(lambda: self.cp.json("GET", "device", timeout=60), self.draw_device, fail)
 
@@ -10672,16 +10686,21 @@ class ToolsDlg(Dlg):
         msg = ("Máy sẽ tắt rồi bật lại 1–3 phút, app đang mở bị đóng. "
                "App / game sẽ coi đây là máy mới nên có thể bắt đăng nhập lại. "
                "Dữ liệu và app trong máy không mất.")
-        if not mb.askyesno("Đổi thiết bị", msg, icon="warning", default="no", parent=self.win): return
+        if not mb.askyesno("Đổi thông tin máy", msg, icon="warning", default="no", parent=self.win): return
+        before = dict(getattr(self, "_dv_orig", None) or {})
+        def after_done():
+            self.dv_before = before
+            self.dv_done = True
+            self.load_device(keep_cmp=True)
         self._bgjob(self.dv_msg, lambda: self.cp.json("POST", "device", body, timeout=60),
-                    "Đang tắt máy để đổi thiết bị…", on_done=self.load_device)
+                    "Đang tắt máy để đổi thông tin máy…", on_done=after_done)
 
     def draw_device(self, j):
         if not self.alive or not self.dv_box.winfo_exists(): return
         tk = self.app.tk; self.dv_cfg = j or {}
         for w in self.dv_box.winfo_children(): w.destroy()
         if self.dv_cfg.get("can") is False:
-            self.muted(self.dv_box, str(self.dv_cfg.get("why") or "Máy này chưa hỗ trợ đổi thiết bị."))
+            self.muted(self.dv_box, str(self.dv_cfg.get("why") or "Máy này chưa hỗ trợ đổi thông tin máy."))
             return
         raw_fields = self.dv_cfg.get("fields")
         fields = set(raw_fields) if isinstance(raw_fields, list) else {"model", "imei", "number", "android_id", "mac"}
@@ -10692,25 +10711,65 @@ class ToolsDlg(Dlg):
         models = self.dv_cfg.get("models") if isinstance(self.dv_cfg.get("models"), list) else []
         changed = bool(self.dv_cfg.get("changed"))
         orig = {k: str(cur.get(k) or "").strip() for k in ("brand", "model", "miit", "imei", "number", "android_id", "mac")}
+        self._dv_orig = dict(orig)
+        done = bool(getattr(self, "dv_done", False))
+        before = getattr(self, "dv_before", None) if done and isinstance(getattr(self, "dv_before", None), dict) else None
 
-        # 1. Đang dùng
+        def copy_val(txt, note="✓ Đã chép."):
+            try:
+                self.win.clipboard_clear()
+                self.win.clipboard_append(txt)
+                self.say(self.dv_msg, note, OK)
+            except Exception:
+                pass
+
+        if done:
+            db = tk.Frame(self.dv_box, bg=CARD, highlightbackground=OK, highlightthickness=1)
+            db.pack(fill="x", pady=(0, 8))
+            self._wrap(self.label(db, "✅ Đã đổi xong — kiểm tra thông tin máy bên dưới.", (FONT, 10, "bold"), OK, wraplength=500)).pack(fill="x", padx=12, pady=8)
+
+        # 1. 🔍 Kiểm tra thông tin máy (đủ 7 dòng đúng thứ tự)
+        dv_rows = (
+            ("brand", "Hãng"),
+            ("model", "Tên máy"),
+            ("miit", "Mã model"),
+            ("imei", "IMEI"),
+            ("number", "Số điện thoại"),
+            ("android_id", "Android ID"),
+            ("mac", "MAC Wi-Fi"),
+        )
         box = tk.Frame(self.dv_box, bg=CARD, highlightbackground=LINE, highlightthickness=1); box.pack(fill="x", pady=(0, 8))
-        title_m = " ".join(x for x in (orig["brand"], orig["model"]) if x) + (f" ({orig['miit']})" if orig["miit"] else "")
-        self._wrap(self.label(box, "Đang dùng: " + (title_m or "—"), (FONT, 10, "bold"), TXT, wraplength=500)).pack(fill="x", padx=12, pady=(8, 0))
-        def_txt = "mặc định của máy"
-        parts = []
-        if has_imei: parts.append("IMEI: " + (orig["imei"] or def_txt))
-        if has_number and orig["number"]: parts.append("SĐT: " + orig["number"])
-        if has_aid: parts.append("Android ID: " + (orig["android_id"] or def_txt))
-        if has_mac: parts.append("MAC: " + (orig["mac"] or def_txt))
-        self._wrap(self.label(box, " · ".join(parts) or def_txt, self.app.f_s, DIM, wraplength=500)).pack(fill="x", padx=12, pady=(2, 8))
+        self.label(box, "🔍 Kiểm tra thông tin máy", (FONT, 10, "bold"), TXT).pack(fill="x", padx=12, pady=(8, 4))
+        copy_lines = []
+        for rk, rlbl in dv_rows:
+            rraw = orig[rk]
+            rdisp = self._dv_fmt(rk, rraw)
+            copy_lines.append(f"{rlbl}: {rdisp}")
+            old_raw = str(before.get(rk) or "").strip() if before is not None else None
+            is_new = before is not None and rraw != old_raw
+            rf = tk.Frame(box, bg=BG, highlightbackground=OK if is_new else BG, highlightthickness=1 if is_new else 0)
+            rf.pack(fill="x", padx=10, pady=2)
+            self.label(rf, rlbl, self.app.f_s, DIM, width=15).pack(side="left", padx=(6, 4), pady=4)
+            vc = tk.Frame(rf, bg=BG); vc.pack(side="left", fill="x", expand=True, pady=3)
+            vt = tk.Frame(vc, bg=BG); vt.pack(fill="x")
+            self.label(vt, rdisp, (FONT, 10, "bold") if rraw else self.app.f_s, TXT if rraw else DIM).pack(side="left")
+            if is_new:
+                tk.Label(vt, text="MỚI", bg=OK, fg=BG, font=(FONT, 8, "bold"), padx=5, pady=1).pack(side="left", padx=(6, 0))
+                self.label(vc, "trước: " + self._dv_fmt(rk, old_raw), self.app.f_s, DIM).pack(anchor="w")
+            if rraw:
+                self.app.btn(rf, "📋", lambda v=rraw, lb=rlbl: copy_val(v, f"✓ Đã chép {lb}."), "soft", padx=6, pady=2).pack(side="right", padx=(4, 4), pady=2)
+        if (has_aid and not orig["android_id"]) or (has_mac and not orig["mac"]):
+            self._wrap(self.label(box, "Android ID / MAC đang là số gốc của máy — bấm 🎲 Đổi ngẫu nhiên để máy có số riêng.", self.app.f_s, DIM, wraplength=500)).pack(fill="x", padx=12, pady=(4, 2))
+        ra = tk.Frame(box, bg=CARD); ra.pack(fill="x", padx=10, pady=(6, 8))
+        all_txt = "\n".join(copy_lines)
+        self.app.btn(ra, "📋  Sao chép tất cả", lambda t=all_txt: copy_val(t, "✓ Đã chép tất cả thông tin máy."), "soft").pack(side="left")
+        self.app.btn(ra, "🔄  Kiểm tra lại", lambda: self.load_device(keep_cmp=True), "soft").pack(side="left", padx=(8, 0))
 
         # 2. Nút chính Đổi ngẫu nhiên + Về mặc định (chỉ khi changed)
         r0 = tk.Frame(self.dv_box, bg=BG); r0.pack(fill="x", pady=(0, 8))
         self.app.btn(r0, "🎲  Đổi ngẫu nhiên", lambda: self._dv_submit({"random": True})).pack(side="left")
         if changed:
             self.app.btn(r0, "↩  Về mặc định", lambda: self._dv_submit({"reset": True}), "soft").pack(side="left", padx=(8, 0))
-        self.app.btn(r0, "Đọc lại", self.load_device, "soft").pack(side="right")
 
         # 3. Chọn mẫu máy
         if has_model and models:
@@ -10753,7 +10812,7 @@ class ToolsDlg(Dlg):
                     try: mn.tk_popup(b_md.winfo_rootx(), b_md.winfo_rooty() + b_md.winfo_height())
                     finally: mn.grab_release()
                 paint_pick()
-                self.muted(self.dv_box, "★ = đổi đủ cả tên mã thiết bị")
+                self.muted(self.dv_box, "★ = đổi đủ cả tên mã máy")
 
         # 4. Tuỳ chỉnh nâng cao (gập sẵn)
         if has_model or has_imei or has_number or has_aid or has_mac:
@@ -14513,7 +14572,7 @@ def vt_tools():
         ("switch", "🔁", "Đổi Android / máy chủ", "Change Android / server", "machine", C, ("a", "switch"), ""),
         ("fpsdlg", "🎞", "Đổi FPS của máy", "Change the machine's FPS", "machine", C, ("a", "fpsdlg"), ""),
         ("reboot", "⟳", "Khởi động lại", "Restart", "machine", P, ("a", "reboot"), ""),
-        ("device", "🎲", "Đổi thiết bị", "Change device", "machine", C, ("t", "more"), ""),
+        ("device", "🎲", "Đổi thông tin máy", "Change device info", "machine", C, ("t", "more"), ""),
         ("power", "⏻", "Nguồn (bật · tắt · khởi động lại)", "Power (on · off · restart)", "machine", ("vps",), ("a", "power"), ""),
         ("vmreset", "⟳", "Khởi động lại", "Restart", "machine", ("vm",), ("a", "vmreset"), ""),
         ("tab:more", "⚙", "Khác: mở link, GPS, nút nguồn…", "More: open link, GPS, power key…", "machine", P, ("t", "more"), ""),
