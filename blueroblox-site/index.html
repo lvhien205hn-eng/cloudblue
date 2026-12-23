@@ -4629,7 +4629,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <label class="full">Chọn mẫu<select class="in" id="tet-theme" style="width:100%"><option value="">— đang tải danh sách mẫu… —</option></select></label>
         <label class="full">⏳ Tự tắt sau ngày (để trống = chạy tới khi bạn tắt)<input id="tet-until" type="date"></label>
         <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-petals" checked><i></i></span><span><b>🌸 Hoa mai / đào rơi</b><small>Hoa mai vàng, cánh đào hồng và đôi khi bao lì xì nhỏ rơi nhẹ, không che chữ / nút. Tắt hiệu ứng ở máy khách sẽ tự dừng.</small></span></label>
-        <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-fx" checked><i></i></span><span><b>🎆 Pháo hoa &amp; thiệp chúc Tết</b><small>Pháo hoa trang trí trên mẫu Tết, lời chào đầu phiên và thiệp chúc + pháo hoa khi khách mua hàng hoặc nạp tiền.</small></span></label>
+        <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-fx" checked><i></i></span><span><b>🎆 Pháo hoa &amp; thiệp chúc Tết</b><small>Pháo hoa bắn từ các góc trên toàn trang + trong khung logo, lời chào đầu phiên và thiệp chúc + pháo hoa khi khách mua hàng hoặc nạp tiền.</small></span></label>
         <div class="hint full">Khi Tết đang bật, giao diện Noel tự ẩn (Tết ưu tiên). Bấm <b>👁 Xem thử</b> để mở tab mới chỉ máy bạn thấy.</div>
         <div class="hint full" id="tet-state"></div>
         <div class="acts full"><button class="btn" type="button" id="tet-save">💾 Lưu</button><button class="btn ghost" type="button" id="tet-try">👁 Xem thử (tab mới)</button><button class="btn ghost" type="button" id="tet-prev" title="Mẫu trước">◀</button><button class="btn ghost" type="button" id="tet-next" title="Mẫu sau">▶</button><span class="hint" id="tet-msg"></span></div>
@@ -8870,7 +8870,7 @@ $("noel-try") && ($("noel-try").onclick = () => { const k = $("noel-theme").valu
 for (const [id, d] of [["noel-prev", -1], ["noel-next", 1]]) $(id) && ($(id).onclick = () => { const s = $("noel-theme"), n = s.options.length; if (n) s.selectedIndex = (s.selectedIndex + d + n) % n; });
 
 /* ---------- 🧧 Giao diện Tết 2027 (TET-V1) + 🌸 Hoa mai/đào rơi + 🎆 tetCelebrate + 🧧 Lì xì may mắn (#236 #238) ---------- */
-const TET_RE = /^[a-z][a-z0-9-]{0,23}$/, TET_VER = "4";
+const TET_RE = /^[a-z][a-z0-9-]{0,23}$/, TET_VER = "5";
 const TET = { key: null, css: null, obs: [], t: 0, busy: false, list: null, preview: null, previewPetals: true, fxPromise: null, fxFailed: false, wishIdx: -1 };
 const TET_WISHES = [
   ["Chúc gia đình bạn năm mới sum vầy, ấm áp và tràn đầy tiếng cười!", "Wishing your family a warm, joyful reunion filled with laughter!"],
@@ -9227,6 +9227,9 @@ function tetFxSync() {
   if (TET.key !== "petals" && window.TetFx && !document.querySelector('[data-tet-fx="ambient"]')) {
     window.TetFx.startAmbient(TET.key);
   }
+  if (window.TetFx && window.TetFx.startPage && !document.querySelector('canvas[data-tet-fx="page"]')) {
+    window.TetFx.startPage(TET.key);
+  }
 }
 
 async function tetApply() {
@@ -9239,7 +9242,7 @@ async function tetApply() {
   if (want === "petals") {
     TET.key = "petals"; tetCalm(); petalSync();
     if (SITE.tet_fx !== false) {
-      tetEnsureFx().then(() => { if (TET.key === "petals" && SITE.tet_fx !== false) tetGreetOnce(); });
+      tetEnsureFx().then(() => { if (TET.key === "petals" && SITE.tet_fx !== false) { tetFxSync(); tetGreetOnce(); } });
     }
     return;
   }
@@ -9259,7 +9262,10 @@ async function tetApply() {
     if (SITE.tet_fx !== false) {
       tetEnsureFx().then(fx => {
         if (TET.key !== want || SITE.tet_fx === false) return;
-        if (fx && !tetIsCalm()) fx.startAmbient(want);
+        if (fx && !tetIsCalm()) {
+          fx.startAmbient(want);
+          if (fx.startPage) fx.startPage(want);
+        }
         tetGreetOnce();
       });
     }
