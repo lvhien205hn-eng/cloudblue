@@ -174,5 +174,51 @@ ck("thông báo nhắc hạn có nút Gia hạn mở app đúng máy (T_HOME + r
 ck("chuyển động: PathInterpolator(.2f, .8f, .2f, 1f) · tắt hoạt ảnh (ANIMATOR_DURATION_SCALE) · đổi tab crossfade 150ms",
    "new android.view.animation.PathInterpolator(.2f, .8f, .2f, 1f)" in UI and "ANIMATOR_DURATION_SCALE" in UI and "Ui.fadeIn(content, 150)" in MA)
 
+print("7. #18 · 23/12m — đầu trang gọn + Thẻ ví gọn")
+moc = method(MA, "protected void onCreate(Bundle b)")
+p_logo, p_chips = moc.find("top.addView(logo"), moc.find("top.addView(chips")
+p_gone = moc.find("if (vtx) chips.setVisibility(View.GONE);")
+p_th, p_root = moc.find("top.addView(th"), moc.find("root.addView(top")
+ck("onCreate: ẩn hàng chips ở giao diện mới (sau top.addView(chips, trước root.addView(top) · giữ thứ tự logo → chips → th",
+   min(p_logo, p_chips, p_gone, p_th, p_root) >= 0 and p_logo < p_chips < p_gone < p_root and p_chips < p_th < p_root,
+   (p_logo, p_chips, p_gone, p_th, p_root))
+ck("giao diện cũ còn đủ 2 ô balTop / blueTop trong chips",
+   all(s in moc for s in ("balTop = Ui.pill(", "blueTop = Ui.pill(", "chips.addView(balTop", "chips.addView(blueTop")))
+wc = method(MA, "private View walletCard()")
+ck('walletCard: bỏ nút trùng "Mã giảm giá" ở hàng 3 · Offers.sheet(this) xuất hiện đúng 1 lần',
+   'Ui.L("Mã giảm giá", "Coupons"), Ui.GHOST' not in wc and wc.count("Offers.sheet(this)") == 1,
+   wc.count("Offers.sheet(this)"))
+ck("walletCard: giữ đủ openTopup(), Blue.sheet(this), refresh()",
+   all(s in wc for s in ("openTopup()", "Blue.sheet(this)", "refresh()")))
+ck("walletCard: nút Nạp tiền 1 dòng, minWidth 132dp, thêm bằng Ui.wrap() (không co)",
+   all(s in wc for s in ("tp.setSingleLine(true)", "tp.setMinWidth(Ui.dp(132))", "tp.setMinimumWidth(Ui.dp(132))", "bt.addView(tp, Ui.wrap())")))
+ck("walletCard: chip Blue 1 dòng + rút … + cao 46dp + bọc FrameLayout thêm bằng Ui.weight(1)",
+   all(s in wc for s in ("wBlue.setSingleLine(true)", "wBlue.setEllipsize(android.text.TextUtils.TruncateAt.END)",
+                         "wBlue.setMinHeight(Ui.dp(46))", "new FrameLayout(this)",
+                         "Gravity.CENTER_VERTICAL | (Api.SHOP ? Gravity.END : Gravity.START)", "bt.addView(fb, Ui.weight(1))")))
+wbt = method(MA, "private CharSequence wBlueText()")
+bc = method(MA, "void blueChanged()")
+ck('wBlueText() mang chấm « • » khi có nhiệm vụ và được dùng ở cả walletCard() lẫn blueChanged()',
+   'Blue.todo() > 0 ? " •" : ""' in wbt and "wBlueText()" in wc and "wBlueText()" in bc)
+cn_top = wc[:wc.find("wBal = null")] if "wBal = null" in wc else ""
+ck('walletCard hàng 1: nc == 0 hiện nhãn "Mã giảm giá" / "Coupons" (không hiện "0 mã giảm giá")',
+   "nc > 0" in cn_top and 'Ui.L("Mã giảm giá", "Coupons")' in cn_top)
+BLUE = rd(JAVA, "Blue.java")
+itx = method(BLUE, "static String introText(boolean vtx)")
+ck("câu chỉ đường tới 💎: đủ câu mới (VI+EN) cho giao diện mới + giữ câu cũ + Blue.intro gọi introText(a.vtx)",
+   all(s in bc for s in (
+       "💎 Hôm nay chưa điểm danh — bấm 💎 Blue trên Thẻ ví (Trang chủ) để nhận +",
+       "💎 Check in today — tap 💎 Blue on the wallet card (Home) for +",
+       "💎 Hôm nay chưa điểm danh — bấm 💎 ở trên để nhận +",
+       "💎 Check in today — tap 💎 at the top for +",
+   ))
+   and all(s in itx for s in (
+       "Xem lại bất cứ lúc nào: bấm 💎 Blue trên Thẻ ví ở Trang chủ.",
+       "Tap 💎 Blue on the wallet card (Home) any time to see this again.",
+       "Xem lại bất cứ lúc nào: bấm 💎 ở trên cùng.",
+       "Tap 💎 at the top any time to see this again.",
+   ))
+   and "introText(a.vtx)" in BLUE)
+
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

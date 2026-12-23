@@ -200,8 +200,8 @@ public class MainActivity extends Activity {
         LinearLayout root = Ui.col(this, 0);
         root.setBackground(Ui.bubbles(this));
 
-        // Đầu trang: cá voi Cloud Blue + tên + số dư + nút Sáng/Tối
-        // 16/11: Ui.Head — tên "CloudBlue" luôn hiện ĐỦ; ô số dư / Blue không đủ chỗ thì tự xuống hàng 2 (trước đây chúng đè, tên chỉ còn "Clo…")
+        // Đầu trang: cá voi Cloud Blue + tên + nút Sáng/Tối (23/12m · #18: giao diện mới ẩn hàng 2 ô 💰 / 💎 vì trùng Thẻ ví; giao diện cũ vẫn hiện đủ)
+        // 16/11: Ui.Head — tên "CloudBlue" luôn hiện ĐỦ; ở giao diện cũ nếu ô số dư / Blue không đủ chỗ thì tự xuống hàng 2 (trước đây chúng đè, tên chỉ còn "Clo…")
         Ui.Head top = new Ui.Head(this, 10, 6);
         top.setPadding(Ui.dp(14), Ui.dp(10), Ui.dp(14), Ui.dp(10));
         top.setBackground(Ui.round(Ui.LIGHT ? Color.argb(246, 243, 247, 252) : Color.argb(246, 7, 18, 38), 0, 0));
@@ -227,6 +227,7 @@ public class MainActivity extends Activity {
         blueTop.setOnClickListener(v -> Blue.sheet(this));
         chips.addView(blueTop, Ui.wrap());
         top.addView(chips, new ViewGroup.LayoutParams(-2, -2));
+        if (vtx) chips.setVisibility(View.GONE);            // 23/12m · #18: giao diện mới đã có Thẻ ví → ẩn 2 ô 💰 / 💎 trên mọi tab
         TextView th = Ui.text(this, Ui.LIGHT ? "🌙" : "☀️", 17, Ui.FG, false);
         th.setGravity(Gravity.CENTER);
         th.setContentDescription(Ui.L("Đổi chế độ Sáng / Tối", "Switch light / dark mode"));
@@ -551,7 +552,7 @@ public class MainActivity extends Activity {
         boolean on = Blue.on(); int todo = Blue.todo();
         blueTop.setVisibility(on ? View.VISIBLE : View.GONE);
         if (on) blueTop.setText("💎 " + Blue.n(Blue.bal()) + (todo > 0 ? " •" : ""));
-        if (wBlue != null) { wBlue.setVisibility(on ? View.VISIBLE : View.GONE); if (on) wBlue.setText(Ui.tnum("💎 " + Blue.n(Blue.bal()) + " Blue")); }   // VTX2: chip trên Thẻ ví
+        if (wBlue != null) { wBlue.setVisibility(on ? View.VISIBLE : View.GONE); if (on) wBlue.setText(wBlueText()); }   // 23/12m · #18: chip trên Thẻ ví (có chấm • khi có nhiệm vụ)
         if (blueAcc != null && blueAcc.isAttachedToWindow())
             blueAcc.setText(on ? "💎 " + Blue.n(Blue.bal()) + " Blue" + (todo > 0 ? Ui.L("  ·  " + todo + " nhiệm vụ nhận được", "  ·  " + todo + " mission(s) ready") : "") : "");
         if (tab == 1 && loaded && Api.SHOP && rentUpd != null) rentUpd.run();
@@ -564,8 +565,12 @@ public class MainActivity extends Activity {
                 getWindow().getDecorView().postDelayed(() -> { if (!destroyed && !isFinishing()) Blue.intro(this); }, 700);
             } else if (!i.optBoolean("today") && !d.equals(sp.getString(k, ""))) {
                 sp.edit().putString(k, d).apply();
-                Ui.toast(this, Ui.L("💎 Hôm nay chưa điểm danh — bấm 💎 ở trên để nhận +" + Blue.n(i.optLong("next_got")) + " Blue",
-                        "💎 Check in today — tap 💎 at the top for +" + Blue.n(i.optLong("next_got")) + " Blue"));
+                String ng = Blue.n(i.optLong("next_got"));
+                Ui.toast(this, vtx
+                        ? Ui.L("💎 Hôm nay chưa điểm danh — bấm 💎 Blue trên Thẻ ví (Trang chủ) để nhận +" + ng + " Blue",
+                                "💎 Check in today — tap 💎 Blue on the wallet card (Home) for +" + ng + " Blue")          // 23/12m · #18
+                        : Ui.L("💎 Hôm nay chưa điểm danh — bấm 💎 ở trên để nhận +" + ng + " Blue",
+                                "💎 Check in today — tap 💎 at the top for +" + ng + " Blue"));
             }
         }
     }
@@ -3705,7 +3710,12 @@ public class MainActivity extends Activity {
         return m;
     }
 
-    /** Thẻ ví (2.1): "Thẻ ví CloudBlue · tên" · "n mã giảm giá" · số dư rất to (bấm = làm mới) · CTV −x% · [Nạp tiền] [Mã giảm giá] [💎 Blue]. */
+    /** 23/12m · #18: chữ chip 💎 trên Thẻ ví — mang luôn chấm « • » báo có nhiệm vụ nhận được (trước ở ô đầu trang). */
+    private CharSequence wBlueText() {
+        return Ui.tnum("💎 " + Blue.n(Blue.bal()) + " Blue" + (Blue.todo() > 0 ? " •" : ""));
+    }
+
+    /** Thẻ ví (2.1 · 23/12m · #18): "Thẻ ví CloudBlue · tên" · viên "🎫 n mã giảm giá / Mã giảm giá" · số dư rất to (bấm = làm mới) · CTV −x% · hàng dưới gọn [💳 Nạp tiền] ←→ [💎 n Blue •]. */
     private View walletCard() {
         final int W = Color.WHITE, W2 = Color.argb(214, 255, 255, 255);
         LinearLayout w = Ui.col(this, 10);
@@ -3722,7 +3732,9 @@ public class MainActivity extends Activity {
         final boolean cps = Api.SHOP && Offers.on();
         if (cps) {
             int nc = Offers.codes(null).size();
-            TextView cn = Ui.text(this, "🎫 " + nc + Ui.L(" mã giảm giá", nc == 1 ? " coupon" : " coupons"), 12.5f, W, true);
+            String cLbl = nc > 0 ? "🎫 " + nc + Ui.L(" mã giảm giá", nc == 1 ? " coupon" : " coupons")
+                    : "🎫 " + Ui.L("Mã giảm giá", "Coupons");        // 23/12m · #18: lối vào mã giảm giá duy nhất trên thẻ
+            TextView cn = Ui.text(this, cLbl, 12.5f, W, true);
             Ui.num(cn);
             cn.setPadding(Ui.dp(10), Ui.dp(4), Ui.dp(10), Ui.dp(5));
             Ui.ripple(cn, Color.argb(36, 255, 255, 255), 99, Color.argb(90, 255, 255, 255));
@@ -3756,28 +3768,30 @@ public class MainActivity extends Activity {
         if (Api.SHOP) {
             Button tp = Ui.button(this, "💳 " + Ui.L("Nạp tiền", "Top up"), Ui.GHOST);
             tp.setTextColor(Ui.BLUE2);
+            tp.setSingleLine(true);                                  // 23/12m · #18: nút Nạp tiền luôn 1 dòng, không bị bóp
+            tp.setMinWidth(Ui.dp(132));
+            tp.setMinimumWidth(Ui.dp(132));
             Ui.ripple(tp, Color.WHITE, 99, 0);
             tp.setElevation(Ui.dp(2));
             tp.setOnClickListener(v -> openTopup());
-            bt.addView(tp, Ui.weight(1));
-        }
-        if (cps) {
-            Button cp = Ui.button(this, "🎫 " + Ui.L("Mã giảm giá", "Coupons"), Ui.GHOST);
-            cp.setTextColor(W);
-            Ui.ripple(cp, Color.argb(24, 255, 255, 255), 99, Color.argb(150, 255, 255, 255));
-            cp.setOnClickListener(v -> Offers.sheet(this));
-            bt.addView(cp, Ui.weight(1));
+            bt.addView(tp, Ui.wrap());
         }
         wBlue = Ui.text(this, "", 13, W, true);
+        wBlue.setSingleLine(true);                                   // 23/12m · #18: màn hẹp / cỡ chữ to thì chip Blue tự rút « … »
+        wBlue.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        wBlue.setMinHeight(Ui.dp(46));
+        wBlue.setMinimumHeight(Ui.dp(46));
         wBlue.setGravity(Gravity.CENTER);
-        wBlue.setPadding(Ui.dp(12), Ui.dp(9), Ui.dp(12), Ui.dp(10));
+        wBlue.setPadding(Ui.dp(14), Ui.dp(9), Ui.dp(14), Ui.dp(10));
         Ui.ripple(wBlue, Color.argb(36, 255, 255, 255), 99, Color.argb(110, 255, 255, 255));
         wBlue.setContentDescription(Ui.L("Tích Blue", "Blue rewards"));
         wBlue.setOnClickListener(v -> Blue.sheet(this));
         boolean bOn = Blue.on();
         wBlue.setVisibility(bOn ? View.VISIBLE : View.GONE);
-        if (bOn) wBlue.setText(Ui.tnum("💎 " + Blue.n(Blue.bal()) + " Blue"));
-        bt.addView(wBlue, Ui.wrap());
+        if (bOn) wBlue.setText(wBlueText());
+        FrameLayout fb = new FrameLayout(this);
+        fb.addView(wBlue, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL | (Api.SHOP ? Gravity.END : Gravity.START)));
+        bt.addView(fb, Ui.weight(1));
         if (bt.getChildCount() > 0) w.addView(bt, Ui.fill());
         return w;
     }
