@@ -131,7 +131,7 @@ final class Blue {
 
     /** Hộp 💎 Tích Blue: số Blue, chuỗi điểm danh, nhiệm vụ hôm nay, cách nhận thêm, lịch sử. */
     /** Cách nhận / dùng Blue theo cấu hình admin đang bật (con số đổi theo admin) — cho hộp giới thiệu lần đầu. */
-    static String introText() {
+    static String introText(boolean vtx) {
         JSONObject i = info, c = i == null ? null : i.optJSONObject("cfg");
         if (c == null) c = new JSONObject();
         StringBuilder s = new StringBuilder();
@@ -153,7 +153,10 @@ final class Blue {
             if (i != null && !i.optBoolean("can_use") && i.optBoolean("need_topup", true))
                 s.append("\n🔒 ").append(Ui.L("Nạp tiền" + (i.optLong("use_min_topup") > 0 ? " từ " + n(i.optLong("use_min_topup")) + "đ" : " ít nhất 1 lần") + " để mở khoá trả bằng Blue (vẫn tích bình thường).", "Top up to unlock paying with Blue (you still earn as usual)."));
         }
-        s.append("\n\n").append(Ui.L("Xem lại bất cứ lúc nào: bấm 💎 ở trên cùng.", "Tap 💎 at the top any time to see this again."));
+        s.append("\n\n").append(vtx
+                ? Ui.L("Xem lại bất cứ lúc nào: bấm 💎 Blue trên Thẻ ví ở Trang chủ.",
+                        "Tap 💎 Blue on the wallet card (Home) any time to see this again.")        // 23/12m · #18
+                : Ui.L("Xem lại bất cứ lúc nào: bấm 💎 ở trên cùng.", "Tap 💎 at the top any time to see this again."));
         return s.toString().trim();
     }
 
@@ -162,7 +165,7 @@ final class Blue {
         LinearLayout c = Ui.col(a, 12);
         c.addView(Ui.text(a, !Api.SHOP ? Ui.L("Ghé app mỗi ngày để tích Blue. Cách nhận:", "Drop by every day to earn Blue. How:")
                 : Ui.L("Tích Blue để thuê / gia hạn máy rẻ hơn — 1 Blue = 1đ. Cách nhận:", "Earn Blue to pay less for phones — 1 Blue = 1đ. How to earn:"), 14.5f, Ui.FG, true), Ui.fill());
-        c.addView(Ui.text(a, introText(), 14, Ui.FG, false), Ui.fill());
+        c.addView(Ui.text(a, introText(a.vtx), 14, Ui.FG, false), Ui.fill());
         Button later = Ui.button(a, Ui.L("Để sau", "Later"), Ui.GHOST);
         Button go = Ui.button(a, "💎 " + Ui.L("Nhận Blue ngay", "Get Blue now"), Ui.PRIMARY);
         LinearLayout r = Ui.row(a, 10);
