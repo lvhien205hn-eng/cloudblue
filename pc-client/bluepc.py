@@ -10,6 +10,7 @@
 #  Không chứa khoá bí mật nào: chỉ khoá công khai Supabase (giống web/app Android) + phiên đăng nhập của chính khách.
 # =====================================================================================================
 import collections, datetime, hashlib, json, math, os, queue, re, secrets, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, webbrowser
+from http import client as _hc                     # 23/12 · #30: bể giữ kết nối của http() — tên "http" phía dưới là HÀM nên nhập kiểu này
 
 APP_VER = "1.0.0"                                 # GitHub Actions ghi số bản thật (1.<số lần build>) trước khi đóng gói
 SB = "https://nprftgodswlpzomcttal.supabase.co"
@@ -243,18 +244,174 @@ def _dev_id():
 DEV_ID = _dev_id()
 
 
+# ---------------- 23/12 · #30: http() giữ kết nối (keep-alive) ----------------
+# Trước: MỖI yêu cầu = 1 kết nối TLS mới + dựng lại SSLContext (~0,22 giây / yêu cầu) → mở app chậm, bấm gì cũng trễ thêm.
+# Nay: 1 SSLContext dùng chung + bể kết nối rảnh theo máy chủ.
+#   · GET dùng lại kết nối rảnh ≤ 45 giây; kết nối DÙNG LẠI mà máy chủ đã đóng (chưa nhận byte trả lời nào) → thử lại ĐÚNG 1 lần trên kết nối mới.
+#   · POST / PUT… (mua máy, trừ tiền, quay thưởng…) KHÔNG BAO GIỜ tự gửi lại; chỉ dùng lại kết nối vừa dùng ≤ 4 giây trước.
+#   · Máy đặt proxy hệ thống, trang chuyển hướng, hoặc đặt biến CB_HTTP_POOL=0 → đi đường cũ (urlopen) y như trước.
+HP_IDLE_GET, HP_IDLE_POST, HP_MAX_IDLE = 45.0, 4.0, 8
+_HP_LOCK = threading.Lock()
+_HP_IDLE = {}                                          # (scheme, host, port) → [(kết nối, lúc trả về bể)] — cũ nhất ở đầu
+_HP_CTX = {"lock": threading.Lock(), "v": None}
+_HP_PROXY = {"t": 0.0, "v": None, "by": {}}
+HP_STAT = {"new": 0, "reuse": 0, "retry": 0, "old": 0}  # đếm để kiểm thử / chẩn đoán
+
+
+def _hp_ctx():
+    c = _HP_CTX["v"]
+    if c is None:
+        with _HP_CTX["lock"]:
+            c = _HP_CTX["v"]
+            if c is None:
+                import ssl
+                c = ssl.create_default_context()        # kiểm chứng chỉ + tên miền y như urlopen
+                try: c.set_alpn_protocols(["http/1.1"])
+                except Exception: pass
+                _HP_CTX["v"] = c
+    return c
+
+
+def _hp_close(c):
+    try: c.close()
+    except Exception: pass
+
+
+def _hp_alive(c):
+    """Kết nối rảnh còn dùng được: ổ cắm còn mở và KHÔNG có gì chờ đọc (có gì chờ đọc = máy chủ đã đóng / gửi thứ lạ)."""
+    s = getattr(c, "sock", None)
+    if s is None: return False
+    try:
+        if getattr(s, "pending", None) and s.pending(): return False
+        import select
+        r, _, _ = select.select([s], [], [], 0)
+        return not r
+    except Exception:
+        return False
+
+
+def _hp_take(key, fresh):
+    """Lấy kết nối rảnh mới dùng nhất nếu nó rảnh ≤ fresh giây; kết nối rảnh quá hạn GET thì đóng."""
+    now = time.monotonic(); dead = []; got = None
+    with _HP_LOCK:
+        lst = _HP_IDLE.get(key)
+        if lst:
+            while lst and now - lst[0][1] > HP_IDLE_GET: dead.append(lst.pop(0)[0])
+            if lst and now - lst[-1][1] <= fresh: got = lst.pop()[0]
+    for c in dead: _hp_close(c)
+    if got is not None and not _hp_alive(got):
+        _hp_close(got); return None                    # máy chủ đã đóng trong lúc rảnh → mở kết nối mới (không gửi gì lên kết nối chết)
+    return got
+
+
+def _hp_put(key, c):
+    dead = []
+    with _HP_LOCK:
+        lst = _HP_IDLE.setdefault(key, [])
+        lst.append((c, time.monotonic()))
+        while len(lst) > HP_MAX_IDLE: dead.append(lst.pop(0)[0])
+    for d in dead: _hp_close(d)
+
+
+def http_pool_reset():
+    """Đóng hết kết nối rảnh (kiểm thử · đổi mạng)."""
+    with _HP_LOCK:
+        cs = [c for lst in _HP_IDLE.values() for c, _ in lst]; _HP_IDLE.clear()
+    for c in cs: _hp_close(c)
+
+
+def _hp_use(url):
+    """True = đi đường giữ kết nối. False = đường cũ (urlopen): tắt bằng CB_HTTP_POOL=0, URL lạ, máy đặt proxy hệ thống cho URL này."""
+    if os.environ.get("CB_HTTP_POOL", "1") == "0": return False
+    try: u = urllib.parse.urlsplit(url)
+    except Exception: return False
+    sch = (u.scheme or "").lower()
+    if sch not in ("http", "https") or not u.hostname: return False
+    now = time.time(); P = _HP_PROXY
+    if P["v"] is None or now - P["t"] > 60:
+        try: px = urllib.request.getproxies() or {}
+        except Exception: px = {}
+        P["v"], P["t"], P["by"] = px, now, {}
+    if not P["v"].get(sch): return True
+    by = P["by"].get(u.hostname)
+    if by is None:
+        try: by = bool(urllib.request.proxy_bypass(u.hostname))
+        except Exception: by = False
+        P["by"][u.hostname] = by
+    return by                                           # có proxy cho URL này → đường cũ (urlopen tự đi qua proxy như trước)
+
+
+def _http_urlopen(method, url, data, h, timeout):
+    """Đường cũ: mỗi yêu cầu 1 kết nối, tự theo chuyển hướng, tự đi qua proxy hệ thống."""
+    HP_STAT["old"] += 1
+    req = urllib.request.Request(url, data=data, method=method, headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r: return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+def _http_pool(method, url, data, h, timeout):
+    import ssl
+    stale = (_hc.RemoteDisconnected, _hc.BadStatusLine, _hc.CannotSendRequest, ConnectionResetError, BrokenPipeError, ConnectionAbortedError,
+             ssl.SSLEOFError, ssl.SSLZeroReturnError)
+    u = urllib.parse.urlsplit(url)
+    sch = u.scheme.lower(); host = u.hostname; port = u.port or (443 if sch == "https" else 80)
+    key = (sch, host, port)
+    path = (u.path or "/") + ("?" + u.query if u.query else "")
+    hd = dict(h)
+    low = {k.lower() for k in hd}
+    if "accept-encoding" not in low: hd["Accept-Encoding"] = "gzip"
+    if data is not None and "content-type" not in low: hd["Content-Type"] = "application/x-www-form-urlencoded"     # y như urllib tự thêm
+    safe = method.upper() in ("GET", "HEAD")           # chỉ GET / HEAD mới được tự thử lại
+    for attempt in (0, 1):
+        c = _hp_take(key, HP_IDLE_GET if safe else HP_IDLE_POST) if attempt == 0 else None
+        reused = c is not None
+        try:
+            if c is None:
+                HP_STAT["new"] += 1
+                c = _hc.HTTPSConnection(host, port, timeout=timeout, context=_hp_ctx()) if sch == "https" else _hc.HTTPConnection(host, port, timeout=timeout)
+            else:
+                HP_STAT["reuse"] += 1
+                c.timeout = timeout
+                if c.sock is not None: c.sock.settimeout(timeout)
+            c.request(method, path, body=data, headers=hd)
+            r = c.getresponse()
+        except stale:
+            _hp_close(c)
+            if reused and safe and attempt == 0:
+                HP_STAT["retry"] += 1; continue          # kết nối cũ đã bị máy chủ đóng → GET thử lại 1 lần trên kết nối mới
+            raise
+        except BaseException:
+            if c is not None: _hp_close(c)
+            raise
+        try:
+            status = r.status; raw = r.read()
+            enc = (r.getheader("Content-Encoding") or "").strip().lower()
+            keep = not r.will_close
+        except BaseException:
+            _hp_close(c); raise
+        if keep: _hp_put(key, c)
+        else: _hp_close(c)
+        if status in (301, 302, 303, 307, 308) and method.upper() == "GET":
+            return _http_urlopen(method, url, data, h, timeout)       # hiếm: để đường cũ tự theo chuyển hướng
+        if enc == "gzip" and raw:
+            import gzip
+            try: raw = gzip.decompress(raw)
+            except Exception as e: raise OSError("gzip hỏng") from e
+        return status, raw
+
+
 def http(method, url, body=None, headers=None, timeout=25):
     data = json.dumps(body).encode() if isinstance(body, (dict, list)) else body
     h = {"Accept": "application/json", "User-Agent": f"BlueRobloxPC/{APP_VER}"}
     if DEV_ID and url.startswith(SB): h["x-cb-dev"] = DEV_ID                   # chỉ gửi cho Supabase
     if isinstance(body, (dict, list)): h["Content-Type"] = "application/json"
     h.update(headers or {})
-    req = urllib.request.Request(url, data=data, method=method, headers=h)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r: return r.status, r.read()
-    except urllib.error.HTTPError as e:
-        return e.code, e.read()
-    except (urllib.error.URLError, OSError) as e:
+        if _hp_use(url): return _http_pool(method, url, data, h, timeout)
+        return _http_urlopen(method, url, data, h, timeout)
+    except (urllib.error.URLError, OSError, _hc.HTTPException) as e:
         raise ApiError(0, "Không có kết nối mạng.") from e
 
 
@@ -371,10 +528,21 @@ def _dpapi_unprotect(blob: bytes):
         return None
 
 
+def _sess_stat():
+    """(mtime_ns, cỡ) của session.json — None khi chưa có tệp. Cửa sổ khác làm mới mã / đăng xuất → tệp đổi → token() tự đọc lại."""
+    try: st = os.stat(SESS); return (st.st_mtime_ns, st.st_size)
+    except OSError: return None
+
+
 class Auth:
     """Phiên đăng nhập dùng chung giữa cửa sổ danh sách và các cửa sổ máy (khoá file khi làm mới mã).
-    17/12d · #204: session.json trên Windows được mã hoá DPAPI (CryptProtectData), tự chuyển file cũ & lỗi thì giữ cách cũ."""
-    def __init__(self): self.s = self._load(); self._sec_off = 0.0
+    17/12d · #204: session.json trên Windows được mã hoá DPAPI (CryptProtectData), tự chuyển file cũ & lỗi thì giữ cách cũ.
+    23/12 · #30: token() có đường nhanh — mã còn hạn + session.json không đổi (mtime + cỡ) → trả luôn, KHÔNG khoá tệp, KHÔNG giải mã DPAPI
+    (trước: mỗi yêu cầu đều khoá tệp + đọc + giải mã; nhiều luồng cùng gọi thì tranh khoá, mỗi lần hụt ngủ 50 ms)."""
+    _tok_mu = threading.Lock()                         # các luồng CÙNG tiến trình xếp hàng ở đây trước khi vào khoá tệp
+    _sess_sig = None                                   # (mtime_ns, cỡ) của session.json lúc đọc / ghi gần nhất · None = chưa biết → đi đường chậm
+
+    def __init__(self): self.s = self._load(); self._sess_sig = _sess_stat(); self._sec_off = 0.0
 
     def _write_sess(self, data: dict):
         import base64
@@ -423,6 +591,7 @@ class Auth:
                   "exp": time.time() + float(j.get("expires_in") or 3600) - 90,
                   "uid": (j.get("user") or {}).get("id") or self.s.get("uid", ""), "email": (j.get("user") or {}).get("email") or self.s.get("email", "")}
         self._write_sess(self.s)
+        self._sess_sig = _sess_stat()
 
     @property
     def logged_in(self): return bool(self._load().get("refresh"))
@@ -439,21 +608,26 @@ class Auth:
         with FileLock(LOCKF): self._save(json.loads(raw))
 
     def logout(self):
-        self.s = {}
+        self.s = {}; self._sess_sig = None
         try: os.remove(SESS)
         except OSError: pass
 
     def token(self, force=False):
-        with FileLock(LOCKF):
-            self.s = self._load()                     # cửa sổ khác có thể vừa làm mới
-            if not force and self.s.get("access") and self.s.get("exp", 0) > time.time(): return self.s["access"]
-            if not self.s.get("refresh"): raise ApiError(401, "Hãy đăng nhập.")
-            code, raw = http("POST", SB + "/auth/v1/token?grant_type=refresh_token", {"refresh_token": self.s["refresh"]}, {"apikey": KEY})
-            if code != 200:
-                if code in (400, 401): self.logout(); raise ApiError(401, "Phiên đăng nhập hết hạn, hãy đăng nhập lại.")
-                raise ApiError(code, err_text(code, raw))
-            self._save(json.loads(raw))
-            return self.s["access"]
+        if not force:                                 # 23/12 · #30 đường nhanh: tệp phiên không đổi từ lần đọc / ghi trước + mã còn hạn
+            s, sig = self.s, self._sess_sig
+            if sig is not None and s.get("access") and s.get("exp", 0) > time.time() and sig == _sess_stat(): return s["access"]
+        with self._tok_mu:
+            with FileLock(LOCKF):
+                self.s = self._load()                     # cửa sổ khác có thể vừa làm mới
+                self._sess_sig = _sess_stat()             # đọc SAU _load (lần đầu _load có thể tự ghi lại tệp sang DPAPI)
+                if not force and self.s.get("access") and self.s.get("exp", 0) > time.time(): return self.s["access"]
+                if not self.s.get("refresh"): raise ApiError(401, "Hãy đăng nhập.")
+                code, raw = http("POST", SB + "/auth/v1/token?grant_type=refresh_token", {"refresh_token": self.s["refresh"]}, {"apikey": KEY})
+                if code != 200:
+                    if code in (400, 401): self.logout(); raise ApiError(401, "Phiên đăng nhập hết hạn, hãy đăng nhập lại.")
+                    raise ApiError(code, err_text(code, raw))
+                self._save(json.loads(raw))
+                return self.s["access"]
 
     def rest(self, path):
         code, raw = http("GET", SB + "/rest/v1/" + path, headers={"apikey": KEY, "Authorization": "Bearer " + self.token()})
@@ -15453,9 +15627,29 @@ class Launcher:
             self.root.after(20000, self._tick)
 
     def refresh(self, quiet=False):
+        """Đọc lại mọi thứ của màn chính. 23/12 · #30: các lượt đọc chạy SONG SONG (trước đây nối đuôi 11–12 lượt ≈ 2,5 giây mới vẽ).
+        Danh sách máy vẽ ngay khi 4 lượt chính về (máy · VPS GPU · VPS NVMe · hồ sơ); bản app mới · Blue · vòng quay · ưu đãi về sau thì vẽ bổ sung.
+        Luật lỗi giữ y như bản nối đuôi — xét theo thứ tự cũ: máy → hồ sơ → Blue → vòng quay → ưu đãi."""
+        gen = self._ref_gen = getattr(self, "_ref_gen", 0) + 1
+        t0 = time.perf_counter()
         def job():
-            try:
-                # bản app tối thiểu + bản mới đọc TRƯỚC danh sách máy: app cũ bị cổng chặn đọc máy vẫn hiện được nút ⬇ Cập nhật ngay
+            res, err = {}, {}
+            def start(name, fn):
+                def w():
+                    try: res[name] = fn()
+                    except Exception as e: err[name] = (e, traceback.format_exc())
+                th = threading.Thread(target=w, daemon=True, name="cb-ref-" + name); th.start()
+                return th
+            def fail(e, tb):                                                           # y như 2 nhánh except của bản nối đuôi
+                if isinstance(e, ApiError):
+                    m = str(e)
+                    if e.code == 401: self.ui(lambda m=m: self.show_login(m))
+                    elif must_update(): self.ui(self._show_outdated)                    # app cũ bị chặn → dải đỏ + nút cập nhật (trước đây chỉ hiện chữ)
+                    elif not quiet: self.ui(lambda m=m: self.msg.config(text=m) if self.msg.winfo_exists() else None)
+                else: log("refresh:", tb)
+            def t_site():
+                # bản app tối thiểu + bản mới: chạy song song với danh sách máy, nhưng lỗi đọc máy chỉ được XÉT sau khi việc này xong
+                # (app cũ bị cổng chặn đọc máy vẫn hiện được nút ⬇ Cập nhật ngay)
                 if not getattr(self, "_site_ok", False) or time.time() - getattr(self, "_site_t", 0) > 300:   # tên miền web + bản app tối thiểu (5 phút/lần)
                     try:
                         sd = self.shop.site(); self._site_ok = True; self._site_t = time.time()
@@ -15465,37 +15659,66 @@ class Launcher:
                     self._upd_checked = True                       # 1 lần mỗi lần mở app (bắt buộc cập nhật mà chưa đọc được → đọc lại)
                     u = fetch_update_info(force=True, timeout=10, with_min=not getattr(self, "_site_ok", False))
                     if u: self.update_info = u
+            def t_phones():
                 rows = self.auth.phones()
                 if any(isinstance(r, dict) and r.get("real_device") for r in rows or []): real_catalog(self)   # 28/11: tên mẫu máy thật (nhớ 60 giây)
+                return rows
+            def t_vps():
                 try: vps = self.auth.rpc("pc_my_vps", {})                     # 21/11 · VPS GPU của tôi (cơ sở dữ liệu chưa có phần này → bỏ qua)
                 except Exception: vps = None
+                return vps
+            def t_vm():
                 try: vm = self.auth.rpc("vm_my", {})                          # 27/11 · VPS NVMe của tôi (chưa có hàm → không hiện; lỗi mạng → giữ lần trước)
                 except Exception as e: vm = None if vm_missing(str(e)) or (isinstance(e, ApiError) and e.code == 401) else getattr(self, "vm_last", None)
+                return vm
+            def t_prof():
                 try: prof = self.shop.profile()
                 except ApiError as e:
                     if e.code == 401: raise
                     prof = None
+                return prof
+            def t_blue():
                 if time.time() - BLUE["t"] > 60: blue_load(self.auth)          # 💎 Tích Blue (tối đa 1 lần / phút)
+            def t_wheel():
                 if time.time() - WHEEL["t"] > 60: wheel_load(self.auth)        # 🎡 vòng quay may mắn (tối đa 1 lần / phút)
+            def t_offers():
                 if time.time() - OFFERS["t"] > 120: offers_load(self.auth)     # 🎁 ưu đãi + Kiếm tiền (tối đa 1 lần / 2 phút)
-                def show():
-                    self._paint_update(); self._paint_blue(); self._paint_wheel(); self._paint_offers(); self._paint_promo(); self._paint_site(); self._auto_update()
-                    if prof is not None: self.prof = prof; self._admin_mfa_check()
-                    if prof is not None and hasattr(self, "bal") and self.bal.winfo_exists():
-                        self.bal.config(text=vnd(prof.get("balance")) + (f"  · CTV −{int(num(prof.get('ctv_discount')))}%" if is_ctv(prof) else ""))
-                    self.vps_last = vps                                         # 21.11k: trước render → khách chỉ có VPS thì danh sách Cloud Phone hiện 1 dòng gọn
-                    self.vm_last = vm; self.vm_pcs = vm_pc_ids(vm)                # máy ảo VPS NVMe → không vẽ lặp ở VPS GPU
-                    self.render(rows)
-                    self._paint_vps(vps)
-                    self._paint_vm(vm)
-                self.ui(show)
-            except ApiError as e:
-                m = str(e)
-                if e.code == 401: self.ui(lambda m=m: self.show_login(m))
-                elif must_update(): self.ui(self._show_outdated)                    # app cũ bị chặn → dải đỏ + nút cập nhật (trước đây chỉ hiện chữ)
-                elif not quiet: self.ui(lambda m=m: self.msg.config(text=m) if self.msg.winfo_exists() else None)
+            try:
+                tok = getattr(self.auth, "token", None)
+                if callable(tok): tok()                # phiên hết hạn → làm mới 1 lần ở đây (khỏi để 8 luồng cùng xếp hàng); hỏng hẳn → về màn đăng nhập ngay
             except Exception as e:
-                log("refresh:", traceback.format_exc())
+                tb = traceback.format_exc()
+                if not (isinstance(e, ApiError) and e.code == 401):
+                    try: t_site()                      # vẫn đọc bản app tối thiểu trước khi xét lỗi, như bản cũ
+                    except Exception: pass
+                return fail(e, tb)
+            th_site = start("site", t_site)
+            main = [start("phones", t_phones), start("vps", t_vps), start("vm", t_vm), start("prof", t_prof)]
+            rest = [start("blue", t_blue), start("wheel", t_wheel), start("offers", t_offers)]
+            for th in main: th.join()
+            rows, vps, vm, prof = res.get("phones"), res.get("vps"), res.get("vm"), res.get("prof")
+            def paint(final):
+                if gen < getattr(self, "_ref_done", 0): return                  # lượt làm mới MỚI hơn đã vẽ → bỏ kết quả cũ này
+                self._ref_done = gen
+                if final:
+                    self._paint_update(); self._paint_blue(); self._paint_wheel(); self._paint_offers(); self._paint_promo(); self._paint_site(); self._auto_update()
+                if prof is not None: self.prof = prof; self._admin_mfa_check()
+                if prof is not None and hasattr(self, "bal") and self.bal.winfo_exists():
+                    self.bal.config(text=vnd(prof.get("balance")) + (f"  · CTV −{int(num(prof.get('ctv_discount')))}%" if is_ctv(prof) else ""))
+                self.vps_last = vps                                         # 21.11k: trước render → khách chỉ có VPS thì danh sách Cloud Phone hiện 1 dòng gọn
+                self.vm_last = vm; self.vm_pcs = vm_pc_ids(vm)                # máy ảo VPS NVMe → không vẽ lặp ở VPS GPU
+                self.render(rows)
+                self._paint_vps(vps)
+                self._paint_vm(vm)
+            t1 = time.perf_counter()
+            if "phones" not in err and "prof" not in err: self.ui(lambda: paint(False))   # 4 lượt chính đã về → vẽ danh sách NGAY
+            th_site.join()
+            for th in rest: th.join()
+            for name in ("phones", "prof", "blue", "wheel", "offers"):         # thứ tự xét lỗi của bản nối đuôi
+                if name in err: return fail(*err[name])
+            self.ui(lambda: paint(True))
+            t2 = time.perf_counter()
+            if gen == 1 or t2 - t0 > 1.5: log("refresh:", f"danh sách {int((t1 - t0) * 1000)} ms · đủ {int((t2 - t0) * 1000)} ms")
         threading.Thread(target=job, daemon=True).start()
 
     def _show_outdated(self):
