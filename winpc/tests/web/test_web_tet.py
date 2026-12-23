@@ -285,11 +285,11 @@ def main():
             "T03 · Tết Dương lịch — Giao Thừa Hồ Gươm",
             "T01 · Tết Âm lịch — Mai Vàng Pháo Hoa",
         ]
-        list_v6 = [u for u in s.tet_full_urls if "/tet/list.json" in u]
-        ck("Admin có subtab 🧧 Tết, #tet-theme đúng 2 mẫu [t03, t01] đúng nhãn, mặc định chọn t03, tải list.json?v=6 và bảng giải Lì xì",
+        list_ver = [u for u in s.tet_full_urls if "/tet/list.json" in u]
+        ck("Admin có subtab 🧧 Tết, #tet-theme đúng 2 mẫu [t03, t01] đúng nhãn, mặc định chọn t03, tải list.json?v=7 và bảng giải Lì xì",
            adm["tab"] and adm["opts"] == ["t03", "t01"] and adm["labels"] == exp_labels and adm["val"] == "t03"
-           and len(list_v6) >= 1 and all("?v=6" in u for u in list_v6)
-           and adm["prizes"] == 5 and "75%" in adm["sum"], (adm, list_v6))
+           and len(list_ver) >= 1 and all("?v=7" in u for u in list_ver)
+           and adm["prizes"] == 5 and "75%" in adm["sum"], (adm, list_ver))
         s.close()
 
         s = Site(br, html, path="/admin", admin=True, settings={"tet_on": True, "tet_theme": "t12"}, rpc_js=adm_rpc, wait=2200)
@@ -363,7 +363,7 @@ def main():
         ck("tetCelebrate('topup', 100000) hiện đúng thiệp chúc + canvas rồi tự gỡ", "Chúc mừng năm mới" in c1["bn"] and "100.000" in c1["bn"] and c1["cv"] and not c2["bn"] and not c2["cv"], (c1, c2))
         s.close()
 
-        print("7. Cả 2 mẫu t01 & t03 (1440×900 & 390×844): chữ 2027 to, cờ 3:2 (t01), pháo hoa 1 canvas, mọi /tet/ mang ?v=6, không giao header/lì xì/logo, không tràn ngang")
+        print("7. Cả 2 mẫu t01 & t03 (1440×900 & 390×844): chữ 2027 to, cờ 3:2 (t01), pháo hoa 1 canvas, mọi /tet/ mang ?v=7, không giao header/lì xì/logo, không tràn ngang")
         lixi_on_rpc = "window.__FAKE_HOOK={tet_lixi_status:()=>({on:true,slots:6,lo:20,hi:40,opened:false,result:null})}"
         check_v2_js = """(arg) => {
             const cls = arg.cls, needFlag = arg.needFlag, needFw = arg.needFw, wantTop = !!arg.wantTop;
@@ -441,7 +441,7 @@ def main():
             };
         }"""
         bad2_pc, bad2_dt = [], []
-        bad_flag, bad_fw, bad_v6 = [], [], []
+        bad_flag, bad_fw, bad_ver = [], [], []
         for k in THEMES:
             cls = f"t{k}"
             need_flag = k in FLAG_THEMES
@@ -465,15 +465,15 @@ def main():
                 if need_fw and not st.get("fwOk"):
                     bad_fw.append((k, vp, st.get("fxCount"), st.get("fxIn"), st.get("fxTop"), st.get("fxTopOk")))
                 code_reqs = [u for u in s.tet_full_urls if "/tet/img/" not in u]
-                if not code_reqs or any("?v=6" not in u for u in code_reqs):
-                    bad_v6.append((k, vp, code_reqs))
+                if not code_reqs or any("?v=7" not in u for u in code_reqs):
+                    bad_ver.append((k, vp, code_reqs))
                 s.close()
         ck("2/2 mẫu (t01, t03) trên PC 1440×900: Chúc Mừng Năm Mới 2027 (số ≥60px, ≥1.8× chữ), không giao header/lì xì/logo, không lỗi", not bad2_pc, bad2_pc)
         ck("2/2 mẫu (t01, t03) trên ĐT 390×844: Chúc Mừng Năm Mới 2027 (số ≥22px, ≥1.8× chữ), không giao header/lì xì/logo, không tràn ngang", not bad2_dt, bad2_dt)
         ck("t01 (2 cỡ màn): có .tt01-flag hiện rõ, vải cờ tỉ lệ 3:2 (sai số ≤8%), không bị phần tử tt01-/logo đè lên", not bad_flag, bad_flag)
         ck("2/2 mẫu có pháo hoa (t01, t03 · 2 cỡ màn): đúng 1 canvas.ttNN-fx — PC trong .ttNN-layer (sau logo); ĐT ở lớp trên logo "
            "(.m3h-stage > .ttNN-fxtop, trùng khung, không nhận chuột)", not bad_fw, bad_fw)
-        ck("Mọi yêu cầu /tet/*.css|js|fx.js của t01 và t03 đều mang ?v=6", not bad_v6, bad_v6)
+        ck("Mọi yêu cầu /tet/*.css|js|fx.js của t01 và t03 đều mang ?v=7", not bad_ver, bad_ver)
 
         print("8. Chặn mã đã xoá (?tet_try=t12/petals/t02 & SITE.tet_theme='t12') + chế độ lite (t03) đứng yên, hiện rõ chữ + số, 0 rAF")
         bad_inv = []
@@ -606,6 +606,102 @@ def main():
                 bad_rm.append((k, rm, s.errors[:2]))
             s.close()
         ck("reduced_motion='reduce': cả T01 và T03 vẫn chạy pháo hoa + hoa rơi", not bad_rm, bad_rm)
+
+        print("12. Cảnh Hồ Gươm mới của T03 (#31): tĩnh t03.js · 5 cỡ màn · tắt xem thử · html.lite")
+        t03_js_txt = open(os.path.join(TET_DIR, "t03.js"), encoding="utf-8").read()
+        lake_m = re.search(r"""layer\.appendChild\(el\('div',P\+'-lake',"([^\r\n]*)"\)\);""", t03_js_txt)
+        lake_svg = lake_m.group(1) if lake_m else ""
+        tt03g_ids = re.findall(r"""\bid\s*=\s*['"](tt03g-[^'"]+)['"]""", t03_js_txt)
+        ck("t03.js (cảnh hồ) có 'xMidYMax meet', không còn 'slice', đủ 11 id bắt đầu bằng 'tt03g-' và không trùng",
+           bool(lake_svg) and "xMidYMax meet" in lake_svg and "slice" not in lake_svg
+           and "xMidYMax slice" not in t03_js_txt
+           and len(tt03g_ids) == 11 and len(set(tt03g_ids)) == 11,
+           {"found": bool(lake_svg), "has_meet": "xMidYMax meet" in lake_svg,
+            "has_slice_svg": "slice" in lake_svg, "ids": tt03g_ids})
+
+        lake_vp_js = """(arg) => {
+            const isMob = !!arg.isMob;
+            const win = document.querySelector('.m3h-win');
+            const logo = document.querySelector('.m3h-logo .cbl-in');
+            const svgD = document.querySelector('.tt03-lake svg.tt03g-d');
+            const svgM = document.querySelector('.tt03-lake svg.tt03g-m');
+            if (!win || !logo || !svgD || !svgM) return { ok: false, missing: { win: !!win, logo: !!logo, svgD: !!svgD, svgM: !!svgM } };
+            const isVis = (el) => {
+                const cs = getComputedStyle(el);
+                const r = el.getBoundingClientRect();
+                return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0 && r.width > 0 && r.height > 0;
+            };
+            const visD = isVis(svgD), visM = isVis(svgM);
+            const modeOk = isMob ? (visM && !visD) : (visD && !visM);
+            const active = isMob ? svgM : svgD;
+            const wr = win.getBoundingClientRect();
+            const lr = logo.getBoundingClientRect();
+            const parts = {};
+            let boxOk = true;
+            for (const key of ['thap', 'cau', 'ngoc']) {
+                const u = active.querySelector('use[href="#tt03g-' + key + '"]');
+                if (!u) { parts[key] = null; boxOk = false; continue; }
+                const r = u.getBoundingClientRect();
+                const inBox = r.width > 0 && r.height > 0
+                    && r.top >= wr.top - 2 && r.left >= wr.left - 2
+                    && r.right <= wr.right + 2 && r.bottom <= wr.bottom + 12;
+                if (!inBox) boxOk = false;
+                parts[key] = {
+                    l: +r.left.toFixed(1), t: +r.top.toFixed(1), r: +r.right.toFixed(1), b: +r.bottom.toFixed(1),
+                    w: +r.width.toFixed(1), h: +r.height.toFixed(1), inBox
+                };
+            }
+            const th = parts.thap;
+            const thapClearLogo = !!th && (th.t >= lr.bottom - 2 || th.r <= lr.left + 2 || th.l >= lr.right - 2);
+            const minThapH = isMob ? 22 : 40;
+            const thapHeightOk = !!th && th.h >= minThapH;
+            return {
+                ok: modeOk && boxOk && thapClearLogo && thapHeightOk,
+                visD, visM, modeOk, boxOk, thapClearLogo, thapHeightOk,
+                win: { l: +wr.left.toFixed(1), t: +wr.top.toFixed(1), r: +wr.right.toFixed(1), b: +wr.bottom.toFixed(1), w: +wr.width.toFixed(1), h: +wr.height.toFixed(1) },
+                logo: { l: +lr.left.toFixed(1), t: +lr.top.toFixed(1), r: +lr.right.toFixed(1), b: +lr.bottom.toFixed(1) },
+                parts
+            };
+        }"""
+        bad_lake_vp = []
+        for vp in ((1920, 1080), (1440, 900), (1024, 768), (390, 844), (320, 640)):
+            s = Site(br, html, vp=vp, path="/?tet_try=t03&petals=0", wait=1600)
+            res = s.js(lake_vp_js, {"isMob": vp[0] < 430})
+            if not res.get("ok") or s.errors:
+                bad_lake_vp.append((vp, res, s.errors[:2]))
+            s.close()
+        ck("T03 cảnh Hồ Gươm ở 5 cỡ màn (1920×1080, 1440×900, 1024×768, 390×844, 320×640): đúng bản -d/-m, thap/cau/ngoc gọn trong khung, đỉnh Tháp Rùa không bị logo che, chiều cao đạt",
+           not bad_lake_vp, bad_lake_vp)
+
+        s = Site(br, html, vp=(1440, 900), path="/?tet_try=t03&petals=0", wait=1600)
+        lk_on = s.js('''() => ({ lake: document.querySelectorAll('.tt03-lake').length, ids: document.querySelectorAll('[id^="tt03g-"]').length })''')
+        s.page.click("#tet-trybar button")
+        s.page.wait_for_timeout(500)
+        lk_off = s.js('''() => ({ lake: document.querySelectorAll('.tt03-lake').length, ids: document.querySelectorAll('[id^="tt03g-"]').length })''')
+        ck("T03 tắt xem thử → gỡ sạch .tt03-lake và mọi phần tử [id^='tt03g-']",
+           lk_on["lake"] == 1 and lk_on["ids"] == 11 and lk_off["lake"] == 0 and lk_off["ids"] == 0, (lk_on, lk_off))
+        s.close()
+
+        s = Site(br, html, vp=(1440, 900), path="/?tet_try=t03&petals=0", lite=True, wait=1600)
+        lk_lite = s.js("""() => {
+            const lk = document.querySelector('.tt03-lake');
+            const sd = document.querySelector('.tt03-lake svg.tt03g-d');
+            if (!lk || !sd) return { found: false };
+            const cs = getComputedStyle(lk), scs = getComputedStyle(sd);
+            const r = lk.getBoundingClientRect();
+            return {
+                found: true,
+                lite: document.documentElement.classList.contains('lite'),
+                op: parseFloat(cs.opacity),
+                disp: cs.display,
+                svgDisp: scs.display,
+                h: +r.height.toFixed(1)
+            };
+        }""")
+        ck("T03 chế độ html.lite: cảnh Hồ Gươm vẫn hiện (opacity = 1)",
+           lk_lite.get("found") and lk_lite.get("lite") and lk_lite.get("op") == 1
+           and lk_lite.get("disp") != "none" and lk_lite.get("svgDisp") != "none" and lk_lite.get("h", 0) > 0, lk_lite)
+        s.close()
 
         br.close()
     print(f"\n{OK}/{OK + FAIL} đạt")

@@ -8870,7 +8870,7 @@ $("noel-try") && ($("noel-try").onclick = () => { const k = $("noel-theme").valu
 for (const [id, d] of [["noel-prev", -1], ["noel-next", 1]]) $(id) && ($(id).onclick = () => { const s = $("noel-theme"), n = s.options.length; if (n) s.selectedIndex = (s.selectedIndex + d + n) % n; });
 
 /* ---------- 🧧 Giao diện Tết 2027 (TET-V1) + 🌸 Hoa mai/đào rơi + 🎆 tetCelebrate + 🧧 Lì xì may mắn (#236 #238) ---------- */
-const TET_VER = "6";
+const TET_VER = "7";
 const TET_KEYS = ["t03", "t01"];   // #28 (23/12): chỉ còn 2 mẫu — T03 = Tết Dương lịch · T01 = Tết Âm lịch; mã khác (mẫu đã xoá / gõ tay) coi như không có
 const tetOk = k => typeof k === "string" && TET_KEYS.includes(k);
 const TET = { key: null, css: null, obs: [], t: 0, busy: false, list: null, preview: null, previewPetals: true, fxPromise: null, fxFailed: false, wishIdx: -1 };
