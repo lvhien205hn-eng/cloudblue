@@ -666,6 +666,56 @@ try:
        and '"--stdin"' in PC_SRC and "cmd_rootcfg, cmd_devset)" in PC_SRC)
     g = rd(".github", "guard", "check.py"); sua = rd("windows", "sua-tat-ca.py")
     ck("không thêm chuỗi bắt buộc mới vào guard / sua-tat-ca (2 bảng MUST phải khớp nhau)", "devset" not in g and "devget" not in g and "devset" not in sua)
+    # ============================================================== 6. tên thiết bị (23/12e)
+    print("\n6. 23/12e — « tên thiết bị » trong Cài đặt (Giới thiệu về điện thoại) đi theo mã model mới")
+    pn, fmn = make_pc("n")
+    fmn.add(5, "cp_ten")
+    write_state(pn, [{"name": "cp_ten", "idx": 5, "port": 16384 + 160, "ram": 4, "cpu": 4}])
+    NAME = {"v": "SM-A156E", "rc": 0}; ADBC = []
+
+    def adb_fake(*a, **k):
+        a = [str(x) for x in a]; ADBC.append(a)
+        if a[-3:] == ["get", "global", "device_name"]: return subprocess.CompletedProcess(a, NAME["rc"], NAME["v"] + "\n", "")
+        if "put" in a and "device_name" in a: NAME["v"] = a[-1].strip("'")
+        return pn._ok()
+    pn.adb = adb_fake
+    puts = lambda: [c for c in ADBC if "put" in c and "device_name" in c]
+    gets = lambda: [c for c in ADBC if c[-3:] == ["get", "global", "device_name"]]
+
+    ADBC.clear(); code, out = devset(pn, "cp_ten", {"id": "samsung-galaxy-s25-ultra"})
+    ck("đổi mẫu máy xong → tên thiết bị (đang là mã model cũ do giả lập đặt) được đặt theo mã model mới", code == 0 and last_line(out, "DEV_OK") != ""
+       and NAME["v"] == "SM-S9380" and len(puts()) == 1, (code, NAME, puts()))
+    ck("lệnh đặt tên: đúng máy (-s 127.0.0.1:cổng), giá trị nằm trong nháy đơn", puts() and puts()[0][:3] == ["-s", "127.0.0.1:%d" % (16384 + 160), "shell"]
+       and puts()[0][-1] == "'SM-S9380'", puts())
+    ck("đặt tên SAU khi máy bật xong (đã có sự kiện boot)", ("boot", "cp_ten", False) in EV, EV)
+
+    NAME["v"] = "May cua Hien"; ADBC.clear(); code, out = devset(pn, "cp_ten", {"id": "samsung-galaxy-s24-ultra"})
+    ck("khách đã tự đặt tên khác → để nguyên, không ghi đè", code == 0 and NAME["v"] == "May cua Hien" and len(gets()) == 1 and not puts(), (code, NAME, puts()))
+
+    NAME["v"] = "SM-S9280"; ADBC.clear(); code, out = devset(pn, "cp_ten", {"imei": "new"})
+    ck("chỉ đổi IMEI (không đổi mẫu máy) → không đụng tên thiết bị", code == 0 and not gets() and not puts() and NAME["v"] == "SM-S9280", (code, ADBC))
+
+    ADBC.clear(); code, out = devset(pn, "cp_ten", {"brand": "Samsung", "model": "Galaxy X (thu)", "miit": "SM-X (1)"})
+    ck("mã model có dấu cách / ngoặc → vẫn đặt đúng (nháy đơn, không bị shell hiểu thành lệnh)", code == 0 and NAME["v"] == "SM-X (1)" and puts() and puts()[0][-1] == "'SM-X (1)'", (code, NAME, puts()))
+
+    NAME["rc"] = 1; ADBC.clear(); code, out = devset(pn, "cp_ten", {"id": "samsung-galaxy-s23-ultra"})
+    ck("adb không đọc được tên → bỏ qua, việc đổi thiết bị vẫn báo xong", code == 0 and last_line(out, "DEV_OK") != "" and not puts(), (code, out[-200:]))
+    NAME["rc"] = 0
+
+    NAME["v"] = "SM-S9180"; pn.wait_boot = lambda name, port, apps=True: False
+    ADBC.clear(); code, out = devset(pn, "cp_ten", {"id": "samsung-galaxy-s22-ultra"})
+    ck("máy chưa bật xong trong hạn chờ → không gọi adb đặt tên (không treo lệnh)", code == 0 and not gets() and not puts(), (code, ADBC))
+    pn.wait_boot = lambda name, port, apps=True: True
+
+    NAME["v"] = "SM-S9080"; ADBC.clear(); code, out = devset(pn, "cp_ten", {"reset": True})
+    ck("trả về gốc → tên thiết bị về lại mã model gốc", code == 0 and last_line(out, "DEV_RESET_OK") != "" and NAME["v"] == "SM-A156E", (code, NAME, out[-200:]))
+
+    ck("_dev_name_sync từ chối tên không qua luật kiểm (dấu nháy, ;, $)", not any(pn._dev_name_sync({"port": 1}, ["x"], bad) for bad in ("a'b", "a;reboot", "$(reboot)", "", "x" * 40)) and True)
+    m3 = re.search(r"cb-gen:\s*(\d+)", PC_SRC)
+    ck("số đời phonectl ≥ 2026122303", m3 and int(m3.group(1)) >= 2026122303, m3 and m3.group(1))
+    a6 = PC_SRC.index("def cmd_devset(a):"); b6 = PC_SRC.index("\ndef cmd_wallpaper(", a6); body6 = PC_SRC[a6:b6]
+    ck("devset: chỉ đặt tên khi máy đã bật xong (ok) và có đổi model / mã model; nằm SAU wait_boot",
+       'if ok and any(k in want for k in ("model", "miit")):' in body6 and body6.index("wait_boot(") < body6.index("_dev_name_sync("))
 finally:
     subprocess.run, subprocess.Popen = _real_run, _real_popen
     for k, v in _env0.items():
