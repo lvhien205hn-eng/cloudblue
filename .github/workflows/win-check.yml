@@ -298,6 +298,8 @@ jobs:
         run: python3 .github/win-check/test_2112r9_bitrate.py
       - name: 21/12r10 · #54 - khung khoá thưa + xin tại chỗ (hết khựng khi đi trong game)
         run: python3 .github/win-check/test_2112r10_khungkhoa.py
+      - name: "23/12c — #7 🎲 Đổi thiết bị cho ĐT đám mây ảo (phonectl devget / devset + cpapi /device · gia hạn không bị đụng)"
+        run: python3 .github/win-check/test_2312c_device.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod
