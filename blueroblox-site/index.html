@@ -4643,7 +4643,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <label class="full">⏳ Tự tắt sau ngày (để trống = chạy tới khi bạn tắt)<input id="tet-until" type="date"></label>
         <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-petals" checked><i></i></span><span><b>🌸 Hoa mai / đào rơi</b><small>Hoa mai vàng, cánh đào hồng và đôi khi bao lì xì nhỏ rơi nhẹ, không che chữ / nút. Tắt hiệu ứng ở máy khách sẽ tự dừng.</small></span></label>
         <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-fx" checked><i></i></span><span><b>🎆 Pháo hoa &amp; thiệp chúc Tết</b><small>Pháo hoa bắn từ các góc trên toàn trang + trong khung logo, lời chào đầu phiên và thiệp chúc + pháo hoa khi khách mua hàng hoặc nạp tiền.</small></span></label>
-        <div class="hint full">Khi Tết đang bật, giao diện Noel tự ẩn (Tết ưu tiên). Bấm <b>👁 Xem thử</b> để mở tab mới chỉ máy bạn thấy.</div>
+        <div class="hint full">Còn 2 mẫu: <b>T03 · Tết Dương lịch</b> (dịp 1/1/2027) và <b>T01 · Tết Âm lịch</b> (Tết Đinh Mùi, mùng 1 = 6/2/2027). Khi Tết đang bật, giao diện Noel tự ẩn (Tết ưu tiên). Bấm <b>👁 Xem thử</b> để mở tab mới chỉ máy bạn thấy.</div>
         <div class="hint full" id="tet-state"></div>
         <div class="acts full"><button class="btn" type="button" id="tet-save">💾 Lưu</button><button class="btn ghost" type="button" id="tet-try">👁 Xem thử (tab mới)</button><button class="btn ghost" type="button" id="tet-prev" title="Mẫu trước">◀</button><button class="btn ghost" type="button" id="tet-next" title="Mẫu sau">▶</button><span class="hint" id="tet-msg"></span></div>
 
@@ -8923,7 +8923,9 @@ $("noel-try") && ($("noel-try").onclick = () => { const k = $("noel-theme").valu
 for (const [id, d] of [["noel-prev", -1], ["noel-next", 1]]) $(id) && ($(id).onclick = () => { const s = $("noel-theme"), n = s.options.length; if (n) s.selectedIndex = (s.selectedIndex + d + n) % n; });
 
 /* ---------- 🧧 Giao diện Tết 2027 (TET-V1) + 🌸 Hoa mai/đào rơi + 🎆 tetCelebrate + 🧧 Lì xì may mắn (#236 #238) ---------- */
-const TET_RE = /^[a-z][a-z0-9-]{0,23}$/, TET_VER = "5";
+const TET_VER = "7";
+const TET_KEYS = ["t03", "t01"];   // #28 (23/12): chỉ còn 2 mẫu — T03 = Tết Dương lịch · T01 = Tết Âm lịch; mã khác (mẫu đã xoá / gõ tay) coi như không có
+const tetOk = k => typeof k === "string" && TET_KEYS.includes(k);
 const TET = { key: null, css: null, obs: [], t: 0, busy: false, list: null, preview: null, previewPetals: true, fxPromise: null, fxFailed: false, wishIdx: -1 };
 const TET_WISHES = [
   ["Chúc gia đình bạn năm mới sum vầy, ấm áp và tràn đầy tiếng cười!", "Wishing your family a warm, joyful reunion filled with laughter!"],
@@ -8965,13 +8967,16 @@ function tetEnsureFx() {
 try {
   const sp = new URLSearchParams(location.search);
   const q = sp.get("tet_try");
-  if (q === "off") sessionStorage.removeItem("cb_tet_try"); else if (q && TET_RE.test(q)) sessionStorage.setItem("cb_tet_try", q);
+  if (q === "off" || (q !== null && !tetOk(q))) sessionStorage.removeItem("cb_tet_try");
+  else if (tetOk(q)) sessionStorage.setItem("cb_tet_try", q);
   const pt = sp.get("petals"); if (pt === "0" || pt === "1") sessionStorage.setItem("cb_tet_petals", pt); else if (q) sessionStorage.removeItem("cb_tet_petals");
-  const p = sessionStorage.getItem("cb_tet_try"); if (p && TET_RE.test(p)) TET.preview = p;
+  const p = sessionStorage.getItem("cb_tet_try");
+  if (tetOk(p)) TET.preview = p;
+  else if (p !== null) sessionStorage.removeItem("cb_tet_try");
   TET.previewPetals = sessionStorage.getItem("cb_tet_petals") !== "0";
 } catch (e) {}
 function tetLive() {
-  const k = SITE.tet_theme; if (!SITE.tet_on || typeof k !== "string" || !TET_RE.test(k)) return null;
+  const k = SITE.tet_theme; if (!SITE.tet_on || !tetOk(k)) return null;
   if (SITE.tet_until && /^\d{4}-\d{2}-\d{2}$/.test(SITE.tet_until) && Date.now() > Date.parse(SITE.tet_until + "T23:59:59+07:00")) return null;
   return k;
 }
@@ -9006,7 +9011,6 @@ function tetBar() {
 /* 🌸 Hoa mai / đào rơi (≤ 70 hạt, pointer-events:none, z-index 40, dừng khi ẩn tab / lite) */
 const PETAL = { cv: null, ctx: null, raf: 0, fl: [], w: 0, h: 0, dpr: 1, t: 0, mode: "mai" };
 function petalMode() {
-  if (TET.key === "petals") return "mix";
   try {
     const v = getComputedStyle(document.documentElement).getPropertyValue("--tet-petal").trim().replace(/^["']|["']$/g, "").toLowerCase();
     if (v === "mai" || v === "dao" || v === "mix" || v === "off") return v;
@@ -9018,7 +9022,6 @@ function petalWanted() {
   if (document.documentElement.classList.contains("lite")) return false;
   const m = petalMode(); PETAL.mode = m;
   if (m === "off") return false;
-  if (TET.key === "petals") return true;
   return TET.preview ? TET.previewPetals : SITE.tet_petals !== false;
 }
 function petalItem(anyY) {
@@ -9128,7 +9131,12 @@ function tetPickWish() {
     const raw = sessionStorage.getItem("cb_tet_wish_i");
     if (raw !== null) { const parsed = parseInt(raw, 10); if (!isNaN(parsed) && parsed >= 0 && parsed < TET_WISHES.length) prev = parsed; }
   } catch (e) {}
-  const next = prev < 0 ? Math.floor(Math.random() * TET_WISHES.length) : (prev + 1) % TET_WISHES.length;
+  const skipLunar = tetWanted() === "t03";
+  let next = prev < 0 ? Math.floor(Math.random() * TET_WISHES.length) : (prev + 1) % TET_WISHES.length;
+  for (let i = 0; i < TET_WISHES.length; i++) {
+    if (!skipLunar || !TET_WISHES[next][0].includes("Đinh Mùi")) break;
+    next = (next + 1) % TET_WISHES.length;
+  }
   TET.wishIdx = next;
   try { sessionStorage.setItem("cb_tet_wish_i", String(next)); } catch (e) {}
   return L(TET_WISHES[next][0], TET_WISHES[next][1]);
@@ -9277,7 +9285,7 @@ function tetFxSync() {
     try { if (window.TetFx) window.TetFx.stopAll(); } catch (e) {}
     return;
   }
-  if (TET.key !== "petals" && window.TetFx && !document.querySelector('[data-tet-fx="ambient"]')) {
+  if (window.TetFx && !document.querySelector('[data-tet-fx="ambient"]')) {
     window.TetFx.startAmbient(TET.key);
   }
   if (window.TetFx && window.TetFx.startPage && !document.querySelector('canvas[data-tet-fx="page"]')) {
@@ -9292,13 +9300,6 @@ async function tetApply() {
   tetStrip(); if (TET.css) { TET.css.remove(); TET.css = null; }
   TET.key = null; tetCalm();
   if (!want) { petalSync(); return; }
-  if (want === "petals") {
-    TET.key = "petals"; tetCalm(); petalSync();
-    if (SITE.tet_fx !== false) {
-      tetEnsureFx().then(() => { if (TET.key === "petals" && SITE.tet_fx !== false) { tetFxSync(); tetGreetOnce(); } });
-    }
-    return;
-  }
   TET.busy = true;
   try {
     const [cssT, jsT] = await Promise.all(["css", "js"].map(x => fetch("/tet/" + want + "." + x + "?v=" + TET_VER).then(r => r.ok ? r.text() : Promise.reject(r.status))));
@@ -9337,28 +9338,33 @@ async function tetList() {
 async function tetFill() {
   const on = $("tet-on"); if (!on) return;
   const L0 = await tetList(), sel = $("tet-theme");
-  const keys = Object.keys(L0).filter(k => TET_RE.test(k));
-  const cur = typeof SITE.tet_theme === "string" && TET_RE.test(SITE.tet_theme) ? SITE.tet_theme : "";
-  const defKey = keys.find(k => k !== "petals") || keys[0] || "";
+  const keys = Object.keys(L0).filter(tetOk);
+  const cur = tetOk(SITE.tet_theme) ? SITE.tet_theme : "";
+  const defKey = keys[0] || "";
   const pick = sel.value && keys.includes(sel.value) ? sel.value : (keys.includes(cur) ? cur : defKey);
-  sel.innerHTML = keys.length ? keys.map(k => `<option value="${esc(k)}">${esc(L0[k] ? (k === "petals" ? L0[k] : k.toUpperCase() + " · " + L0[k]) : k)}</option>`).join("") : '<option value="">(chưa có mẫu nào)</option>';
+  sel.innerHTML = keys.length ? keys.map(k => `<option value="${esc(k)}">${esc(L0[k] ? k.toUpperCase() + " · " + L0[k] : k)}</option>`).join("") : '<option value="">(chưa có mẫu nào)</option>';
   sel.value = pick;
   on.checked = !!SITE.tet_on;
   $("tet-petals").checked = SITE.tet_petals !== false;
   $("tet-fx").checked = SITE.tet_fx !== false;
   $("tet-until").value = /^\d{4}-\d{2}-\d{2}$/.test(SITE.tet_until || "") ? SITE.tet_until : "";
   const live = tetLive(), nm = k => ((sel.querySelector(`option[value="${k}"]`) || {}).textContent || k);
-  $("tet-state").textContent = live ? "🟢 Khách đang thấy: " + nm(live) + (live !== "petals" && SITE.tet_petals !== false ? " · hoa rơi" : "") + (SITE.tet_fx !== false ? " · pháo hoa & thiệp chúc" : "") + "." : (SITE.tet_on ? "⚪ Đã bật nhưng quá ngày tự tắt — khách không thấy." : "⚪ Đang TẮT — khách thấy web bình thường.");
+  $("tet-state").textContent = live
+    ? "🟢 Khách đang thấy: " + nm(live) + (SITE.tet_petals !== false ? " · hoa rơi" : "") + (SITE.tet_fx !== false ? " · pháo hoa & thiệp chúc" : "") + "."
+    : (!SITE.tet_on ? "⚪ Đang TẮT — khách thấy web bình thường."
+      : (!tetOk(SITE.tet_theme) ? "⚪ Mẫu đã lưu không còn nữa — chọn 1 trong 2 mẫu rồi bấm 💾 Lưu (khách chưa thấy gì)."
+        : "⚪ Đã bật nhưng quá ngày tự tắt — khách không thấy."));
 }
 $("tet-save") && ($("tet-save").onclick = async () => {
-  const k = $("tet-theme").value, u = $("tet-until").value, on = $("tet-on").checked;
-  if (on && !TET_RE.test(k || "")) return toast("Chọn 1 mẫu Tết.", 1);
+  const sel = $("tet-theme"), k = sel.value, u = $("tet-until").value, on = $("tet-on").checked;
+  if (on && !tetOk(k)) return toast("Chọn 1 mẫu Tết.", 1);
   if (u && !/^\d{4}-\d{2}-\d{2}$/.test(u)) return toast("Ngày tự tắt không hợp lệ.", 1);
-  if (on && !confirm("Bật giao diện Tết « " + k + " » cho TẤT CẢ khách?")) return;
-  await saveSettings({ tet_on: on, tet_theme: TET_RE.test(k || "") ? k : "", tet_until: u || "", tet_petals: $("tet-petals").checked, tet_fx: $("tet-fx").checked }, $("tet-save"), on ? "🧧 Đã bật giao diện Tết cho mọi khách." : "Đã lưu — giao diện Tết đang TẮT.");
+  const lbl = (sel.options[sel.selectedIndex] && sel.options[sel.selectedIndex].textContent) || k;
+  if (on && !confirm("Bật giao diện Tết « " + lbl + " » cho TẤT CẢ khách?")) return;
+  await saveSettings({ tet_on: on, tet_theme: tetOk(k) ? k : "", tet_until: u || "", tet_petals: $("tet-petals").checked, tet_fx: $("tet-fx").checked }, $("tet-save"), on ? "🧧 Đã bật giao diện Tết cho mọi khách." : "Đã lưu — giao diện Tết đang TẮT.");
   tetFill();
 });
-$("tet-try") && ($("tet-try").onclick = () => { const k = $("tet-theme").value; if (!TET_RE.test(k || "")) return toast("Chọn 1 mẫu Tết.", 1); window.open("/?tet_try=" + encodeURIComponent(k) + "&petals=" + ($("tet-petals").checked ? 1 : 0), "cb_tet_try"); });
+$("tet-try") && ($("tet-try").onclick = () => { const k = $("tet-theme").value; if (!tetOk(k)) return toast("Chọn 1 mẫu Tết.", 1); window.open("/?tet_try=" + encodeURIComponent(k) + "&petals=" + ($("tet-petals").checked ? 1 : 0), "cb_tet_try"); });
 for (const [id, d] of [["tet-prev", -1], ["tet-next", 1]]) $(id) && ($(id).onclick = () => { const s = $("tet-theme"), n = s.options.length; if (n) s.selectedIndex = (s.selectedIndex + d + n) % n; });
 
 /* ---------- 🧧 Lì xì may mắn (#238): khách (FAB + hộp 6 bao) & admin ---------- */

@@ -82,10 +82,14 @@ html.tt03 #grid>article span.hot{z-index:6!important}
 96%,100%{opacity:0;transform:translateX(310%) skewX(-18deg)}
 }
 .tt03-lake{
-position:absolute;left:0;right:0;bottom:0;height:min(130px,calc(var(--bb) + 6px));z-index:3;
+position:absolute;left:0;right:0;bottom:0;height:min(130px,var(--bb));z-index:3;
 animation:tt03-rise .75s ease-out .15s both;
 }
-.tt03-layer.tt03-mob .tt03-lake{height:44px}
+.tt03-layer.tt03-mob .tt03-lake{height:min(64px,var(--bb))}
+.tt03-lake svg.tt03g-d,.tt03-lake svg.tt03g-m{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.tt03-lake .tt03g-m{display:none}
+.tt03-layer.tt03-mob .tt03-lake .tt03g-d{display:none}
+.tt03-layer.tt03-mob .tt03-lake .tt03g-m{display:block}
 @keyframes tt03-rise{0%{opacity:0;transform:translateY(12px)}100%{opacity:1;transform:none}}
 html.lite .tt03-lake,html.tet-calm .tt03-lake{opacity:1!important;transform:none!important}
 html.lite .tt03-layer,html.lite .tt03-layer *,html.lite .tt03-layer *::before,html.lite .tt03-layer *::after,

@@ -44,34 +44,10 @@
     'peony', 'chrys', 'willow', 'ring', 'heart', 'palm', 'crossette', 'strobe'
   ];
 
-  /* 26-theme decorative ambient configuration table */
+  /* 2-theme decorative ambient configuration table (t01 = Tết Âm lịch, t03 = Tết Dương lịch) */
   var THEMES = {
     t01: { mode: 'night_extra', styles: ['crossette', 'palm', 'heart'],      pal: 'gold',    minGap: 7.5, maxGap: 10.0 },
-    t02: { mode: 'night_extra', styles: ['heart', 'strobe', 'willow'],       pal: 'peach',   minGap: 7.5, maxGap: 10.0 },
-    t03: { mode: 'night_extra', styles: ['crossette', 'willow', 'palm'],     pal: 'tet',     minGap: 7.5, maxGap: 10.0 },
-    t04: { mode: 'night_extra', styles: ['palm', 'firecracker', 'crossette'],pal: 'crimson', minGap: 7.5, maxGap: 10.0 },
-    t05: { mode: 'night',       styles: ['willow', 'peony', 'strobe'],       pal: 'gold',    minGap: 6.2, maxGap: 9.4  },
-    t06: { mode: 'night',       styles: ['firecracker', 'palm', 'confetti'], pal: 'crimson', minGap: 6.2, maxGap: 9.2  },
-    t07: { mode: 'night',       styles: ['strobe', 'firecracker', 'peony'],  pal: 'jade',    minGap: 6.4, maxGap: 9.5  },
-    t08: { mode: 'day',         styles: ['firecracker', 'confetti'],         pal: 'day',     minGap: 6.8, maxGap: 9.8  },
-    t09: { mode: 'night',       styles: ['firecracker', 'palm', 'strobe'],   pal: 'crimson', minGap: 6.2, maxGap: 9.2  },
-    t10: { mode: 'day',         styles: ['confetti', 'strobe'],              pal: 'day',     minGap: 6.4, maxGap: 9.4  },
-    t11: { mode: 'night',       styles: ['palm', 'crossette', 'willow'],     pal: 'gold',    minGap: 6.4, maxGap: 9.6  },
-    t12: { mode: 'night_extra', styles: ['crossette', 'heart', 'strobe'],    pal: 'neon',    minGap: 7.8, maxGap: 10.0 },
-    t13: { mode: 'day',         styles: ['strobe', 'confetti'],              pal: 'peach',   minGap: 6.8, maxGap: 9.8  },
-    t14: { mode: 'day',         styles: ['confetti', 'firecracker'],         pal: 'day',     minGap: 6.2, maxGap: 9.2  },
-    t15: { mode: 'day',         styles: ['confetti', 'strobe'],              pal: 'crimson', minGap: 7.0, maxGap: 10.0 },
-    t16: { mode: 'night',       styles: ['willow', 'strobe', 'heart'],       pal: 'gold',    minGap: 6.8, maxGap: 9.8  },
-    t17: { mode: 'night_extra', styles: ['palm', 'strobe', 'crossette'],     pal: 'gold',    minGap: 7.5, maxGap: 10.0 },
-    t18: { mode: 'day',         styles: ['confetti', 'strobe'],              pal: 'day',     minGap: 6.4, maxGap: 9.4  },
-    t19: { mode: 'night_extra', styles: ['peony', 'crossette', 'palm'],      pal: 'crimson', minGap: 7.5, maxGap: 10.0 },
-    t20: { mode: 'night_extra', styles: ['willow', 'strobe', 'crossette'],   pal: 'jade',    minGap: 7.5, maxGap: 10.0 },
-    t21: { mode: 'day',         styles: ['strobe', 'confetti'],              pal: 'peach',   minGap: 6.8, maxGap: 9.8  },
-    t22: { mode: 'day',         styles: ['strobe', 'confetti'],              pal: 'mai',     minGap: 6.8, maxGap: 9.8  },
-    t23: { mode: 'day',         styles: ['confetti', 'strobe'],              pal: 'day',     minGap: 6.4, maxGap: 9.4  },
-    t24: { mode: 'day_extra',   styles: ['confetti', 'strobe'],              pal: 'mai',     minGap: 7.5, maxGap: 10.0 },
-    t25: { mode: 'night_extra', styles: ['crossette', 'strobe'],             pal: 'neon',    minGap: 7.8, maxGap: 10.0, pixel: true },
-    t26: { mode: 'night_extra', styles: ['heart', 'crossette', 'strobe'],    pal: 'gold',    minGap: 7.5, maxGap: 10.0, clipWin: true }
+    t03: { mode: 'night_extra', styles: ['crossette', 'willow', 'palm'],     pal: 'tet',     minGap: 7.5, maxGap: 10.0 }
   };
 
   /* Helper: heart curve normalized to [-1, 1] */

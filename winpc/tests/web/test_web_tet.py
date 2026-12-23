@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Kiểm thử giao diện Tết 2027 V2 (#236 + #238): công tắc Tết, ưu tiên hơn Noel, hoa rơi, tetCelebrate,
-   26 mẫu t01–t26 (số 2027 to, cờ 3:2, pháo hoa, dừng rAF khi tắt/lite, cỡ tệp, không tràn ngang 390px),
+"""Kiểm thử giao diện Tết 2027 V2 (#236 + #238 + #28): công tắc Tết, ưu tiên hơn Noel, hoa rơi, tetCelebrate,
+   2 mẫu t03 (Tết Dương lịch) & t01 (Tết Âm lịch) (số 2027 to, cờ 3:2, pháo hoa, dừng rAF khi tắt/lite,
+   reduced_motion vẫn chạy, lọc câu chúc Đinh Mùi, chặn mã cũ/đã xoá, cỡ tệp, không tràn ngang 390px),
    admin subtab 🧧 Tết và 🧧 Lì xì may mắn.
    Playwright + Supabase giả (mượn test_web_bluereal); không gọi ra ngoài.
    python winpc/tests/web/test_web_tet.py [blueroblox-site/index.html]"""
@@ -24,11 +25,16 @@ NOEL_DIR = os.path.join(SITE_DIR, "noel")
 ORIGIN = R.ORIGIN
 OK = FAIL = 0
 
-FLAG_THEMES = {"t01", "t04", "t22"}
-FW_THEMES = {"t01", "t02", "t03", "t04", "t12", "t17", "t19", "t20", "t24", "t25", "t26"}
-# 23/12 (nghiệm thu): trên điện thoại khung gần như bị logo che kín (dải trên chỉ 34 px) → 9 mẫu pháo hoa vẽ canvas ở lớp TRÊN logo
-# (.m3h-stage > canvas.ttNN-fx.ttNN-fxtop, không nhận chuột). t19 (dây pháo 2 bên) và t26 (pháo hoa trong ô cửa sổ) vẫn nằm sau logo.
-FW_TOP_THEMES = {"t01", "t02", "t03", "t04", "t12", "t17", "t20", "t24", "t25"}
+THEMES = ("t01", "t03")
+EXP_LIST = {
+    "t03": "Tết Dương lịch — Giao Thừa Hồ Gươm",
+    "t01": "Tết Âm lịch — Mai Vàng Pháo Hoa",
+}
+FLAG_THEMES = {"t01"}
+FW_THEMES = {"t01", "t03"}
+# 23/12 (nghiệm thu): trên điện thoại khung gần như bị logo che kín (dải trên chỉ 34 px) → 2 mẫu pháo hoa (t01, t03)
+# vẽ canvas ở lớp TRÊN logo (.m3h-stage > canvas.ttNN-fx.ttNN-fxtop, không nhận chuột).
+FW_TOP_THEMES = {"t01", "t03"}
 RAF_WRAP_JS = """(() => {
   const _origRaf = window.requestAnimationFrame.bind(window);
   window.__RAF_TOTAL = 0;
@@ -67,10 +73,14 @@ def ck(name, cond, extra=""):
 
 class Site:
     def __init__(self, br, html, vp=(1320, 820), path="/", settings=None, admin=False, guest=False,
-                 rpc_js="", lite=False, wait=1800, extra_init_js=""):
+                 rpc_js="", lite=False, reduced_motion=False, wait=1800, extra_init_js=""):
         self.errors = []
         self.tet_reqs = []
-        self.ctx = br.new_context(viewport={"width": vp[0], "height": vp[1]}, locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh")
+        self.tet_full_urls = []
+        ctx_kw = {"viewport": {"width": vp[0], "height": vp[1]}, "locale": "vi-VN", "timezone_id": "Asia/Ho_Chi_Minh"}
+        if reduced_motion:
+            ctx_kw["reduced_motion"] = "reduce"
+        self.ctx = br.new_context(**ctx_kw)
         db = {
             "settings": [{"id": 1, "data": settings or {}}],
             "product_list": [
@@ -107,6 +117,7 @@ class Site:
             return route.fulfill(status=200, content_type="application/javascript", body=self.fake)
         if base.startswith(ORIGIN + "/tet/"):
             self.tet_reqs.append(base)
+            self.tet_full_urls.append(u)
             rel = base[len(ORIGIN + "/tet/"):]
             fp = os.path.join(TET_DIR, rel.replace("/", os.sep))
             if os.path.isfile(fp):
@@ -139,34 +150,49 @@ def main():
     html = open(HTML, encoding="utf-8").read()
     chrome = find_chrome()
 
-    print("0. Kiểm tệp tĩnh: list.json đủ 27 khoá, tên không trùng, cỡ tệp ≤ 26 KB JS / ≤ 10 KB CSS, không còn t27–t36")
+    print("0. Kiểm tệp tĩnh: list.json đúng 2 khoá [t03, t01], thư mục tet/ & img/ sạch, cỡ tệp, không prefers-reduced-motion")
     list_path = os.path.join(TET_DIR, "list.json")
     list_data = json.load(open(list_path, encoding="utf-8"))
-    exp_keys = ["petals"] + [f"t{i:02d}" for i in range(1, 27)]
-    names = list(list_data.values())
-    ck("list.json có đúng 27 khoá (petals + t01..t26), tên không trùng, t01 = Mai Vàng Pháo Hoa",
-       list(list_data.keys()) == exp_keys and len(set(names)) == 27 and list_data.get("t01") == "Mai Vàng Pháo Hoa",
-       (len(list_data), list_data.get("t01")))
+    ck("list.json đúng 2 khoá ['t03', 't01'] đúng thứ tự và đúng tên hiển thị",
+       list(list_data.keys()) == ["t03", "t01"] and list_data == EXP_LIST,
+       (list(list_data.keys()), list_data))
     size_bad = []
-    for i in range(1, 27):
-        k = f"t{i:02d}"
+    for k in THEMES:
         jsp = os.path.join(TET_DIR, k + ".js")
         csp = os.path.join(TET_DIR, k + ".css")
         if not os.path.isfile(jsp) or os.path.getsize(jsp) > 26 * 1024:
             size_bad.append((k + ".js", os.path.getsize(jsp) if os.path.isfile(jsp) else -1))
         if not os.path.isfile(csp) or os.path.getsize(csp) > 10 * 1024:
             size_bad.append((k + ".css", os.path.getsize(csp) if os.path.isfile(csp) else -1))
-    ck("26/26 tệp tNN.js ≤ 26 KB và tNN.css ≤ 10 KB", not size_bad, size_bad)
-    leftover = [f"t{i:02d}{ext}" for i in range(27, 37) for ext in (".js", ".css") if os.path.exists(os.path.join(TET_DIR, f"t{i:02d}{ext}"))]
-    ck("Không còn tệp t27–t36 trong blueroblox-site/tet/", not leftover, leftover)
-    han_re = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
-    han_found = []
-    for k in ("t08", "t15"):
-        for ext in (".js", ".css"):
-            txt = open(os.path.join(TET_DIR, k + ext), encoding="utf-8").read()
-            if han_re.search(txt):
-                han_found.append(k + ext)
-    ck("t08 và t15 chỉ dùng chữ quốc ngữ (không có chữ Hán / Nôm)", not han_found, han_found)
+    ck("2/2 tệp t01/t03 (.js ≤ 26 KB và .css ≤ 10 KB)", not size_bad, size_bad)
+    tet_files = sorted(f for f in os.listdir(TET_DIR) if os.path.isfile(os.path.join(TET_DIR, f)))
+    extra_tnn = [f for f in tet_files if re.match(r"^t\d+\.(css|js)$", f) and f not in ("t01.css", "t01.js", "t03.css", "t03.js")]
+    img_dir = os.path.join(TET_DIR, "img")
+    img_files = sorted(os.listdir(img_dir)) if os.path.isdir(img_dir) else []
+    img_refs = set()
+    for src_p in (HTML, os.path.join(TET_DIR, "t01.css"), os.path.join(TET_DIR, "t01.js"),
+                  os.path.join(TET_DIR, "t03.css"), os.path.join(TET_DIR, "t03.js")):
+        txt = open(src_p, encoding="utf-8").read()
+        for m in re.findall(r"tet/img/([a-zA-Z0-9_.-]+\.webp)", txt):
+            img_refs.add(m)
+    missing_imgs = sorted(im for im in img_refs if not os.path.isfile(os.path.join(img_dir, im)))
+    ck("tet/ không còn tệp tNN.css|js ngoài t01/t03; img/ chỉ còn lixi1.webp & mai.webp; mọi tet/img/*.webp được nhắc đều tồn tại",
+       not extra_tnn and img_files == ["lixi1.webp", "mai.webp"] and bool(img_refs) and not missing_imgs,
+       {"extra_tnn": extra_tnn, "img_files": img_files, "img_refs": sorted(img_refs), "missing": missing_imgs})
+    tet_js_s = html.find("/* ---------- 🧧 Giao diện Tết 2027 (TET-V1)")
+    tet_js_e = html.find('SUB_HOOK["site:tet"]', tet_js_s)
+    tet_css_s = html.find("#noel-trybar,#tet-trybar")
+    tet_css_e = html.find("html.lite #tet-cel-banner", tet_css_s)
+    tet_css_blk = html[tet_css_s:html.find("\n", tet_css_e) + 1] if tet_css_s >= 0 and tet_css_e >= 0 else ""
+    tet_js_blk = html[tet_js_s:tet_js_e + 40] if tet_js_s >= 0 and tet_js_e >= 0 else ""
+    prm_hits = []
+    if "prefers-reduced-motion" in tet_css_blk or "prefers-reduced-motion" in tet_js_blk:
+        prm_hits.append("index.html(tet)")
+    for fn in ("fx.js", "t01.css", "t01.js", "t03.css", "t03.js"):
+        if "prefers-reduced-motion" in open(os.path.join(TET_DIR, fn), encoding="utf-8").read():
+            prm_hits.append(fn)
+    ck("Không tệp Tết nào (khối Tết của index.html, fx.js, t01, t03) chứa prefers-reduced-motion",
+       tet_js_s >= 0 and tet_js_e > tet_js_s and not prm_hits, (tet_js_s, tet_js_e, prm_hits))
 
     with sync_playwright() as pw:
         br = pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
@@ -228,7 +254,7 @@ def main():
         ck("Tết + Noel cùng bật → chỉ hiện Tết (tt01 + hoa rơi), ẩn Noel (không nn69, không tuyết)", st["tt01"] and st["petal"] and not st["nn69"] and not st["snow"], st)
         s.close()
 
-        print("4. Admin: subtab 🧧 Tết có đủ 27 mẫu (petals + t01..t26) + mục Lì xì")
+        print("4. Admin: subtab 🧧 Tết có đúng 2 mẫu [t03, t01] với nhãn mới, mặc định chọn t03 + báo khi mẫu đã lưu không còn + mục Lì xì")
         adm_rpc = """window.__FAKE_HOOK = {
           admin_tet_lixi_get: () => ({
             cfg: { on: true, season: '2027', starts_at: null, ends_at: null, days: 7, max_vnd: 50000,
@@ -243,15 +269,37 @@ def main():
         s.page.wait_for_timeout(400)
         s.js("() => { const b = document.querySelector('#pane-site .subtabs button[data-sub=\"tet\"]'); if (b) b.click(); }")
         s.page.wait_for_timeout(900)
-        adm = s.js("""() => ({
-            tab: !!document.querySelector('#pane-site .subtabs button[data-sub="tet"]'),
-            opts: [...document.querySelectorAll('#tet-theme option')].map(o => o.value),
-            prizes: document.querySelectorAll('#tlxa-prizes tr').length,
-            sum: (document.getElementById('tlxa-sum') || {}).innerText || '',
-            recent: document.querySelectorAll('#tlxa-recent tr').length
-        })""")
-        ck("Admin có subtab 🧧 Tết, #tet-theme đủ 27 mẫu (petals + t01..t26) và bảng giải Lì xì",
-           adm["tab"] and len(adm["opts"]) == 27 and "petals" in adm["opts"] and "t26" in adm["opts"] and adm["prizes"] == 5 and "75%" in adm["sum"], adm)
+        adm = s.js("""() => {
+            const sel = document.getElementById('tet-theme');
+            return {
+              tab: !!document.querySelector('#pane-site .subtabs button[data-sub="tet"]'),
+              opts: [...document.querySelectorAll('#tet-theme option')].map(o => o.value),
+              labels: [...document.querySelectorAll('#tet-theme option')].map(o => o.textContent),
+              val: sel ? sel.value : '',
+              prizes: document.querySelectorAll('#tlxa-prizes tr').length,
+              sum: (document.getElementById('tlxa-sum') || {}).innerText || '',
+              recent: document.querySelectorAll('#tlxa-recent tr').length
+            };
+        }""")
+        exp_labels = [
+            "T03 · Tết Dương lịch — Giao Thừa Hồ Gươm",
+            "T01 · Tết Âm lịch — Mai Vàng Pháo Hoa",
+        ]
+        list_ver = [u for u in s.tet_full_urls if "/tet/list.json" in u]
+        ck("Admin có subtab 🧧 Tết, #tet-theme đúng 2 mẫu [t03, t01] đúng nhãn, mặc định chọn t03, tải list.json?v=7 và bảng giải Lì xì",
+           adm["tab"] and adm["opts"] == ["t03", "t01"] and adm["labels"] == exp_labels and adm["val"] == "t03"
+           and len(list_ver) >= 1 and all("?v=7" in u for u in list_ver)
+           and adm["prizes"] == 5 and "75%" in adm["sum"], (adm, list_ver))
+        s.close()
+
+        s = Site(br, html, path="/admin", admin=True, settings={"tet_on": True, "tet_theme": "t12"}, rpc_js=adm_rpc, wait=2200)
+        s.js("() => { const b = document.querySelector('#adm-tabs button[data-tab=\"site\"]'); if (b) b.click(); }")
+        s.page.wait_for_timeout(400)
+        s.js("() => { const b = document.querySelector('#pane-site .subtabs button[data-sub=\"tet\"]'); if (b) b.click(); }")
+        s.page.wait_for_timeout(900)
+        stale_adm = s.js("() => ({ live: tetLive(), state: (document.getElementById('tet-state') || {}).textContent || '' })")
+        ck("Admin khi SITE = {tet_on: true, tet_theme: 't12'}: tetLive() === null và #tet-state báo « Mẫu đã lưu không còn nữa… »",
+           stale_adm["live"] is None and "Mẫu đã lưu không còn nữa" in stale_adm["state"], stale_adm)
         s.close()
 
         print("5. 🧧 Lì xì may mắn: LIXI_OFF / NEED_LOGIN / trúng / trượt / đã mở")
@@ -315,7 +363,7 @@ def main():
         ck("tetCelebrate('topup', 100000) hiện đúng thiệp chúc + canvas rồi tự gỡ", "Chúc mừng năm mới" in c1["bn"] and "100.000" in c1["bn"] and c1["cv"] and not c2["bn"] and not c2["cv"], (c1, c2))
         s.close()
 
-        print("7. Cả 26 mẫu t01–t26 (1440×900 & 390×844): chữ 2027 to, cờ 3:2, pháo hoa 1 canvas, không giao header/lì xì/logo, không tràn ngang")
+        print("7. Cả 2 mẫu t01 & t03 (1440×900 & 390×844): chữ 2027 to, cờ 3:2 (t01), pháo hoa 1 canvas, mọi /tet/ mang ?v=7, không giao header/lì xì/logo, không tràn ngang")
         lixi_on_rpc = "window.__FAKE_HOOK={tet_lixi_status:()=>({on:true,slots:6,lo:20,hi:40,opened:false,result:null})}"
         check_v2_js = """(arg) => {
             const cls = arg.cls, needFlag = arg.needFlag, needFw = arg.needFw, wantTop = !!arg.wantTop;
@@ -392,14 +440,13 @@ def main():
                 rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }
             };
         }"""
-        bad26_pc, bad26_dt = [], []
-        bad_flag, bad_fw = [], []
-        for i in range(1, 27):
-            k = f"t{i:02d}"
+        bad2_pc, bad2_dt = [], []
+        bad_flag, bad_fw, bad_ver = [], [], []
+        for k in THEMES:
             cls = f"t{k}"
             need_flag = k in FLAG_THEMES
             need_fw = k in FW_THEMES
-            for vp, min_y_fs, bucket in (((1440, 900), 60, bad26_pc), ((390, 844), 22, bad26_dt)):
+            for vp, min_y_fs, bucket in (((1440, 900), 60, bad2_pc), ((390, 844), 22, bad2_dt)):
                 s = Site(br, html, vp=vp, path=f"/?tet_try={k}&petals=1",
                          settings={"tet_lixi_v": 103, "tet_lixi_on": True}, rpc_js=lixi_on_rpc, wait=1650)
                 st = s.js(check_v2_js, {"cls": cls, "needFlag": need_flag, "needFw": need_fw, "wantTop": vp[0] < 430 and k in FW_TOP_THEMES})
@@ -417,23 +464,56 @@ def main():
                     bad_flag.append((k, vp, st.get("flagInfo")))
                 if need_fw and not st.get("fwOk"):
                     bad_fw.append((k, vp, st.get("fxCount"), st.get("fxIn"), st.get("fxTop"), st.get("fxTopOk")))
+                code_reqs = [u for u in s.tet_full_urls if "/tet/img/" not in u]
+                if not code_reqs or any("?v=7" not in u for u in code_reqs):
+                    bad_ver.append((k, vp, code_reqs))
                 s.close()
-        ck("26/26 mẫu t01–t26 trên PC 1440×900: Chúc Mừng Năm Mới 2027 (số ≥60px, ≥1.8× chữ), không giao header/lì xì/logo, không lỗi", not bad26_pc, bad26_pc)
-        ck("26/26 mẫu t01–t26 trên ĐT 390×844: Chúc Mừng Năm Mới 2027 (số ≥22px, ≥1.8× chữ), không giao header/lì xì/logo, không tràn ngang", not bad26_dt, bad26_dt)
-        ck("t01, t04, t22 (2 cỡ màn): có .ttNN-flag hiện rõ, vải cờ tỉ lệ 3:2 (sai số ≤8%), không bị phần tử ttNN-/logo đè lên", not bad_flag, bad_flag)
-        ck("11/11 mẫu có pháo hoa (2 cỡ màn): đúng 1 canvas.ttNN-fx — máy tính nằm trong .ttNN-layer (sau logo); điện thoại 9 mẫu vẽ ở lớp trên logo "
-           "(.m3h-stage > .ttNN-fxtop, trùng khung, không nhận chuột), t19 / t26 vẫn trong lớp", not bad_fw, bad_fw)
+        ck("2/2 mẫu (t01, t03) trên PC 1440×900: Chúc Mừng Năm Mới 2027 (số ≥60px, ≥1.8× chữ), không giao header/lì xì/logo, không lỗi", not bad2_pc, bad2_pc)
+        ck("2/2 mẫu (t01, t03) trên ĐT 390×844: Chúc Mừng Năm Mới 2027 (số ≥22px, ≥1.8× chữ), không giao header/lì xì/logo, không tràn ngang", not bad2_dt, bad2_dt)
+        ck("t01 (2 cỡ màn): có .tt01-flag hiện rõ, vải cờ tỉ lệ 3:2 (sai số ≤8%), không bị phần tử tt01-/logo đè lên", not bad_flag, bad_flag)
+        ck("2/2 mẫu có pháo hoa (t01, t03 · 2 cỡ màn): đúng 1 canvas.ttNN-fx — PC trong .ttNN-layer (sau logo); ĐT ở lớp trên logo "
+           "(.m3h-stage > .ttNN-fxtop, trùng khung, không nhận chuột)", not bad_fw, bad_fw)
+        ck("Mọi yêu cầu /tet/*.css|js|fx.js của t01 và t03 đều mang ?v=7", not bad_ver, bad_ver)
 
-        print("8. Chế độ petals (chỉ hoa rơi) giữ nguyên + chế độ lite (t12) đứng yên, hiện rõ chữ + số, canvas không gọi rAF")
-        s = Site(br, html, vp=(1440, 900), path="/?tet_try=petals&petals=1", wait=1200)
-        p_txt = s.js("() => (document.body.innerText || '').includes('Chúc Mừng Năm Mới 2027') || !!document.querySelector('[class$=\"-hny\"]')")
-        ck("Chế độ petals không thêm chữ Chúc Mừng Năm Mới 2027", not p_txt, p_txt)
+        print("8. Chặn mã đã xoá (?tet_try=t12/petals/t02 & SITE.tet_theme='t12') + chế độ lite (t03) đứng yên, hiện rõ chữ + số, 0 rAF")
+        bad_inv = []
+        for bad_q in ("t12", "petals", "t02"):
+            pre_ss = f"try{{sessionStorage.setItem('cb_tet_try',{json.dumps(bad_q)});}}catch(e){{}}"
+            s = Site(br, html, vp=(1440, 900), path=f"/?tet_try={bad_q}&petals=1", wait=1200, extra_init_js=pre_ss)
+            ist = s.js("""() => ({
+                cls: [...document.documentElement.classList].filter(c => /^tt\\d+$/.test(c)),
+                ss: sessionStorage.getItem('cb_tet_try'),
+                bar: !!document.getElementById('tet-trybar'),
+                petal: !!document.getElementById('tet-petalfall'),
+                fx: document.querySelectorAll('[data-tet-fx]').length
+            })""")
+            bad_req = [u for u in s.tet_reqs if f"/tet/{bad_q}." in u]
+            if ist["cls"] or ist["ss"] is not None or ist["bar"] or ist["petal"] or ist["fx"] or bad_req or s.tet_reqs:
+                bad_inv.append((bad_q, ist, s.tet_reqs))
+            s.close()
+        ck("?tet_try=t12 / petals / t02 → không class ttNN, không gọi /tet/<mã>., sessionStorage.cb_tet_try bị gỡ",
+           not bad_inv, bad_inv)
+
+        s = Site(br, html, vp=(1440, 900), settings={"tet_on": True, "tet_theme": "t12"}, wait=1400)
+        s.js("() => tetCelebrate('buy')")
+        s.page.wait_for_timeout(200)
+        stale_st = s.js("""() => ({
+            live: tetLive(),
+            cls: [...document.documentElement.classList].filter(c => /^tt\\d+$/.test(c)),
+            petal: !!document.getElementById('tet-petalfall'),
+            fx: document.querySelectorAll('[data-tet-fx]').length,
+            cel: !!document.getElementById('tet-cel-banner')
+        })""")
+        ck("SITE = {tet_on: true, tet_theme: 't12'} → tetLive() === null, không trang trí / pháo hoa / thiệp, 0 gọi /tet/",
+           stale_st["live"] is None and not stale_st["cls"] and not stale_st["petal"]
+           and stale_st["fx"] == 0 and not stale_st["cel"] and len(s.tet_reqs) == 0, (stale_st, s.tet_reqs))
         s.close()
-        s = Site(br, html, vp=(1440, 900), path="/?tet_try=t12&petals=0", lite=True, wait=1600, extra_init_js=RAF_WRAP_JS)
+
+        s = Site(br, html, vp=(1440, 900), path="/?tet_try=t03&petals=0", lite=True, wait=1600, extra_init_js=RAF_WRAP_JS)
         l_st = s.js("""() => {
-            const el = document.querySelector('.tt12-hny');
-            const tEl = document.querySelector('.tt12-hny-t');
-            const yEl = document.querySelector('.tt12-hny-y');
+            const el = document.querySelector('.tt03-hny');
+            const tEl = document.querySelector('.tt03-hny-t');
+            const yEl = document.querySelector('.tt03-hny-y');
             if (!el || !tEl || !yEl) return { found: false };
             const cs = getComputedStyle(el), tcs = getComputedStyle(tEl), ycs = getComputedStyle(yEl);
             const r = el.getBoundingClientRect(), yr = yEl.getBoundingClientRect();
@@ -446,10 +526,10 @@ def main():
                 yAnim: ycs.animationName,
                 yPlay: ycs.animationPlayState,
                 ttRaf: window.__TT_RAF,
-                hasCv: !!document.querySelector('.tt12-layer > canvas.tt12-fx')
+                hasCv: !!document.querySelector('.tt03-layer > canvas.tt03-fx')
             };
         }""")
-        ck("html.lite / html.tet-calm (t12): chữ và số 2027 hiện (opacity > 0), animation none/paused, canvas 0 rAF",
+        ck("html.lite / html.tet-calm (t03): chữ và số 2027 hiện (opacity > 0), animation none/paused, canvas 0 rAF",
            l_st.get("found") and l_st.get("vis") and l_st.get("calm")
            and (l_st.get("anim") == "none" or l_st.get("play") == "paused")
            and (l_st.get("yAnim") == "none" or l_st.get("yPlay") == "paused")
@@ -481,23 +561,147 @@ def main():
         ck("điện thoại + lite: canvas ở lại trong lớp (sau logo, khung tĩnh không che logo), 0 rAF", not m3["top"] and m3["inLayer"] == 1 and m3["calm"] and m3["ttRaf"] == 0, m3)
         s.close()
 
-        print("10. Cỡ màn lỡ cỡ (laptop 1024×768 · điện thoại 320×640): số 2027 không chạm logo, cờ không bị logo che, không đè chữ")
+        print("10. Cỡ màn lỡ cỡ (laptop 1024×768 · điện thoại 320×640): số 2027 không chạm logo, cờ (t01) không bị logo che, không đè chữ")
         mid_js = """(cls) => {
             const q = s => document.querySelector(s), R = e => e.getBoundingClientRect();
             const hit = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
             const hny = R(q('.' + cls + '-hny')), logo = R(q('.m3h-logo .cbl-in')), cl = q('.' + cls + '-flag-cloth'), cr = cl ? R(cl) : null;
-            return { gap: Math.round(logo.top - hny.bottom), flagLogo: cr ? hit(cr, logo) : false, flagText: cr ? hit(cr, hny) : false,
+            return { gap: Math.round(logo.top - hny.bottom), hasFlag: !!cr, flagLogo: cr ? hit(cr, logo) : false, flagText: cr ? hit(cr, hny) : false,
                      ratio: cr ? +(cr.width / cr.height).toFixed(2) : 0, ov: document.documentElement.scrollWidth > window.innerWidth };
         }"""
         bad_mid = []
-        for k in ("t01", "t04"):
+        for k in THEMES:
             for vp in ((1024, 768), (320, 640)):
                 s = Site(br, html, vp=vp, path=f"/?tet_try={k}&petals=0", wait=1500)
                 m = s.js(mid_js, "t" + k)
-                if m["gap"] < 2 or m["flagLogo"] or m["flagText"] or abs(m["ratio"] - 1.5) > 0.12 or m["ov"] or s.errors:
+                flag_err = (k in FLAG_THEMES) and (not m["hasFlag"] or m["flagLogo"] or m["flagText"] or abs(m["ratio"] - 1.5) > 0.12)
+                if m["gap"] < 2 or flag_err or m["ov"] or s.errors:
                     bad_mid.append((k, vp, m, s.errors[:1]))
                 s.close()
-        ck("t01 + t04 ở 1024×768 và 320×640: chữ cách logo ≥ 2 px, cờ 3:2 không bị logo che, không đè chữ, không tràn ngang", not bad_mid, bad_mid)
+        ck("t01 + t03 ở 1024×768 và 320×640: chữ cách logo ≥ 2 px, cờ 3:2 (t01) không bị logo che, không đè chữ, không tràn ngang", not bad_mid, bad_mid)
+
+        print("11. Câu chúc T03 bỏ Đinh Mùi · T01 đủ 2 câu Đinh Mùi · reduced_motion='reduce' cả T01 và T03 vẫn chạy pháo hoa + hoa rơi")
+        s = Site(br, html, path="/?tet_try=t03&petals=0", wait=1400)
+        w_t03 = s.js("() => { const out = []; for (let i = 0; i < 60; i++) out.push(tetPickWish()); return out; }")
+        ck("T03 (Tết Dương lịch): gọi tetPickWish() 60 lần không lần nào có chữ « Đinh Mùi »",
+           len(w_t03) == 60 and all("Đinh Mùi" not in w for w in w_t03), [w for w in w_t03 if "Đinh Mùi" in w])
+        s.close()
+        s = Site(br, html, path="/?tet_try=t01&petals=0", wait=1400)
+        w_t01 = s.js("() => { const out = []; for (let i = 0; i < 20; i++) out.push(tetPickWish()); return out; }")
+        dm_t01 = sorted(set(w for w in w_t01 if "Đinh Mùi" in w))
+        ck("T01 (Tết Âm lịch): gọi tetPickWish() 20 lần liên tiếp ra đủ cả 2 câu « Đinh Mùi »",
+           len(w_t01) == 20 and len(dm_t01) == 2, dm_t01)
+        s.close()
+
+        bad_rm = []
+        for k in THEMES:
+            s = Site(br, html, path=f"/?tet_try={k}&petals=1", reduced_motion=True, wait=1800, extra_init_js=RAF_WRAP_JS)
+            rm = s.js("""() => ({
+                petal: !!document.getElementById('tet-petalfall'),
+                amb: document.querySelectorAll('[data-tet-fx="ambient"]').length,
+                page: document.querySelectorAll('[data-tet-fx="page"]').length,
+                ttRaf: window.__TT_RAF
+            })""")
+            if not (rm["petal"] and rm["amb"] == 1 and rm["page"] == 1 and rm["ttRaf"] > 0 and not s.errors):
+                bad_rm.append((k, rm, s.errors[:2]))
+            s.close()
+        ck("reduced_motion='reduce': cả T01 và T03 vẫn chạy pháo hoa + hoa rơi", not bad_rm, bad_rm)
+
+        print("12. Cảnh Hồ Gươm mới của T03 (#31): tĩnh t03.js · 5 cỡ màn · tắt xem thử · html.lite")
+        t03_js_txt = open(os.path.join(TET_DIR, "t03.js"), encoding="utf-8").read()
+        lake_m = re.search(r"""layer\.appendChild\(el\('div',P\+'-lake',"([^\r\n]*)"\)\);""", t03_js_txt)
+        lake_svg = lake_m.group(1) if lake_m else ""
+        tt03g_ids = re.findall(r"""\bid\s*=\s*['"](tt03g-[^'"]+)['"]""", t03_js_txt)
+        ck("t03.js (cảnh hồ) có 'xMidYMax meet', không còn 'slice', đủ 11 id bắt đầu bằng 'tt03g-' và không trùng",
+           bool(lake_svg) and "xMidYMax meet" in lake_svg and "slice" not in lake_svg
+           and "xMidYMax slice" not in t03_js_txt
+           and len(tt03g_ids) == 11 and len(set(tt03g_ids)) == 11,
+           {"found": bool(lake_svg), "has_meet": "xMidYMax meet" in lake_svg,
+            "has_slice_svg": "slice" in lake_svg, "ids": tt03g_ids})
+
+        lake_vp_js = """(arg) => {
+            const isMob = !!arg.isMob;
+            const win = document.querySelector('.m3h-win');
+            const logo = document.querySelector('.m3h-logo .cbl-in');
+            const svgD = document.querySelector('.tt03-lake svg.tt03g-d');
+            const svgM = document.querySelector('.tt03-lake svg.tt03g-m');
+            if (!win || !logo || !svgD || !svgM) return { ok: false, missing: { win: !!win, logo: !!logo, svgD: !!svgD, svgM: !!svgM } };
+            const isVis = (el) => {
+                const cs = getComputedStyle(el);
+                const r = el.getBoundingClientRect();
+                return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0 && r.width > 0 && r.height > 0;
+            };
+            const visD = isVis(svgD), visM = isVis(svgM);
+            const modeOk = isMob ? (visM && !visD) : (visD && !visM);
+            const active = isMob ? svgM : svgD;
+            const wr = win.getBoundingClientRect();
+            const lr = logo.getBoundingClientRect();
+            const parts = {};
+            let boxOk = true;
+            for (const key of ['thap', 'cau', 'ngoc']) {
+                const u = active.querySelector('use[href="#tt03g-' + key + '"]');
+                if (!u) { parts[key] = null; boxOk = false; continue; }
+                const r = u.getBoundingClientRect();
+                const inBox = r.width > 0 && r.height > 0
+                    && r.top >= wr.top - 2 && r.left >= wr.left - 2
+                    && r.right <= wr.right + 2 && r.bottom <= wr.bottom + 12;
+                if (!inBox) boxOk = false;
+                parts[key] = {
+                    l: +r.left.toFixed(1), t: +r.top.toFixed(1), r: +r.right.toFixed(1), b: +r.bottom.toFixed(1),
+                    w: +r.width.toFixed(1), h: +r.height.toFixed(1), inBox
+                };
+            }
+            const th = parts.thap;
+            const thapClearLogo = !!th && (th.t >= lr.bottom - 2 || th.r <= lr.left + 2 || th.l >= lr.right - 2);
+            const minThapH = isMob ? 22 : 40;
+            const thapHeightOk = !!th && th.h >= minThapH;
+            return {
+                ok: modeOk && boxOk && thapClearLogo && thapHeightOk,
+                visD, visM, modeOk, boxOk, thapClearLogo, thapHeightOk,
+                win: { l: +wr.left.toFixed(1), t: +wr.top.toFixed(1), r: +wr.right.toFixed(1), b: +wr.bottom.toFixed(1), w: +wr.width.toFixed(1), h: +wr.height.toFixed(1) },
+                logo: { l: +lr.left.toFixed(1), t: +lr.top.toFixed(1), r: +lr.right.toFixed(1), b: +lr.bottom.toFixed(1) },
+                parts
+            };
+        }"""
+        bad_lake_vp = []
+        for vp in ((1920, 1080), (1440, 900), (1024, 768), (390, 844), (320, 640)):
+            s = Site(br, html, vp=vp, path="/?tet_try=t03&petals=0", wait=1600)
+            res = s.js(lake_vp_js, {"isMob": vp[0] < 430})
+            if not res.get("ok") or s.errors:
+                bad_lake_vp.append((vp, res, s.errors[:2]))
+            s.close()
+        ck("T03 cảnh Hồ Gươm ở 5 cỡ màn (1920×1080, 1440×900, 1024×768, 390×844, 320×640): đúng bản -d/-m, thap/cau/ngoc gọn trong khung, đỉnh Tháp Rùa không bị logo che, chiều cao đạt",
+           not bad_lake_vp, bad_lake_vp)
+
+        s = Site(br, html, vp=(1440, 900), path="/?tet_try=t03&petals=0", wait=1600)
+        lk_on = s.js('''() => ({ lake: document.querySelectorAll('.tt03-lake').length, ids: document.querySelectorAll('[id^="tt03g-"]').length })''')
+        s.page.click("#tet-trybar button")
+        s.page.wait_for_timeout(500)
+        lk_off = s.js('''() => ({ lake: document.querySelectorAll('.tt03-lake').length, ids: document.querySelectorAll('[id^="tt03g-"]').length })''')
+        ck("T03 tắt xem thử → gỡ sạch .tt03-lake và mọi phần tử [id^='tt03g-']",
+           lk_on["lake"] == 1 and lk_on["ids"] == 11 and lk_off["lake"] == 0 and lk_off["ids"] == 0, (lk_on, lk_off))
+        s.close()
+
+        s = Site(br, html, vp=(1440, 900), path="/?tet_try=t03&petals=0", lite=True, wait=1600)
+        lk_lite = s.js("""() => {
+            const lk = document.querySelector('.tt03-lake');
+            const sd = document.querySelector('.tt03-lake svg.tt03g-d');
+            if (!lk || !sd) return { found: false };
+            const cs = getComputedStyle(lk), scs = getComputedStyle(sd);
+            const r = lk.getBoundingClientRect();
+            return {
+                found: true,
+                lite: document.documentElement.classList.contains('lite'),
+                op: parseFloat(cs.opacity),
+                disp: cs.display,
+                svgDisp: scs.display,
+                h: +r.height.toFixed(1)
+            };
+        }""")
+        ck("T03 chế độ html.lite: cảnh Hồ Gươm vẫn hiện (opacity = 1)",
+           lk_lite.get("found") and lk_lite.get("lite") and lk_lite.get("op") == 1
+           and lk_lite.get("disp") != "none" and lk_lite.get("svgDisp") != "none" and lk_lite.get("h", 0) > 0, lk_lite)
+        s.close()
 
         br.close()
     print(f"\n{OK}/{OK + FAIL} đạt")
