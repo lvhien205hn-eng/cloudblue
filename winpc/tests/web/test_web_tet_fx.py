@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Kiểm thử bộ máy pháo hoa dùng chung tet/fx.js + thiệp chúc Tết 2027 + lời chào đầu phiên (#13).
+"""Kiểm thử bộ máy pháo hoa dùng chung tet/fx.js + thiệp chúc Tết 2027 + lời chào đầu phiên (#13 #28).
+   Chỉ còn 2 mẫu (t01 = Tết Âm lịch, t03 = Tết Dương lịch), TET_VER = "6".
    Playwright + Supabase giả (mượn test_web_bluereal); không gọi ra ngoài.
    python winpc/tests/web/test_web_tet_fx.py [blueroblox-site/index.html]"""
 import json
@@ -20,8 +21,7 @@ TET_DIR = os.path.join(SITE_DIR, "tet")
 ORIGIN = R.ORIGIN
 OK = FAIL = 0
 
-DAY_THEMES = {"t08", "t10", "t13", "t14", "t15", "t18", "t21", "t22", "t23", "t24"}
-NIGHT_ONLY_STYLES = {"peony", "chrys", "willow", "ring", "heart", "palm", "crossette"}
+THEMES = ("t01", "t03")
 
 RAF_FX_WRAP_JS = """(() => {
   const _origRaf = window.requestAnimationFrame.bind(window);
@@ -135,11 +135,17 @@ def main():
     html = open(HTML, encoding="utf-8").read()
     chrome = find_chrome()
 
-    print("0. Kiểm tĩnh: tệp tet/fx.js tồn tại, TET_VER = '5', nhãn admin #tet-fx đã cập nhật")
+    print("0. Kiểm tĩnh: tệp tet/fx.js tồn tại, TET_VER = '6', nhãn admin #tet-fx đã cập nhật, không prefers-reduced-motion")
     fx_path = os.path.join(TET_DIR, "fx.js")
     ck("Tệp blueroblox-site/tet/fx.js tồn tại", os.path.isfile(fx_path), fx_path)
-    ck("index.html đặt TET_VER = \"5\"", 'TET_VER = "5"' in html)
+    ck("index.html đặt TET_VER = \"6\"", 'TET_VER = "6"' in html)
     ck("Nhãn admin #tet-fx khớp nghĩa mới (Pháo hoa & thiệp chúc Tết)", "Pháo hoa &amp; thiệp chúc Tết" in html)
+    fx_txt = open(fx_path, encoding="utf-8").read()
+    tet_js_s = html.find("/* ---------- 🧧 Giao diện Tết 2027 (TET-V1)")
+    tet_js_e = html.find('SUB_HOOK["site:tet"]', tet_js_s)
+    tet_js_blk = html[tet_js_s:tet_js_e + 40] if tet_js_s >= 0 and tet_js_e >= 0 else ""
+    ck("fx.js và khối Tết trong index.html không chứa prefers-reduced-motion",
+       "prefers-reduced-motion" not in fx_txt and "prefers-reduced-motion" not in tet_js_blk)
 
     with sync_playwright() as pw:
         br = pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
@@ -156,26 +162,20 @@ def main():
            (s.tet_reqs, st, s.errors))
         s.close()
 
-        print("2. Tết BẬT (t05) → tải fx.js 1 lần kèm ?v=5, bảng 26 mẫu & ≥10 kiểu, chế độ trang trí chạy, lời chào đầu phiên 1 lần/phiên")
+        print("2. Tết BẬT (t01) → tải fx.js 1 lần kèm ?v=6, bảng 2 mẫu & ≥10 kiểu, chế độ trang trí chạy, lời chào đầu phiên 1 lần/phiên")
         # 23/12f: lời chào đợi trang yên ≈ 2 giây (không đè lên hộp Nội quy / tin app) → chờ 3,6 giây rồi mới đọc
-        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t05"}, wait=3600, extra_init_js=RAF_FX_WRAP_JS)
+        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t01"}, wait=3600, extra_init_js=RAF_FX_WRAP_JS)
         st = s.js("""() => {
-            const amb = document.querySelector('.m3h-win canvas.tt05-amb[data-tet-fx="ambient"]');
+            const amb = document.querySelector('.m3h-win canvas.tt01-amb[data-tet-fx="ambient"]');
             const greet = document.getElementById('tet-greet-banner');
             const styles = window.TetFx ? window.TetFx.STYLES : [];
             const themes = window.TetFx ? window.TetFx.THEMES : {};
-            const dayBad = [];
-            const dayKeys = ['t08','t10','t13','t14','t15','t18','t21','t22','t23','t24'];
-            const nightOnly = ['peony','chrys','willow','ring','heart','palm','crossette'];
-            dayKeys.forEach(k => {
-              const cfg = themes[k];
-              if (!cfg || cfg.styles.some(x => nightOnly.includes(x))) dayBad.push([k, cfg]);
-            });
+            const themeKeys = Object.keys(themes).sort();
             return {
               hasFx: !!window.TetFx,
               styles,
-              themeCount: Object.keys(themes).length,
-              dayBad,
+              themeCount: themeKeys.length,
+              themeKeys,
               ambOk: !!amb && amb.getAttribute('aria-hidden') === 'true' && getComputedStyle(amb).pointerEvents === 'none',
               fxRaf: window.__FX_RAF,
               greetTxt: greet ? greet.innerText : '',
@@ -183,14 +183,25 @@ def main():
             };
         }""")
         fx_urls = [u for u in s.tet_full_urls if "/tet/fx.js" in u]
-        ck("fx.js chỉ tải 1 lần kèm ?v=5", len(fx_urls) == 1 and "?v=5" in fx_urls[0], fx_urls)
-        ck("TetFx có ≥ 10 kiểu (8 kiểu pháo hoa + firecracker + confetti) và đủ 26 mẫu, mẫu ban ngày không bắn pháo hoa đêm",
+        code_urls = [u for u in s.tet_full_urls if "/tet/img/" not in u]
+        ck("fx.js chỉ tải 1 lần và mọi yêu cầu /tet/ (css/js/fx.js) đều mang ?v=6",
+           len(fx_urls) == 1 and bool(code_urls) and all("?v=6" in u for u in code_urls), code_urls)
+        ck("TetFx có ≥ 10 kiểu (8 kiểu pháo hoa + firecracker + confetti) và đúng 2 mẫu [t01, t03]",
            st["hasFx"] and len(st["styles"]) >= 10 and "firecracker" in st["styles"] and "confetti" in st["styles"]
            and "crossette" in st["styles"] and "heart" in st["styles"] and "palm" in st["styles"] and "strobe" in st["styles"]
-           and st["themeCount"] == 26 and not st["dayBad"], st)
-        ck("Chế độ trang trí chạy trong .m3h-win (class tt05-amb, rAF > 0)", st["ambOk"] and st["fxRaf"] > 0, st)
+           and st["themeCount"] == 2 and st["themeKeys"] == ["t01", "t03"], st)
+        ck("Chế độ trang trí chạy trong .m3h-win (class tt01-amb, rAF > 0)", st["ambOk"] and st["fxRaf"] > 0, st)
         ck("Lời chào đầu phiên hiện đúng câu « Chúc mừng năm mới 2027 · An khang thịnh vượng »",
            "Chúc mừng năm mới 2027" in st["greetTxt"] and "An khang thịnh vượng" in st["greetTxt"] and st["greetedFlag"] == "1", st)
+
+        # Lái trực tiếp firecracker + confetti qua TetFx.playShow (dù bảng THEMES chỉ còn t01/t03)
+        direct_ok = s.js("""() => {
+            const ok = window.TetFx.playShow({ durationMs: 2200, id: 'tet-direct-cv', styles: ['firecracker', 'confetti'], firecracker: true, confetti: true });
+            const cv = document.getElementById('tet-direct-cv');
+            window.TetFx.stopShow();
+            return ok && !!cv;
+        }""")
+        ck("Lái trực tiếp TetFx.playShow với styles=['firecracker','confetti'] hoạt động bình thường", direct_ok and not s.errors, (direct_ok, s.errors))
 
         # Reload in same session -> greeting MUST NOT appear a second time
         s.page.reload(wait_until="load")
@@ -200,7 +211,7 @@ def main():
         s.close()
 
         print("2b. Khách mới gặp hộp Nội quy → lời chào + pháo hoa KHÔNG đè lên hộp; đồng ý xong mới chào")
-        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t05", "rules_on": True, "rules_body": "Nội quy thử", "notice_ver": 7}, wait=4200)
+        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t01", "rules_on": True, "rules_body": "Nội quy thử", "notice_ver": 7}, wait=4200)
         w1 = s.js("""() => ({
             dlg: !document.getElementById('noticedlg').hidden,
             greet: !!document.getElementById('tet-greet-banner'),
@@ -281,8 +292,8 @@ def main():
            "Chúc mừng năm mới 2027" in t1["txt"] and "Nạp thành công +250.000đ" in t1["txt"] and t1["cv"], t1)
         s.close()
 
-        print("5. html.lite → không canvas động, 0 rAF, thiệp chúc hiện tĩnh · máy tắt hoạt ảnh Windows (prefers-reduced-motion) → pháo hoa VẪN chạy")
-        s = FxSite(br, html, path="/?tet_try=t05&petals=0", lite=True, wait=1400, extra_init_js=RAF_FX_WRAP_JS)
+        print("5. html.lite → không canvas động, 0 rAF, thiệp chúc hiện tĩnh · máy tắt hoạt ảnh Windows (prefers-reduced-motion) → T01 & T03 pháo hoa + hoa rơi VẪN chạy")
+        s = FxSite(br, html, path="/?tet_try=t01&petals=0", lite=True, wait=1400, extra_init_js=RAF_FX_WRAP_JS)
         s.js("() => tetCelebrate('buy')")
         s.page.wait_for_timeout(300)
         l1 = s.js("""() => ({
@@ -296,31 +307,36 @@ def main():
            l1["amb"] == 0 and not l1["celCv"] and l1["bn"] and l1["anim"] == "none" and l1["fxRaf"] == 0, l1)
         s.close()
 
-        s = FxSite(br, html, path="/?tet_try=t05&petals=0", reduced_motion=True, wait=1400, extra_init_js=RAF_FX_WRAP_JS)
-        s.js("() => tetCelebrate('buy')")
-        s.page.wait_for_timeout(300)
-        r1 = s.js("""() => ({
-            amb: document.querySelectorAll('[data-tet-fx="ambient"]').length,
-            celCv: !!document.getElementById('tet-cel-cv'),
-            bn: !!document.getElementById('tet-cel-banner'),
-            fxRaf: window.__FX_RAF
-        })""")
+        rm_bad = []
+        for k in THEMES:
+            s = FxSite(br, html, path=f"/?tet_try={k}&petals=1", reduced_motion=True, wait=1400, extra_init_js=RAF_FX_WRAP_JS)
+            s.js("() => tetCelebrate('buy')")
+            s.page.wait_for_timeout(300)
+            r1 = s.js("""() => ({
+                amb: document.querySelectorAll('[data-tet-fx="ambient"]').length,
+                petal: !!document.getElementById('tet-petalfall'),
+                celCv: !!document.getElementById('tet-cel-cv'),
+                bn: !!document.getElementById('tet-cel-banner'),
+                fxRaf: window.__FX_RAF
+            })""")
+            if not (r1["amb"] == 1 and r1["petal"] and r1["celCv"] and r1["bn"] and r1["fxRaf"] > 0):
+                rm_bad.append((k, r1))
+            s.close()
         # 23/12k (#16): máy chủ shop tắt « hoạt ảnh Windows » → Chrome báo reduce → trước đây KHÔNG có pháo hoa nào.
-        ck("prefers-reduced-motion: pháo hoa trang trí + pháo hoa mừng VẪN chạy, thiệp chúc hiện",
-           r1["amb"] == 1 and r1["celCv"] and r1["bn"] and r1["fxRaf"] > 0, r1)
-        s.close()
+        ck("prefers-reduced-motion (cả T01 và T03): pháo hoa trang trí + pháo hoa mừng + hoa rơi VẪN chạy, thiệp chúc hiện",
+           not rm_bad, rm_bad)
 
-        print("6. Đổi mẫu và tắt Tết → canvas bị gỡ sạch, 0 requestAnimationFrame chạy mồ côi")
-        s = FxSite(br, html, path="/?tet_try=t05&petals=0", wait=1400, extra_init_js=RAF_FX_WRAP_JS)
-        # Switch theme t05 -> t14
-        s.js("() => { TET.preview = 't14'; tetApply(); }")
+        print("6. Đổi mẫu (t01 → t03) và tắt Tết → canvas bị gỡ sạch, 0 requestAnimationFrame chạy mồ côi")
+        s = FxSite(br, html, path="/?tet_try=t01&petals=0", wait=1400, extra_init_js=RAF_FX_WRAP_JS)
+        # Switch theme t01 -> t03
+        s.js("() => { TET.preview = 't03'; tetApply(); }")
         s.page.wait_for_timeout(1200)
         sw = s.js("""() => ({
-            oldAmb: document.querySelectorAll('canvas.tt05-amb').length,
-            newAmb: document.querySelectorAll('canvas.tt14-amb').length,
+            oldAmb: document.querySelectorAll('canvas.tt01-amb').length,
+            newAmb: document.querySelectorAll('canvas.tt03-amb').length,
             totalAmb: document.querySelectorAll('[data-tet-fx="ambient"]').length
         })""")
-        ck("Đổi mẫu t05 → t14: gỡ canvas cũ, chỉ còn đúng 1 canvas trang trí mới (tt14-amb)",
+        ck("Đổi mẫu t01 → t03: gỡ canvas cũ, chỉ còn đúng 1 canvas trang trí mới (tt03-amb)",
            sw["oldAmb"] == 0 and sw["newAmb"] == 1 and sw["totalAmb"] == 1, sw)
 
         # Turn off preview
@@ -339,7 +355,7 @@ def main():
         s.close()
 
         print("7. Bản tiếng Anh (br_lang='en') → thiệp chúc + lời chào + câu chúc tiếng Anh")
-        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t05"}, lang="en", wait=3600)
+        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t01"}, lang="en", wait=3600)
         greet_en = s.js("() => (document.getElementById('tet-greet-banner') || {}).innerText || ''")
         s.js("() => tetCelebrate('buy')")
         s.page.wait_for_timeout(220)
@@ -359,7 +375,7 @@ def main():
         s.close()
 
         print("8. SITE.tet_fx = false → không pháo hoa trang trí, không lời chào, không thiệp chúc")
-        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t05", "tet_fx": False}, wait=3400, extra_init_js=RAF_FX_WRAP_JS)
+        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t01", "tet_fx": False}, wait=3400, extra_init_js=RAF_FX_WRAP_JS)
         s.js("() => { tetCelebrate('buy'); tetCelebrate('topup', 100000); }")
         s.page.wait_for_timeout(250)
         fx_off = s.js("""() => ({
@@ -374,7 +390,7 @@ def main():
         s.close()
 
         print("9. fx.js tải lỗi (500) → im lặng, không lỗi trang, tetCelebrate rơi về cách hiện cũ")
-        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t05"}, fail_fx=True, wait=1400)
+        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t01"}, fail_fx=True, wait=1400)
         s.js("() => tetCelebrate('buy')")
         s.page.wait_for_timeout(250)
         fb = s.js("() => ({ hasFx: !!window.TetFx, bn: !!document.getElementById('tet-cel-banner'), cv: !!document.getElementById('tet-cel-cv') })")
@@ -525,9 +541,9 @@ def main():
            c_lite["cv"] == 0 and c_lite["raf"] == 0 and c_nofx == 0 and c_adm == 0 and c_off == (0, 0),
            (c_lite, c_nofx, c_adm, c_off))
 
-        # 10.7 Switch theme t05 -> t14 & turn off preview
-        s = FxSite(br, html, path="/?tet_try=t05&petals=0", wait=1400, extra_init_js=RAF_FX_WRAP_JS)
-        s.js("() => { TET.preview = 't14'; tetApply(); }")
+        # 10.7 Switch theme t01 -> t03 & turn off preview
+        s = FxSite(br, html, path="/?tet_try=t01&petals=0", wait=1400, extra_init_js=RAF_FX_WRAP_JS)
+        s.js("() => { TET.preview = 't03'; tetApply(); }")
         s.page.wait_for_timeout(1200)
         sw_cnt = s.js("() => document.querySelectorAll('canvas#tet-page-cv[data-tet-fx=\"page\"]').length")
         s.page.click("#tet-trybar button")
@@ -535,7 +551,7 @@ def main():
         s.js("() => { window.__FX_RAF = 0; }")
         s.page.wait_for_timeout(1200)
         sw_off = s.js("() => ({ cv: document.querySelectorAll('[data-tet-fx=\"page\"]').length, act: window.TetFx ? window.TetFx.activeCount() : -1, raf: window.__FX_RAF })")
-        ck("10.7 Đổi mẫu t05→t14 còn đúng 1 canvas trang; tắt xem thử → gỡ sạch, activeCount===0, __FX_RAF không tăng",
+        ck("10.7 Đổi mẫu t01→t03 còn đúng 1 canvas trang; tắt xem thử → gỡ sạch, activeCount===0, __FX_RAF không tăng",
            sw_cnt == 1 and sw_off["cv"] == 0 and sw_off["act"] == 0 and sw_off["raf"] == 0, (sw_cnt, sw_off))
         p10_errors += s.errors
         s.close()
@@ -561,24 +577,33 @@ def main():
         p10_errors += s.errors
         s.close()
 
-        # 10.9 reduced_motion="reduce"
-        s = FxSite(br, html, path="/?tet_try=t03", reduced_motion=True, wait=1600)
-        rm_cv = s.js("() => document.querySelectorAll('canvas#tet-page-cv[data-tet-fx=\"page\"]').length")
-        rm_n1 = s.js("() => window.TetFx.pageInfo().n")
-        s.page.wait_for_timeout(1500)
-        rm_n2 = s.js("() => window.TetFx.pageInfo().n")
-        ck("10.9 reduced_motion='reduce' → canvas trang VẪN có và n tăng",
-           rm_cv == 1 and rm_n1 >= 1 and rm_n2 > rm_n1, (rm_cv, rm_n1, rm_n2))
-        p10_errors += s.errors
-        s.close()
+        # 10.9 reduced_motion="reduce" (both t01 and t03)
+        rm_page_bad = []
+        for k in THEMES:
+            s = FxSite(br, html, path=f"/?tet_try={k}&petals=1", reduced_motion=True, wait=1600)
+            rm_cv = s.js("() => document.querySelectorAll('canvas#tet-page-cv[data-tet-fx=\"page\"]').length")
+            rm_pt = s.js("() => !!document.getElementById('tet-petalfall')")
+            rm_n1 = s.js("() => window.TetFx.pageInfo().n")
+            s.page.wait_for_timeout(1500)
+            rm_n2 = s.js("() => window.TetFx.pageInfo().n")
+            if not (rm_cv == 1 and rm_pt and rm_n1 >= 1 and rm_n2 > rm_n1):
+                rm_page_bad.append((k, rm_cv, rm_pt, rm_n1, rm_n2))
+            p10_errors += s.errors
+            s.close()
+        ck("10.9 reduced_motion='reduce' (T01 & T03) → canvas trang + hoa rơi VẪN chạy và n tăng",
+           not rm_page_bad, rm_page_bad)
 
-        # 10.10 petals theme
-        s = FxSite(br, html, path="/?tet_try=petals", wait=1400)
-        pt_st = s.js("() => ({ pageCv: document.querySelectorAll('canvas#tet-page-cv[data-tet-fx=\"page\"]').length, petal: !!document.getElementById('tet-petalfall') })")
-        ck("10.10 Mẫu petals (/?tet_try=petals) → có cả canvas trang lẫn #tet-petalfall",
-           pt_st["pageCv"] == 1 and pt_st["petal"], pt_st)
-        p10_errors += s.errors
-        s.close()
+        # 10.10 Deleted/removed preview keys (petals, t12, t02) -> blocked, no page canvas, no /tet/ requests
+        inv_page_bad = []
+        for bad_q in ("petals", "t12", "t02"):
+            s = FxSite(br, html, path=f"/?tet_try={bad_q}", wait=1200)
+            pt_st = s.js("() => ({ pageCv: document.querySelectorAll('[data-tet-fx=\"page\"]').length, petal: !!document.getElementById('tet-petalfall'), ss: sessionStorage.getItem('cb_tet_try') })")
+            if pt_st["pageCv"] != 0 or pt_st["petal"] or pt_st["ss"] is not None or s.tet_reqs:
+                inv_page_bad.append((bad_q, pt_st, s.tet_reqs))
+            p10_errors += s.errors
+            s.close()
+        ck("10.10 ?tet_try=petals / t12 / t02 → không canvas trang, không #tet-petalfall, 0 gọi /tet/, gỡ cb_tet_try",
+           not inv_page_bad, inv_page_bad)
 
         # 10.11 0 pageerror throughout section 10
         ck("10.11 Suốt mục 10: 0 pageerror", len(p10_errors) == 0, p10_errors)
