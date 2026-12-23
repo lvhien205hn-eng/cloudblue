@@ -305,14 +305,14 @@ def main():
         ck("Đã mở lì xì rồi → hiện thẳng kết quả cũ (−40% · TET40OLD8888), không cho bốc lại", o_st["envs"] == 0 and "−40%" in o_st["txt"] and "TET40OLD8888" in o_st["txt"], o_st)
         s.close()
 
-        print("6. 🎆 tetCelebrate('topup', 100000) hiện băng rôn + pháo hoa rồi tự gỡ sau 4 giây")
+        print("6. 🎆 tetCelebrate('topup', 100000) hiện thiệp chúc + pháo hoa rồi tự gỡ sau ~8 giây")
         s = Site(br, html, path="/?tet_try=t01&petals=1", wait=1800)
         s.js("() => { tetCelebrate('topup', 100000); }")
         s.page.wait_for_timeout(350)
         c1 = s.js("() => ({ bn: (document.getElementById('tet-cel-banner') || {}).innerText || '', cv: !!document.getElementById('tet-cel-cv') })")
-        s.page.wait_for_timeout(4100)
+        s.page.wait_for_timeout(8200)
         c2 = s.js("() => ({ bn: !!document.getElementById('tet-cel-banner'), cv: !!document.getElementById('tet-cel-cv') })")
-        ck("tetCelebrate('topup', 100000) hiện đúng băng rôn + canvas rồi tự gỡ", "Chúc mừng năm mới" in c1["bn"] and "100.000" in c1["bn"] and c1["cv"] and not c2["bn"] and not c2["cv"], (c1, c2))
+        ck("tetCelebrate('topup', 100000) hiện đúng thiệp chúc + canvas rồi tự gỡ", "Chúc mừng năm mới" in c1["bn"] and "100.000" in c1["bn"] and c1["cv"] and not c2["bn"] and not c2["cv"], (c1, c2))
         s.close()
 
         print("7. Cả 26 mẫu t01–t26 (1440×900 & 390×844): chữ 2027 to, cờ 3:2, pháo hoa 1 canvas, không giao header/lì xì/logo, không tràn ngang")
