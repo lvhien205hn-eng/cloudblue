@@ -157,7 +157,8 @@ def main():
         s.close()
 
         print("2. Tết BẬT (t05) → tải fx.js 1 lần kèm ?v=3, bảng 26 mẫu & ≥10 kiểu, chế độ trang trí chạy, lời chào đầu phiên 1 lần/phiên")
-        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t05"}, wait=1700, extra_init_js=RAF_FX_WRAP_JS)
+        # 23/12f: lời chào đợi trang yên ≈ 2 giây (không đè lên hộp Nội quy / tin app) → chờ 3,6 giây rồi mới đọc
+        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t05"}, wait=3600, extra_init_js=RAF_FX_WRAP_JS)
         st = s.js("""() => {
             const amb = document.querySelector('.m3h-win canvas.tt05-amb[data-tet-fx="ambient"]');
             const greet = document.getElementById('tet-greet-banner');
@@ -193,9 +194,32 @@ def main():
 
         # Reload in same session -> greeting MUST NOT appear a second time
         s.page.reload(wait_until="load")
-        s.page.wait_for_timeout(1200)
+        s.page.wait_for_timeout(3600)
         greet2 = s.js("() => !!document.getElementById('tet-greet-banner')")
         ck("Tải lại trang trong cùng phiên → lời chào đầu phiên không hiện lại", not greet2, greet2)
+        s.close()
+
+        print("2b. Khách mới gặp hộp Nội quy → lời chào + pháo hoa KHÔNG đè lên hộp; đồng ý xong mới chào")
+        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t05", "rules_on": True, "rules_body": "Nội quy thử", "notice_ver": 7}, wait=4200)
+        w1 = s.js("""() => ({
+            dlg: !document.getElementById('noticedlg').hidden,
+            greet: !!document.getElementById('tet-greet-banner'),
+            cv: !!document.getElementById('tet-greet-cv'),
+            flag: sessionStorage.getItem('cb_tet_greeted'),
+            amb: document.querySelectorAll('[data-tet-fx="ambient"]').length
+        })""")
+        ck("Hộp Nội quy đang mở: chưa có lời chào, chưa có pháo hoa chào, chưa ghi cb_tet_greeted (pháo hoa trang trí vẫn chạy)",
+           w1["dlg"] and not w1["greet"] and not w1["cv"] and w1["flag"] is None and w1["amb"] == 1, w1)
+        s.js("() => { const c = document.getElementById('nt-agree'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('nt-ok').click(); }")
+        s.page.wait_for_timeout(1000)
+        w2 = s.js("() => ({ dlg: !document.getElementById('noticedlg').hidden, greet: !!document.getElementById('tet-greet-banner') })")
+        s.page.wait_for_timeout(1900)
+        w3 = s.js("""() => ({
+            greet: (document.getElementById('tet-greet-banner') || {}).innerText || '',
+            flag: sessionStorage.getItem('cb_tet_greeted')
+        })""")
+        ck("Đồng ý xong: 1 giây đầu chưa chào (đợi trang yên), ≤ 3 giây sau thì lời chào hiện + ghi cb_tet_greeted",
+           not w2["dlg"] and not w2["greet"] and "Chúc mừng năm mới 2027" in w3["greet"] and w3["flag"] == "1" and not s.errors, (w2, w3, s.errors))
         s.close()
 
         print("3. tetCelebrate('buy') → thiệp chúc đầy đủ, câu chúc thuộc danh sách ≥16 câu, gọi 2 lần không trùng, đóng ngay khi bấm ✕ / chạm, tự đóng ~8s")
@@ -314,7 +338,7 @@ def main():
         s.close()
 
         print("7. Bản tiếng Anh (br_lang='en') → thiệp chúc + lời chào + câu chúc tiếng Anh")
-        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t05"}, lang="en", wait=1400)
+        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t05"}, lang="en", wait=3600)
         greet_en = s.js("() => (document.getElementById('tet-greet-banner') || {}).innerText || ''")
         s.js("() => tetCelebrate('buy')")
         s.page.wait_for_timeout(220)
@@ -334,7 +358,7 @@ def main():
         s.close()
 
         print("8. SITE.tet_fx = false → không pháo hoa trang trí, không lời chào, không thiệp chúc")
-        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t05", "tet_fx": False}, wait=1400, extra_init_js=RAF_FX_WRAP_JS)
+        s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t05", "tet_fx": False}, wait=3400, extra_init_js=RAF_FX_WRAP_JS)
         s.js("() => { tetCelebrate('buy'); tetCelebrate('topup', 100000); }")
         s.page.wait_for_timeout(250)
         fx_off = s.js("""() => ({

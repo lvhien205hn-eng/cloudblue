@@ -9045,7 +9045,15 @@ function petalSync() {
 }
 /* 🎆 Hiệu ứng Tết khi khách nạp tiền / mua hàng + lời chào đầu phiên (chỉ chạy khi Tết đang hiện & SITE.tet_fx !== false) */
 const TET_CEL = { raf: 0, timer: 0, armTimer: 0, cv: null, bn: null, onTap: null };
-const TET_GREET = { timer: 0, bn: null };
+const TET_GREET = { timer: 0, bn: null, wait: 0, tries: 0, calm: 0 };
+/* 23/12f — lời chào đầu phiên KHÔNG được đè lên hộp đang mở (Nội quy lần đầu vào web, tin app mới, đăng nhập…) hay tấm thiệp mua hàng:
+   trang phải yên 4 nhịp liền (≈ 2 giây — hộp Nội quy bật sau 0,7 s, hộp tin app sau ≤ 1,5 s) rồi mới chào. */
+function tetGreetBusy() {
+  if (!window.__siteLoaded || document.hidden || TET_CEL.bn) return true;
+  const ms = document.querySelectorAll(".modal:not([hidden])");
+  for (let i = 0; i < ms.length; i++) { if (getComputedStyle(ms[i]).display !== "none") return true; }
+  return false;
+}
 function tetGreetClear() {
   clearTimeout(TET_GREET.timer); TET_GREET.timer = 0;
   if (TET_GREET.bn) { TET_GREET.bn.remove(); TET_GREET.bn = null; }
@@ -9135,12 +9143,21 @@ function tetRunCanvasFx(withFireworks) {
   };
   TET_CEL.raf = requestAnimationFrame(tick);
 }
-function tetGreetOnce() {
+function tetGreetStop() { clearInterval(TET_GREET.wait); TET_GREET.wait = 0; }
+function tetGreetOnce() {                      /* gọi bao nhiêu lần cũng chỉ có 1 nhịp chờ */
+  if (TET_GREET.wait || TET_GREET.bn) return;
   if (ADMIN_PAGE || !tetWanted() || SITE.tet_fx === false) return;
-  try {
-    if (sessionStorage.getItem("cb_tet_greeted") === "1") return;
-    sessionStorage.setItem("cb_tet_greeted", "1");
-  } catch (e) {}
+  try { if (sessionStorage.getItem("cb_tet_greeted") === "1") return; } catch (e) {}
+  TET_GREET.tries = 0; TET_GREET.calm = 0;
+  TET_GREET.wait = setInterval(tetGreetTick, 500);
+}
+function tetGreetTick() {
+  let seen = false; try { seen = sessionStorage.getItem("cb_tet_greeted") === "1"; } catch (e) {}
+  if (seen || !tetWanted() || SITE.tet_fx === false || ++TET_GREET.tries > 600) { tetGreetStop(); return; }   /* chờ tối đa 5 phút */
+  if (tetGreetBusy()) { TET_GREET.calm = 0; return; }
+  if (++TET_GREET.calm < 4) return;
+  tetGreetStop();
+  try { sessionStorage.setItem("cb_tet_greeted", "1"); } catch (e) {}
   tetGreetClear();
   const bn = document.createElement("div");
   bn.id = "tet-greet-banner";
