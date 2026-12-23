@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122302 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -8855,6 +8855,318 @@ def cmd_gfxget(a):
     o = (memuc("getconfigex", "-i", IDX(p), "graphics_render_mode", timeout=30).stdout or "")
     m = re.search(r"Value:\s*(\d)", o)
     print("GFX=" + ("opengl" if m and m.group(1) == "0" else "directx" if m else "unknown"))
+# ---------------------------------------------------------------- 23/12c · #7: 🎲 ĐỔI THIẾT BỊ (chỉ máy ảo MuMu)
+# Khách hỏi « cloud phone có đổi được thông tin máy (HWID) không ». MuMu có sẵn mục đổi thiết bị: hãng / tên máy / mã model / IMEI / số ĐT
+# (lệnh setting, khoá phone_*) + Android ID / MAC Wi-Fi (lệnh simulation). Máy phải TẮT lúc ghi → đi đúng vòng tắt → ghi → bật của « đổi chế
+# độ hình » (cmd_render). CHỈ THÊM 2 lệnh devget / devset — không đổi lệnh nào đang có, không đụng phần phát hình / gia hạn.
+#   · Mã máy (ro.product.device / fingerprint) MuMu tự tra theo TÊN máy trong bảng của nó; ghi hãng + tên + mã model cùng lúc thì mã máy bị
+#     tính theo giá trị CŨ (đo 23/12 trên MuMu 6.8.20) → ghi từng khoá rồi ghi lại 1 khoá thêm lần nữa.
+#   · Thông tin GỐC của máy (lúc chưa đổi lần nào) cất trong phones.json (dev0, kèm lúc máy ảo được tạo) → « Về mặc định » ghi lại đúng số đó.
+#     Máy ảo được tạo lại (đổi Android / chuyển máy chủ) → dev0 cũ tự hết hiệu lực.
+#   · Ghi lỗi giữa chừng → ghi lại số cũ; kiểu gì cũng BẬT LẠI máy. Trước khi ghi kiểm lại ĐÚNG TÊN máy ở ô đó (không ghi nhầm máy khác).
+#   · MuMu bản cũ thiếu khoá nào thì mục đó không có trong "fields"; không có lệnh simulation → không có Android ID / MAC (không coi là lỗi).
+DEV_MODELS = (   # (id, hãng, tên máy, mã model, 1 = MuMu có cả mã máy thật — 32 mẫu đã đo từng dòng; 0 = mã máy giữ như máy mặc định)
+    ("samsung-galaxy-s25-ultra", "Samsung", "Galaxy S25 Ultra", "SM-S9380", 1),
+    ("samsung-galaxy-s24-ultra", "Samsung", "Galaxy S24 Ultra", "SM-S9280", 1),
+    ("samsung-galaxy-s24-plus-snapdragon", "Samsung", "Galaxy S24+ Snapdragon", "SM-S9260", 1),
+    ("samsung-galaxy-s24-plus-exynos", "Samsung", "Galaxy S24+ Exynos", "SM-S926B", 1),
+    ("samsung-galaxy-s24-snapdragon", "Samsung", "Galaxy S24 Snapdragon", "SM-S9210", 1),
+    ("samsung-galaxy-s23-ultra", "Samsung", "Galaxy S23 Ultra", "SM-S9180", 1), ("samsung-galaxy-s23-plus", "Samsung", "Galaxy S23+", "SM-S9160", 1),
+    ("samsung-galaxy-s23", "Samsung", "Galaxy S23", "SM-S9110", 1), ("samsung-galaxy-s22-ultra", "Samsung", "Galaxy S22 Ultra", "SM-S9080", 1),
+    ("samsung-galaxy-s22-ultra-5g-exynos", "Samsung", "Galaxy S22 Ultra 5G Exynos", "SM-S908B", 1),
+    ("samsung-galaxy-s22-5g", "Samsung", "Galaxy S22 5G", "SM-S901U1", 1),
+    ("samsung-galaxy-s21-ultra-5g", "Samsung", "Galaxy S21 Ultra 5G", "SM-G9980", 1),
+    ("samsung-galaxy-z-fold6", "Samsung", "Galaxy Z Fold6", "SM-F956B", 1), ("samsung-galaxy-z-fold5", "Samsung", "Galaxy Z Fold5", "SM-F946B", 1),
+    ("samsung-galaxy-z-fold4", "Samsung", "Galaxy Z Fold4", "SM-F936U", 1), ("samsung-galaxy-z-flip6", "Samsung", "Galaxy Z Flip6", "SM-F741N", 1),
+    ("samsung-galaxy-z-flip5", "Samsung", "Galaxy Z Flip5", "SM-F731B", 1), ("samsung-galaxy-z-flip4", "Samsung", "Galaxy Z Flip4", "SM-F721N", 1),
+    ("samsung-galaxy-a55", "Samsung", "Galaxy A55", "SM-A5560", 1), ("samsung-galaxy-a54", "Samsung", "Galaxy A54", "SM-A546E", 1),
+    ("samsung-galaxy-a53-5g", "Samsung", "Galaxy A53 5G", "SM-A536E", 1), ("samsung-galaxy-a52s-5g", "Samsung", "Galaxy A52s 5G", "SM-A528B", 1),
+    ("samsung-galaxy-a23", "Samsung", "Galaxy A23", "SM-A235F", 1), ("samsung-galaxy-a15-5g", "Samsung", "Galaxy A15 5G", "SM-A156E", 1),
+    ("samsung-galaxy-tab-s6-lite", "Samsung", "Galaxy Tab S6 Lite", "SM-P615N", 1), ("asus-rog-phone-9", "Asus", "ROG Phone 9", "ASUSAI2501B", 1),
+    ("asus-rog-phone-8-pro", "Asus", "ROG Phone 8 Pro", "ASUS_AI2401_D", 1), ("asus-rog-phone-8", "Asus", "ROG Phone 8", "ASUS_AI2401_C", 1),
+    ("asus-rog-phone-7", "Asus", "ROG Phone 7", "ASUS_AI2205_A", 1), ("asus-rog-phone-6-5g", "Asus", "ROG Phone 6 5G", "ASUS_AI2201_A", 1),
+    ("huawei-mate-x5", "Huawei", "Mate X5", "ALT-AL10", 1), ("tcl-alcatel-1", "Tcl", "Alcatel 1", "5033D", 1),
+    ("google-pixel-6", "Google", "Pixel 6", "Pixel 6", 0), ("google-pixel-6a", "Google", "Pixel 6a", "Pixel 6a", 0),
+    ("xiaomi-redmi-note-8-pro", "Xiaomi", "Redmi Note 8 Pro", "Redmi Note 8 Pro", 0),
+    ("xiaomi-redmi-note-9-pro", "Xiaomi", "Redmi Note 9 Pro", "Redmi Note 9 Pro", 0), ("redmi-k70-pro", "Redmi", "K70 Pro", "23117RK66C", 0),
+    ("redmi-k70", "Redmi", "K70", "23113RKC6C", 0), ("redmi-k50", "Redmi", "K50", "22021211RC", 0),
+    ("redmi-note-11t-pro", "Redmi", "Note 11T Pro", "22041216C", 0), ("redmi-note-11-5g", "Redmi", "Note 11 5G", "21091116AC", 0),
+    ("redmi-12r", "Redmi", "12R", "23076RA4BC", 0), ("oppo-f9-pro", "Oppo", "F9 Pro", "CPH1823", 0), ("oppo-a5s", "Oppo", "A5s", "CPH1909", 0),
+    ("oppo-a12", "Oppo", "A12", "CPH2083", 0), ("oppo-a5-2020", "Oppo", "A5 2020", "CPH1931", 0), ("oppo-a15", "Oppo", "A15", "CPH2185", 0),
+    ("vivo-v15-pro", "Vivo", "V15 Pro", "vivo 1818", 0), ("vivo-y11", "Vivo", "Y11", "vivo 1906", 0), ("vivo-y17", "Vivo", "Y17", "vivo 1902", 0),
+    ("vivo-y20-2021", "Vivo", "Y20 2021", "V2043", 0), ("vivo-y3", "Vivo", "Y3", "V1901A", 0),
+    ("realme-narzo-50i", "Realme", "Narzo 50i", "RMX3235", 0), ("realme-c21y", "Realme", "C21Y", "RMX3261", 0),
+    ("oneplus-5", "OnePlus", "5", "ONEPLUS A5000", 0), ("oneplus-3t", "OnePlus", "3T", "ONEPLUS A3010", 0),
+    ("sony-xperia-5-ii", "Sony", "Xperia 5 II", "XQ-AS72", 0), ("sony-xperia-xz3", "Sony", "Xperia XZ3", "H9436", 0),
+    ("sony-xperia-xz1", "Sony", "Xperia XZ1", "G8342", 0), ("motorola-moto-g9-play", "Motorola", "Moto G9 Play", "moto g(9) play", 0),
+    ("motorola-moto-e20", "Motorola", "Moto E20", "moto e20", 0), ("honor-magic6-pro", "Honor", "Magic6 Pro", "BVL-AN16", 0),
+    ("honor-magic6", "Honor", "Magic6", "BVL-AN00", 0), ("honor-magic6-ultimate", "Honor", "Magic6 Ultimate", "BVL-AN20", 0),
+    ("honor-magic5-pro", "Honor", "Magic5 Pro", "PGT-AN10", 0), ("honor-magic5", "Honor", "Magic5", "PGT-AN00", 0),
+    ("honor-magic5-ultimate", "Honor", "Magic5 Ultimate", "PGT-AN20", 0), ("honor-magic4-pro", "Honor", "Magic4 Pro", "LGE-AN10", 0),
+    ("honor-70-pro", "Honor", "70 Pro", "SDY-AN00", 0), ("honor-50", "Honor", "50", "NTH-AN00", 0), ("honor-v40", "Honor", "V40", "YOK-AN10", 0),
+    ("honor-play-40-plus", "Honor", "Play 40 Plus", "RKY-AN00", 0),
+)
+DEV_KEYS = (("brand", "phone_brand"), ("model", "phone_model"), ("miit", "phone_miit"), ("imei", "phone_imei"), ("number", "phone_number"))
+DEV_SIM = (("android_id", "android_id"), ("mac", "mac_address"))
+DEV_RE = {"brand": r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,23}", "model": r"[A-Za-z0-9][A-Za-z0-9 ._+()/-]{0,39}", "miit": r"[A-Za-z0-9][A-Za-z0-9 ._()/-]{0,31}",
+          "imei": r"[0-9]{15}", "number": r"(?:\+?[0-9]{6,15})?", "android_id": r"[0-9a-f]{16}", "mac": r"[0-9a-f]{2}(?::[0-9a-f]{2}){5}"}
+DEV_BAD = {"brand": "Hãng chỉ gồm chữ không dấu, số, dấu cách và . _ - (1–24 ký tự, bắt đầu bằng chữ hoặc số).",
+           "model": "Tên máy chỉ gồm chữ không dấu, số, dấu cách và . _ + ( ) / - (1–40 ký tự, bắt đầu bằng chữ hoặc số).",
+           "miit": "Mã model chỉ gồm chữ không dấu, số, dấu cách và . _ ( ) / - (1–32 ký tự, bắt đầu bằng chữ hoặc số).",
+           "imei": "IMEI phải đủ 15 chữ số và đúng số kiểm — bấm 🎲 để tạo số hợp lệ.",
+           "number": "Số điện thoại để trống hoặc 6–15 chữ số (có thể có dấu + ở đầu).",
+           "android_id": "Android ID phải đủ 16 ký tự 0–9, a–f — bấm 🎲 để tạo.",
+           "mac": "MAC phải dạng aa:bb:cc:dd:ee:ff, byte đầu là số chẵn — bấm 🎲 để tạo."}
+DEV_VI = {"brand": "hãng", "model": "tên máy", "miit": "mã model", "imei": "IMEI", "number": "số điện thoại", "android_id": "Android ID", "mac": "MAC"}
+def dev_luhn(d14):
+    """(hàm thuần) Số kiểm Luhn của 14 chữ số đầu IMEI → 1 ký tự."""
+    s = 0
+    for k, ch in enumerate(str(d14)):
+        x = int(ch)
+        if k % 2: x = x * 2 - (9 if x > 4 else 0)
+        s += x
+    return str((10 - s % 10) % 10)
+def dev_valid(k, v):
+    """(hàm thuần) Giá trị v hợp lệ cho mục k? Chữ đi thẳng vào dòng lệnh MuMu → chỉ nhận đúng bộ ký tự cho phép, không bắt đầu bằng dấu."""
+    v = str(v)
+    if k not in DEV_RE or not re.fullmatch(DEV_RE[k], v): return False
+    if k == "imei": return dev_luhn(v[:14]) == v[14]
+    if k == "android_id": return v.strip("0") != ""
+    if k == "mac": return int(v[:2], 16) % 2 == 0 and v.replace(":", "").strip("0") != ""
+    return True
+def dev_new(k, rnd=None):
+    """(hàm thuần) Giá trị MỚI ngẫu nhiên: IMEI 15 số đúng số kiểm (đầu 35 / 86) · Android ID 16 hex · MAC (byte đầu có 2 bit thấp = 0)."""
+    import random
+    rnd = rnd or random.SystemRandom()
+    if k == "imei":
+        d = rnd.choice(("35", "86")) + "".join(rnd.choice("0123456789") for _ in range(12))
+        return d + dev_luhn(d)
+    if k == "android_id":
+        while True:
+            v = "%016x" % rnd.getrandbits(64)
+            if v.strip("0"): return v
+    if k == "mac":
+        b = [rnd.randrange(256) for _ in range(6)]; b[0] &= 0xFC
+        if not any(b): b[5] = 1
+        return ":".join("%02x" % x for x in b)
+    raise ValueError(k)
+def dev_plan(body, cur, dev0, fields, rnd=None):
+    """(hàm thuần) Thân yêu cầu + thông tin đang có → (loại "set" | "reset", {mục: giá trị cần GHI}). Chỉ trả các mục THẬT SỰ đổi.
+       android_id / mac giá trị "" = bỏ số riêng (máy dùng lại số gốc). Dữ liệu sai / không có gì đổi → ValueError(câu tiếng Việt cho khách).
+       Mục máy chủ này không đổi được (không có trong fields) → bỏ qua, không báo lỗi."""
+    import random
+    rnd = rnd or random.SystemRandom()
+    if not isinstance(body, dict): raise ValueError("Yêu cầu không hợp lệ.")
+    fields = set(fields or ()); cur = cur or {}
+    if body.get("reset") is True:
+        if not dev0: raise ValueError("Máy đang ở thông tin gốc — chưa đổi lần nào.")
+        want = {k: str(dev0.get(k) or "") for k, _ in DEV_KEYS if k in dev0 and (("model" if k in ("brand", "model", "miit") else k) in fields)}
+        want = {k: v for k, v in want.items() if v or k == "number"}                 # hãng / tên / IMEI gốc trống (đọc thiếu) → không ghi rỗng
+        for k, _ in DEV_SIM:
+            if k in fields: want[k] = ""
+        return "reset", {k: v for k, v in want.items() if str(cur.get(k) or "") != v}
+    want = {}; pick = None; rand = body.get("random") is True
+    if rand:
+        b = " ".join(str(body.get("brand") or "").split()).lower()
+        pool = [m for m in DEV_MODELS if not b or m[1].lower() == b]
+        if not pool: raise ValueError("Không có hãng này trong danh sách mẫu máy.")
+        pool = [m for m in pool if m[4]] or pool                                     # ưu tiên mẫu MuMu có đủ mã máy thật
+        other = [m for m in pool if (m[1], m[2], m[3]) != (cur.get("brand"), cur.get("model"), cur.get("miit"))]
+        pick = rnd.choice(other or pool)
+    elif body.get("id") is not None:
+        pick = next((m for m in DEV_MODELS if m[0] == str(body.get("id"))), None)
+        if pick is None: raise ValueError("Không có mẫu máy này trong danh sách.")
+    if pick is not None: want.update(brand=pick[1], model=pick[2], miit=pick[3])
+    else:
+        for k in ("brand", "model", "miit"):
+            if body.get(k) is None: continue
+            v = " ".join(str(body[k]).split())
+            if not dev_valid(k, v): raise ValueError(DEV_BAD[k])
+            want[k] = v
+    if want and "model" not in fields: raise ValueError("Máy chủ này chưa đổi được mẫu máy.")
+    for k in ("imei", "android_id", "mac"):
+        v = body.get(k)
+        if v is None:
+            if not rand: continue
+            v = "new"                                                                # « Đổi ngẫu nhiên » = máy mới hoàn toàn
+        if k not in fields: continue
+        v = str(v).strip().lower()
+        if v == "new": v = dev_new(k, rnd)
+        elif v == "" and k != "imei": pass
+        elif not dev_valid(k, v): raise ValueError(DEV_BAD[k])
+        want[k] = v
+    if body.get("number") is not None and "number" in fields:
+        v = re.sub(r"[ .()-]", "", str(body["number"]).strip())
+        if not dev_valid("number", v): raise ValueError(DEV_BAD["number"])
+        want["number"] = v
+    want = {k: v for k, v in want.items() if str(cur.get(k) or "") != v}
+    if not want: raise ValueError("Máy đang dùng đúng thông tin này rồi — chưa có mục nào thay đổi.")
+    return "set", want
+def _dev_can(allk):
+    if EMU != "mumu": return False, "Máy chủ này chạy giả lập khác — chưa đổi được thông tin thiết bị."
+    if not allk: return False, "Chưa đọc được cài đặt của máy — thử lại sau ít phút."
+    if "phone_brand" not in allk and "phone_imei" not in allk: return False, "Giả lập trên máy chủ này là bản cũ, chưa có mục đổi thiết bị — báo hỗ trợ để cập nhật."
+    return True, ""
+def _dev_sim_ok():
+    """MuMu bản này có lệnh simulation (đổi Android ID / MAC)? Hỏi trang trợ giúp của lệnh — không đụng máy nào."""
+    try:
+        r = _mumurun(["simulation", "--help"], 30)
+        return "simu_key" in ((r.stdout or "") + (r.stderr or ""))
+    except Exception: return False
+def _dev_fields(allk, sim_ok):
+    out = []
+    if all(mk in allk for mk in ("phone_brand", "phone_model", "phone_miit")): out.append("model")
+    if "phone_imei" in allk: out.append("imei")
+    if "phone_number" in allk: out.append("number")
+    if sim_ok: out += ["android_id", "mac"]
+    return out
+def _dev_sim_read(i):
+    """{android_id, mac} đang đặt RIÊNG cho máy số i ("" = máy dùng số gốc) — tệp simulation.json của MuMu. Không tìm được thư mục máy → None."""
+    d = _vm_dir(i)
+    if not d: return None
+    try:
+        with open(os.path.join(d, "configs", "simulation.json"), encoding="utf-8-sig") as f: j = json.load(f)
+    except FileNotFoundError: return {k: "" for k, _ in DEV_SIM}
+    except (OSError, ValueError): return None
+    if not isinstance(j, dict): return None
+    return {k: str(j.get(sk) or "").strip().lower() for k, sk in DEV_SIM}
+def _dev_cur(p, i, allk):
+    cur = {k: str(allk.get(mk) if allk.get(mk) is not None else "").strip() for k, mk in DEV_KEYS}
+    sim = _dev_sim_read(i)
+    if sim is None: sim = {k: str((p.get("dev") or {}).get(k) or "") for k, _ in DEV_SIM}
+    cur.update(sim)
+    return cur
+def _dev_dev0(p, i):
+    """Thông tin GỐC đã cất của ĐÚNG máy ảo này; máy ảo đã được tạo lại (thư mục máy ảo có ngày tạo khác) → None."""
+    d0 = p.get("dev0")
+    if not isinstance(d0, dict): return None
+    b = _vm_born(i)
+    try:
+        if b is not None and d0.get("vm") and abs(b.timestamp() - float(d0["vm"])) > 5: return None
+    except (TypeError, ValueError): pass
+    return d0
+def _dev_state(p):
+    i = IDX(p); allk = _mumu_all(i) if EMU == "mumu" and i is not None else {}
+    can, why = _dev_can(allk)
+    if not can: return {"ok": True, "can": False, "why": why}
+    return {"ok": True, "can": True, "cur": _dev_cur(p, i, allk),
+            "models": [{"id": m[0], "brand": m[1], "model": m[2], "miit": m[3], "full": bool(m[4])} for m in DEV_MODELS],
+            "fields": _dev_fields(allk, _dev_sim_ok()), "changed": bool(_dev_dev0(p, i))}
+def cmd_devget(a):
+    """23/12c · #7: thông tin thiết bị ĐANG DÙNG của 1 máy + danh sách mẫu máy đổi được → 1 dòng "DEV_JSON {…}" (chỉ đọc, máy vẫn chạy)."""
+    st, p = _need(a.name)
+    print("DEV_JSON " + json.dumps(_dev_state(p), separators=(",", ":")), flush=True)
+def _dev_write(i, want, cur):
+    """Ghi các mục trong want cho máy MuMu số i (máy phải TẮT; gọi trong khoá memuc) rồi ĐỌC LẠI → [mục chưa ghi được]."""
+    i = str(i)
+    def put(mk, v):
+        r = _mumurun(["setting", "-v", i, "-k", mk, "-val", v], 60)
+        o = ((r.stdout or "") + (r.stderr or "")).lower()
+        if r.returncode not in (0, None) or "errcode" in o or "invalid" in o:
+            _mumurun(["setting", "--vmindex", i, "--key", mk, "--value", v], 60)
+    keys = [(k, mk) for k, mk in DEV_KEYS if k in want]
+    for k, mk in keys: put(mk, want[k])
+    if any(k in want for k in ("brand", "model", "miit")):     # ghi lại 1 khoá: MuMu tính mã máy theo giá trị của lệnh TRƯỚC
+        again = next(((mk, v) for k, mk in DEV_KEYS[:3] for v in [want.get(k, str(cur.get(k) or ""))] if v), None)
+        if again: put(*again)
+    sims = [(k, sk) for k, sk in DEV_SIM if k in want]
+    for k, sk in sims: _mumurun(["simulation", "-v", i, "-sk", sk, "-sv", want[k] or "__null__"], 60)
+    now = _mumu_all(i)
+    bad = [k for k, mk in keys if str(now.get(mk) if now.get(mk) is not None else "").strip() != want[k]] if now else [k for k, _ in keys]
+    got = _dev_sim_read(i) if sims else None
+    if got is not None: bad += [k for k, _ in sims if got.get(k, "") != want[k]]
+    return bad
+def cmd_devset(a):
+    """23/12c · #7: đổi thông tin thiết bị 1 máy ảo MuMu — tắt máy → ghi → bật lại (1–3 phút, dữ liệu giữ nguyên). Thân JSON qua --stdin
+       (cpapi) hoặc --json. In tiến độ "DEV_STEP stop|write|start"; kết quả 1 dòng: DEV_OK {…} · DEV_RESET_OK {…} · DEV_FAIL lý do (máy đã
+       bật lại như cũ) · DEV_REFUSE câu (chưa đụng gì vào máy). --check: chỉ kiểm yêu cầu, không tắt máy."""
+    def refuse(msg): print("DEV_REFUSE " + str(msg), flush=True); sys.exit(7)
+    try: body = json.loads(sys.stdin.read() if a.stdin else (a.json or ""))
+    except ValueError: refuse("Yêu cầu không hợp lệ.")
+    st, p = _need(a.name); nm = p["name"]
+    if EMU != "mumu": refuse(_dev_can({})[1])
+    i = IDX(p)
+    if p.get("hold") or _asleep(p): refuse("Máy đang tạm dừng — bật máy lên rồi mới đổi thiết bị.")
+    if _mv_moving_idx(i): refuse("Máy đang được chuyển sang máy chủ khác — đợi chuyển xong rồi thử lại.")
+    if _op_busy(i): refuse("Máy đang khởi động lại / đổi cấu hình — đợi xong rồi thử lại.")
+    allk = _mumu_all(i); can, why = _dev_can(allk)
+    if not can: refuse(why)
+    cur = _dev_cur(p, i, allk); d0 = _dev_dev0(p, i)
+    try: kind, want = dev_plan(body, cur, d0, _dev_fields(allk, _dev_sim_ok()))
+    except ValueError as e: refuse(e)
+    if getattr(a, "check", False): print("DEV_PLAN " + json.dumps({"kind": kind, "keys": sorted(want)}), flush=True); return
+    if kind == "reset" and not want:                           # số trong máy đã đúng số gốc sẵn → chỉ bỏ dấu, không cần tắt máy
+        try:
+            s2 = load(); q = rec(nm, s2)
+            if q is not None: q.pop("dev0", None); q.pop("dev", None); save(s2)
+        except Exception: pass
+        print("DEV_RESET_OK " + json.dumps({"brand": cur.get("brand", ""), "model": cur.get("model", ""), "miit": cur.get("miit", ""), "keys": [], "up": True, "boot": True}), flush=True)
+        return
+    new0 = None
+    if d0 is None:                                             # lần đổi đầu của máy ảo này → cất thông tin GỐC trước khi ghi
+        b = _vm_born(i)
+        new0 = dict({k: cur.get(k, "") for k, _ in DEV_KEYS}, **({"vm": int(b.timestamp())} if b else {}))
+    def note(**kw):
+        """Ghi / bỏ dấu trong phones.json (đọc lại file ngay trước khi ghi — lệnh khác có thể vừa ghi)."""
+        try:
+            s2 = load(); q = rec(nm, s2)
+            if q is None: return
+            for k, v in kw.items():
+                if v is None: q.pop(k, None)
+                else: q[k] = v
+            save(s2)
+        except Exception as e: print(f"   (chưa ghi được dấu đổi thiết bị: {type(e).__name__}: {e})", flush=True)
+    def write(w):
+        def go():
+            v = _mumu_list().get(int(i)) or {}
+            if str(v.get("name", "")) != nm: return ["?tên"]      # ô số đó không còn là máy này → KHÔNG ghi (tránh ghi nhầm máy khác)
+            if v.get("running"): return ["?bật"]
+            return _dev_write(i, w, cur)
+        return _mumu_locked(go)
+    err = ""; wrote = False; r = None
+    _pre_slot(p)                                               # 16/11e: xin lượt bật trước (máy còn chạy) → tắt xong bật liền
+    with _cycle():
+        _restart_mark(nm); adb("disconnect", serial(p), timeout=15)
+        print("DEV_STEP stop", flush=True)
+        try:
+            memuc("stop", "-i", i, timeout=120)
+            t0 = time.time()
+            while time.time() - t0 < 20 and is_running(nm, p): time.sleep(3)
+            if is_running(nm, p):                                 # máy treo, tắt êm không được → tắt hẳn đúng máy đó (như « Khởi động lại »)
+                ok_, how = force_stop(p, graceful=False); print(("   ✓ " if ok_ else "   ⚠ ") + how, flush=True)
+                if not ok_: err = "máy chưa tắt được (đang treo) — bấm Khởi động lại rồi thử lại"
+            if not err:
+                time.sleep(3)
+                print("DEV_STEP write", flush=True)
+                if new0 is not None: note(dev0=new0)
+                _MUMU_KEYS.pop(str(i), None)
+                bad = write(want)
+                if bad:
+                    err = ("máy chưa tắt hẳn" if bad == ["?bật"] else "số máy trong giả lập vừa đổi" if bad == ["?tên"]
+                           else "giả lập không nhận " + ", ".join(DEV_VI.get(k, k) for k in bad))
+                    if not bad[0].startswith("?"): write({k: str(cur.get(k) or "") for k in want})      # ghi lại số cũ → máy bật lên y như trước
+                    if new0 is not None: note(dev0=None)
+                else:
+                    wrote = True
+                    fin = _dev_cur(p, i, _mumu_all(i) or {})
+                    if kind == "reset": note(dev0=None, dev=None)
+                    else: note(dev=dict(fin, t=int(time.time())))
+        except Exception as e:
+            err = err or f"{type(e).__name__}: {e}"[:160]
+        finally:                                                  # kiểu gì cũng BẬT LẠI máy
+            print("DEV_STEP start", flush=True)
+            try:
+                r = start_phone(p)
+                if _start_failed(r): time.sleep(10); r = start_phone(p)
+            except Exception as e: print(f"   (bật lại máy lỗi: {type(e).__name__}: {e})", flush=True)
+    up = r is not None and not _start_failed(r)
+    ok = wait_boot(nm, p["port"], apps=False) if up else False
+    if not up: _boot_done(nm)
+    if err or not wrote:
+        print("DEV_FAIL " + (err or "chưa ghi được") + ("" if up else " · máy chưa bật lại được, máy chủ sẽ tự bật lại trong ít phút"), flush=True); sys.exit(6)
+    fin = _dev_cur(p, i, _mumu_all(i) or {})
+    print(("DEV_RESET_OK " if kind == "reset" else "DEV_OK ")
+          + json.dumps({"brand": fin.get("brand", ""), "model": fin.get("model", ""), "miit": fin.get("miit", ""), "keys": sorted(want), "up": bool(up), "boot": bool(ok)}), flush=True)
 def cmd_wallpaper(a):
     v = vms(); n = 0
     for p in load()["phones"]:
@@ -9073,6 +9385,9 @@ def main():
     pk.set_defaults(f=cmd_proxykeep)
     gg = s.add_parser("gfxget"); gg.add_argument("name"); gg.set_defaults(f=cmd_gfxget)
     rd = s.add_parser("render"); rd.add_argument("name"); rd.add_argument("mode", choices=["opengl", "directx"]); rd.set_defaults(f=cmd_render)
+    dg = s.add_parser("devget"); dg.add_argument("name"); dg.set_defaults(f=cmd_devget)                # 23/12c · #7: 🎲 đổi thiết bị (máy ảo MuMu)
+    ds = s.add_parser("devset"); ds.add_argument("name"); ds.add_argument("--json", default=""); ds.add_argument("--stdin", action="store_true")
+    ds.add_argument("--check", action="store_true"); ds.set_defaults(f=cmd_devset)
     lc = s.add_parser("launcher"); lc.add_argument("name", nargs="?", default=""); lc.add_argument("--all", action="store_true"); lc.add_argument("--force", action="store_true")
     lc.add_argument("--off", action="store_true"); lc.add_argument("--guard", action="store_true"); lc.add_argument("--size", type=int, default=None)
     lc.add_argument("--wait", action="store_true")              # 04/12e: chờ máy (TÊN) khởi động xong rồi mới canh
@@ -9137,7 +9452,7 @@ def main():
         if a.c in ("list", "connect-all", "reap", "perms", "diag"): return      # chỉ đọc / dọn: không có gì để làm = xong
         sys.exit(3)                                                             # 05/12 (soát lỗi): lệnh tạo / xoá / bật… KHÔNG được báo thành công
     global PRIO
-    PRIO = a.f in (cmd_create, cmd_wake, cmd_restart, cmd_waitboot, cmd_resize, cmd_reconfig, cmd_ramfix, cmd_renew, cmd_render, cmd_rootcfg) \
+    PRIO = a.f in (cmd_create, cmd_wake, cmd_restart, cmd_waitboot, cmd_resize, cmd_reconfig, cmd_ramfix, cmd_renew, cmd_render, cmd_rootcfg, cmd_devset) \
         or (a.f is cmd_rootfix and not getattr(a, "all", False))   # khách / admin đang chờ (16/11e: + đổi chế độ vẽ, root theo app, root 1 máy)
     a.f(a)
 
