@@ -19932,16 +19932,18 @@ Chỉ xoá dòng trên web (kèm lịch sử lệnh). Windows trên máy không 
       const cur = S(O(P.set && P.set.agent).ver, 24), ver = String(m.ver);
       if (cur === ver) { toast("Bản " + ver + " đã được công bố rồi."); return; }
       const lin = m.linux && typeof m.linux === "object" && Object.keys(m.linux).length <= 40 && Object.keys(m.linux).every(k => /^linux\/[A-Za-z0-9_.-]{1,60}\.(sh|cfg|py|service)$/.test(k) && /^[0-9a-f]{64}$/.test(m.linux[k])) ? m.linux : null;   // 22.11d
+      const med = m.media && typeof m.media === "object" && Object.keys(m.media).length > 0 && Object.keys(m.media).length <= 4 && Object.keys(m.media).every(k => /^os\/wallpaper\.(jpg|png)$/.test(k) && /^[0-9a-f]{64}$/.test(m.media[k])) ? m.media : null;   // 23.12a (#15)
       /* web-3.30 · bản kê 28.11g giữ mã kiểm của pcremote.py CŨ (file đổi ngày 01/12 mà không tạo lại bản kê) → máy chưa lên bản đó tải về báo "sai mã kiểm",
          kẹt ở bản cũ nhiều ngày. Giờ TRƯỚC khi công bố: (1) ghim theo đúng commit đang đứng đầu nhánh main — file tải đè lên main về sau không ảnh hưởng bản đã
          công bố; (2) tải TỪNG file agent ở commit đó, tính SHA-256 so với bản kê — lệch 1 file là KHÔNG công bố và nói rõ file nào. */
       b.textContent = "Đang kiểm mã từng file…";
-      const chk = await pubCheck(m, files, lin);
+      const chk = await pubCheck(m, files, lin, med);
       if (chk.bad.length) { toast("KHÔNG công bố: " + chk.bad.length + " file trên GitHub khác mã trong bản kê (" + chk.bad.slice(0, 3).join(", ") + ") — có người tải file lên mà chưa tạo lại manifest.json. Báo người làm kỹ thuật tạo lại bản kê.", 1); return; }
       if (chk.err) { toast("Chưa kiểm được file trên GitHub (" + chk.err + ") — thử lại sau ít phút.", 1); return; }
       if (!confirm(`Công bố bản agent ${ver} (${Object.keys(files).length} file — đã kiểm mã từng file)${cur ? " thay cho bản " + cur : ""}?\n\nMọi máy PC đang online sẽ tự tải, kiểm mã, chạy thử rồi chuyển sang bản này trong khoảng 1 phút. Máy offline sẽ cập nhật khi online lại.`)) return;
       const keepCf = pcCfOn() ? {} : { cpu_fair: false };                  // web-3.40: công bố bản mới vẫn giữ công tắc ⚖️ Cân CPU đang tắt
-      await call("pc_admin_settings", { p_patch: { agent: Object.assign(lin ? { ver, base: chk.base, files, linux: lin } : { ver, base: chk.base, files }, keepCf) } }, "Đã công bố bản agent " + ver + ".");
+      const agOut = Object.assign({ ver, base: chk.base, files }, lin ? { linux: lin } : {}, med ? { media: med } : {}, keepCf);
+      await call("pc_admin_settings", { p_patch: { agent: agOut } }, "Đã công bố bản agent " + ver + ".");
     } finally { b.disabled = false; b.textContent = "⬆ Công bố bản agent"; }
   };
   // web-3.40 · 07/12a: công tắc ⚖️ Cân CPU cho MỌI máy PC / VPS GPU = trường cpu_fair trong bản kê agent đã công bố (pc_poll trả bản kê cho máy
@@ -19955,14 +19957,14 @@ Chỉ xoá dòng trên web (kèm lịch sử lệnh). Windows trên máy không 
     const nx = Object.assign({}, ag); if (on) nx.cpu_fair = false; else delete nx.cpu_fair;
     await call("pc_admin_settings", { p_patch: { agent: nx } }, on ? "Đã TẮT cân CPU máy PC." : "Đã BẬT cân CPU máy PC.", e.currentTarget);
   };
-  async function pubCheck(m, files, lin) {
+  async function pubCheck(m, files, lin, med) {
     const out = { base: String(m.base), bad: [], err: "" };
     const hex = buf => Array.from(new Uint8Array(buf)).map(x => x.toString(16).padStart(2, "0")).join("");
     try {
       let sha = "";
       try { const r = await fetch(PUB_API + "/commits/main", { cache: "no-store", headers: { Accept: "application/vnd.github+json" } }); if (r.ok) sha = String((await r.json()).sha || ""); } catch (er) {}
       if (/^[0-9a-f]{40}$/.test(sha) && out.base === TOOL) out.base = UPD_BASE + sha + "/winpc";       // ghim: …/cloudblue/<commit>/winpc
-      const all = Object.assign({}, files, lin || {}), names = Object.keys(all);
+      const all = Object.assign({}, files, lin || {}, med || {}), names = Object.keys(all);
       for (let i = 0; i < names.length; i += 6) {
         await Promise.all(names.slice(i, i + 6).map(async k => {
           const r = await fetch(out.base + "/" + k, { cache: "no-store" });

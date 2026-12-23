@@ -226,6 +226,9 @@ ck("mọi tên file trong bản kê đều được agent chấp nhận", all(pc
 ck("bộ cài CachyOS (linux/…) nằm RIÊNG ở mục 'linux' (agent cũ không vấp), đủ cb-install.sh + cb-post.sh + grub.cfg, KHÔNG gồm grubx64.efi",
    not any(k.startswith("linux/") for k in m["files"]) and set(m.get("linux") or {}) >= {"linux/cb-install.sh", "linux/cb-post.sh", "linux/grub.cfg"}
    and "linux/grubx64.efi" not in (m.get("linux") or {}) and m["linux"]["linux/cb-install.sh"] == hashlib.sha256(open(os.path.join(REPO, "linux", "cb-install.sh"), "rb").read()).hexdigest(), m.get("linux"))
+ck("bản kê có mục 'media' chứa os/wallpaper.jpg đúng sha256 (không lẫn vào 'files'; không có ảnh thì không thêm khoá 'media')",
+   "os/wallpaper.jpg" not in m["files"] and (m.get("media") or {}) == {"os/wallpaper.jpg": hashlib.sha256(open(os.path.join(REPO, "os", "wallpaper.jpg"), "rb").read()).hexdigest()}
+   and "media" not in B.manifest(tempfile.mkdtemp(), "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/winpc", "23.12a"), m.get("media"))
 ck("ngôn ngữ bộ cài: đọc được nhiều kiểu lang.ini", (lambda d: (w(os.path.join(d, "sources", "lang.ini"), "[Available UI Languages]\nvi-VN = 2\nen-US = 3\n[Fallback Languages]\n"), B.setup_lang(d))[1])(tempfile.mkdtemp()) == "vi-VN" and B.setup_lang(tmp) == "")
 
 print("4. ISO máy chủ Cloud Phone (23.11g · tao-iso.ps1 -MayChu)")

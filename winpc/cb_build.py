@@ -392,8 +392,15 @@ def manifest(root, base, ver):
     for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         if not LINUX_UPDATE_RE.fullmatch(f) or f == "grub-embed.cfg": continue          # grub-embed.cfg: chỉ để dựng grubx64.efi trên CI
         with open(os.path.join(d, f), "rb") as fh: lin["linux/%s" % f] = hashlib.sha256(fh.read()).hexdigest()
+    med = {}                                                         # 23.12a (#15) · ảnh nền thương hiệu cho máy PC / VPS ảo hoá mới (agent 23.12a+)
+    d = os.path.join(root, "os")
+    for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        rel = "os/%s" % f
+        if not re.fullmatch(r"os/wallpaper\.(jpg|png)", rel): continue
+        with open(os.path.join(d, f), "rb") as fh: med[rel] = hashlib.sha256(fh.read()).hexdigest()
     m = {"ver": ver, "base": base.rstrip("/"), "files": files}
     if lin: m["linux"] = lin
+    if med: m["media"] = med
     return m
 
 

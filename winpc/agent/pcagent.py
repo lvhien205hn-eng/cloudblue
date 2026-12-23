@@ -59,6 +59,9 @@
 #    · (11.12a) VPS ảo hoá cài app (Chrome / WinRAR / CloudBlue Game Java) ổn định trên máy yếu: bộ cài đã ghim sha256 khớp → bỏ qua kiểm
 #      Authenticode (timeout kiểm chữ ký cho MSI không ghim 180s, hết giờ báo TIMEOUT); cài lần lượt qua 1 khoá dùng chung; thử lại theo bậc
 #      10 phút / 30 phút / 1 giờ / 2 giờ (tối đa 5 lần); not_vm hẹn xét lại sau 5 phút.
+#    · (23.12a) #15 ảnh nền thương hiệu cho máy PC / VPS ảo hoá MỚI: bản kê thêm mục "media" (os/wallpaper.jpg|png ≤ 6 MB), media_sync kiểm
+#      sha256 + đầu tệp JPEG/PNG và chép cả phân vùng cứu hộ; nhận máy mới qua logs\wall.json theo dấu phần cứng hw (đăng ký lần đầu hoặc
+#      identity.json mới ghi ≤ 6 giờ), áp nền 1 lần bằng tác vụ CloudBluePC Wall (S-1-5-32-545, LeastPrivilege) rồi xoá tác vụ; máy cũ không đụng.
 #  Máy cho thuê KHÔNG giữ khoá bí mật nào của hệ thống: chỉ khoá công khai của web + mã riêng của chính máy này.
 #
 #  Lệnh tại máy (PowerShell Admin):   C:\CloudBluePC\cbpc.cmd status | reinstall <bản> [all|disk|system] | enroll | log
@@ -79,11 +82,18 @@ from cbsys import BUS_EXTERNAL, WIN, WinSys                                    #
 try: import cbgamejava as GJ                                                     # noqa: E402
 except Exception: GJ = None
 
-AGENT_VER = "11.12a"
+AGENT_VER = "23.12a"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 UPDATE_REL = re.compile(r"^(agent|lib|os|pe)/[A-Za-z0-9_.-]{1,60}\.(py|cmd|xml|json|txt|pem|ini)$")
 UPDATE_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/"       # chỉ nhận bản cập nhật từ kho này
 LINUX_REL = re.compile(r"^linux/[A-Za-z0-9_.-]{1,60}\.(sh|cfg|py|service)$")        # 22.11d · bộ cài CachyOS trên phân vùng cứu hộ (mục "linux" của bản kê)
+MEDIA_REL = re.compile(r"^os/wallpaper\.(jpg|png)$")                                # 23.12a (#15) · ảnh nền thương hiệu (mục "media" của bản kê)
+MEDIA_MAX_BYTES = 6 << 20
+MEDIA_RETRY_S = 2 * 3600
+WALL_NEW_S = 6 * 3600
+WALL_EXPIRE_S = 7 * 86400
+WALL_TRY_GAP_S = 60
+WALL_TASK = "CloudBluePC Wall"
 RENT_WARN_S = 2 * 86400                  # bắt đầu NHẮC khách từ khi hạn thuê còn 2 ngày (máy chủ gửi rent.warn_min thì theo máy chủ — thuê ngắn thì khoảng này ngắn theo)
 RENT_EVERY_S = 4 * 3600                  # trong khoảng nhắc: nhắc lại mỗi 4 giờ + mỗi lần bật máy (máy chủ gửi rent.every_min thì theo máy chủ; 0 = chỉ nhắc ở các mốc)
 RENT_MARKS = (3600, 1800, 600, 300, 60)  # giờ cuối luôn nhắc ở các mốc: còn 60 · 30 · 10 · 5 · 1 phút
@@ -1535,6 +1545,56 @@ def ram_apply(reg=None, log=lambda m: None):
     return {"pol": [vals.get("MemPersistOffline"), vals.get("MemPfaThreshold")], "chg": chg}
 
 
+def media_img_ok(rel, data):
+    """Kiểm chữ ký đầu tệp ảnh (JPEG FF D8 FF / PNG 89 50 4E 47 0D 0A 1A 0A)."""
+    if not isinstance(data, (bytes, bytearray)) or len(data) < 8: return False
+    if str(rel).endswith(".jpg"): return bytes(data[:3]) == b"\xff\xd8\xff"
+    if str(rel).endswith(".png"): return bytes(data[:8]) == b"\x89PNG\r\n\x1a\n"
+    return False
+
+
+def wall_task_xml(base):
+    """XML tác vụ một lần CloudBluePC Wall (chạy trong phiên người đang đăng nhập, LeastPrivilege, S-1-5-32-545)."""
+    b = str(base).rstrip("\\")
+    args = (
+        '/c reg delete "HKCU\\Software\\CloudBluePC" /v Wallpaper /f & '
+        'reg delete "HKCU\\Software\\CloudBluePC" /v Wallpaper2 /f & '
+        '"%s\\py\\pythonw.exe" -I -B "%s\\os\\cb_provision.py" logon'
+    ) % (b, b)
+    return (
+        '<?xml version="1.0" encoding="UTF-16"?>\r\n'
+        '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">\r\n'
+        '  <RegistrationInfo><Description>CloudBluePC Wall</Description></RegistrationInfo>\r\n'
+        '  <Triggers />\r\n'
+        '  <Principals>\r\n'
+        '    <Principal id="Users">\r\n'
+        '      <GroupId>S-1-5-32-545</GroupId>\r\n'
+        '      <RunLevel>LeastPrivilege</RunLevel>\r\n'
+        '    </Principal>\r\n'
+        '  </Principals>\r\n'
+        '  <Settings>\r\n'
+        '    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\r\n'
+        '    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\r\n'
+        '    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\r\n'
+        '    <AllowHardTerminate>true</AllowHardTerminate>\r\n'
+        '    <StartWhenAvailable>false</StartWhenAvailable>\r\n'
+        '    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\r\n'
+        '    <AllowStartOnDemand>true</AllowStartOnDemand>\r\n'
+        '    <Enabled>true</Enabled>\r\n'
+        '    <Hidden>true</Hidden>\r\n'
+        '    <ExecutionTimeLimit>PT5M</ExecutionTimeLimit>\r\n'
+        '    <Priority>7</Priority>\r\n'
+        '  </Settings>\r\n'
+        '  <Actions Context="Users">\r\n'
+        '    <Exec>\r\n'
+        '      <Command>cmd.exe</Command>\r\n'
+        '      <Arguments>%s</Arguments>\r\n'
+        '    </Exec>\r\n'
+        '  </Actions>\r\n'
+        '</Task>\r\n'
+    ) % C.xml_esc(args)
+
+
 # ====================================================================================== agent
 class Agent:
     def __init__(self, sysx, host, net, base=BASE, log=None):
@@ -1595,6 +1655,9 @@ class Agent:
         self.ram_res = None                     # 07.12h · 🧠 kết quả bật tự loại trang RAM lỗi (WHEA PFA)
         self.vh_res = None; self.vh_at = 0.0     # 07.12g · 🔧 lần tự sửa driver VGA gần nhất
         self.hl_gpu = None; self.hl_gt = 0.0; self.hl_tmax = []; self.hl_smi = None   # GPU lần đo gần nhất · [(lúc, °C cao nhất)] 1 giờ · đường dẫn nvidia-smi
+        self.media_sig = None               # 23.12a (#15): bản kê media đã đồng bộ gần nhất
+        self.media_retry_at = None          # 23.12a: tải media lỗi → hẹn thử lại sau 2 giờ
+        self.wall_try_at = None             # 23.12a: lần thử áp nền gần nhất (cách nhau ≥ 60 giây)
 
     def p(self, rel): return self.base + "\\" + rel
     def log(self, m): self._log(m)
@@ -1660,6 +1723,10 @@ class Agent:
         try:                                                        # 07.12c · 🩺 sức khoẻ máy: vì sao sập, GPU nóng, RAM, WHEA
             h = self.hl_info()
             if h: i["health"] = h
+        except Exception: pass
+        try:                                                        # 23.12a (#15) · ảnh nền thương hiệu (máy mới)
+            wl = self.wall_info()
+            if wl: i["wall"] = wl
         except Exception: pass
         return i
 
@@ -2168,6 +2235,7 @@ class Agent:
     def enroll(self):
         """Xin mã máy. Thử lần lượt: vé cài lại → mã đăng ký của bộ cài → không mã (khi admin bấm 'Cho đăng ký lại')."""
         seed = C.load_json(self.s, self.p("seed.json")) or {}
+        prev_id = (C.load_json(self.s, self.p("identity.json")) or {}).get("id")
         hw = seed.get("hw") or (self.ident or {}).get("hw") or self.calc_hw()
         keys = [k for k in (seed.get("ticket"), seed.get("enroll_key")) if k] + [None]
         key = keys[self.enroll_turn % len(keys)]
@@ -2187,6 +2255,9 @@ class Agent:
         self.ident = {"id": r["id"], "token": r["token"], "hw": hw, "name": r.get("name") or ""}
         self.name = self.ident["name"]
         C.save_json(self.s, self.p("identity.json"), self.ident)
+        if not prev_id:                                             # 23.12a (#15): đăng ký mã máy lần đầu → đánh dấu máy mới để cập nhật ảnh nền
+            try: C.save_json(self.s, self.p("logs\\wall.json"), {"hw": hw, "new": True, "sha": "", "ap": 0, "t": int(self.s.now())})
+            except Exception: pass
         if seed:                                                    # xoá bí mật 1 lần khỏi máy (mã đăng ký, vé)
             C.save_json(self.s, self.p("seed.json"), {k: v for k, v in seed.items() if k not in ("ticket", "enroll_key")})
         try: cbrec.save_identity(self.s, self.ident)
@@ -2337,6 +2408,7 @@ class Agent:
                     self.linux_sync(rec, base, m.get("linux"))
             except Exception as e:
                 self.log("chưa cập nhật được phân vùng cứu hộ: %s" % e)
+            self.media_sync(base, m.get("media"))
             self.s.write_text(self.p("update\\applied.txt"), ver)
             self.log("ĐÃ CẬP NHẬT lên bản %s (%d file) → khởi động lại agent" % (ver, len(got)))
             self.restart = True
@@ -2423,6 +2495,174 @@ class Agent:
                     self.linux_sync(rec, base, m.get("linux"))
         except Exception as e:
             self.log("chưa đặt được bộ cài mới lên phân vùng cứu hộ: %r" % (e,))
+
+    # ------------------------------------------------------------------ 23.12a (#15) · ảnh nền thương hiệu cho máy mới
+    def media_sync(self, base, media):
+        """Tải + kiểm sha256 + chữ ký JPEG/PNG cho mục "media" (tối đa 4 mục, 6 MB), lưu .bak, ghi đè & chép sang phân vùng cứu hộ.
+           Không bao giờ ném lỗi ra ngoài; lỗi → ghi nhật ký 1 dòng, hẹn thử lại sau 2 giờ. Trả danh sách tệp vừa thay."""
+        changed = []
+        try:
+            if not isinstance(media, dict) or not media or len(media) > 4: return []
+            bad = []
+            rec = None
+            try: rec = cbrec.find_recovery(self.s)
+            except Exception: rec = None
+            for rel, sha in sorted(media.items())[:4]:
+                rel_s, sha_s = str(rel), str(sha)
+                if not MEDIA_REL.match(rel_s) or not re.fullmatch(r"[0-9a-f]{64}", sha_s):
+                    bad.append(rel_s[:40]); continue
+                dst = self.p(rel_s.replace("/", "\\"))
+                try:
+                    if self.s.exists(dst) and hashlib.sha256(self.s.read_bytes(dst)).hexdigest() == sha_s:
+                        continue
+                except Exception: pass
+                try:
+                    data = self.net.get(str(base).rstrip("/") + "/" + rel_s, limit=MEDIA_MAX_BYTES)
+                    if not isinstance(data, (bytes, bytearray)) or len(data) > MEDIA_MAX_BYTES:
+                        raise ValueError("quá cỡ")
+                    if hashlib.sha256(data).hexdigest() != sha_s:
+                        raise ValueError("sai mã kiểm")
+                    if not media_img_ok(rel_s, data):
+                        raise ValueError("không phải ảnh hợp lệ")
+                    try:
+                        if self.s.exists(dst): self.s.write_bytes(dst + ".bak", self.s.read_bytes(dst))
+                    except Exception: pass
+                    self.s.write_bytes(dst, bytes(data))
+                    if rec:
+                        try: self.s.write_bytes(rec.root + "cb\\" + rel_s.replace("/", "\\"), bytes(data))
+                        except Exception: pass
+                    changed.append(rel_s)
+                except Exception as e:
+                    bad.append("%s (%s)" % (rel_s, str(e)[:60]))
+            if bad:
+                self.media_retry_at = self.s.now() + MEDIA_RETRY_S
+                self.log("ảnh nền: chưa đồng bộ được (%s) — thử lại sau 2 giờ" % ", ".join(bad[:4]))
+            elif changed:
+                self.log("ảnh nền: đã cập nhật %s" % ", ".join(changed))
+        except Exception as e:
+            try: self.media_retry_at = self.s.now() + MEDIA_RETRY_S
+            except Exception: pass
+            self.log("ảnh nền: lỗi đồng bộ: %r" % (e,))
+        return changed
+
+    def _ident_mtime(self):
+        p = self.p("identity.json")
+        fn = getattr(self.s, "mtime", None)
+        if callable(fn):
+            try: return fn(p)
+            except Exception: return None
+        try:
+            if os.path.exists(p): return os.path.getmtime(p)
+        except OSError: pass
+        return None
+
+    def wall_state(self):
+        """Trạng thái logs\\wall.json theo dấu phần cứng hw (quyết định máy mới đúng 1 lần cho mỗi hw)."""
+        hw = (self.ident or {}).get("hw") or self.calc_hw()
+        wp = self.p("logs\\wall.json")
+        w = C.load_json(self.s, wp)
+        if isinstance(w, dict) and w.get("hw") == hw:
+            return w
+        mt = self._ident_mtime()
+        now = self.s.now()
+        is_new = mt is not None and 0 <= (now - float(mt)) <= WALL_NEW_S
+        w = {"hw": hw, "new": bool(is_new), "sha": "", "ap": 0, "t": int(now)}
+        try: C.save_json(self.s, wp, w)
+        except Exception: pass
+        return w
+
+    def wall_has_user(self):
+        try:
+            rc, out = self.s.run(["tasklist", "/FI", "IMAGENAME eq explorer.exe", "/NH"], timeout=15, change=False)
+            return rc == 0 and "explorer.exe" in (out or "").lower()
+        except Exception:
+            return False
+
+    def wall_apply(self):
+        """Chạy tác vụ 1 lần CloudBluePC Wall (S-1-5-32-545, LeastPrivilege) để đặt lại nền trong phiên người đang đăng nhập; luôn xoá tác vụ."""
+        xml_path = self.p("logs\\wall-task.xml")
+        try:
+            self.s.write_bytes(xml_path, wall_task_xml(self.base).encode("utf-16"))
+            rc1, out1 = self.s.run(["schtasks", "/create", "/tn", WALL_TASK, "/xml", xml_path, "/f"], timeout=20)
+            if rc1 != 0:
+                self.log("ảnh nền: tạo tác vụ thất bại (%s)" % str(out1)[:120]); return False
+            rc2, out2 = self.s.run(["schtasks", "/run", "/tn", WALL_TASK], timeout=20)
+            if rc2 != 0:
+                self.log("ảnh nền: chạy tác vụ thất bại (%s)" % str(out2)[:120]); return False
+            for _ in range(15):
+                self.s.sleep(2)
+                rcq, outq = self.s.run(["schtasks", "/query", "/tn", WALL_TASK, "/fo", "LIST"], timeout=15, change=False)
+                if rcq != 0 or "running" not in (outq or "").lower(): break
+            return True
+        except Exception as e:
+            self.log("ảnh nền: lỗi áp dụng: %r" % (e,))
+            return False
+        finally:
+            try: self.s.run(["schtasks", "/delete", "/tn", WALL_TASK, "/f"], timeout=15)
+            except Exception: pass
+            try:
+                if self.s.exists(xml_path): self.s.remove(xml_path)
+            except Exception: pass
+
+    def media_once(self):
+        """Mỗi lần agent chạy (và khi bản kê đổi): đồng bộ ảnh nền rồi áp 1 lần nếu là máy MỚI + có người đăng nhập."""
+        try:
+            if not self.ident or not isinstance(self.last_manifest, dict): return False
+            m = self.last_manifest
+            base = str(m.get("base") or "")
+            allow = self.cfg.get("update_base") or UPDATE_BASE
+            med = m.get("media")
+            if not base or not base.startswith(allow) or not isinstance(med, dict) or not med:
+                return False
+            sig = (base, tuple(sorted((str(k), str(v)) for k, v in med.items())))
+            now = self.s.now()
+            if sig != self.media_sig or (self.media_retry_at is not None and now >= self.media_retry_at):
+                self.media_retry_at = None
+                self.media_sync(base, med)
+                self.media_sig = sig
+            w = self.wall_state()
+            if not w.get("new"): return False
+            if w.get("t") and (now - float(w["t"])) > WALL_EXPIRE_S:
+                w["new"] = False
+                try: C.save_json(self.s, self.p("logs\\wall.json"), w)
+                except Exception: pass
+                return False
+            want_sha = ""
+            for rel, sha in sorted(med.items())[:4]:
+                rel_s, sha_s = str(rel), str(sha)
+                if not MEDIA_REL.match(rel_s) or not re.fullmatch(r"[0-9a-f]{64}", sha_s): continue
+                dst = self.p(rel_s.replace("/", "\\"))
+                try:
+                    if self.s.exists(dst) and hashlib.sha256(self.s.read_bytes(dst)).hexdigest() == sha_s:
+                        want_sha = sha_s; break
+                except Exception: pass
+            if not want_sha: return False
+            if self.wall_try_at is not None and (now - self.wall_try_at) < WALL_TRY_GAP_S: return False
+            self.wall_try_at = now
+            if not self.wall_has_user(): return False
+            if self.wall_apply():
+                w["new"] = False; w["ap"] = int(self.s.now()); w["sha"] = want_sha
+                try: C.save_json(self.s, self.p("logs\\wall.json"), w)
+                except Exception: pass
+                self.log("ảnh nền: đã áp dụng cho máy mới (%s)" % want_sha[:12])
+                return True
+            return False
+        except Exception as e:
+            self.log("ảnh nền: lỗi media_once: %r" % (e,))
+            return False
+
+    def wall_info(self):
+        """info['wall'] = {'v': 12 ký tự đầu mã ảnh đang có, 'new': 0|1, 'ap': lúc áp hoặc 0}."""
+        v = ""
+        for rel in ("os\\wallpaper.jpg", "os\\wallpaper.png"):
+            p = self.p(rel)
+            try:
+                if self.s.exists(p):
+                    v = hashlib.sha256(self.s.read_bytes(p)).hexdigest()[:12]; break
+            except Exception: pass
+        w = C.load_json(self.s, self.p("logs\\wall.json"))
+        if not isinstance(w, dict): w = {}
+        return {"v": v, "new": 1 if w.get("new") else 0, "ap": int(w.get("ap") or 0)}
 
     # ------------------------------------------------------------------ 1 nhịp
     def poll(self, send_info=True):
@@ -2787,6 +3027,7 @@ class Agent:
         try: self.label_sync()
         except Exception as e: self.log("lỗi phần tên máy: %r" % (e,))
         self.pe_sync()
+        self.media_once()
         if r.get("order"):
             try: self.handle(r["order"])
             except Exception:

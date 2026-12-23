@@ -88,7 +88,7 @@ class Rig:
 
 def main():
     html = open(HTML, encoding="utf-8").read()
-    names = set(MANIFEST["files"]) | set(MANIFEST.get("linux") or {})
+    names = set(MANIFEST["files"]) | set(MANIFEST.get("linux") or {}) | set(MANIFEST.get("media") or {})
     with sync_playwright() as pw:
         s = Rig(pw, html)
         ck("mở được thẻ 💻 Máy PC, thấy bản đang công bố (28.11g)", "28.11g" in s.page.inner_text("#pca-agent"), s.page.inner_text("#pca-agent")[:200])
@@ -113,7 +113,8 @@ def main():
         sv = s.saved()
         want = {"ver": MANIFEST["ver"], "base": REPO + SHA + "/winpc", "files": MANIFEST["files"]}
         if MANIFEST.get("linux"): want["linux"] = MANIFEST["linux"]
-        ck("OK → lưu ver + files (+ linux) và base GHIM theo commit: …/cloudblue/<commit>/winpc (không còn …/main/winpc)", sv == [{"p_patch": {"agent": want}}], sv)
+        if MANIFEST.get("media"): want["media"] = MANIFEST["media"]
+        ck("OK → lưu ver + files (+ linux + media) và base GHIM theo commit: …/cloudblue/<commit>/winpc (không còn …/main/winpc)", sv == [{"p_patch": {"agent": want}}], sv)
         ck("base đã ghim vẫn nằm trong kho của shop (agent chỉ nhận nguồn bắt đầu bằng …/lvhien205hn-eng/cloudblue/)",
            want["base"].startswith(REPO) and re.search(r'UPDATE_BASE = "https://raw\.githubusercontent\.com/lvhien205hn-eng/cloudblue/"', open(os.path.join(WINPC, "agent", "pcagent.py"), encoding="utf-8").read()) is not None)
         ck("báo đã công bố + dòng trạng thái đổi theo", ("Đã công bố bản agent " + MANIFEST["ver"]) in s.toast() and MANIFEST["ver"] in s.page.inner_text("#pca-agent"), s.toast())
@@ -128,6 +129,12 @@ def main():
            and {c for c, k in s.got} == {"main"} and {k for c, k in s.got} == names, (s.dialogs, sv[-1:] and sv[-1]["p_patch"]["agent"].get("base")))
         s.manifest = dict(MANIFEST, ver="20.12z"); s.bad = {"os/cb_provision.py"}; s.press()
         ck("… và file lệch trên main vẫn bị chặn", s.dialogs == [] and len(s.saved()) == 2 and "os/cb_provision.py" in s.toast(), s.toast())
+        s.bad = {"os/wallpaper.jpg"}; s.press()
+        ck("23.12a · pubCheck bắt ảnh nền sai mã (os/wallpaper.jpg) → không công bố", s.dialogs == [] and len(s.saved()) == 2 and "os/wallpaper.jpg" in s.toast(), s.toast())
+        s.bad = set()
+        s.manifest = dict(MANIFEST, ver="20.12w", media={"os/evil.exe": "a" * 64}); s.sha = SHA; s.press()
+        sv = s.saved()
+        ck("23.12a · media sai dạng (os/evil.exe) bị bỏ qua, không gửi trong p_patch.agent", len(sv) == 3 and "media" not in sv[-1]["p_patch"]["agent"], sv[-1:])
         ck("không lỗi JavaScript", not s.errors, s.errors)
         s.br.close()
     print(f"\n{OK} đạt · {FAIL} hỏng")
