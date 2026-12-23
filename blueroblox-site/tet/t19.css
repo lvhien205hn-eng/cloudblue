@@ -1,85 +1,95 @@
-/* t19: Đèn Trời Thả Ước (Lễ hội) */
-html.tt19{ --tet-petal: mix; }
-
-html.tt19 .m3h-win,
-html.tt19[data-theme] .m3h-win {
-  background: linear-gradient(160deg, #1e1b4b 0%, #3730a3 60%, #f59e0b 140%) !important;
-  box-shadow:
-    0 22px 46px -16px rgba(15, 10, 46, 0.45),
-    inset 0 0 0 2.5px #fde047,
-    inset 0 0 0 5px rgba(15, 10, 46, 0.42) !important;
+/* t19: Pháo Đỏ Rộn Ràng */
+html.tt19{--tet-petal:mix}
+html.tt19 .m3h-win,html.tt19[data-theme] .m3h-win{
+background:linear-gradient(160deg,#a50d24 0%,#d61f26 100%)!important;
+box-shadow:0 22px 46px -16px rgba(0,0,0,.42),inset 0 0 0 2.5px #ffd75e,inset 0 0 0 5px rgba(120,8,18,.45)!important;
 }
-html.tt19 .m3h-win .hsc { opacity: 0.14; }
-
-.tt19-layer {
-  position: absolute; inset: 0; z-index: 1; border-radius: inherit;
-  pointer-events: none; overflow: hidden;
+html.tt19 .m3h-win .hsc{display:none!important}
+.tt19-layer{
+position:absolute;inset:0;z-index:1;border-radius:inherit;
+pointer-events:none;overflow:hidden;
+--bt:128px;--bb:128px;--sl:94px;--sr:94px;--w:524px;--h:446px;
+animation:tt19-fadein .3s ease-out both;
 }
-.tt19-motif {
-  position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2;
-  pointer-events: none; opacity: 0.94;
-  filter: drop-shadow(0 4px 10px rgba(15, 10, 46, 0.28));
-  animation: tt19-float 6.4s ease-in-out infinite;
+.tt19-layer,.tt19-layer *{pointer-events:none;box-sizing:border-box}
+.tt19-fx{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;pointer-events:none}
+.tt19-fx.tt19-fxtop{z-index:3}
+.tt19-art{position:absolute;z-index:2}
+.tt19-hny{
+position:absolute;left:0;right:0;margin:0 auto;width:fit-content;max-width:96%;
+top:max(4px,calc((var(--bt) - 96px) * .45));
+z-index:7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+white-space:nowrap;font-family:'Be Vietnam Pro',system-ui,sans-serif;font-size:15.5px;line-height:1;
 }
-.tt19-motif svg {
-  display: block; width: 100%; height: 100%;
+.tt19-hny-t{
+display:block;font-weight:800;font-size:15.5px;line-height:1.15;letter-spacing:.35px;
+color:#fff7cc;text-shadow:0 1px 4px rgba(105,6,18,.9);
+animation:tt19-subin .4s cubic-bezier(.22,.9,.32,1) .5s both;
 }
-.tt19-hny {
-  position: absolute; left: 20px; top: 14px; z-index: 4;
-  pointer-events: none; white-space: nowrap;
-  display: inline-flex; align-items: center; gap: 7px;
-  padding: 5px 14px; border-radius: 8px;
-  background: linear-gradient(135deg, rgba(30, 27, 75, 0.88) 0%, rgba(15, 10, 46, 0.92) 100%);
-  border: 1.8px solid #fde047;
-  box-shadow: 0 5px 14px rgba(15, 10, 46, 0.38), inset 0 0 0 1px rgba(253, 224, 71, 0.25);
-  font: 800 13.5px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
-  letter-spacing: 0.3px; color: #fde047;
-  text-shadow: 0 1px 2px rgba(15, 10, 46, 0.92);
-  animation: tt19-glow 4.2s ease-in-out infinite;
+.tt19-hny-y{
+position:relative;display:inline-flex;align-items:baseline;justify-content:center;
+font-weight:900;font-size:clamp(34px,min(max(62px,calc(var(--bt) * .56)),calc(var(--bt) * 1.064 - 34px)),76px);
+line-height:.94;letter-spacing:.02em;padding:0 5px;
+color:#ffd75e;
+animation:tt19-breathe 6s ease-in-out 1.7s infinite;
 }
-.tt19-hny::before, .tt19-hny::after {
-  content: ""; width: 7px; height: 7px; border-radius: 2px;
-  background: #f59e0b; border: 1.5px solid #fde047;
-  transform: rotate(45deg); flex-shrink: 0;
+.tt19-d{
+position:relative;display:inline-block;
+color:transparent;-webkit-text-fill-color:transparent;
+text-shadow:0 2px 0 #7a0916,0 4px 10px rgba(95,6,16,.72),0 0 14px rgba(255,215,94,.45);
+animation:tt19-pop .26s cubic-bezier(.22,1.28,.36,1) both;
 }
-
-html.tt19 #shop .bar { position: relative; z-index: 3; }
-.tt19-title-ic {
-  display: inline-flex; width: 26px; height: 26px; margin-right: 7px;
-  vertical-align: -6px; pointer-events: none;
-  filter: drop-shadow(0 2px 4px rgba(15, 10, 46, 0.28));
+.tt19-d::after{
+content:attr(data-c);position:absolute;inset:0;z-index:2;
+text-shadow:none;
+background-image:linear-gradient(180deg,#fffbe0 0%,#ffd75e 52%,#f59e0b 100%);
+-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
 }
-html.tt19 #grid > article {
-  box-shadow: inset 0 0 0 1.5px rgba(245, 158, 11, 0.52), 0 14px 28px -16px rgba(15, 10, 46, 0.28) !important;
+.tt19-d0{animation-delay:.8s}.tt19-d1{animation-delay:.91s}.tt19-d2{animation-delay:1.02s}.tt19-d3{animation-delay:1.13s}
+.tt19-hny-y::after{
+content:"";position:absolute;top:-6%;bottom:-6%;left:0;width:36%;
+background:linear-gradient(105deg,transparent 0%,rgba(255,255,255,.72) 50%,transparent 100%);
+mix-blend-mode:screen;opacity:0;
+animation:tt19-sheen 5.2s ease-in-out 2.1s infinite;
 }
-html.tt19 #grid > article .thumb { position: relative; z-index: 5; }
-html.tt19 #grid > article span.hot { z-index: 6 !important; }
-.tt19-card-ic {
-  position: absolute; top: 6px; right: 7px; width: 28px; height: 28px;
-  z-index: 4; pointer-events: none;
-  filter: drop-shadow(0 2px 5px rgba(15, 10, 46, 0.35));
+.tt19-hny.tt19-flash .tt19-hny-y{
+filter:brightness(1.32);
 }
-
-@keyframes tt19-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
+.tt19-layer.tt19-mob .tt19-hny{
+top:max(1px,calc((var(--bt) - 27px) * .5));
+flex-direction:row;align-items:baseline;gap:5px;font-size:12px;
 }
-@keyframes tt19-glow {
-  0%, 100% { filter: drop-shadow(0 0 0 rgba(253, 224, 71, 0)); }
-  50% { filter: drop-shadow(0 0 6px rgba(253, 224, 71, 0.45)); }
+.tt19-layer.tt19-mob .tt19-hny-t{font-size:12px;line-height:1;letter-spacing:.1px}
+.tt19-layer.tt19-mob .tt19-hny-y{font-size:25px;line-height:.95;padding:0 2px}
+.tt19-layer.tt19-mob .tt19-hide-mob{display:none!important}
+html.tt19 #shop .bar{position:relative;z-index:3}
+.tt19-title-ic{display:inline-flex;width:26px;height:26px;margin-right:7px;vertical-align:-6px;pointer-events:none}
+html.tt19 #grid>article{box-shadow:inset 0 0 0 1.5px rgba(255,215,94,.62),0 14px 28px -16px rgba(0,0,0,.22)!important}
+html.tt19 #grid>article .thumb{position:relative;z-index:5}
+html.tt19 #grid>article span.hot{z-index:6!important}
+.tt19-card-ic{position:absolute;top:6px;right:7px;width:28px;height:28px;z-index:4;pointer-events:none}
+@media(max-width:640px){
+.tt19-title-ic{width:22px;height:22px;margin-right:5px;vertical-align:-5px}
+.tt19-card-ic{width:22px;height:22px;top:4px;right:4px}
 }
-@media (max-width: 600px) {
-  .tt19-motif { inset: 0; width: 100%; height: 100%; }
-  .tt19-hny {
-    left: 50%; top: 3px; transform: translateX(-50%);
-    padding: 3px 10px; gap: 5px; border-width: 1.5px;
-    font-size: 12px; line-height: 1.15; letter-spacing: 0.15px;
-  }
-  .tt19-hny::before, .tt19-hny::after { width: 5px; height: 5px; }
-  .tt19-title-ic { width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px; }
-  .tt19-card-ic { width: 22px; height: 22px; top: 4px; right: 4px; }
+@keyframes tt19-fadein{0%{opacity:0}100%{opacity:1}}
+@keyframes tt19-subin{0%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:none}}
+@keyframes tt19-pop{0%{opacity:0;transform:scale(.4)}65%{opacity:1;transform:scale(1.12)}100%{opacity:1;transform:scale(1)}}
+@keyframes tt19-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.015)}}
+@keyframes tt19-sheen{
+0%,78%{opacity:0;transform:translateX(-110%) skewX(-18deg)}
+86%{opacity:.65}
+96%,100%{opacity:0;transform:translateX(310%) skewX(-18deg)}
 }
-html.lite .tt19-layer *, html.tet-calm .tt19-layer * { animation: none !important; transition: none !important; }
-@media (prefers-reduced-motion: reduce) {
-  .tt19-layer * { animation: none !important; transition: none !important; }
+html.lite .tt19-layer,html.lite .tt19-layer *,html.lite .tt19-layer *::before,html.lite .tt19-layer *::after,
+html.tet-calm .tt19-layer,html.tet-calm .tt19-layer *,html.tet-calm .tt19-layer *::before,html.tet-calm .tt19-layer *::after{
+animation:none!important;transition:none!important;
+}
+html.lite .tt19-hny,html.lite .tt19-hny-t,html.lite .tt19-hny-y,html.lite .tt19-d,
+html.tet-calm .tt19-hny,html.tet-calm .tt19-hny-t,html.tet-calm .tt19-hny-y,html.tet-calm .tt19-d{
+opacity:1!important;transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+.tt19-layer,.tt19-layer *,.tt19-layer *::before,.tt19-layer *::after{animation:none!important;transition:none!important}
+.tt19-hny,.tt19-hny-t,.tt19-hny-y,.tt19-d{opacity:1!important;transform:none!important}
 }

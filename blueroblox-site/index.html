@@ -1236,9 +1236,19 @@ html.noel-calm [class^="nn"],html.noel-calm [class*=" nn"],html.noel-calm [id^="
 html.tet-calm [class^="tt"],html.tet-calm [class*=" tt"],html.tet-calm [id^="tx-t"],html.tet-calm [id^="tx-t"] *,html.tet-calm [class^="tt"]::before,html.tet-calm [class^="tt"]::after{animation-play-state:paused!important}
 #noel-trybar,#tet-trybar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483000;display:flex;gap:10px;align-items:center;padding:8px 10px 8px 14px;border-radius:999px;background:#0f172a;color:#fff;font:600 13px/1.2 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35);max-width:calc(100vw - 20px)}
 #noel-trybar button,#tet-trybar button{border:0;border-radius:999px;padding:6px 12px;background:#ef4444;color:#fff;font:inherit;cursor:pointer;white-space:nowrap}
-/* ===== 🧧 TẾT 2027: Băng rôn chúc mừng + Nút & Hộp Lì xì may mắn ===== */
-#tet-cel-banner{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:2147482500;pointer-events:none;padding:12px 22px;border-radius:999px;background:linear-gradient(135deg,#b91c1c,#dc2626 55%,#991b1b);color:#fef08a;border:2px solid #fbbf24;font:800 15px/1.35 var(--body,system-ui,sans-serif);box-shadow:0 12px 34px rgba(185,28,28,.45),0 0 0 4px rgba(251,191,36,.22);text-align:center;max-width:calc(100vw - 24px);animation:tetCelIn .35s ease-out}
-@keyframes tetCelIn{from{opacity:0;transform:translate(-50%,-16px) scale(.94)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+/* ===== 🧧 TẾT 2027: Thiệp chúc mừng, lời chào đầu phiên + Nút & Hộp Lì xì may mắn ===== */
+#tet-cel-banner{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2147482500;pointer-events:none;width:min(410px,calc(100vw - 28px));padding:22px 24px 18px;border-radius:20px;background:radial-gradient(115% 75% at 50% 0%,rgba(253,224,71,.24),transparent 62%),linear-gradient(155deg,#991b1b,#b91c1c 48%,#7f1d1d);color:#fef08a;border:2px solid #fbbf24;font-family:var(--body,system-ui,sans-serif);box-shadow:0 22px 54px rgba(127,29,29,.58),0 0 0 4px rgba(251,191,36,.24),inset 0 0 0 1px rgba(254,240,138,.35);text-align:center;animation:tetCelIn .35s ease-out}
+#tet-cel-banner .tet-cel-x{position:absolute;top:9px;right:9px;width:30px;height:30px;border-radius:999px;border:1px solid rgba(253,230,138,.55);background:rgba(0,0,0,.24);color:#fef08a;font:700 15px/1 sans-serif;cursor:pointer;pointer-events:auto;display:grid;place-items:center;padding:0}
+#tet-cel-banner .tet-cel-x:hover{background:rgba(0,0,0,.42)}
+#tet-cel-banner .tet-cel-title{font:900 19px/1.3 var(--body,system-ui,sans-serif);color:#fde047;text-shadow:0 2px 8px rgba(69,10,10,.65);padding:0 24px;margin-bottom:6px}
+#tet-cel-banner .tet-cel-sub{font:700 14.5px/1.4 var(--body,system-ui,sans-serif);color:#fff7ed;margin-bottom:12px}
+#tet-cel-banner .tet-cel-wish{padding:11px 14px;border-radius:12px;background:rgba(69,10,10,.38);border:1px solid rgba(251,191,36,.42);font:600 14px/1.5 var(--body,system-ui,sans-serif);color:#fef9c3}
+#tet-cel-banner .tet-cel-hint{margin-top:10px;font:500 11.5px/1.2 var(--body,system-ui,sans-serif);color:rgba(254,240,138,.78)}
+#tet-greet-banner{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:2147482480;pointer-events:none;padding:10px 20px;border-radius:999px;background:linear-gradient(135deg,#b91c1c,#dc2626 55%,#991b1b);color:#fef08a;border:2px solid #fbbf24;font:800 14.5px/1.35 var(--body,system-ui,sans-serif);box-shadow:0 12px 32px rgba(185,28,28,.45),0 0 0 3px rgba(251,191,36,.22);text-align:center;max-width:calc(100vw - 24px);animation:tetGreetIn .35s ease-out}
+@keyframes tetCelIn{from{opacity:0;transform:translate(-50%,-54%) scale(.93)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes tetGreetIn{from{opacity:0;transform:translate(-50%,-14px) scale(.95)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+html.lite #tet-cel-banner,html.tet-calm #tet-cel-banner,html.lite #tet-greet-banner,html.tet-calm #tet-greet-banner{animation:none!important}
+@media(prefers-reduced-motion:reduce){#tet-cel-banner,#tet-greet-banner{animation:none!important}}
 #tet-lixi-fab{position:fixed;left:16px;bottom:18px;z-index:45;display:inline-flex;align-items:center;gap:7px;padding:6px 13px 6px 8px;border-radius:999px;border:2px solid #fbbf24;background:linear-gradient(135deg,#c8102e,#991b1b);color:#fef08a;font:800 13.5px/1 var(--body,system-ui,sans-serif);cursor:pointer;box-shadow:0 10px 26px rgba(185,28,28,.42),0 0 0 3px rgba(251,191,36,.22);transition:transform .2s}
 #tet-lixi-fab:hover{transform:translateY(-3px) scale(1.04)}
 #tet-lixi-fab img{width:28px;height:40px;object-fit:contain;display:block;animation:tetLixiWobble 2.4s ease-in-out infinite}
@@ -4620,7 +4630,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <label class="full">Chọn mẫu<select class="in" id="tet-theme" style="width:100%"><option value="">— đang tải danh sách mẫu… —</option></select></label>
         <label class="full">⏳ Tự tắt sau ngày (để trống = chạy tới khi bạn tắt)<input id="tet-until" type="date"></label>
         <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-petals" checked><i></i></span><span><b>🌸 Hoa mai / đào rơi</b><small>Hoa mai vàng, cánh đào hồng và đôi khi bao lì xì nhỏ rơi nhẹ, không che chữ / nút. Tắt hiệu ứng ở máy khách sẽ tự dừng.</small></span></label>
-        <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-fx" checked><i></i></span><span><b>🎆 Hiệu ứng Tết khi khách mua hàng / nạp tiền</b><small>Bắn pháo hoa, mưa xu và băng rôn chúc mừng năm mới khi khách nạp tiền hoặc thanh toán thành công.</small></span></label>
+        <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-fx" checked><i></i></span><span><b>🎆 Pháo hoa &amp; thiệp chúc Tết</b><small>Pháo hoa trang trí trên mẫu Tết, lời chào đầu phiên và thiệp chúc + pháo hoa khi khách mua hàng hoặc nạp tiền.</small></span></label>
         <div class="hint full">Khi Tết đang bật, giao diện Noel tự ẩn (Tết ưu tiên). Bấm <b>👁 Xem thử</b> để mở tab mới chỉ máy bạn thấy.</div>
         <div class="hint full" id="tet-state"></div>
         <div class="acts full"><button class="btn" type="button" id="tet-save">💾 Lưu</button><button class="btn ghost" type="button" id="tet-try">👁 Xem thử (tab mới)</button><button class="btn ghost" type="button" id="tet-prev" title="Mẫu trước">◀</button><button class="btn ghost" type="button" id="tet-next" title="Mẫu sau">▶</button><span class="hint" id="tet-msg"></span></div>
@@ -8861,8 +8871,45 @@ $("noel-try") && ($("noel-try").onclick = () => { const k = $("noel-theme").valu
 for (const [id, d] of [["noel-prev", -1], ["noel-next", 1]]) $(id) && ($(id).onclick = () => { const s = $("noel-theme"), n = s.options.length; if (n) s.selectedIndex = (s.selectedIndex + d + n) % n; });
 
 /* ---------- 🧧 Giao diện Tết 2027 (TET-V1) + 🌸 Hoa mai/đào rơi + 🎆 tetCelebrate + 🧧 Lì xì may mắn (#236 #238) ---------- */
-const TET_RE = /^[a-z][a-z0-9-]{0,23}$/, TET_VER = "1";
-const TET = { key: null, css: null, obs: [], t: 0, busy: false, list: null, preview: null, previewPetals: true };
+const TET_RE = /^[a-z][a-z0-9-]{0,23}$/, TET_VER = "3";
+const TET = { key: null, css: null, obs: [], t: 0, busy: false, list: null, preview: null, previewPetals: true, fxPromise: null, fxFailed: false, wishIdx: -1 };
+const TET_WISHES = [
+  ["Chúc gia đình bạn năm mới sum vầy, ấm áp và tràn đầy tiếng cười!", "Wishing your family a warm, joyful reunion filled with laughter!"],
+  ["Chúc bạn và người thân một năm mới đoàn viên, bình an và hạnh phúc!", "Wishing you and your loved ones togetherness, peace, and happiness!"],
+  ["Xuân Đinh Mùi 2027, chúc nhà nhà sum họp, trên thuận dưới hoà, vẹn tròn niềm vui!", "This Spring 2027, may your home be filled with harmony and complete joy!"],
+  ["Chúc gia đình luôn đong đầy yêu thương, mỗi ngày đều bình an và rộn ràng niềm vui!", "May your family always overflow with love, peace, and daily cheer!"],
+  ["Năm mới chúc cả nhà quây quần bên nhau, mạnh khoẻ và ngập tràn tiếng cười!", "Wishing your whole family cozy gatherings, good health, and bright smiles!"],
+  ["Chúc bạn năm mới dồi dào sức khoẻ, tinh thần phơi phới, năng lượng tràn đầy!", "Wishing you abundant health, high spirits, and endless energy!"],
+  ["Chúc bạn và gia đình an khang, mạnh khoẻ, mọi lo âu tan biến theo năm cũ!", "Wishing you and your family sound health as old worries fade away!"],
+  ["Xuân mới sang, chúc thân tâm an lạc, sức khoẻ dẻo dai suốt bốn mùa!", "As spring arrives, wishing you a calm mind and lasting vitality all year!"],
+  ["Chúc năm 2027 thật nhiều bình an, ngủ ngon, ăn ngon và luôn rạng rỡ nụ cười!", "Wishing you a peaceful 2027 with restful days and radiant smiles!"],
+  ["Chúc bạn năm mới phát tài phát lộc, tiền vào như nước, công việc hanh thông!", "Wishing you thriving wealth, flowing prosperity, and smooth work!"],
+  ["Chúc xuân 2027 tài lộc gõ cửa, kinh doanh phát đạt, bội thu thành công!", "May 2027 bring fortune to your door, booming business, and big wins!"],
+  ["Chúc bạn tấn tài tấn lộc, lộc đến đầy nhà, sự nghiệp vươn xa!", "Wishing you rising fortune, blessings at home, and a soaring career!"],
+  ["Đầu xuân khai lộc, chúc bạn cả năm sung túc, dư dả và gặp nhiều cơ hội vàng!", "Kicking off spring with luck — wishing you abundance and golden chances!"],
+  ["Chúc bạn công danh rạng rỡ, tài vận hanh thông, thu hoạch rực rỡ suốt năm 2027!", "Wishing you bright achievements, smooth fortune, and a rewarding 2027!"],
+  ["Chúc bạn năm mới vạn sự như ý, tỷ sự như mơ, triệu điều bất ngờ tốt đẹp!", "Wishing you everything as dreamed and millions of pleasant surprises!"],
+  ["Chúc năm Đinh Mùi 2027 thuận buồm xuôi gió, ước gì được nấy, cầu gì đắc nấy!", "Wishing you smooth sailing in 2027 — may every wish come true!"],
+  ["Chúc bạn mỗi chặng đường năm mới đều suôn sẻ, may mắn đồng hành mọi lúc mọi nơi!", "May every step this New Year go smoothly with luck right beside you!"],
+  ["Chúc xuân mới rực rỡ niềm vui, công việc thuận lợi, cuộc sống viên mãn!", "Wishing you a radiant spring, smooth work, and a fulfilling life!"],
+  ["Chúc bạn năm 2027 khởi đầu rực rỡ, gặt hái thật nhiều thành quả ngọt ngào!", "Wishing you a brilliant start to 2027 and sweet rewards all year!"],
+  ["An khang thịnh vượng — chúc bạn và gia đình một năm mới tròn đầy phúc lộc!", "Health and prosperity — wishing you and your family a blessed New Year!"]
+];
+window.TET_WISHES = TET_WISHES;
+function tetIsCalm() {
+  const h = document.documentElement;
+  return h.classList.contains("lite") || h.classList.contains("tet-calm") || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+function tetEnsureFx() {
+  if (window.TetFx) return Promise.resolve(window.TetFx);
+  if (TET.fxFailed) return Promise.resolve(null);
+  if (TET.fxPromise) return TET.fxPromise;
+  TET.fxPromise = fetch("/tet/fx.js?v=" + TET_VER)
+    .then(r => r.ok ? r.text() : Promise.reject(r.status))
+    .then(code => { try { new Function(code)(); } catch (e) { TET.fxFailed = true; } return window.TetFx || null; })
+    .catch(() => { TET.fxFailed = true; return null; });
+  return TET.fxPromise;
+}
 try {
   const sp = new URLSearchParams(location.search);
   const q = sp.get("tet_try");
@@ -8879,6 +8926,9 @@ function tetLive() {
 function tetWanted() { return ADMIN_PAGE ? null : (TET.preview || tetLive()); }
 const tetIsDeco = e => /^tx-t\d+-/.test(e.id || "") || [...(e.classList || [])].some(c => /^tt\d+-/.test(c));
 function tetStrip() {
+  try { if (window.TetFx) window.TetFx.stopAll(); } catch (e) {}
+  tetGreetClear();
+  if (!tetWanted()) tetCelClear();
   TET.obs.forEach(o => { try { o.disconnect(); } catch (e) {} }); TET.obs = [];
   const h = document.documentElement;
   [...h.classList].filter(c => /^tt\d+$/.test(c)).forEach(c => h.classList.remove(c));
@@ -8993,20 +9043,50 @@ function petalSync() {
     PETAL.cv.remove(); PETAL.cv = null; PETAL.ctx = null; PETAL.fl = [];
   }
 }
-/* 🎆 Hiệu ứng Tết khi khách nạp tiền / mua hàng (chỉ chạy khi Tết đang hiện & SITE.tet_fx !== false) */
-const TET_CEL = { raf: 0, timer: 0, cv: null, bn: null };
+/* 🎆 Hiệu ứng Tết khi khách nạp tiền / mua hàng + lời chào đầu phiên (chỉ chạy khi Tết đang hiện & SITE.tet_fx !== false) */
+const TET_CEL = { raf: 0, timer: 0, armTimer: 0, cv: null, bn: null, onTap: null };
+const TET_GREET = { timer: 0, bn: null, wait: 0, tries: 0, calm: 0 };
+/* 23/12f — lời chào đầu phiên KHÔNG được đè lên hộp đang mở (Nội quy lần đầu vào web, tin app mới, đăng nhập…) hay tấm thiệp mua hàng:
+   trang phải yên 4 nhịp liền (≈ 2 giây — hộp Nội quy bật sau 0,7 s, hộp tin app sau ≤ 1,5 s) rồi mới chào. */
+function tetGreetBusy() {
+  if (!window.__siteLoaded || document.hidden || TET_CEL.bn) return true;
+  const ms = document.querySelectorAll(".modal:not([hidden])");
+  for (let i = 0; i < ms.length; i++) { if (getComputedStyle(ms[i]).display !== "none") return true; }
+  return false;
+}
+function tetGreetClear() {
+  clearTimeout(TET_GREET.timer); TET_GREET.timer = 0;
+  if (TET_GREET.bn) { TET_GREET.bn.remove(); TET_GREET.bn = null; }
+  const gc = document.getElementById("tet-greet-cv");
+  if (gc) { try { if (window.TetFx) window.TetFx.stopShow(); } catch (e) {} if (gc.isConnected) gc.remove(); }
+}
 function tetCelClear() {
   if (TET_CEL.raf) cancelAnimationFrame(TET_CEL.raf); TET_CEL.raf = 0;
   clearTimeout(TET_CEL.timer); TET_CEL.timer = 0;
+  clearTimeout(TET_CEL.armTimer); TET_CEL.armTimer = 0;
+  if (TET_CEL.onTap) { document.removeEventListener("pointerdown", TET_CEL.onTap, true); TET_CEL.onTap = null; }
+  try { if (window.TetFx && document.getElementById("tet-cel-cv")) window.TetFx.stopShow(); } catch (e) {}
   if (TET_CEL.cv) { TET_CEL.cv.remove(); TET_CEL.cv = null; }
+  const cc = document.getElementById("tet-cel-cv"); if (cc) cc.remove();
   if (TET_CEL.bn) { TET_CEL.bn.remove(); TET_CEL.bn = null; }
 }
+function tetPickWish() {
+  let prev = TET.wishIdx;
+  try {
+    const raw = sessionStorage.getItem("cb_tet_wish_i");
+    if (raw !== null) { const parsed = parseInt(raw, 10); if (!isNaN(parsed) && parsed >= 0 && parsed < TET_WISHES.length) prev = parsed; }
+  } catch (e) {}
+  const next = prev < 0 ? Math.floor(Math.random() * TET_WISHES.length) : (prev + 1) % TET_WISHES.length;
+  TET.wishIdx = next;
+  try { sessionStorage.setItem("cb_tet_wish_i", String(next)); } catch (e) {}
+  return L(TET_WISHES[next][0], TET_WISHES[next][1]);
+}
 function tetRunCanvasFx(withFireworks) {
-  if (document.documentElement.classList.contains("lite")) return;
+  if (tetIsCalm()) return;
   const cv = document.createElement("canvas"); cv.id = "tet-cel-cv"; cv.setAttribute("aria-hidden", "true");
   cv.style.cssText = "position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:2147482400";
   const ctx = cv.getContext && cv.getContext("2d"); if (!ctx) return;
-  const dpr = Math.min(1.5, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   document.body.appendChild(cv); TET_CEL.cv = cv;
   const sparks = [], drops = [], cols = ["#ef4444", "#fbbf24", "#fde047", "#f472b6", "#fb7185", "#fff7ed"];
@@ -9031,7 +9111,7 @@ function tetRunCanvasFx(withFireworks) {
   const tStart = performance.now();
   let last = tStart;
   const tick = now => {
-    TET_CEL.raf = 0; if (!TET_CEL.cv) return;
+    TET_CEL.raf = 0; if (!TET_CEL.cv || tetIsCalm()) { if (TET_CEL.cv) { TET_CEL.cv.remove(); TET_CEL.cv = null; } return; }
     const elapsed = (now - tStart) / 1000, dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     for (const s of sparks) {
@@ -9063,30 +9143,107 @@ function tetRunCanvasFx(withFireworks) {
   };
   TET_CEL.raf = requestAnimationFrame(tick);
 }
+function tetGreetStop() { clearInterval(TET_GREET.wait); TET_GREET.wait = 0; }
+function tetGreetOnce() {                      /* gọi bao nhiêu lần cũng chỉ có 1 nhịp chờ */
+  if (TET_GREET.wait || TET_GREET.bn) return;
+  if (ADMIN_PAGE || !tetWanted() || SITE.tet_fx === false) return;
+  try { if (sessionStorage.getItem("cb_tet_greeted") === "1") return; } catch (e) {}
+  TET_GREET.tries = 0; TET_GREET.calm = 0;
+  TET_GREET.wait = setInterval(tetGreetTick, 500);
+}
+function tetGreetTick() {
+  let seen = false; try { seen = sessionStorage.getItem("cb_tet_greeted") === "1"; } catch (e) {}
+  if (seen || !tetWanted() || SITE.tet_fx === false || ++TET_GREET.tries > 600) { tetGreetStop(); return; }   /* chờ tối đa 5 phút */
+  if (tetGreetBusy()) { TET_GREET.calm = 0; return; }
+  if (++TET_GREET.calm < 4) return;
+  tetGreetStop();
+  try { sessionStorage.setItem("cb_tet_greeted", "1"); } catch (e) {}
+  tetGreetClear();
+  const bn = document.createElement("div");
+  bn.id = "tet-greet-banner";
+  bn.setAttribute("role", "status");
+  bn.textContent = L("🧧 Chúc mừng năm mới 2027 · An khang thịnh vượng", "🧧 Happy New Year 2027 · Health & Prosperity");
+  document.body.appendChild(bn);
+  TET_GREET.bn = bn;
+  if (!tetIsCalm() && window.TetFx) {
+    window.TetFx.playShow({ durationMs: 5000, id: "tet-greet-cv", firecracker: false, confetti: true });
+  }
+  TET_GREET.timer = setTimeout(tetGreetClear, 5200);
+}
 function tetCelebrate(kind, amount) {
   if (!tetWanted() || SITE.tet_fx === false) return;
+  tetGreetClear();
   tetCelClear();
-  const bn = document.createElement("div"); bn.id = "tet-cel-banner"; bn.setAttribute("role", "status");
-  if (kind === "topup") {
-    const amt = amount ? "+" + vnd(amount) : "";
-    bn.textContent = L(`🧧 Chúc mừng năm mới! Nạp thành công ${amt} · Tiền vào như nước`.replace(/\s+/g, " "), `🧧 Happy New Year! Top-up succeeded ${amt} · Good fortune!`.replace(/\s+/g, " "));
-  } else {
-    bn.textContent = L("🎉 Thanh toán thành công · Năm mới phát tài phát lộc!", "🎉 Payment successful · Wishing you a prosperous New Year!");
+  const bn = document.createElement("div");
+  bn.id = "tet-cel-banner";
+  bn.setAttribute("role", "status");
+  const title = L("🧧 Chúc mừng năm mới 2027", "🧧 Happy New Year 2027");
+  const sub = kind === "topup"
+    ? L("Nạp thành công" + (amount ? " +" + vnd(amount) : ""), "Top-up successful" + (amount ? " +" + vnd(amount) : ""))
+    : L("Cảm ơn bạn đã mua hàng tại CloudBlue", "Thank you for shopping at CloudBlue");
+  const wish = tetPickWish();
+  const hint = L("Chạm bất kỳ để đóng", "Tap anywhere to dismiss");
+  bn.innerHTML =
+    `<button type="button" id="tet-cel-x" class="tet-cel-x" aria-label="${esc(L("Đóng", "Close"))}">✕</button>` +
+    `<div class="tet-cel-title">${esc(title)}</div>` +
+    `<div class="tet-cel-sub">${esc(sub)}</div>` +
+    `<div class="tet-cel-wish">${esc(wish)}</div>` +
+    `<div class="tet-cel-hint">${esc(hint)}</div>`;
+  const xBtn = bn.querySelector("#tet-cel-x");
+  if (xBtn) xBtn.onclick = e => { e.stopPropagation(); tetCelClear(); };
+  document.body.appendChild(bn);
+  TET_CEL.bn = bn;
+  TET_CEL.armTimer = setTimeout(() => {
+    if (!TET_CEL.bn) return;
+    TET_CEL.onTap = () => tetCelClear();
+    document.addEventListener("pointerdown", TET_CEL.onTap, true);
+  }, 120);
+  if (!tetIsCalm()) {
+    if (window.TetFx) {
+      window.TetFx.playShow({ durationMs: 6500, id: "tet-cel-cv", firecracker: true, confetti: true });
+    } else if (!TET.fxFailed) {
+      tetEnsureFx().then(fx => {
+        if (!TET_CEL.bn || tetIsCalm()) return;
+        if (fx) fx.playShow({ durationMs: 6500, id: "tet-cel-cv", firecracker: true, confetti: true });
+        else tetRunCanvasFx(true);
+      });
+    } else {
+      tetRunCanvasFx(true);
+    }
   }
-  document.body.appendChild(bn); TET_CEL.bn = bn;
-  tetRunCanvasFx(true);
-  TET_CEL.timer = setTimeout(tetCelClear, 4000);
+  TET_CEL.timer = setTimeout(tetCelClear, 8000);
 }
 window.tetCelebrate = tetCelebrate;
 
+function tetFxSync() {
+  if (!TET.key || ADMIN_PAGE || SITE.tet_fx === false) {
+    tetCelClear(); tetGreetClear();
+    try { if (window.TetFx) window.TetFx.stopAll(); } catch (e) {}
+    return;
+  }
+  if (tetIsCalm()) {
+    try { if (window.TetFx) window.TetFx.stopAll(); } catch (e) {}
+    return;
+  }
+  if (TET.key !== "petals" && window.TetFx && !document.querySelector('[data-tet-fx="ambient"]')) {
+    window.TetFx.startAmbient(TET.key);
+  }
+}
+
 async function tetApply() {
   const want = tetWanted();
-  if (want === TET.key) { tetCalm(); petalSync(); return; }
+  if (want === TET.key) { tetCalm(); petalSync(); tetFxSync(); return; }
   if (TET.busy) { clearTimeout(TET.t); TET.t = setTimeout(tetApply, 300); return; }
   tetStrip(); if (TET.css) { TET.css.remove(); TET.css = null; }
   TET.key = null; tetCalm();
   if (!want) { petalSync(); return; }
-  if (want === "petals") { TET.key = "petals"; tetCalm(); petalSync(); return; }
+  if (want === "petals") {
+    TET.key = "petals"; tetCalm(); petalSync();
+    if (SITE.tet_fx !== false) {
+      tetEnsureFx().then(() => { if (TET.key === "petals" && SITE.tet_fx !== false) tetGreetOnce(); });
+    }
+    return;
+  }
   TET.busy = true;
   try {
     const [cssT, jsT] = await Promise.all(["css", "js"].map(x => fetch("/tet/" + want + "." + x + "?v=" + TET_VER).then(r => r.ok ? r.text() : Promise.reject(r.status))));
@@ -9100,12 +9257,19 @@ async function tetApply() {
     const keep = ct ? [...ct.children].filter(tetIsDeco).map(e => [e, e === ct.firstChild]) : [];
     if (keep.length && MO) new MO(() => { keep.forEach(([e, f]) => { if (e.parentNode !== ct) f ? ct.prepend(e) : ct.append(e); }); }).observe(ct, { childList: true });
     tetCalm(); petalSync();
+    if (SITE.tet_fx !== false) {
+      tetEnsureFx().then(fx => {
+        if (TET.key !== want || SITE.tet_fx === false) return;
+        if (fx && !tetIsCalm()) fx.startAmbient(want);
+        tetGreetOnce();
+      });
+    }
   } catch (e) { console.warn("tet load", e); }
   finally { TET.busy = false; }
 }
 { const _rsT = renderSite; renderSite = function () { const r = _rsT.apply(this, arguments); try { tetApply(); tetBar(); noelApply(); lixiInit(); } catch (e) {} return r; }; }
 { const _ruT = renderUser; renderUser = function () { const r = _ruT.apply(this, arguments); try { lixiInit(true); } catch (e) {} return r; }; }
-new MutationObserver(() => { tetCalm(); petalSync(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+new MutationObserver(() => { tetCalm(); petalSync(); tetFxSync(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
 async function tetList() {
   if (TET.list) return TET.list;
@@ -9126,7 +9290,7 @@ async function tetFill() {
   $("tet-fx").checked = SITE.tet_fx !== false;
   $("tet-until").value = /^\d{4}-\d{2}-\d{2}$/.test(SITE.tet_until || "") ? SITE.tet_until : "";
   const live = tetLive(), nm = k => ((sel.querySelector(`option[value="${k}"]`) || {}).textContent || k);
-  $("tet-state").textContent = live ? "🟢 Khách đang thấy: " + nm(live) + (live !== "petals" && SITE.tet_petals !== false ? " · hoa rơi" : "") + (SITE.tet_fx !== false ? " · pháo hoa khi mua/nạp" : "") + "." : (SITE.tet_on ? "⚪ Đã bật nhưng quá ngày tự tắt — khách không thấy." : "⚪ Đang TẮT — khách thấy web bình thường.");
+  $("tet-state").textContent = live ? "🟢 Khách đang thấy: " + nm(live) + (live !== "petals" && SITE.tet_petals !== false ? " · hoa rơi" : "") + (SITE.tet_fx !== false ? " · pháo hoa & thiệp chúc" : "") + "." : (SITE.tet_on ? "⚪ Đã bật nhưng quá ngày tự tắt — khách không thấy." : "⚪ Đang TẮT — khách thấy web bình thường.");
 }
 $("tet-save") && ($("tet-save").onclick = async () => {
   const k = $("tet-theme").value, u = $("tet-until").value, on = $("tet-on").checked;
