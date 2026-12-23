@@ -111,7 +111,6 @@ animation:tt06-lhop 2.4s cubic-bezier(.36,.07,.19,.97) infinite;
 html.lite .tt06-lion,html.tet-calm .tt06-lion,
 html.lite .tt06-stL,html.tet-calm .tt06-stL,
 html.lite .tt06-stR,html.tet-calm .tt06-stR{transform:none!important}
-@media(prefers-reduced-motion:reduce){.tt06-lion,.tt06-stL,.tt06-stR{transform:none!important}}
 html.lite .tt06-layer,html.lite .tt06-layer *,html.lite .tt06-layer *::before,html.lite .tt06-layer *::after,
 html.tet-calm .tt06-layer,html.tet-calm .tt06-layer *,html.tet-calm .tt06-layer *::before,html.tet-calm .tt06-layer *::after{
 animation:none!important;transition:none!important;
@@ -119,8 +118,4 @@ animation:none!important;transition:none!important;
 html.lite .tt06-hny,html.lite .tt06-hny-t,html.lite .tt06-hny-y,html.lite .tt06-d,
 html.tet-calm .tt06-hny,html.tet-calm .tt06-hny-t,html.tet-calm .tt06-hny-y,html.tet-calm .tt06-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt06-layer,.tt06-layer *,.tt06-layer *::before,.tt06-layer *::after{animation:none!important;transition:none!important}
-.tt06-hny,.tt06-hny-t,.tt06-hny-y,.tt06-d{opacity:1!important;transform:none!important}
 }

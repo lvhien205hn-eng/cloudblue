@@ -84,7 +84,6 @@ html.tt02 #grid>article span.hot{z-index:6!important}
 .tt02-bl{position:absolute;z-index:3;animation:tt02-bloom .42s cubic-bezier(.22,1.25,.36,1) both}
 @keyframes tt02-bloom{0%{opacity:0;transform:scale(0)}70%{opacity:1;transform:scale(1.08)}100%{opacity:1;transform:scale(1)}}
 html.lite .tt02-bl,html.tet-calm .tt02-bl{opacity:1!important;transform:scale(1)!important}
-@media(prefers-reduced-motion:reduce){.tt02-bl{opacity:1!important;transform:scale(1)!important}}
 .tt02-lant{
 position:absolute;z-index:4;display:flex;flex-direction:column;align-items:center;
 transform-origin:50% 0;
@@ -101,7 +100,6 @@ animation-delay:calc(var(--lp,0s) + .18s);
 @keyframes tt02-tass{0%,100%{transform:rotate(-8.5deg)}50%{transform:rotate(8.5deg)}}
 html.lite .tt02-lant,html.tet-calm .tt02-lant,
 html.lite .tt02-tassel,html.tet-calm .tt02-tassel{transform:none!important}
-@media(prefers-reduced-motion:reduce){.tt02-lant,.tt02-tassel{transform:none!important}}
 .tt02-dao{
 position:absolute;right:-8px;top:6px;width:44%;z-index:3;
 transform-origin:94% 10%;
@@ -112,7 +110,6 @@ animation:tt02-daoent .75s ease-out .15s both,tt02-daosw 5.4s ease-in-out 1s inf
 @keyframes tt02-daoent{0%{opacity:0;transform:translateX(12px)}100%{opacity:1;transform:none}}
 @keyframes tt02-daosw{0%,100%{transform:rotate(-1deg)}50%{transform:rotate(1deg)}}
 html.lite .tt02-dao,html.tet-calm .tt02-dao{opacity:1!important;transform:none!important}
-@media(prefers-reduced-motion:reduce){.tt02-dao{opacity:1!important;transform:none!important}}
 html.lite .tt02-layer,html.lite .tt02-layer *,html.lite .tt02-layer *::before,html.lite .tt02-layer *::after,
 html.tet-calm .tt02-layer,html.tet-calm .tt02-layer *,html.tet-calm .tt02-layer *::before,html.tet-calm .tt02-layer *::after{
 animation:none!important;transition:none!important;
@@ -120,8 +117,4 @@ animation:none!important;transition:none!important;
 html.lite .tt02-hny,html.lite .tt02-hny-t,html.lite .tt02-hny-y,html.lite .tt02-d,
 html.tet-calm .tt02-hny,html.tet-calm .tt02-hny-t,html.tet-calm .tt02-hny-y,html.tet-calm .tt02-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt02-layer,.tt02-layer *,.tt02-layer *::before,.tt02-layer *::after{animation:none!important;transition:none!important}
-.tt02-hny,.tt02-hny-t,.tt02-hny-y,.tt02-d{opacity:1!important;transform:none!important}
 }

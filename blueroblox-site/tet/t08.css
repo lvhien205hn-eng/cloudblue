@@ -116,7 +116,6 @@ text-shadow:0 1px 2px rgba(70,4,12,.85);
 @keyframes tt08-ssway{0%,100%{transform:rotate(-.8deg)}50%{transform:rotate(.8deg)}}
 html.lite .tt08-scroll,html.tet-calm .tt08-scroll{opacity:1!important;transform:none!important}
 html.lite .tt08-seal,html.tet-calm .tt08-seal{opacity:1!important;transform:rotate(-5deg)!important}
-@media(prefers-reduced-motion:reduce){.tt08-scroll{opacity:1!important;transform:none!important}.tt08-seal{opacity:1!important;transform:rotate(-5deg)!important}}
 html.lite .tt08-layer,html.lite .tt08-layer *,html.lite .tt08-layer *::before,html.lite .tt08-layer *::after,
 html.tet-calm .tt08-layer,html.tet-calm .tt08-layer *,html.tet-calm .tt08-layer *::before,html.tet-calm .tt08-layer *::after{
 animation:none!important;transition:none!important;
@@ -124,8 +123,4 @@ animation:none!important;transition:none!important;
 html.lite .tt08-hny,html.lite .tt08-hny-t,html.lite .tt08-hny-y,html.lite .tt08-d,
 html.tet-calm .tt08-hny,html.tet-calm .tt08-hny-t,html.tet-calm .tt08-hny-y,html.tet-calm .tt08-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt08-layer,.tt08-layer *,.tt08-layer *::before,.tt08-layer *::after{animation:none!important;transition:none!important}
-.tt08-hny,.tt08-hny-t,.tt08-hny-y,.tt08-d{opacity:1!important;transform:none!important}
 }

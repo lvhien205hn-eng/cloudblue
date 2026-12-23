@@ -117,7 +117,6 @@ opacity:0;animation:tt04-fshade 2.2s ease-in-out infinite;animation-delay:var(--
 @keyframes tt04-fshade{0%,100%{opacity:var(--fs,0)}50%{opacity:0}}
 html.lite .tt04-flag,html.tet-calm .tt04-flag,
 html.lite .tt04-fs,html.tet-calm .tt04-fs{transform:none!important}
-@media(prefers-reduced-motion:reduce){.tt04-flag,.tt04-fs{transform:none!important}}
 .tt04-layer::before{
 content:"";position:absolute;left:50%;top:50%;width:180%;height:180%;
 margin-left:-90%;margin-top:-90%;z-index:0;opacity:.16;
@@ -142,8 +141,4 @@ animation:none!important;transition:none!important;
 html.lite .tt04-hny,html.lite .tt04-hny-t,html.lite .tt04-hny-y,html.lite .tt04-d,
 html.tet-calm .tt04-hny,html.tet-calm .tt04-hny-t,html.tet-calm .tt04-hny-y,html.tet-calm .tt04-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt04-layer,.tt04-layer *,.tt04-layer *::before,.tt04-layer *::after{animation:none!important;transition:none!important}
-.tt04-hny,.tt04-hny-t,.tt04-hny-y,.tt04-d{opacity:1!important;transform:none!important}
 }

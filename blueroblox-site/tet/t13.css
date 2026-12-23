@@ -90,7 +90,6 @@ html.tt13 #grid>article span.hot{z-index:6!important}
 .tt13-dfly{position:absolute;width:28px;height:18px;z-index:5;animation:tt13-dfh 4.2s ease-in-out infinite}
 @keyframes tt13-dfh{0%,100%{transform:translate(0,0)}50%{transform:translate(6px,-5px)}}
 html.lite .tt13-lp,html.tet-calm .tt13-lp{opacity:1!important;transform:rotate(var(--la,0deg)) scale(1)!important}
-@media(prefers-reduced-motion:reduce){.tt13-lp{opacity:1!important;transform:rotate(var(--la,0deg)) scale(1)!important}}
 html.lite .tt13-layer,html.lite .tt13-layer *,html.lite .tt13-layer *::before,html.lite .tt13-layer *::after,
 html.tet-calm .tt13-layer,html.tet-calm .tt13-layer *,html.tet-calm .tt13-layer *::before,html.tet-calm .tt13-layer *::after{
 animation:none!important;transition:none!important;
@@ -98,8 +97,4 @@ animation:none!important;transition:none!important;
 html.lite .tt13-hny,html.lite .tt13-hny-t,html.lite .tt13-hny-y,html.lite .tt13-d,
 html.tet-calm .tt13-hny,html.tet-calm .tt13-hny-t,html.tet-calm .tt13-hny-y,html.tet-calm .tt13-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt13-layer,.tt13-layer *,.tt13-layer *::before,.tt13-layer *::after{animation:none!important;transition:none!important}
-.tt13-hny,.tt13-hny-t,.tt13-hny-y,.tt13-d{opacity:1!important;transform:none!important}
 }

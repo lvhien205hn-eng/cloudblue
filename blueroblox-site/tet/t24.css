@@ -84,7 +84,6 @@ html.tt24 #grid>article span.hot{z-index:6!important}
 .tt24-bl{position:absolute;z-index:3;animation:tt24-bloom .42s cubic-bezier(.22,1.25,.36,1) both}
 @keyframes tt24-bloom{0%{opacity:0;transform:scale(0)}70%{opacity:1;transform:scale(1.08)}100%{opacity:1;transform:scale(1)}}
 html.lite .tt24-bl,html.tet-calm .tt24-bl{opacity:1!important;transform:scale(1)!important}
-@media(prefers-reduced-motion:reduce){.tt24-bl{opacity:1!important;transform:scale(1)!important}}
 .tt24-wvwrap{position:absolute;left:0;right:0;bottom:0;overflow:hidden;z-index:3}
 .tt24-wv{position:absolute;left:0;bottom:0;width:200%;height:100%;display:flex;will-change:transform}
 .tt24-wv svg{width:50%;height:100%;flex-shrink:0;display:block}
@@ -103,7 +102,6 @@ position:absolute;right:-20px;top:18%;width:150px;height:210px;z-index:2;opacity
 .tt24-en{position:absolute;width:26px;height:14px;z-index:4;animation:tt24-efly 7.5s ease-in-out infinite}
 @keyframes tt24-efly{0%,100%{transform:translate(0,0) rotate(-4deg)}50%{transform:translate(22px,-8px) rotate(4deg)}}
 html.lite .tt24-rb path,html.tet-calm .tt24-rb path{stroke-dashoffset:0!important}
-@media(prefers-reduced-motion:reduce){.tt24-rb path{stroke-dashoffset:0!important}}
 html.lite .tt24-layer,html.lite .tt24-layer *,html.lite .tt24-layer *::before,html.lite .tt24-layer *::after,
 html.tet-calm .tt24-layer,html.tet-calm .tt24-layer *,html.tet-calm .tt24-layer *::before,html.tet-calm .tt24-layer *::after{
 animation:none!important;transition:none!important;
@@ -111,8 +109,4 @@ animation:none!important;transition:none!important;
 html.lite .tt24-hny,html.lite .tt24-hny-t,html.lite .tt24-hny-y,html.lite .tt24-d,
 html.tet-calm .tt24-hny,html.tet-calm .tt24-hny-t,html.tet-calm .tt24-hny-y,html.tet-calm .tt24-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt24-layer,.tt24-layer *,.tt24-layer *::before,.tt24-layer *::after{animation:none!important;transition:none!important}
-.tt24-hny,.tt24-hny-t,.tt24-hny-y,.tt24-d{opacity:1!important;transform:none!important}
 }

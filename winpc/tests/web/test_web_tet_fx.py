@@ -135,10 +135,10 @@ def main():
     html = open(HTML, encoding="utf-8").read()
     chrome = find_chrome()
 
-    print("0. Kiểm tĩnh: tệp tet/fx.js tồn tại, TET_VER = '3', nhãn admin #tet-fx đã cập nhật")
+    print("0. Kiểm tĩnh: tệp tet/fx.js tồn tại, TET_VER = '4', nhãn admin #tet-fx đã cập nhật")
     fx_path = os.path.join(TET_DIR, "fx.js")
     ck("Tệp blueroblox-site/tet/fx.js tồn tại", os.path.isfile(fx_path), fx_path)
-    ck("index.html đặt TET_VER = \"3\"", 'TET_VER = "3"' in html)
+    ck("index.html đặt TET_VER = \"4\"", 'TET_VER = "4"' in html)
     ck("Nhãn admin #tet-fx khớp nghĩa mới (Pháo hoa & thiệp chúc Tết)", "Pháo hoa &amp; thiệp chúc Tết" in html)
 
     with sync_playwright() as pw:
@@ -156,7 +156,7 @@ def main():
            (s.tet_reqs, st, s.errors))
         s.close()
 
-        print("2. Tết BẬT (t05) → tải fx.js 1 lần kèm ?v=3, bảng 26 mẫu & ≥10 kiểu, chế độ trang trí chạy, lời chào đầu phiên 1 lần/phiên")
+        print("2. Tết BẬT (t05) → tải fx.js 1 lần kèm ?v=4, bảng 26 mẫu & ≥10 kiểu, chế độ trang trí chạy, lời chào đầu phiên 1 lần/phiên")
         # 23/12f: lời chào đợi trang yên ≈ 2 giây (không đè lên hộp Nội quy / tin app) → chờ 3,6 giây rồi mới đọc
         s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t05"}, wait=3600, extra_init_js=RAF_FX_WRAP_JS)
         st = s.js("""() => {
@@ -183,7 +183,7 @@ def main():
             };
         }""")
         fx_urls = [u for u in s.tet_full_urls if "/tet/fx.js" in u]
-        ck("fx.js chỉ tải 1 lần kèm ?v=3", len(fx_urls) == 1 and "?v=3" in fx_urls[0], fx_urls)
+        ck("fx.js chỉ tải 1 lần kèm ?v=4", len(fx_urls) == 1 and "?v=4" in fx_urls[0], fx_urls)
         ck("TetFx có ≥ 10 kiểu (8 kiểu pháo hoa + firecracker + confetti) và đủ 26 mẫu, mẫu ban ngày không bắn pháo hoa đêm",
            st["hasFx"] and len(st["styles"]) >= 10 and "firecracker" in st["styles"] and "confetti" in st["styles"]
            and "crossette" in st["styles"] and "heart" in st["styles"] and "palm" in st["styles"] and "strobe" in st["styles"]
@@ -281,7 +281,7 @@ def main():
            "Chúc mừng năm mới 2027" in t1["txt"] and "Nạp thành công +250.000đ" in t1["txt"] and t1["cv"], t1)
         s.close()
 
-        print("5. html.lite và prefers-reduced-motion → không canvas động, 0 rAF, thiệp chúc vẫn hiện dạng tĩnh")
+        print("5. html.lite → không canvas động, 0 rAF, thiệp chúc hiện tĩnh · máy tắt hoạt ảnh Windows (prefers-reduced-motion) → pháo hoa VẪN chạy")
         s = FxSite(br, html, path="/?tet_try=t05&petals=0", lite=True, wait=1400, extra_init_js=RAF_FX_WRAP_JS)
         s.js("() => tetCelebrate('buy')")
         s.page.wait_for_timeout(300)
@@ -305,8 +305,9 @@ def main():
             bn: !!document.getElementById('tet-cel-banner'),
             fxRaf: window.__FX_RAF
         })""")
-        ck("prefers-reduced-motion: không canvas động, 0 fx rAF, thiệp chúc vẫn hiện",
-           r1["amb"] == 0 and not r1["celCv"] and r1["bn"] and r1["fxRaf"] == 0, r1)
+        # 23/12k (#16): máy chủ shop tắt « hoạt ảnh Windows » → Chrome báo reduce → trước đây KHÔNG có pháo hoa nào.
+        ck("prefers-reduced-motion: pháo hoa trang trí + pháo hoa mừng VẪN chạy, thiệp chúc hiện",
+           r1["amb"] == 1 and r1["celCv"] and r1["bn"] and r1["fxRaf"] > 0, r1)
         s.close()
 
         print("6. Đổi mẫu và tắt Tết → canvas bị gỡ sạch, 0 requestAnimationFrame chạy mồ côi")

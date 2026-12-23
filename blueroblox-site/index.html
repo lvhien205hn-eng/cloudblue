@@ -1248,7 +1248,6 @@ html.tet-calm [class^="tt"],html.tet-calm [class*=" tt"],html.tet-calm [id^="tx-
 @keyframes tetCelIn{from{opacity:0;transform:translate(-50%,-54%) scale(.93)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
 @keyframes tetGreetIn{from{opacity:0;transform:translate(-50%,-14px) scale(.95)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
 html.lite #tet-cel-banner,html.tet-calm #tet-cel-banner,html.lite #tet-greet-banner,html.tet-calm #tet-greet-banner{animation:none!important}
-@media(prefers-reduced-motion:reduce){#tet-cel-banner,#tet-greet-banner{animation:none!important}}
 #tet-lixi-fab{position:fixed;left:16px;bottom:18px;z-index:45;display:inline-flex;align-items:center;gap:7px;padding:6px 13px 6px 8px;border-radius:999px;border:2px solid #fbbf24;background:linear-gradient(135deg,#c8102e,#991b1b);color:#fef08a;font:800 13.5px/1 var(--body,system-ui,sans-serif);cursor:pointer;box-shadow:0 10px 26px rgba(185,28,28,.42),0 0 0 3px rgba(251,191,36,.22);transition:transform .2s}
 #tet-lixi-fab:hover{transform:translateY(-3px) scale(1.04)}
 #tet-lixi-fab img{width:28px;height:40px;object-fit:contain;display:block;animation:tetLixiWobble 2.4s ease-in-out infinite}
@@ -8871,7 +8870,7 @@ $("noel-try") && ($("noel-try").onclick = () => { const k = $("noel-theme").valu
 for (const [id, d] of [["noel-prev", -1], ["noel-next", 1]]) $(id) && ($(id).onclick = () => { const s = $("noel-theme"), n = s.options.length; if (n) s.selectedIndex = (s.selectedIndex + d + n) % n; });
 
 /* ---------- 🧧 Giao diện Tết 2027 (TET-V1) + 🌸 Hoa mai/đào rơi + 🎆 tetCelebrate + 🧧 Lì xì may mắn (#236 #238) ---------- */
-const TET_RE = /^[a-z][a-z0-9-]{0,23}$/, TET_VER = "3";
+const TET_RE = /^[a-z][a-z0-9-]{0,23}$/, TET_VER = "4";
 const TET = { key: null, css: null, obs: [], t: 0, busy: false, list: null, preview: null, previewPetals: true, fxPromise: null, fxFailed: false, wishIdx: -1 };
 const TET_WISHES = [
   ["Chúc gia đình bạn năm mới sum vầy, ấm áp và tràn đầy tiếng cười!", "Wishing your family a warm, joyful reunion filled with laughter!"],
@@ -8898,7 +8897,7 @@ const TET_WISHES = [
 window.TET_WISHES = TET_WISHES;
 function tetIsCalm() {
   const h = document.documentElement;
-  return h.classList.contains("lite") || h.classList.contains("tet-calm") || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  return h.classList.contains("lite") || h.classList.contains("tet-calm");   // 23/12k: bỏ điều kiện « giảm chuyển động » của Windows (như tuyết Noel 07/12) — nhiều máy tắt sẵn nên không thấy pháo hoa
 }
 function tetEnsureFx() {
   if (window.TetFx) return Promise.resolve(window.TetFx);

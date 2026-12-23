@@ -1,5 +1,5 @@
 /* t16: Đèn Trời Ước Nguyện */
-html.tt16{--tet-petal:off}
+html.tt16{--tet-petal:mix}
 html.tt16 .m3h-win,html.tt16[data-theme] .m3h-win{
 background:linear-gradient(180deg,#0a0a2a 0%,#1b1464 55%,#4a2a8a 100%)!important;
 box-shadow:0 22px 46px -16px rgba(0,0,0,.42),inset 0 0 0 2.5px #ffcf70,inset 0 0 0 5px rgba(10,10,42,.5)!important;
@@ -88,8 +88,4 @@ animation:none!important;transition:none!important;
 html.lite .tt16-hny,html.lite .tt16-hny-t,html.lite .tt16-hny-y,html.lite .tt16-d,
 html.tet-calm .tt16-hny,html.tet-calm .tt16-hny-t,html.tet-calm .tt16-hny-y,html.tet-calm .tt16-d{
 opacity:1!important;transform:none!important;
-}
-@media(prefers-reduced-motion:reduce){
-.tt16-layer,.tt16-layer *,.tt16-layer *::before,.tt16-layer *::after{animation:none!important;transition:none!important}
-.tt16-hny,.tt16-hny-t,.tt16-hny-y,.tt16-d{opacity:1!important;transform:none!important}
 }
