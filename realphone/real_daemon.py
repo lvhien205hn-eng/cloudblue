@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122109 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4443,6 +4443,7 @@ REAL_ADBWD = REAL_AUTO and _f("REAL_ADBWD", 1) > 0          # 21/12r4 · #39: ca
 REAL_WEB = REAL_AUTO and _f("REAL_WEB", 1) > 0              # 21/12r8 · #48 #49: tự lấy & cập nhật WebView + Chrome cho máy thật (realweb.py). REAL_WEB=0 tắt
 REAL_PERF_PCT = int(max(50, min(100, _f("REAL_PERF_PCT", 85))))
 REAL_NOBAT_PCT = int(max(45, min(100, _f("REAL_NOBAT_PCT", 60))))   # 21/12r9 · #52 #53: trần CPU/GPU cho bo không pin trong Box (tránh sụt áp khi chạy nặng)
+REAL_PAGE_LOCK = _f("REAL_PAGE_LOCK", 1) > 0                        # 23/12r1 · #19: khoá trang Cài đặt làm mất kết nối (Ethernet/USB/Dev/Reset). REAL_PAGE_LOCK=0 để tắt
 # 05/12d · 05/12c: máy thật im tuyệt đối (tắt loa + tắt rung + chặn PLAY_AUDIO đồng hồ, định kỳ 180 giây cho MỌI máy trong kho đang cắm; REAL_MUTE=0 để tắt)
 REAL_MUTE = REAL_ON and _f("REAL_MUTE", 1) > 0
 REAL_MUTE_EVERY = 180                                            # 3 phút / lần (05/12d: giảm từ 240 xuống 180 giây)
@@ -4451,7 +4452,7 @@ REAL_BLOCK_RENTED_S = max(REAL_MUTE_RENTED_EVERY, int(_f("REAL_BLOCK_RENTED_S", 
 REAL_KEEP_FIX_VER = "17.12r2"
 REAL_KEEP_SYNC_S = max(600.0, _f("REAL_KEEP_SYNC_S", 600))   # 17/12r2 · #210: máy chưa thuê gộp app cài sẵn vào baseline ≥ 10 phút/lần
 if realphone is not None:
-    realphone.GUARD_ON = REAL_GUARD; realphone.PERF_PCT = REAL_PERF_PCT; realphone.NOBAT_PCT = REAL_NOBAT_PCT; realphone.MUTE_ON = REAL_MUTE
+    realphone.GUARD_ON = REAL_GUARD; realphone.PERF_PCT = REAL_PERF_PCT; realphone.NOBAT_PCT = REAL_NOBAT_PCT; realphone.PAGE_LOCK = REAL_PAGE_LOCK; realphone.MUTE_ON = REAL_MUTE
 AUTO_ROOT = REAL_AUTO and _f("AUTO_ROOT", 1) > 0
 REAL_HOME_LOCK = REAL_AUTO and _f("REAL_HOME_LOCK", 1) > 0          # 08/12: khoá màn chính CloudBlue (tắt màn chính gốc) · REAL_HOME_LOCK=0 tắt
 REAL_HOME_LOCK_S = max(30.0, _f("REAL_HOME_LOCK_S", 60))
@@ -7827,7 +7828,7 @@ if __name__ == "__main__":
               + ("" if REAL_WIPE else " · TỰ DỌN MÁY: TẮT (REAL_WIPE=0)")
               + (" · tự động: thêm kho / chuẩn bị / ngủ đông / xoá sạch mềm + tự kiểm" if REAL_AUTO else " · tự động: TẮT")
               + (" · REAL_AUTO_READY=1 (tự đẩy Sẵn sàng)" if REAL_AUTO_READY else " · REAL_AUTO_READY=0 (chờ admin duyệt)")
-              + (f" · chống phá máy (cbguard): BẬT — tắt nguồn → khởi động lại, CPU/GPU ≤ {REAL_PERF_PCT}%" if REAL_GUARD else " · cbguard: TẮT")
+              + (f" · chống phá máy (cbguard): BẬT — tắt nguồn → khởi động lại, CPU/GPU ≤ {REAL_PERF_PCT}%" + (" · khoá trang Cài đặt: BẬT" if REAL_PAGE_LOCK else " · khoá trang Cài đặt: TẮT (REAL_PAGE_LOCK=0)") if REAL_GUARD else " · cbguard: TẮT")
               + (" · khoá âm thanh máy thật: BẬT (REAL_MUTE=1, loa + rung = 0)" if REAL_MUTE else " · khoá âm thanh máy thật: TẮT (REAL_MUTE=0)"))
         print(real_root_banner())
     alive_mark(start=True)                                     # 28/11f: máy chủ vừa tắt bao lâu → không tính vào thời gian máy khách không dùng

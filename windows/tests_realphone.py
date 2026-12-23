@@ -276,7 +276,7 @@ class FakePhone:
         if "GUARD_ST" in c:
             if not self.rooted:
                 return 1, "sh: su: not found"
-            return 0, ("GUARD_OK\n" if self.guard else "") + f"cbguard {rp.GUARD_VER}\nPCT={self.guard_pct}\nGUARD_ST"
+            return 0, ("GUARD_OK\n" if self.guard else "") + f"cbguard {rp.GUARD_VER}\nPCT={self.guard_pct}\nNBP={rp.NOBAT_PCT}\nPG={1 if rp.PAGE_LOCK else 0}\nGUARD_ST"
         if "GW_OK" in c:
             m = re.search(r"echo ([A-Za-z0-9+/=]+) \| base64 -d", c)
             body = base64.b64decode(m.group(1)).decode() if m else ""
@@ -1440,7 +1440,7 @@ class TestGuard(unittest.TestCase):
         self.assertIn("sys.shutdown.requested", s9)
         self.assertIn("0*thermal*|0*battery*) ;;", s9)          # tắt vì nóng / hết pin: KHÔNG đổi
         self.assertIn("settings put global adb_enabled 1", s9)
-        self.assertEqual(rp.parse_guard_status("GUARD_OK\ncbguard 05.12a\nPCT=85\nGUARD_ST"), {"alive": True, "ver": "05.12a", "pct": 85})
+        self.assertEqual(rp.parse_guard_status("GUARD_OK\ncbguard 05.12a\nPCT=85\nGUARD_ST"), {"alive": True, "ver": "05.12a", "pct": 85, "nb": 0, "pg": -1})   # bản cũ chưa có NBP / PG → 0 / -1 (sẽ cài lại)
         self.assertFalse(rp.parse_guard_status("cbguard 05.12a\nGUARD_ST")["alive"])
 
     def test_prep_installs_guard_when_missing(self):
@@ -1461,7 +1461,7 @@ class TestGuard(unittest.TestCase):
         phone = FakePhone(model="SM-G960F", rooted=True)
         dev = rp.Dev(phone.sh, model="SM-G960F", log=lambda *a: None)
         self.assertTrue(dev.prep()["guard"])
-        self.assertFalse(any("base64 -d" in c for c in phone.cmds))   # đúng bản + đúng PCT + đang chạy → không ghi lại
+        self.assertFalse(any("base64 -d > /data/adb/service.d/cbguard.sh.new" in c for c in phone.cmds))   # đúng bản + đúng PCT / NBP / PG + đang chạy → không ghi lại cbguard (cbkeep 22/12 ghi riêng, không tính)
 
     def test_prep_reinstalls_when_pct_changes(self):
         phone = FakePhone(model="SM-G960F", rooted=True)
@@ -1553,7 +1553,7 @@ class TestGuard(unittest.TestCase):
     @unittest.skipUnless(shutil.which("sh"), "cần sh để chạy thử script")
     def test_guard_usb_reconnect(self):
         """06/12a + 14/12d · máy chủ sập / khởi động lại → cbguard tự rút-cắm mềm USB (nhưng bỏ qua khi Box P30 chạy OTG/LAN)."""
-        self.assertIn(rp.GUARD_VER, ("14.12d", "14.12e", "14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "19.12r5", "19.12r7"))
+        self.assertIn(rp.GUARD_VER, ("14.12d", "14.12e", "14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "19.12r5", "19.12r7", "21.12r9", "21.12r10", "23.12r1"))
         self.assertIn("usb_fix", rp.guard_script(85, "SM-G973F"))
         self.assertIn("keep_lan_adb", rp.guard_script(85, "SM-G973F"))
 

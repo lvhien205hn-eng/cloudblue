@@ -161,7 +161,7 @@ gb = int(re.search(r"cb-gen: (\d+)", BS).group(1)); gr = int(re.search(r"cb-gen:
 gs = int(re.search(r"cb-gen: (\d+)", SMT).group(1))
 ck("6b. số đời bluestream / real_stream ≥ 2026122205 · sua-may-that ≥ 2026122204", gb >= 2026122205 and gr >= 2026122205 and gs >= 2026122204, (gb, gr, gs))
 ck("6c. sua-tat-ca ≥ 22/12e · sua-may-that 22/12r4 · MUST (sua-tat-ca · sua-may-that · guard 2 file) có RTC_RS_CUT",
-   re.search(r'VER = "22/12[e-z]"', SUA) and re.search(r'VER = "22/12r([4-9]|\d\d)"', SMT) and SUA.count('"RTC_RS_CUT = "') == 1 and SMT.count('"RTC_RS_CUT = "') == 1
+   re.search(r'VER = "22/12[e-z]"', SUA) and re.search(r'VER = "(?:22/12r([4-9]|\d\d)|23/12r\d+)"', SMT) and SUA.count('"RTC_RS_CUT = "') == 1 and SMT.count('"RTC_RS_CUT = "') == 1
    and GUARD.count('"RTC_RS_CUT = "') == 2)
 ck("6d. giữ #205 + MUST cũ", all(x in BS and x in RS for x in ("sess.last_rx = time.time()", "if time.time() - self.last_rx <= 15:", "def cmd_jar_ok(", "def rtc_capk(")))
 

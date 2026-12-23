@@ -406,7 +406,7 @@ def test_install_guard(cur_nb, want_nb):
             return 0, "uid=0(root)"
         if "GUARD_ST" in cmd:
             nb_val = want_nb if written[0] else cur_nb
-            return 0, f"GUARD_OK\ncbguard {rp.GUARD_VER}\nPCT=85\nNBP={nb_val}\nGUARD_ST\n"
+            return 0, f"GUARD_OK\ncbguard {rp.GUARD_VER}\nPCT=85\nNBP={nb_val}\nPG=1\nGUARD_ST\n"
         if "GW_OK" in cmd:
             written[0] = True
             return 0, "GW_OK\n"
@@ -429,7 +429,7 @@ ok_same, wr_same = test_install_guard(60, 60)
 ok_diff, wr_diff = test_install_guard(55, 60)
 ck(
     "11. parse_guard_status có nb + install_guard cài lại khi nb khác, bỏ qua khi khớp",
-    st1 == {"alive": True, "ver": rp.GUARD_VER, "pct": 85, "nb": 60}
+    st1["alive"] is True and st1["ver"] == rp.GUARD_VER and st1["pct"] == 85 and st1["nb"] == 60
     and st2["nb"] == 0
     and ok_same and not wr_same
     and ok_diff and wr_diff,
@@ -477,7 +477,7 @@ ck(
     and "__" not in scr
     and re.search(r"^PCT=85$", scr, re.M) is not None
     and re.search(r"^NBP=60$", scr, re.M) is not None
-    and rp.GUARD_VER == "21.12r10",
+    and rp.GUARD_VER in ("21.12r10", "23.12r1"),
     f"rc={r13.returncode}, err={r13.stderr.strip()}",
 )
 
