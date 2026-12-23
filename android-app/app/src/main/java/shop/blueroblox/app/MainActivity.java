@@ -60,6 +60,8 @@ public class MainActivity extends Activity {
     private static final int[] VNAV = {T_HOME, 0, 1, -1, 2};     // tab của từng mục (-1 = Nạp tiền: mở hộp nạp, không giữ tab)
     private int tab = 0;
     private boolean loaded = false;
+    private long refreshAt = 0;
+    private boolean bootSaved = false;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable poll = this::refresh;
     private Dialog gridDlg = null;                  // màn hình "Xem tất cả máy"
@@ -280,6 +282,7 @@ public class MainActivity extends Activity {
         askNotifyPermission();
         Updater.check(this, false);                 // có bản app mới → hiện thông báo cập nhật ngay trong app
         takeExtras(getIntent());                    // 12/12a (VTX2 · #111): mở từ thông báo nhắc hạn ("Gia hạn") / màn điều khiển ("Nạp")
+        bootRestore();
         show(getIntent().getIntExtra("tab", vtx ? T_HOME : 0));
         refresh();
     }
@@ -307,7 +310,7 @@ public class MainActivity extends Activity {
         Reboots.visible++;
         Reboots.listen(rbWatch);
         Api.onOutdated = () -> { if (!isFinishing()) Updater.check(this, false); };   // máy chủ báo app cũ → hộp bắt buộc cập nhật
-        if (Api.loggedIn()) refresh();
+        if (Api.loggedIn()) { if (SystemClock.elapsedRealtime() - refreshAt > 1500) refresh(); else { h.removeCallbacks(poll); h.postDelayed(poll, 30000); } }
         Updater.check(this, false);
         NoelIcon.load();                            // 07/12 · 🎄 logo app theo công tắc Noel trên web
         PlayPay.resume(this, this::credited);       // ▶️ bản CH Play: đã trả tiền Google Play mà chưa cộng (mất mạng / tắt app) → gửi lại
@@ -330,6 +333,7 @@ public class MainActivity extends Activity {
         h.removeCallbacks(vis);
         h.removeCallbacks(homeTk);
         h.removeCallbacks(secTick);                       // 13/12a · #131
+        if (loaded) bootSave();
         for (LivePreview lp : previews.values()) lp.pause();   // rời màn (vào điều khiển, ra ngoài…) → tắt hết hình xem trước
     }
 
@@ -366,14 +370,70 @@ public class MainActivity extends Activity {
         return p != null && (!p.isNull("pending_ram") || !p.isNull("pending_cpu"));
     }
 
+    private void bootRestore() {
+        try {
+            JSONObject o = Boot.read(this);
+            if (o == null) return;
+            JSONObject p = o.optJSONObject("prof");
+            JSONObject pr = o.optJSONObject("price");
+            JSONObject st = o.optJSONObject("status");
+            JSONArray ps = o.optJSONArray("phones");
+            if (p == null || pr == null || st == null || ps == null) return;
+            st.remove("maint");
+            st.remove("maint_msg");
+            prof = p;
+            price = clampHard(pr);
+            status = st;
+            phones = ps;
+            Api.siteSeed(o.optJSONObject("site"));
+            if (Blue.info == null) Blue.info = o.optJSONObject("blue");
+            if (Offers.pub == null) Offers.pub = o.optJSONObject("promo_pub");
+            if (Offers.my == null) Offers.my = o.optJSONObject("promo_my");
+            if (RealPhone.cat == null) RealPhone.cat = o.optJSONObject("real");
+            if (RealPhone.qtyMap == null) RealPhone.qtyMap = o.optJSONObject("real_qty");
+            if (PcVps.mine == null) PcVps.mine = o.optJSONObject("pc_mine");
+            if (PcVps.info == null) PcVps.info = o.optJSONObject("pc_info");
+            if (PcVps.prod == null) PcVps.prod = o.optJSONObject("pc_prod");
+            if (VmNvme.mine == null) VmNvme.mine = o.optJSONObject("vm_mine");
+            if (VmNvme.info == null) VmNvme.info = o.optJSONObject("vm_info");
+            balTop.setText("💰 " + Ui.vnd(prof.optDouble("balance", 0)));
+        } catch (Throwable ignored) { }
+    }
+
+    private void bootSave() {
+        if (!loaded || !Api.loggedIn()) return;
+        try {
+            JSONObject o = new JSONObject();
+            o.put("v", 1);
+            o.put("uid", Api.uid);
+            o.put("app", Api.version);
+            o.put("prof", prof);
+            o.put("price", price);
+            o.put("status", status);
+            o.put("phones", phones);
+            JSONObject sd = Api.siteData;
+            if (sd != null && sd.length() > 0) o.put("site", sd);
+            if (Blue.info != null) o.put("blue", Blue.info);
+            if (Offers.pub != null) o.put("promo_pub", Offers.pub);
+            if (Offers.my != null) o.put("promo_my", Offers.my);
+            if (RealPhone.cat != null) o.put("real", RealPhone.cat);
+            if (RealPhone.qtyMap != null) o.put("real_qty", RealPhone.qtyMap);
+            if (PcVps.mine != null) o.put("pc_mine", PcVps.mine);
+            if (PcVps.info != null) o.put("pc_info", PcVps.info);
+            if (PcVps.prod != null) o.put("pc_prod", PcVps.prod);
+            if (VmNvme.mine != null) o.put("vm_mine", VmNvme.mine);
+            if (VmNvme.info != null) o.put("vm_info", VmNvme.info);
+            Boot.write(this, o.toString());
+        } catch (Throwable ignored) { }
+    }
+
     void refresh() {
         h.removeCallbacks(poll);
         if (destroyed) return;
-        Api.<Object[]>bg(() -> {
-            Api.siteOnce();                                  // lần đầu: tên miền web hiện tại (settings.data.web)
-            JSONObject[] o = {Api.profile(), Api.pricing(), Api.status()};
-            JSONArray ps = Api.phones();
-            return new Object[]{o, ps};
+        refreshAt = SystemClock.elapsedRealtime();
+        Api.<Object[]>bgFast(() -> {
+            Object[] r = Api.takePrefetch();
+            return r != null ? r : Api.loadMain();
         }, r -> {
             if (destroyed) return;                   // màn này đã đóng (xoay máy…) → bỏ kết quả, không hẹn tải lại
             JSONObject[] o = (JSONObject[]) r[0];
@@ -428,6 +488,7 @@ public class MainActivity extends Activity {
             }
             upgPrev.keySet().retainAll(seenIds);
             if (resumed) h.postDelayed(poll, upgPending ? 6000 : (pending ? 8000 : 30000));    // 17/12d · #207: có máy đang nâng cấp → tải lại mỗi 6 giây tới khi hết pending
+            if (!bootSaved) { bootSaved = true; bootSave(); }
         }, m -> {
             if (destroyed) return;
             if (!Api.loggedIn()) { toLogin(); return; }
