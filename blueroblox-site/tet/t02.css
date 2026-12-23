@@ -1,85 +1,127 @@
-/* t02: Đào Thắm Xứ Bắc (Cổ truyền) */
-html.tt02{ --tet-petal: dao; }
-
-html.tt02 .m3h-win,
-html.tt02[data-theme] .m3h-win {
-  background: linear-gradient(160deg, #9d174d 0%, #be185d 60%, #f472b6 140%) !important;
-  box-shadow:
-    0 22px 46px -16px rgba(131, 24, 67, 0.45),
-    inset 0 0 0 2.5px #fde047,
-    inset 0 0 0 5px rgba(131, 24, 67, 0.42) !important;
+/* t02: Đào Hồng Thủ Đô */
+html.tt02{--tet-petal:dao}
+html.tt02 .m3h-win,html.tt02[data-theme] .m3h-win{
+background:linear-gradient(155deg,#7a1238 0%,#b3245a 52%,#f08fb0 100%)!important;
+box-shadow:0 22px 46px -16px rgba(0,0,0,.42),inset 0 0 0 2.5px #ffd1e1,inset 0 0 0 5px rgba(122,18,56,.38)!important;
 }
-html.tt02 .m3h-win .hsc { opacity: 0.14; }
-
-.tt02-layer {
-  position: absolute; inset: 0; z-index: 1; border-radius: inherit;
-  pointer-events: none; overflow: hidden;
+html.tt02 .m3h-win .hsc{display:none!important}
+.tt02-layer{
+position:absolute;inset:0;z-index:1;border-radius:inherit;
+pointer-events:none;overflow:hidden;
+--bt:128px;--bb:128px;--sl:94px;--sr:94px;--w:524px;--h:446px;
+animation:tt02-fadein .3s ease-out both;
 }
-.tt02-motif {
-  position: absolute; top: 2px; left: 0; right: 0; height: 142px; z-index: 2;
-  pointer-events: none; opacity: 0.94;
-  filter: drop-shadow(0 4px 10px rgba(131, 24, 67, 0.28));
-  animation: tt02-float 6.4s ease-in-out infinite;
+.tt02-layer,.tt02-layer *{pointer-events:none;box-sizing:border-box}
+.tt02-fx{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;pointer-events:none}
+.tt02-fx.tt02-fxtop{z-index:3}
+.tt02-art{position:absolute;z-index:2}
+.tt02-hny{
+position:absolute;left:0;right:0;margin:0 auto;width:fit-content;max-width:96%;
+top:max(4px,calc((var(--bt) - 96px) * .45));
+z-index:7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+white-space:nowrap;font-family:'Be Vietnam Pro',system-ui,sans-serif;font-size:15.5px;line-height:1;
 }
-.tt02-motif svg {
-  display: block; width: 100%; height: 100%;
+.tt02-hny-t{
+display:block;font-weight:800;font-size:15.5px;line-height:1.15;letter-spacing:.35px;
+color:#fff0f5;text-shadow:0 1px 4px rgba(100,10,45,.88);
+animation:tt02-subin .4s cubic-bezier(.22,.9,.32,1) .5s both;
 }
-.tt02-hny {
-  position: absolute; left: 20px; top: 14px; z-index: 4;
-  pointer-events: none; white-space: nowrap;
-  display: inline-flex; align-items: center; gap: 7px;
-  padding: 5px 14px; border-radius: 8px;
-  background: linear-gradient(135deg, rgba(157, 23, 77, 0.88) 0%, rgba(131, 24, 67, 0.92) 100%);
-  border: 1.8px solid #fde047;
-  box-shadow: 0 5px 14px rgba(131, 24, 67, 0.38), inset 0 0 0 1px rgba(253, 224, 71, 0.25);
-  font: 800 13.5px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
-  letter-spacing: 0.3px; color: #fde047;
-  text-shadow: 0 1px 2px rgba(131, 24, 67, 0.92);
-  animation: tt02-glow 4.2s ease-in-out infinite;
+.tt02-hny-y{
+position:relative;display:inline-flex;align-items:baseline;justify-content:center;
+font-weight:900;font-size:clamp(34px,min(max(62px,calc(var(--bt) * .56)),calc(var(--bt) * 1.064 - 34px)),76px);
+line-height:.94;letter-spacing:.02em;padding:0 5px;
+color:#ffc2d6;
+animation:tt02-breathe 6s ease-in-out 1.7s infinite;
 }
-.tt02-hny::before, .tt02-hny::after {
-  content: ""; width: 7px; height: 7px; border-radius: 2px;
-  background: #f472b6; border: 1.5px solid #fde047;
-  transform: rotate(45deg); flex-shrink: 0;
+.tt02-d{
+position:relative;display:inline-block;
+color:transparent;-webkit-text-fill-color:transparent;
+text-shadow:0 2px 0 #6b0f2f,0 4px 10px rgba(90,8,38,.7),0 0 16px rgba(255,180,210,.55);
+animation:tt02-pop .26s cubic-bezier(.22,1.28,.36,1) both;
 }
-
-html.tt02 #shop .bar { position: relative; z-index: 3; }
-.tt02-title-ic {
-  display: inline-flex; width: 26px; height: 26px; margin-right: 7px;
-  vertical-align: -6px; pointer-events: none;
-  filter: drop-shadow(0 2px 4px rgba(131, 24, 67, 0.28));
+.tt02-d::after{
+content:attr(data-c);position:absolute;inset:0;z-index:2;
+text-shadow:none;
+background-image:linear-gradient(180deg,#fff0f5 0%,#ffc2d6 50%,#ff8fb3 100%);
+-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
 }
-html.tt02 #grid > article {
-  box-shadow: inset 0 0 0 1.5px rgba(244, 114, 182, 0.52), 0 14px 28px -16px rgba(131, 24, 67, 0.28) !important;
+.tt02-d0{animation-delay:.8s}.tt02-d1{animation-delay:.91s}.tt02-d2{animation-delay:1.02s}.tt02-d3{animation-delay:1.13s}
+.tt02-hny-y::after{
+content:"";position:absolute;top:-6%;bottom:-6%;left:0;width:36%;
+background:linear-gradient(105deg,transparent 0%,rgba(255,255,255,.72) 50%,transparent 100%);
+mix-blend-mode:screen;opacity:0;
+animation:tt02-sheen 5.2s ease-in-out 2.1s infinite;
 }
-html.tt02 #grid > article .thumb { position: relative; z-index: 5; }
-html.tt02 #grid > article span.hot { z-index: 6 !important; }
-.tt02-card-ic {
-  position: absolute; top: 6px; right: 7px; width: 28px; height: 28px;
-  z-index: 4; pointer-events: none;
-  filter: drop-shadow(0 2px 5px rgba(131, 24, 67, 0.35));
+.tt02-hny.tt02-flash .tt02-hny-y{
+filter:brightness(1.32);
 }
-
-@keyframes tt02-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
+.tt02-layer.tt02-mob .tt02-hny{
+top:max(1px,calc((var(--bt) - 27px) * .5));
+flex-direction:row;align-items:baseline;gap:5px;font-size:12px;
 }
-@keyframes tt02-glow {
-  0%, 100% { filter: drop-shadow(0 0 0 rgba(253, 224, 71, 0)); }
-  50% { filter: drop-shadow(0 0 6px rgba(253, 224, 71, 0.45)); }
+.tt02-layer.tt02-mob .tt02-hny-t{font-size:12px;line-height:1;letter-spacing:.1px}
+.tt02-layer.tt02-mob .tt02-hny-y{font-size:25px;line-height:.95;padding:0 2px}
+.tt02-layer.tt02-mob .tt02-hide-mob{display:none!important}
+html.tt02 #shop .bar{position:relative;z-index:3}
+.tt02-title-ic{display:inline-flex;width:26px;height:26px;margin-right:7px;vertical-align:-6px;pointer-events:none}
+html.tt02 #grid>article{box-shadow:inset 0 0 0 1.5px rgba(244,114,182,.58),0 14px 28px -16px rgba(0,0,0,.22)!important}
+html.tt02 #grid>article .thumb{position:relative;z-index:5}
+html.tt02 #grid>article span.hot{z-index:6!important}
+.tt02-card-ic{position:absolute;top:6px;right:7px;width:28px;height:28px;z-index:4;pointer-events:none}
+@media(max-width:640px){
+.tt02-title-ic{width:22px;height:22px;margin-right:5px;vertical-align:-5px}
+.tt02-card-ic{width:22px;height:22px;top:4px;right:4px}
 }
-@media (max-width: 600px) {
-  .tt02-motif { top: 0; left: 0; right: 0; height: 82px; }
-  .tt02-hny {
-    left: 50%; top: 3px; transform: translateX(-50%);
-    padding: 3px 10px; gap: 5px; border-width: 1.5px;
-    font-size: 12px; line-height: 1.15; letter-spacing: 0.15px;
-  }
-  .tt02-hny::before, .tt02-hny::after { width: 5px; height: 5px; }
-  .tt02-title-ic { width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px; }
-  .tt02-card-ic { width: 22px; height: 22px; top: 4px; right: 4px; }
+@keyframes tt02-fadein{0%{opacity:0}100%{opacity:1}}
+@keyframes tt02-subin{0%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:none}}
+@keyframes tt02-pop{0%{opacity:0;transform:scale(.4)}65%{opacity:1;transform:scale(1.12)}100%{opacity:1;transform:scale(1)}}
+@keyframes tt02-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.015)}}
+@keyframes tt02-sheen{
+0%,78%{opacity:0;transform:translateX(-110%) skewX(-18deg)}
+86%{opacity:.65}
+96%,100%{opacity:0;transform:translateX(310%) skewX(-18deg)}
 }
-html.lite .tt02-layer *, html.tet-calm .tt02-layer * { animation: none !important; transition: none !important; }
-@media (prefers-reduced-motion: reduce) {
-  .tt02-layer * { animation: none !important; transition: none !important; }
+.tt02-bl{position:absolute;z-index:3;animation:tt02-bloom .42s cubic-bezier(.22,1.25,.36,1) both}
+@keyframes tt02-bloom{0%{opacity:0;transform:scale(0)}70%{opacity:1;transform:scale(1.08)}100%{opacity:1;transform:scale(1)}}
+html.lite .tt02-bl,html.tet-calm .tt02-bl{opacity:1!important;transform:scale(1)!important}
+@media(prefers-reduced-motion:reduce){.tt02-bl{opacity:1!important;transform:scale(1)!important}}
+.tt02-lant{
+position:absolute;z-index:4;display:flex;flex-direction:column;align-items:center;
+transform-origin:50% 0;
+animation:tt02-pend var(--ld,3.2s) ease-in-out infinite;
+}
+.tt02-cord{display:block;width:1.6px;background:linear-gradient(180deg,#fde047,#b45309)}
+.tt02-lbody{position:relative;margin-top:-2px}
+.tt02-tassel{
+transform-origin:22px 48px;
+animation:tt02-tass var(--ld,3.2s) ease-in-out infinite;
+animation-delay:calc(var(--lp,0s) + .18s);
+}
+@keyframes tt02-pend{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+@keyframes tt02-tass{0%,100%{transform:rotate(-8.5deg)}50%{transform:rotate(8.5deg)}}
+html.lite .tt02-lant,html.tet-calm .tt02-lant,
+html.lite .tt02-tassel,html.tet-calm .tt02-tassel{transform:none!important}
+@media(prefers-reduced-motion:reduce){.tt02-lant,.tt02-tassel{transform:none!important}}
+.tt02-dao{
+position:absolute;right:-8px;top:6px;width:44%;z-index:3;
+transform-origin:94% 10%;
+animation:tt02-daoent .75s ease-out .15s both,tt02-daosw 5.4s ease-in-out 1s infinite;
+}
+.tt02-dao img{display:block;width:100%;height:auto}
+.tt02-layer.tt02-mob .tt02-dao{width:34%;top:0;right:-6px}
+@keyframes tt02-daoent{0%{opacity:0;transform:translateX(12px)}100%{opacity:1;transform:none}}
+@keyframes tt02-daosw{0%,100%{transform:rotate(-1deg)}50%{transform:rotate(1deg)}}
+html.lite .tt02-dao,html.tet-calm .tt02-dao{opacity:1!important;transform:none!important}
+@media(prefers-reduced-motion:reduce){.tt02-dao{opacity:1!important;transform:none!important}}
+html.lite .tt02-layer,html.lite .tt02-layer *,html.lite .tt02-layer *::before,html.lite .tt02-layer *::after,
+html.tet-calm .tt02-layer,html.tet-calm .tt02-layer *,html.tet-calm .tt02-layer *::before,html.tet-calm .tt02-layer *::after{
+animation:none!important;transition:none!important;
+}
+html.lite .tt02-hny,html.lite .tt02-hny-t,html.lite .tt02-hny-y,html.lite .tt02-d,
+html.tet-calm .tt02-hny,html.tet-calm .tt02-hny-t,html.tet-calm .tt02-hny-y,html.tet-calm .tt02-d{
+opacity:1!important;transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+.tt02-layer,.tt02-layer *,.tt02-layer *::before,.tt02-layer *::after{animation:none!important;transition:none!important}
+.tt02-hny,.tt02-hny-t,.tt02-hny-y,.tt02-d{opacity:1!important;transform:none!important}
 }
