@@ -173,6 +173,19 @@ public final class Ui {
     }
     /** Cỡ chữ (sp) đã nhân cỡ giao diện — cho những chỗ tự gọi setTextSize. */
     public static float sp(float v) { return v * scale; }
+    /** 23/12p (#21) · máy khách PHÓNG TO chữ hệ thống (Cài đặt › Cỡ chữ lớn hơn 100 %) làm cả app to, chữ ở thanh dưới bị cắt (« Trang… · Máy c… »)
+     *  → app KHÔNG phóng theo chữ hệ thống nữa: cỡ chữ của app chỉ theo thanh « Cỡ chữ & nút » (80–130 %). Gọi ĐẦU attachBaseContext của từng
+     *  màn (trước super — khi đó chắc chắn màn chưa đọc tài nguyên). Chỉ ghi đè ĐÚNG 1 trường fontScale (Configuration rỗng) → xoay màn / đổi cỡ cửa sổ vẫn cập nhật như cũ.
+     *  Chữ hệ thống nhỏ hơn 100 % thì giữ nguyên. */
+    public static void fitFont(android.view.ContextThemeWrapper w, Context base) {
+        try {
+            if (base.getResources().getConfiguration().fontScale > 1.001f) {
+                Configuration o = new Configuration();
+                o.fontScale = 1f;
+                w.applyOverrideConfiguration(o);
+            }
+        } catch (Exception ignored) { }
+    }
     public static void init(Context c) {
         loadFonts(c);
         loadLang(c);

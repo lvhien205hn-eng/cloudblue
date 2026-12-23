@@ -24,6 +24,8 @@ public class LoginActivity extends Activity {
     private Button go;
     private TextView[] tabs = new TextView[2];
 
+    @Override protected void attachBaseContext(android.content.Context base) { Ui.fitFont(this, base); super.attachBaseContext(base); }   // 23/12p (#21): app không phóng theo chữ hệ thống
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);

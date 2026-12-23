@@ -170,6 +170,8 @@ public class ControlActivity extends Activity {
     private LinearLayout vBalBox;
     private String vSig = "", vExpSig = "";
 
+    @Override protected void attachBaseContext(android.content.Context base) { Ui.fitFont(this, base); super.attachBaseContext(base); }   // 23/12p (#21): app không phóng theo chữ hệ thống
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);

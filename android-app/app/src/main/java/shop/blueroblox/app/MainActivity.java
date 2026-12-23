@@ -188,6 +188,8 @@ public class MainActivity extends Activity {
     }
     int maxPerUser() { return isAdmin() ? 0 : price.optInt("max_per_user", 0); }
 
+    @Override protected void attachBaseContext(android.content.Context base) { Ui.fitFont(this, base); super.attachBaseContext(base); }   // 23/12p (#21): app không phóng theo chữ hệ thống
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);

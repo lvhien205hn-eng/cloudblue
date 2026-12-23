@@ -226,6 +226,15 @@ ck("Ui: SCALE_DEF = 80, nằm trong khoảng thanh kéo, đúng bước 5 %",
    bool(re.search(r"public static final int SCALE_DEF = 80;", UI)) and "SCALE_MIN = 80, SCALE_MAX = 130, SCALE_STEP = 5" in UI)
 ck("Ui.scalePct: chưa lưu thì lấy SCALE_DEF (không còn số 100 cứng), đã lưu thì giữ",
    'int v = SCALE_DEF;' in UI and 'getInt("scale", SCALE_DEF)' in UI and 'getInt("scale", 100)' not in UI)
+ck("Ui.fitFont: chữ hệ thống > 100 % → ghi đè đúng 1 trường fontScale = 1 (Configuration rỗng, không chép cấu hình cũ)",
+   bool(re.search(r"public static void fitFont\(android\.view\.ContextThemeWrapper w, Context base\) \{\s+try \{\s+if \(base\.getResources\(\)\.getConfiguration\(\)\.fontScale > 1\.001f\) \{\s+"
+                  r"Configuration o = new Configuration\(\);\s+o\.fontScale = 1f;\s+w\.applyOverrideConfiguration\(o\);", UI)))
+_scr = {f: rd(JAVA, f) for f in ("LoginActivity.java", "MainActivity.java", "ControlActivity.java", "MultiActivity.java")}
+ck("4 màn có giao diện (đăng nhập · chính · điều khiển · nhiều máy) đều gọi Ui.fitFont TRƯỚC super.attachBaseContext (chưa màn nào kịp đọc tài nguyên), đúng 1 lần mỗi màn",
+   all(s.count("{ Ui.fitFont(this, base); super.attachBaseContext(base); }") == 1 and s.count("attachBaseContext(") == 2 for s in _scr.values()),
+   {f: (s.count("Ui.fitFont("), s.count("attachBaseContext(")) for f, s in _scr.items()})
+ck("LoginScreen (màn đăng nhập thật) kế thừa LoginActivity → cũng không phóng theo chữ hệ thống",
+   "class LoginScreen extends LoginActivity" in rd(JAVA, "LoginScreen.java"))
 ck("Tài khoản › Giao diện: nhãn « (mặc định) » đi theo SCALE_DEF",
    'v == Ui.SCALE_DEF ? Ui.L(" (mặc định)", " (default)")' in MA and "v == 100 ?" not in MA)
 
