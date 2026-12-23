@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122302 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122303 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -9076,6 +9076,22 @@ def _dev_write(i, want, cur):
     got = _dev_sim_read(i) if sims else None
     if got is not None: bad += [k for k, _ in sims if got.get(k, "") != want[k]]
     return bad
+def _dev_name_sync(p, olds, new):
+    """23/12e · #7: « tên thiết bị » (Cài đặt › Giới thiệu về điện thoại — Android cất từ lần bật ĐẦU, không tự đổi theo mã model) còn là tên
+       do giả lập đặt theo máy CŨ → đặt theo mã model mới (không thì khách nhìn Cài đặt tưởng đổi chưa ăn). Khách đã tự đặt tên khác → để
+       nguyên. Làm sau khi máy bật xong; cố hết sức — lỗi thì bỏ qua (thiết bị đã đổi xong). → True nếu vừa đặt tên."""
+    new = str(new or "").strip()
+    if not new or not dev_valid("miit", new): return False
+    try:
+        known = {str(o or "").strip().lower() for o in olds} | {m[3].lower() for m in DEV_MODELS} | {m[2].lower() for m in DEV_MODELS} | {"", "null"}
+        s = serial(p); adb_connect(p["port"])
+        r = adb("-s", s, "shell", "settings", "get", "global", "device_name", timeout=15)
+        if r.returncode not in (0, None): return False
+        now = (r.stdout or "").strip()
+        if now == new or now.lower() not in known: return False
+        r = adb("-s", s, "shell", "settings", "put", "global", "device_name", "'" + new + "'", timeout=15)      # trong nháy đơn: tên có dấu cách / ngoặc
+        return r.returncode in (0, None)
+    except Exception: return False
 def cmd_devset(a):
     """23/12c · #7: đổi thông tin thiết bị 1 máy ảo MuMu — tắt máy → ghi → bật lại (1–3 phút, dữ liệu giữ nguyên). Thân JSON qua --stdin
        (cpapi) hoặc --json. In tiến độ "DEV_STEP stop|write|start"; kết quả 1 dòng: DEV_OK {…} · DEV_RESET_OK {…} · DEV_FAIL lý do (máy đã
@@ -9165,6 +9181,8 @@ def cmd_devset(a):
     if err or not wrote:
         print("DEV_FAIL " + (err or "chưa ghi được") + ("" if up else " · máy chưa bật lại được, máy chủ sẽ tự bật lại trong ít phút"), flush=True); sys.exit(6)
     fin = _dev_cur(p, i, _mumu_all(i) or {})
+    if ok and any(k in want for k in ("model", "miit")):       # 23/12e: tên thiết bị trong Cài đặt còn theo máy cũ → đặt theo máy mới
+        _dev_name_sync(p, [cur.get("miit"), cur.get("model")] + ([d0.get("miit"), d0.get("model")] if d0 else []), fin.get("miit") or fin.get("model"))
     print(("DEV_RESET_OK " if kind == "reset" else "DEV_OK ")
           + json.dumps({"brand": fin.get("brand", ""), "model": fin.get("model", ""), "miit": fin.get("miit", ""), "keys": sorted(want), "up": bool(up), "boot": bool(ok)}), flush=True)
 def cmd_wallpaper(a):
