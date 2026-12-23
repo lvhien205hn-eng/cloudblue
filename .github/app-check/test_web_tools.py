@@ -42,12 +42,14 @@ ck("GPS: kiểm vĩ độ / kinh độ hợp lệ trước khi gửi", "Math.abs
 ck("Độ rộng nhỏ nhất: chặn ngoài 240–1600 dp như máy chủ", "v >= 240 && v <= 1600" in html)
 ck("máy PC (VPS GPU) ẩn công cụ chỉ dành cho Android", "body.pcm #menu .ao{display:none!important}" in html
    and all(re.search(rf'data-a="{a}" class="ao"', menu) for a in ("shot", "web", "apps", "clone", "gps", "android")))
-ck("máy thật ẩn Đổi Android + Clone tab", 'body.realm #menu [data-a="android"], body.realm #menu [data-a="clone"]{display:none!important}' in html)
+ck("máy thật ẩn Đổi Android (Clone tab mở cho máy thật từ web-3.70)", 'body.realm #menu [data-a="android"]{display:none!important}' in html
+   or 'body.realm #menu [data-a="android"], body.realm #menu [data-a="clone"]{display:none!important}' in html)
 ck("Đổi Android / máy chủ → /#cpswitch=<máy> · trang chính mở Máy của tôi + hộp đổi (chỉ chủ máy)",
    'location.href = "/#cpswitch=" + encodeURIComponent(P.id)' in html and "function cpSwitchFromPlay()" in idx
    and "if (myCloud.some(p => p.id === id)) cpSwitch(id)" in idx and "^#cpswitch=([0-9a-f-]{36})$" in idx)
 ck("Tải lại hình = nối lại phiên (retryNow)", 'case "reload":' in sws and "return retryNow();" in sws)
-ck("hộp công cụ đóng được khi bấm ra ngoài", '"menu", "dlg", "rootdlg", "storedlg", "tooldlg"' in html)
+ck("hộp công cụ đóng được khi bấm ra ngoài",
+   re.search(r'for \(const id of \["menu", "dlg",(?: "[a-z-]+",)* "rootdlg", "storedlg", "tooldlg"\]\) \$\(id\)\.addEventListener\("click"', html) is not None)
 ck("chữ tĩnh mới có bản tiếng Anh", all(f'"{k}":' in html for k in ("Chụp màn", "Gõ chữ", "Tải lại hình", "Độ rộng nhỏ nhất", "Mở web", "Vị trí GPS", "Đổi máy")))
 vm = re.search(r'const VER = "web-3\.(\d+)"', html)
 ck("VER web-3.40+", vm and int(vm.group(1)) >= 40, vm and vm.group(0))
