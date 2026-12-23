@@ -1247,5 +1247,21 @@ cp_lock_to = None
 c2, j2 = call(PID + "/win", "t-owner", {"do": "tile"}); th.join(); SLOW["on"] = False
 ck("2 lần bấm cùng lúc: lần sau chờ lần trước xong (khoá 1 việc / máy) rồi vẫn chạy", res["a"][0] == 200 and c2 == 200, (res, c2, j2))
 
+# 23/12h (#14) · ◫ Chia đôi màn hình qua HTTP + Droid
+D_sp = Droid(31)
+D_sp.open("com.example.a/.Main", resz=True)
+c, j = cp.win_run(D_sp.sh, "split", sleep=lambda s: None)
+ck("23/12h · split khi chỉ có 1 app → 409 đúng câu", c == 409 and "ít nhất 2 app" in j.get("error", ""), (c, j))
+D_sp.open("com.example.b/.Main", resz=True)
+c, j = cp.win_run(D_sp.sh, "split", sleep=lambda s: None)
+g_sp = cp.win_state(D_sp.sh)["geo"]; a_sp = cp.win_area(g_sp)
+b1, b2 = j.get("b", [[0, 0, 0, 0], [0, 0, 0, 0]])
+ck("23/12h · split 2 app toàn màn → 200, 2 nửa kín win_area không đè nhau",
+   c == 200 and j.get("n") == 2 and cp._ovl(b1, b2) == 0 and cp._area(b1) + cp._area(b2) == cp._area(a_sp)
+   and "(trên)" in j.get("msg", "") and "(dưới)" in j.get("msg", ""), (c, j, a_sp))
+D.open("com.example.second/.Main", resz=True)
+c, j = call(PID + "/win", "t-owner", {"do": "split"})
+ck("23/12h · HTTP POST /win {do: split} → 200", c == 200 and j.get("ok") and j.get("n") == 2, (c, j))
+
 print("%d/%d dat" % (OK[0], OK[1]))
 sys.exit(0 if OK[0] == OK[1] else 1)

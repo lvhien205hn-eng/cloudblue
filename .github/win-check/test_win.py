@@ -583,6 +583,18 @@ if API >= cp.WIN_UI_SDK:
     pic3, pic5 = look3(), look5(); t3, t5 = task(3), task(5)
     ck(f"… Sắp xếp tab: hình cả 2 tab đúng ô · {pic3} · {pic5}", code == 200 and bool(pic3) and all(pic3) and bool(pic5) and all(pic5), (code, j, t3, t5, pic3, pic5))
     sh("; ".join(f"am force-stop vn.cloudblue.wintest{n}" for n in (3, 5)) + f"; wm density {D0}; settings delete global {cp.WIN_PREV_KEY}", 20); time.sleep(2)
+# 23/12h (#14) · ◫ Chia đôi màn hình: mở 2 app đổi cỡ được → split → 2 cửa sổ nổi không đè nhau, hợp lại phủ ≥ 95 % vùng dùng được
+print("12. Chia đôi màn hình (2 app đổi cỡ được → 2 nửa kín màn)", flush=True)
+sh("am force-stop vn.cloudblue.wintest3; am force-stop vn.cloudblue.wintest4; settings put system user_rotation 0", 20); time.sleep(1)
+open_app(3); open_app(4)
+code, j = run("split"); time.sleep(3); shot("26-chia-doi-man-hinh")
+t3, t4 = task(3), task(4); g_sp = cp.win_state(sh)["geo"]; a_sp = cp.win_area(g_sp)
+ov_sp = area((max(t3["b"][0], t4["b"][0]), max(t3["b"][1], t4["b"][1]), min(t3["b"][2], t4["b"][2]), min(t3["b"][3], t4["b"][3]))) if (t3 and t4) else -1
+cov_sp = (area(t3["b"]) + area(t4["b"]) - ov_sp) / float(max(1, area(a_sp))) if (t3 and t4) else 0.0
+ck("Chia đôi màn hình (2 app đổi cỡ được): cả 2 là freeform, không đè nhau, phủ ≥ 95 % vùng dùng được",
+   code == 200 and bool(t3) and bool(t4) and t3["mode"] == "freeform" and t4["mode"] == "freeform" and ov_sp == 0 and cov_sp >= 0.95,
+   (code, j, t3, t4, a_sp, ov_sp, round(cov_sp, 3)))
+sh("am force-stop vn.cloudblue.wintest3; am force-stop vn.cloudblue.wintest4", 20)
 print("--- am stack list (cuối) ---\n" + sh("am stack list")[:2500], flush=True)
 print(f"API {API}: %d/%d dat · thông tin: %s" % (OK[0], OK[1], ", ".join(("✓ " if c else "✗ ") + n for n, c in INFO)), flush=True)
 open(os.path.join(OUT, f"win-{API}-ketqua.txt"), "w", encoding="utf-8").write(f"{OK[0]}/{OK[1]}\n" + "".join("XX " + f + "\n" for f in FAILS)

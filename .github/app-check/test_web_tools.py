@@ -22,7 +22,7 @@ APP = {  # nút trong bảng Công cụ của app Android → data-a trên web
     "Tự động click": "macro", "Tăng âm": "volup", "Giảm âm": "voldown", "Tắt/mở màn": "power", "Xoay màn": "rotate",
     "Độ rộng nhỏ nhất": "swidth", "Thông báo": "notif", "Chụp màn": "shot", "Bàn phím": "kb", "Dán chữ vào máy": "paste",
     "Copy từ máy": "copyin", "Gõ chữ": "typetx", "Mở web": "web", "Cài APK": "apkfile", "Cài từ link": "apklink", "Kho app": "store",
-    "Ứng dụng": "apps", "Clone tab": "clone", "Thu nhỏ tab": "winmini", "Sắp xếp tab": "wintile", "Phóng to tab": "winfull",
+    "Ứng dụng": "apps", "Clone tab": "clone", "Thu nhỏ tab": "winmini", "Chia đôi màn hình": "winsplit", "Sắp xếp tab": "wintile", "Phóng to tab": "winfull",
     "Vừa khung": "winrefit", "Cửa sổ to": "wingrow", "Cửa sổ nhỏ": "winshrink", "Màn rộng": "winwide", "Vị trí GPS": "gps", "Root": "root",
     "Proxy": "proxy", "Chất lượng": "quality", "Thông số": "stats", "Ẩn thanh": "full", "Đổi máy": "swphone", "Nhiều máy": "multi",
     "Đổi Android / máy chủ": "android", "Tải lại hình": "reload", "Khởi động lại": "reboot"}
