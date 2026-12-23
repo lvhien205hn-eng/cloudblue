@@ -41,7 +41,18 @@ pi = CA[CA.find("private void phoneIme(JSONObject j) {"):][:900]
 ck("phoneIme: chỉ bật theo cú chạm vừa rồi (≤ 3 giây) · đổi kiểu bàn phím theo ô · bật khi chưa hiện",
    "if (!imeSrv || id == null || isFinishing()) return;" in pi and "SystemClock.uptimeMillis() - imeTapAt > 3000" in pi
    and 'sinkType(j.optInt("it", 1));' in pi and "if (!remoteIme || !kbOpen || !imeUp) kbShow(true);" in pi, pi[:600])
-ck("phoneIme: máy báo tắt → cụp bàn phím", re.search(r"\} else \{\s*remoteIme = false;\s*if \(kbOpen\) kbShow\(false\);", pi), pi[-300:])
+# 17/12f · #248: khách tự bấm ⌨ (kbManual) thì máy báo tắt KHÔNG cụp → chấp nhận cả 2 dạng.
+ck("phoneIme: máy báo tắt → cụp bàn phím (trừ khi khách tự bấm ⌨)", re.search(r"\} else \{\s*remoteIme = false;\s*if \(kbOpen(?: && !kbManual)?\) kbShow\(false\);", pi), pi[-300:])
+# 23/12c · #8: máy PC / VPS « hở tý là hiện bàn phím » → chỉ bật theo cú chạm vừa rồi (≤ 1,5 giây), chạm màn không tự bật lại, ⌨ tay không bị cụp.
+pcm = CA[CA.find("private void pcIme(boolean on) {"):][:900]
+ck("#8 máy PC: tự bật bàn phím mặc định TẮT (pc_autokb false) · bật rồi cũng chỉ hiện khi vừa chạm ≤ 1,5 giây",
+   'if (!pref.getBoolean("pc_autokb", false)) return;' in pcm and "boolean tap = SystemClock.uptimeMillis() - imeTapAt <= 1500;" in pcm
+   and "if (tap && (!kbOpen || !imeUp)) kbShow(true);" in pcm and "if (tap || kbOpen) remoteIme = true;" in pcm
+   and not re.search(r"if \(on\) \{[^}]*?\n\s*kbShow\(true\);", pcm), pcm[:700])
+ck("#8 máy PC: chạm màn KHÔNG tự bật lại bàn phím đã cụp (chỉ máy Android cloud mới bật lại)",
+   "if (!pc && remoteIme && kbOpen && !imeUp) h.postDelayed(" in CA[CA.find("private void touchedScreen() {"):][:900])
+ck("#8 máy PC: khách tự bấm ⌨ thì rời ô chữ không tự cụp (pcImeOff có !kbManual)",
+   re.search(r"pcImeOff = \(\) -> \{ if \(pc && !remoteIme && kbOpen && !kbManual && pref\.getBoolean\(\"pc_autokb\", false\)\) kbShow\(false\); \};", CA))
 st = CA[CA.find("private void sinkType(int it) {"):][:1500]
 ck("sinkType: số / điện thoại / email / web; còn lại chữ nhiều dòng không gợi ý (như ô gõ cũ) · đổi thì restartInput",
    "InputType.TYPE_CLASS_NUMBER" in st and "InputType.TYPE_CLASS_PHONE" in st and "TYPE_TEXT_VARIATION_EMAIL_ADDRESS" in st

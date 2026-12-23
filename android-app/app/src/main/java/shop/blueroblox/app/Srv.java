@@ -268,6 +268,18 @@ final class Srv {
             {"Root máy", "Root phone", "j"},
             {"Đổi chế độ hình", "Change display mode", "j"},
             {"Cài (.+)", "Install {1}", "j"},
+            // 23/12d · #7 🎲 Đổi thiết bị (cpapi <máy>/device): tiến độ + câu báo xong — bản tiếng Anh không còn hiện « Working on it… » / lẫn tiếng Việt
+            {"Đang tắt máy để đổi thiết bị…", "Shutting down the phone to change device info…", "j"},
+            {"Đang ghi thông tin thiết bị mới…", "Writing new device info…", "j"},
+            {"Đang bật lại máy…", "Starting the phone back up…", "j"},
+            {"Đã đổi sang (?:(?:Android ID|IMEI|MAC|số điện thoại)(?: / )?)+ mới\\. Máy đã bật lại — mở lại app để nhận thiết bị mới\\.", "New device IDs applied. The phone is back on — reopen apps to see the new device.", "j"},
+            {"Đã đổi sang (?:(?:Android ID|IMEI|MAC|số điện thoại)(?: / )?)+ mới\\. Máy đang bật lại, đợi thêm 1–2 phút rồi mở lại app\\.", "New device IDs applied. The phone is starting back up — wait 1–2 more minutes, then reopen apps.", "j"},
+            {"Đã đổi sang thiết bị mới\\. Máy đã bật lại — mở lại app để nhận thiết bị mới\\.", "Changed to a new device. The phone is back on — reopen apps to see the new device.", "j"},
+            {"Đã đổi sang (.+)\\. Máy đã bật lại — mở lại app để nhận thiết bị mới\\.", "Changed to {1}. The phone is back on — reopen apps to see the new device.", "j"},
+            {"Đã đổi sang (.+)\\. Máy đang bật lại, đợi thêm 1–2 phút rồi mở lại app\\.", "Changed to {1}. The phone is starting back up — wait 1–2 more minutes, then reopen apps.", "j"},
+            {"Đã trả máy về thông tin gốc\\. Máy đã bật lại\\.", "Restored the original device info. The phone is back on.", "j"},
+            {"Đã trả máy về thông tin gốc\\. Máy đang bật lại, đợi thêm 1–2 phút\\.", "Restored the original device info. The phone is starting back up — wait 1–2 more minutes.", "j"},
+            {"Chưa đổi được thiết bị: (.+)\\. Máy đã được bật lại như cũ\\.", "Couldn't change device info: {1}. The phone was started back up as before.", ""},
     };
     private static Pattern[] pat;
     private static final Pattern VN = Pattern.compile("[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);

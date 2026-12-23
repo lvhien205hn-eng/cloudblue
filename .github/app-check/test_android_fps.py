@@ -51,8 +51,8 @@ ck("Tăng FPS đứng ngay sau Chất lượng", CA.index('{"quality", "✨", Ui
 ts = body(CA, "private boolean toolShown(String k) {")
 ck('toolShown ẩn "fps" khi !fpsCan()', 'if ("fps".equals(k) && !fpsCan()) return false;' in ts, ts)
 fc = body(CA, "private boolean fpsCan() {")
-ck("fpsCan: không phải máy PC, không phải máy thật, có id, không phải máy được chia sẻ",
-   all(x in fc for x in ("!pc", "!real", "id != null", '!phone.optBoolean("shared", false)')), fc)
+ck("fpsCan: không phải máy PC, có id, không phải máy được chia sẻ (máy thật được Tăng FPS từ web-3.70)",
+   all(x in fc for x in ("!pc", "id != null", '!phone.optBoolean("shared", false)')), fc)
 
 print("ControlActivity — lưu + khởi động lại")
 sf = body(CA, "private void setFps(final int want) {")
