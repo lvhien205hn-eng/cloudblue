@@ -104,7 +104,7 @@ for mname, mod in MODS:
 class FakePhone:
     """Giả lập tối giản đủ lệnh shell mà win_run('split') gọi (sdk 28 / 29 / 31 / 35)."""
 
-    def __init__(self, sdk=31, w=720, h=1280, tasks=None, fail_to=False, old_ids=None, fail_ids=None, mod=None):
+    def __init__(self, sdk=31, w=720, h=1280, tasks=None, fail_to=False, old_ids=None, fail_ids=None, mod=None, free=True):
         self.sdk = sdk
         self.w, self.h = w, h
         self.tasks = list(tasks or [])
@@ -112,6 +112,7 @@ class FakePhone:
         self.old_ids = set(old_ids or [])
         self.fail_ids = set(fail_ids or [])
         self.mod = mod or cp
+        self.free = free                 # False = máy CHƯA bật cài đặt cửa sổ nổi (lần bấm đầu trên bo máy thật)
         self.log = []
         self.recreated = []
 
@@ -146,7 +147,7 @@ class FakePhone:
                 "#W",
                 "Physical density: 320",
                 "#F",
-                "1",
+                "1" if self.free else "0",
                 "#R",
                 "0" if self.sdk >= self.mod.WIN_SCM_SDK else "1",
                 "1",
@@ -376,6 +377,18 @@ for mname, mod in MODS:
             ck(f"[{mname}] sdk {sdk}: cả 2 không chuyển được + máy đang có 1 tab nhỏ → 409 tên app trên, không reboot",
                code == 409 and j.get("error") == exp_err3 and "reboot" not in j and "cửa sổ nhỏ" not in j.get("error", ""),
                (code, j))
+        # (c2) Lần bấm ĐẦU trên máy chưa bật cài đặt cửa sổ (bo máy thật Android 10): 1 app chưa thu nhỏ được → báo KHỞI ĐỘNG LẠI (không đổ cho app), vẫn trả màn
+        t_top4 = make_task(95, "com.game.top", mode="fullscreen")
+        t_bot4 = make_task(96, "com.app.bot", mode="fullscreen")
+        fp_c4 = FakePhone(29, tasks=[t_top4, t_bot4], fail_ids={95}, free=False, mod=mod)
+        code, j = mod.win_run(fp_c4.sh, "split", sleep=lambda s: None)
+        ck(f"[{mname}] sdk 29, máy VỪA được bật cài đặt cửa sổ ở lần bấm này: 1 app chưa thu nhỏ được → 409 + reboot=True (câu của mini), vẫn trả app dưới về toàn màn + am task focus app trên",
+           code == 409 and j.get("reboot") is True
+           and j.get("error") == "Máy chưa bật được cửa sổ nhỏ — bấm ⚡ Khởi động lại máy 1 lần rồi thử lại."
+           and any("settings put global enable_freeform_support 1" in c for c in fp_c4.log)
+           and any("--windowingMode 1" in c and (t_bot4["comp"] in c or "--task 96 " in c) for c in fp_c4.log)
+           and fp_c4.log[-1] == "am task focus 95 2>&1",
+           (code, j, fp_c4.log[-8:]))
     finally:
         mod.win_ui_fix = orig_fix
         mod.win_keep = orig_keep

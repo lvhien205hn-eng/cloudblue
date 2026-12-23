@@ -3948,7 +3948,7 @@ def win_run(sh, do, sleep=time.sleep, inst=None, memo=None):
                     if not win_to(sh, u, WIN_FULLSCREEN, sdk, sleep, back=home):
                         resize(u, win_area(win_settle(sh, sleep)["geo"]))        # Android 12+ không về toàn màn được → phóng cửa sổ to hết màn (như ⛶ Phóng to tab)
                 if sdk >= 28: sh(f"am task focus {int(top['id'])} 2>&1", 15)     # app khách đang xem lên trước lại
-                if not conv and not wins:                       # không app nào thành cửa sổ + máy chưa có tab nhỏ nào → máy chưa bật được cửa sổ nhỏ (đúng câu của mini)
+                if (not conv and not wins) or not win_conf_ok(st):   # không app nào thành cửa sổ + máy chưa có tab nhỏ nào, HOẶC cài đặt cửa sổ của máy vừa mới được bật ở chính lần bấm này (Android 9–11 / bo máy thật: có hiệu lực đủ sau khi khởi động lại) → đúng câu của mini
                     return 409, {"error": "Máy chưa bật được cửa sổ nhỏ — bấm ⚡ Khởi động lại máy 1 lần rồi thử lại.", "reboot": True}
                 return 409, {"error": f"Chưa chia đôi được — {win_name(bad[-1])} không thu nhỏ thành cửa sổ được. Hãy chia đôi với app khác."}
         kd = kinds(); st2 = win_settle(sh, sleep)
