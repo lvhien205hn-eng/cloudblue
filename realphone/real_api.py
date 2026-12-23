@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122201 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122302 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -2968,6 +2968,49 @@ def win_shape(g, c, fixed):
     return (c[0], c[1], c[0] + nw, c[1] + nh)
 
 
+def win_split(g, fixed=("", "")):
+    """23/12h (#14) · ◫ Chia đôi màn hình: xếp 2 app thành 2 nửa kín vùng dùng được (màn dọc: trên / dưới · màn ngang: trái / phải).
+       App ép hướng ("land" / "port") giữ đúng tỉ lệ qua win_shape, app kia lấy hết phần còn lại. Không ô nào ra ngoài win_area."""
+    x0, y0, x1, y1 = win_area(g)
+    AW, AH = max(1, x1 - x0), max(1, y1 - y0)
+    mn = g.get("min", 0)
+    vert = AH >= AW
+    f0 = fixed[0] if len(fixed) > 0 and fixed[0] in ("land", "port") else ""
+    f1 = fixed[1] if len(fixed) > 1 and fixed[1] in ("land", "port") else ""
+    half = max(mn, (AH if vert else AW) // 2)
+    if vert:
+        half = min(AH, half)
+        h1 = (x0, y0, x1, y0 + half)
+        h2 = (x0, max(y0, y1 - half), x1, y1) if (y0 + half > y1 - mn and half == mn) else (x0, y0 + half, x1, y1)
+        if not f0 and not f1:
+            r1, r2 = h1, h2
+        elif f0:
+            r1 = win_shape(g, h1, f0)
+            rem = (x0, min(r1[3], max(y0, y1 - mn)), x1, y1)
+            r2 = win_shape(g, rem, f1) if f1 else rem
+        else:
+            s2 = win_shape(g, h2, f1)
+            w2, ht2 = s2[2] - s2[0], s2[3] - s2[1]
+            r2 = (x0, max(y0, y1 - ht2), min(x1, x0 + w2), y1)
+            r1 = (x0, y0, x1, min(y1, max(y0 + min(AH, mn), r2[1])))
+    else:
+        half = min(AW, half)
+        h1 = (x0, y0, x0 + half, y1)
+        h2 = (max(x0, x1 - half), y0, x1, y1) if (x0 + half > x1 - mn and half == mn) else (x0 + half, y0, x1, y1)
+        if not f0 and not f1:
+            r1, r2 = h1, h2
+        elif f0:
+            r1 = win_shape(g, h1, f0)
+            rem = (min(r1[2], max(x0, x1 - mn)), y0, x1, y1)
+            r2 = win_shape(g, rem, f1) if f1 else rem
+        else:
+            s2 = win_shape(g, h2, f1)
+            w2, ht2 = s2[2] - s2[0], s2[3] - s2[1]
+            r2 = (max(x0, x1 - w2), y0, x1, min(y1, y0 + ht2))
+            r1 = (x0, y0, min(x1, max(x0 + min(AW, mn), r2[0])), y1)
+    return [(int(r[0]), int(r[1]), int(r[2]), int(r[3])) for r in (r1, r2)]
+
+
 WIN_STEP = 1.25                   # 23/11c: Cửa sổ to hơn / nhỏ hơn — mỗi lần bấm to / nhỏ đi 25 %
 WIN_WIDE_SW = 600                 # 23/11c: 🖥 Màn ngang rộng — độ rộng nhỏ nhất 600 dp (màn chính Android xoay ngang được như máy tính bảng)
 WIN_SCREEN_SH = "wm size; wm density"
@@ -3777,7 +3820,7 @@ def home_cmd(do, lang=""):
 
 
 def win_run(sh, do, sleep=time.sleep, inst=None, memo=None):
-    """Việc của nút 🗗 Thu nhỏ tab (mini) · ⊞ Sắp xếp tab (tile) · ⛶ Phóng to tab (full) · 🖼 Vừa khung (refit) · Cửa sổ to / nhỏ hơn (grow /
+    """Việc của nút 🗗 Thu nhỏ tab (mini) · ◫ Chia đôi màn hình (split) · ⊞ Sắp xếp tab (tile) · ⛶ Phóng to tab (full) · 🖼 Vừa khung (refit) · Cửa sổ to / nhỏ hơn (grow /
        shrink) · 🖥 Màn ngang rộng / Màn dọc như cũ (wide / narrow) · danh sách (list). sh(lệnh, giây) → chữ in ra; inst() cài app trợ giúp
        xoay màn vào máy (trả True khi cài xong). Trả (mã HTTP, dict)."""
     st = win_state(sh); sdk = st["sdk"]
@@ -3885,6 +3928,65 @@ def win_run(sh, do, sleep=time.sleep, inst=None, memo=None):
         tip = " Màn nhỏ nên tab chồng nhau — tăng 📐 Độ rộng nhỏ nhất (VD 600 dp) để tab không đè nhau." if win_overlap(cells) else ""
         note = f" {nre} game đã mở lại để vẽ vừa ô mới." if nre else ""
         return 200, {"ok": True, "n": len(wins), "re": nre, "msg": f"Đã xếp {len(wins)} tab nhỏ ({cols} cột × {rows} hàng).{note}{tip}"}
+    if do == "split":                                           # 23/12h (#14) · ◫ Chia đôi màn hình: 2 app trên cùng thành 2 nửa kín màn
+        apps = [t for t in st["tasks"] if t["disp"] == 0 and t["type"] in ("standard", "") and t["mode"] in ("fullscreen", "freeform")]
+        if len(apps) < 2:
+            return 409, {"error": "Cần mở ít nhất 2 app rồi mới chia đôi được — mở thêm app thứ hai rồi bấm lại."}
+        top = apps[0]
+        rest = [t for t in apps[1:] if not top["pkg"] or (t["pkg"], t["user"]) != (top["pkg"], top["user"])] or apps[1:]
+        pair = [top, rest[0]]                                   # app 2 = app KHÁC gần nhất (tab trùng app do Android tự tách không tính; bản clone = user khác → vẫn là app khác); chỉ có các tab cùng 1 app thì vẫn chia 2 tab trên cùng
+        before = {t["id"]: (t["mode"], size(t["b"])) for t in pair}
+        fs_pair = [t for t in pair if t["mode"] == "fullscreen"]
+        if fs_pair:
+            home(); win_settle(sh, sleep)
+            conv, bad = [], []
+            for t in reversed(fs_pair):                         # dưới trước, trên sau — thử HẾT rồi mới kết luận (1 app không chuyển được chưa chắc là do máy)
+                (conv if win_to(sh, t, WIN_FREEFORM, sdk, sleep, back=lambda: (home(), win_settle(sh, sleep))) else bad).append(t)
+            if bad:
+                for u in conv:                                  # trả app đã chuyển về toàn màn như trước khi bấm (làm hết sức)
+                    if sdk < 31: home()
+                    if not win_to(sh, u, WIN_FULLSCREEN, sdk, sleep, back=home):
+                        resize(u, win_area(win_settle(sh, sleep)["geo"]))        # Android 12+ không về toàn màn được → phóng cửa sổ to hết màn (như ⛶ Phóng to tab)
+                if sdk >= 28: sh(f"am task focus {int(top['id'])} 2>&1", 15)     # app khách đang xem lên trước lại
+                if not conv and not wins:                       # không app nào thành cửa sổ + máy chưa có tab nhỏ nào → máy chưa bật được cửa sổ nhỏ (đúng câu của mini)
+                    return 409, {"error": "Máy chưa bật được cửa sổ nhỏ — bấm ⚡ Khởi động lại máy 1 lần rồi thử lại.", "reboot": True}
+                return 409, {"error": f"Chưa chia đôi được — {win_name(bad[-1])} không thu nhỏ thành cửa sổ được. Hãy chia đôi với app khác."}
+        kd = kinds(); st2 = win_settle(sh, sleep)
+        ids = [t["id"] for t in pair]
+        for k in range(2):
+            by_id = {w["id"]: w for w in win_std(st2, "freeform")}
+            if any(i not in by_id for i in ids):
+                return 409, {"error": "Chưa chia đôi được — 1 trong 2 app vừa đóng. Mở lại app rồi bấm Chia đôi màn hình."}
+            p2 = [by_id[ids[0]], by_id[ids[1]]]
+            geo = st2["geo"]
+            f0_k = kd.get(ids[0])
+            if f0_k and not f0_k["fixed"] and before[ids[0]][0] == "fullscreen" and pair[0]["vis"] and st["geo"]["w"] > st["geo"]["h"] and geo["w"] < geo["h"]:
+                f0_k = dict(f0_k, fixed="land"); kd[ids[0]] = f0_k
+            fx = [kd[i]["fixed"] if shp(kd.get(i)) else "" for i in ids]
+            cells = win_split(geo, fx)
+            for w, c in ((p2[1], cells[1]), (p2[0], cells[0])):
+                if not k and (not w["vis"] or sdk >= 31): win_front(sh, w, sdk)
+                resize(w, c)
+            st2 = win_turned(sh, st2, sleep)
+            if not st2: break
+        fixui([(p2[0], cells[0]), (p2[1], cells[1])])
+        redo = [dict(w, b=c) for w, c in zip(p2, cells) if kd.get(w["id"], {}).get("old")
+                and (before[w["id"]][0] == "fullscreen" or max(abs(a - b) for a, b in zip(before[w["id"]][1], size(c))) > 8)]
+        nre, redone = 0, set()
+        if redo:
+            cell_map = {p2[0]["id"]: cells[0], p2[1]["id"]: cells[1]}
+            order = [dict(w, b=cell_map.get(w["id"], w["b"])) for w in win_std(win_state(sh), "freeform")]
+            got = win_recreate(sh, redo, sdk, sleep, order, WIN_FREEFORM)
+            redone = set(got.keys()); nre = len(redone)
+        win_keep(sh, p2)
+        fit = "ask" if any(ask(kd.get(w["id"])) and w["id"] not in redone for w in p2) else None
+        a_area = win_area(geo)
+        vert = (a_area[3] - a_area[1]) >= (a_area[2] - a_area[0])
+        p1_lbl, p2_lbl = ("trên", "dưới") if vert else ("trái", "phải")
+        note = f" {nre} game đã mở lại để vẽ vừa ô mới." if nre else ""
+        tip = " Màn nhỏ nên tab chồng nhau — tăng 📐 Độ rộng nhỏ nhất (VD 600 dp) để tab không đè nhau." if win_overlap(cells) else ""
+        msg = f"Đã chia đôi màn hình: {win_name(p2[0])} ({p1_lbl}) · {win_name(p2[1])} ({p2_lbl}). Bấm ⛶ Phóng to tab để đưa app đang chọn về toàn màn.{note}{tip}"
+        return 200, {"ok": True, "n": 2, "ids": [p2[0]["id"], p2[1]["id"]], "b": [list(cells[0]), list(cells[1])], "re": nre, "fit": fit, "msg": msg}
     if do == "full":
         vis = [t for t in wins if t["vis"]]
         if not vis: return 409, {"error": "Chưa có tab nhỏ nào đang hiện trên màn hình."}
@@ -6524,16 +6626,14 @@ class H(BaseHTTPRequestHandler):
             shell(port, cmd, 25)
             return self.send_json(200, {"home": True, "do": do})
 
-        if act == "win":                                       # 🗗 TAB CỬA SỔ NHỎ (23/11): thu nhỏ app đang mở / sắp xếp / phóng to (xem win_run)
+        if act == "win":                                       # 🗗 TAB CỬA SỔ NHỎ (23/11): thu nhỏ app đang mở / chia đôi / sắp xếp / phóng to (xem win_run)
             do = "list" if self.command == "GET" else str(self.jbody().get("do") or "")
-            if do not in ("list", "mini", "tile", "full", "refit", "grow", "shrink", "wide", "narrow"):
+            if do not in ("list", "mini", "split", "tile", "full", "refit", "grow", "shrink", "wide", "narrow"):
                 return self.send_json(400, {"error": "Thiếu việc cần làm (thu nhỏ / sắp xếp / phóng to / mở lại vừa khung / to hơn / nhỏ hơn / màn ngang rộng)."})
             with WIN_LOCKS_L: lk = WIN_LOCKS.setdefault(port_key(port), threading.Lock())
             if not lk.acquire(timeout=40): return self.send_json(409, {"error": "Đang xếp tab của máy này, đợi vài giây."})
             try: code, j = win_run(lambda c, t=30: out(shell(port, c, t)), do, inst=lambda: rot_install(port), memo=WIN_MEMO.setdefault(port_key(port), {}))
             finally: lk.release()
-            if p.get("real_device") and code == 409 and do != "list" and "cửa sổ nhỏ" in str(j.get("error") or ""):
-                j = dict(j, error="Máy thật chưa bật hỗ trợ cửa sổ tự do (freeform) trên Android — thử khởi động lại máy 1 lần hoặc bật trong Tuỳ chọn nhà phát triển.")
             return self.send_json(code, j)
 
         if act == "apps":                                      # 10/12h · rỗng → đọc lại 3 lần; vẫn rỗng mà có chữ lỗi → 503 "Máy đang bận"

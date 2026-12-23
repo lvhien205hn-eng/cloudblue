@@ -3121,15 +3121,25 @@ def win_run(sh, do, sleep=time.sleep, inst=None, memo=None):
         apps = [t for t in st["tasks"] if t["disp"] == 0 and t["type"] in ("standard", "") and t["mode"] in ("fullscreen", "freeform")]
         if len(apps) < 2:
             return 409, {"error": "Cần mở ít nhất 2 app rồi mới chia đôi được — mở thêm app thứ hai rồi bấm lại."}
-        pair = apps[:2]
+        top = apps[0]
+        rest = [t for t in apps[1:] if not top["pkg"] or (t["pkg"], t["user"]) != (top["pkg"], top["user"])] or apps[1:]
+        pair = [top, rest[0]]                                   # app 2 = app KHÁC gần nhất (tab trùng app do Android tự tách không tính; bản clone = user khác → vẫn là app khác); chỉ có các tab cùng 1 app thì vẫn chia 2 tab trên cùng
         before = {t["id"]: (t["mode"], size(t["b"])) for t in pair}
         fs_pair = [t for t in pair if t["mode"] == "fullscreen"]
         if fs_pair:
             home(); win_settle(sh, sleep)
-            for t in reversed(fs_pair):
-                done = win_to(sh, t, WIN_FREEFORM, sdk, sleep, back=lambda: (home(), win_settle(sh, sleep)))
-                if not done:
+            conv, bad = [], []
+            for t in reversed(fs_pair):                         # dưới trước, trên sau — thử HẾT rồi mới kết luận (1 app không chuyển được chưa chắc là do máy)
+                (conv if win_to(sh, t, WIN_FREEFORM, sdk, sleep, back=lambda: (home(), win_settle(sh, sleep))) else bad).append(t)
+            if bad:
+                for u in conv:                                  # trả app đã chuyển về toàn màn như trước khi bấm (làm hết sức)
+                    if sdk < 31: home()
+                    if not win_to(sh, u, WIN_FULLSCREEN, sdk, sleep, back=home):
+                        resize(u, win_area(win_settle(sh, sleep)["geo"]))        # Android 12+ không về toàn màn được → phóng cửa sổ to hết màn (như ⛶ Phóng to tab)
+                if sdk >= 28: sh(f"am task focus {int(top['id'])} 2>&1", 15)     # app khách đang xem lên trước lại
+                if not conv and not wins:                       # không app nào thành cửa sổ + máy chưa có tab nhỏ nào → máy chưa bật được cửa sổ nhỏ (đúng câu của mini)
                     return 409, {"error": "Máy chưa bật được cửa sổ nhỏ — bấm ⚡ Khởi động lại máy 1 lần rồi thử lại.", "reboot": True}
+                return 409, {"error": f"Chưa chia đôi được — {win_name(bad[-1])} không thu nhỏ thành cửa sổ được. Hãy chia đôi với app khác."}
         kd = kinds(); st2 = win_settle(sh, sleep)
         ids = [t["id"] for t in pair]
         for k in range(2):

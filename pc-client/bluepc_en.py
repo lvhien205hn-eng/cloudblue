@@ -93,7 +93,7 @@ EXACT = {
 "Đang thu nhỏ tab…": "Minimizing the tab…",
 "Đang chia đôi màn hình…": "Splitting the screen…",
 "Đang sắp xếp tab…": "Arranging tabs…",
-"Chia đôi màn hình: mở 2 app rồi bấm — 2 app chia đôi kín màn (màn dọc: trên / dưới · màn ngang: trái / phải).": "Split screen: open 2 apps, then click — both apps split the screen cleanly (portrait: top / bottom · landscape: left / right).",
+"Chia đôi màn hình: mở 2 app rồi bấm — 2 app chia đôi kín màn (màn dọc: trên / dưới · màn ngang: trái / phải). Game ép ngang giữ đúng tỉ lệ hình nên 2 game xếp chồng có thể còn 1 dải trống.": "Split screen: open 2 apps, then click — both apps split the screen cleanly (portrait: top / bottom · landscape: left / right). Landscape-only games keep their picture ratio, so two stacked games may leave an empty band.",
 "Đang phóng to tab…": "Maximizing the tab…",
 "Thông số": "Stats",
 "Đang kết nối…": "Connecting…",
@@ -3288,6 +3288,7 @@ SRV_R += [
 ["Đã chia đôi màn hình: (.+) \\(trái\\) · (.+) \\(phải\\)\\. Bấm ⛶ Phóng to tab để đưa app đang chọn về toàn màn\\.", "Split screen: {1} (left) · {2} (right). Click ⛶ Maximize tab to make the selected app full screen.", ""],
 ["Cần mở ít nhất 2 app rồi mới chia đôi được — mở thêm app thứ hai rồi bấm lại\\.", "Open at least 2 apps before splitting — open a second app, then click again.", ""],
 ["Chưa chia đôi được — 1 trong 2 app vừa đóng\\. Mở lại app rồi bấm Chia đôi màn hình\\.", "Couldn't split the screen — one of the 2 apps just closed. Reopen it, then click Split screen.", ""],
+["Chưa chia đôi được — (.+) không thu nhỏ thành cửa sổ được\\. Hãy chia đôi với app khác\\.", "Couldn't split the screen — {1} can't be turned into a window. Try splitting with another app.", ""],
 # ---- 23/11d–e · game vừa khung thật (mở lại ngay trong tab) · xoay màn thật — cùng bảng với web (play.html) ----
 ["Đã thu nhỏ (.+) \\(bản clone\\) \\((\\d+) tab nhỏ\\) — game đã mở lại để vẽ vừa cửa sổ\\. Máy chuyển sang màn rộng (\\d+) dp.*", "Minimized {1} (clone) ({2} small tabs) — the game reopened so it fits its window. The phone switched to a wide {3} dp screen so tabs have room — click Normal portrait to undo.", ""],
 ["Đã thu nhỏ (.+) \\((\\d+) tab nhỏ\\) — game đã mở lại để vẽ vừa cửa sổ\\. Máy chuyển sang màn rộng (\\d+) dp.*", "Minimized {1} ({2} small tabs) — the game reopened so it fits its window. The phone switched to a wide {3} dp screen so tabs have room — click Normal portrait to undo.", ""],

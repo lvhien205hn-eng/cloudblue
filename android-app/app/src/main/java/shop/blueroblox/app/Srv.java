@@ -162,6 +162,7 @@ final class Srv {
             {"Đã chia đôi màn hình: (.+) \\(trái\\) · (.+) \\(phải\\)\\. Bấm ⛶ Phóng to tab để đưa app đang chọn về toàn màn\\.", "Split screen: {1} (left) · {2} (right). Tap ⛶ Maximize tab to make the selected app full screen.", ""},
             {"Cần mở ít nhất 2 app rồi mới chia đôi được — mở thêm app thứ hai rồi bấm lại\\.", "Open at least 2 apps before splitting — open a second app, then tap again.", ""},
             {"Chưa chia đôi được — 1 trong 2 app vừa đóng\\. Mở lại app rồi bấm Chia đôi màn hình\\.", "Couldn't split the screen — one of the 2 apps just closed. Reopen it, then tap Split screen.", ""},
+            {"Chưa chia đôi được — (.+) không thu nhỏ thành cửa sổ được\\. Hãy chia đôi với app khác\\.", "Couldn't split the screen — {1} can't be turned into a window. Try splitting with another app.", ""},
             // 23/11 · 🗗 tab cửa sổ nhỏ (cpapi /win)
             {"Đã thu nhỏ (.+) \\(bản clone\\) \\((\\d+) tab nhỏ\\)\\..*", "Minimized {1} (clone) ({2} small tabs). Drag the top bar to move it, drag an edge to resize.", ""},
             {"Đã thu nhỏ (.+) \\((\\d+) tab nhỏ\\)\\..*", "Minimized {1} ({2} small tabs). Drag the top bar to move it, drag an edge to resize.", ""},

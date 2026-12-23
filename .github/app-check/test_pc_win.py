@@ -152,7 +152,8 @@ for vi, en in (("Thu nhỏ tab", "Minimize tab"), ("Chia đôi màn hình", "Spl
 for vi, want in (("Đã chia đôi màn hình: Roblox (trên) · Chrome (dưới). Bấm ⛶ Phóng to tab để đưa app đang chọn về toàn màn.", "Split screen: Roblox (top) · Chrome (bottom)."),
                  ("Đã chia đôi màn hình: Roblox (trái) · Chrome (phải). Bấm ⛶ Phóng to tab để đưa app đang chọn về toàn màn. 1 game đã mở lại để vẽ vừa ô mới.", "Split screen: Roblox (left) · Chrome (right)."),
                  ("Cần mở ít nhất 2 app rồi mới chia đôi được — mở thêm app thứ hai rồi bấm lại.", "Open at least 2 apps before splitting"),
-                 ("Chưa chia đôi được — 1 trong 2 app vừa đóng. Mở lại app rồi bấm Chia đôi màn hình.", "Couldn't split the screen"),
+                 ("Chưa chia đôi được — 1 trong 2 app vừa đóng. Mở lại app rồi bấm Chia đôi màn hình.", "Couldn't split the screen — one of the 2 apps just closed. Reopen it, then click Split screen."),
+                 ("Chưa chia đôi được — Chrome không thu nhỏ thành cửa sổ được. Hãy chia đôi với app khác.", "Couldn't split the screen — Chrome can't be turned into a window. Try splitting with another app."),
                  ("Đã thu nhỏ Roblox (2 tab nhỏ). Kéo thanh trên cùng để dời, kéo mép để đổi cỡ.", "Minimized Roblox (2 small tabs)."),
                  ("Đã thu nhỏ Roblox (bản clone) (3 tab nhỏ). Kéo thanh trên cùng để dời, kéo mép để đổi cỡ.", "Minimized Roblox (clone) (3 small tabs)."),
                  ("Đã xếp 4 tab nhỏ (1 cột × 4 hàng). Màn nhỏ nên tab chồng nhau — tăng 📐 Độ rộng nhỏ nhất (VD 600 dp) để tab không đè nhau.", "Arranged 4 small tabs (1 × 4)."),
@@ -182,6 +183,16 @@ for vi, want in (("Đã chia đôi màn hình: Roblox (trên) · Chrome (dưới
                  ("Đã về màn DỌC — app / game đang mở cần màn ngang nên vẫn hiện ngang.", "Back to portrait — the open app / game needs landscape")):
     got = EN.tr(vi)
     ck(f"English câu máy chủ: …{want[:40]}", want in got and not EN.has_vi(got), got)
+_split_tip_vi = "Chia đôi màn hình: mở 2 app rồi bấm — 2 app chia đôi kín màn (màn dọc: trên / dưới · màn ngang: trái / phải). Game ép ngang giữ đúng tỉ lệ hình nên 2 game xếp chồng có thể còn 1 dải trống."
+_split_tip_en = "Split screen: open 2 apps, then click — both apps split the screen cleanly (portrait: top / bottom · landscape: left / right). Landscape-only games keep their picture ratio, so two stacked games may leave an empty band."
+ck("hướng dẫn Chia đôi màn hình trong bluepc.py có câu mới và khớp đúng khoá trong bluepc_en.py",
+   f'self.muted(f, "{_split_tip_vi}")' in src and _split_tip_vi in EN.EXACT and EN.tr(_split_tip_vi) == _split_tip_en, EN.tr(_split_tip_vi))
+_i_closed = next((i for i, r in enumerate(EN.SRV_R) if "Chưa chia đôi được — 1 trong 2 app vừa đóng" in r[0]), -1)
+ck("bluepc_en.py có luật mới (app không thu nhỏ thành cửa sổ được) đứng ngay sau luật 'vừa đóng'",
+   _i_closed >= 0 and _i_closed + 1 < len(EN.SRV_R)
+   and EN.SRV_R[_i_closed + 1][0] == "Chưa chia đôi được — (.+) không thu nhỏ thành cửa sổ được\\. Hãy chia đôi với app khác\\."
+   and EN.SRV_R[_i_closed + 1][1] == "Couldn't split the screen — {1} can't be turned into a window. Try splitting with another app.",
+   EN.SRV_R[_i_closed:_i_closed + 2] if _i_closed >= 0 else _i_closed)
 # ---------------- 5. 27/11 · ⚡ VPS NVMe (giá như web / máy chủ · trạng thái · tách khỏi VPS GPU · đổi tên) ----------------
 C = {"unit_cpu": 8000, "unit_ram": 12000, "unit_disk": 1000, "disk_free_gb": 20, "short_up": 0, "days": [1, 3, 7, 30]}
 ck("VPS NVMe: giá tháng 2 vCPU · 4 GB · ổ miễn phí = 64.000đ; 1/3/7/30 ngày = 2.000/6.000/15.000/64.000đ (như web)",

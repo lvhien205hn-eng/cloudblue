@@ -10220,7 +10220,7 @@ class ToolsDlg(Dlg):
         f = self.section("Tab cửa sổ nhỏ", parent=pg)                     # 23/11 · 🗗 như Redfinger
         self.muted(f, "Mở app (VD Roblox) rồi bấm Thu nhỏ tab: app thành cửa sổ nhỏ ngay trên màn hình máy, vẫn chạy và bấm được. "
                       "Mở tab khác (VD bản clone) rồi thu nhỏ tiếp. Kéo thanh trên cùng của cửa sổ để dời, kéo mép để đổi cỡ.")
-        self.muted(f, "Chia đôi màn hình: mở 2 app rồi bấm — 2 app chia đôi kín màn (màn dọc: trên / dưới · màn ngang: trái / phải).")
+        self.muted(f, "Chia đôi màn hình: mở 2 app rồi bấm — 2 app chia đôi kín màn (màn dọc: trên / dưới · màn ngang: trái / phải). Game ép ngang giữ đúng tỉ lệ hình nên 2 game xếp chồng có thể còn 1 dải trống.")
         self.muted(f, "Game bị tràn viền trong cửa sổ: bấm vào cửa sổ đó rồi bấm Mở lại vừa khung (game khởi động lại, vẽ đúng cỡ cửa sổ).")
         r = tk.Frame(f, bg=BG); r.pack(fill="x", pady=(8, 0))
         self.app.btn(r, "Thu nhỏ tab", lambda: self.win_do("mini")).pack(side="left")

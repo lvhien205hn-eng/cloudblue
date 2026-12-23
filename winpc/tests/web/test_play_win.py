@@ -21,7 +21,7 @@ def ck(name, cond, extra=""):
     else: print("  ✗", name, "→", str(extra)[:600], flush=True)
 
 
-S = {"posts": [], "old": False, "old_split": False}
+S = {"posts": [], "old": False, "old_split": False, "split_err": None}
 MSG = {"mini": (200, {"ok": True, "n": 1, "msg": "Đã thu nhỏ Roblox (1 tab nhỏ). Kéo thanh trên cùng để dời, kéo mép để đổi cỡ."}),
        "split": (200, {"ok": True, "n": 2, "ids": [7, 8], "msg": "Đã chia đôi màn hình: Roblox (trên) · Chrome (dưới). Bấm ⛶ Phóng to tab để đưa app đang chọn về toàn màn."}),
        "tile": (200, {"ok": True, "n": 3, "msg": "Đã xếp 3 tab nhỏ (1 cột × 3 hàng). Màn nhỏ nên tab chồng nhau — tăng 📐 Độ rộng nhỏ nhất (VD 600 dp) để tab không đè nhau."}),
@@ -58,6 +58,8 @@ class Api(http.server.BaseHTTPRequestHandler):
             S["posts"].append(b.get("do"))
             if S["old_split"] and b.get("do") == "split":
                 return self.js(400, {"error": "Thiếu việc cần làm (thu nhỏ / sắp xếp / phóng to / mở lại vừa khung / to hơn / nhỏ hơn / màn ngang rộng)."})
+            if S["split_err"] and b.get("do") == "split":
+                return self.js(409, {"error": S["split_err"]})
             code, j = MSG.get(b.get("do"), (400, {"error": "Thiếu việc cần làm (thu nhỏ / sắp xếp / phóng to)."}))
             return self.js(code, j)
         self.js(404, {"error": "Không có chức năng này."})
@@ -95,7 +97,7 @@ with sync_playwright() as pw:
         ctx.add_init_script(f"try {{ localStorage.setItem('br_lang', '{lang}'); localStorage.setItem('cb_tbar', '1'); }} catch (e) {{}}")
         page = ctx.new_page(); errs = []
         page.on("pageerror", lambda e: errs.append(str(e)[:300]))
-        S.update(posts=[], old=False)
+        S.update(posts=[], old=False, old_split=False, split_err=None)
         page.goto(URL); page.wait_for_timeout(900)
         T = (lambda vi, en: vi if lang == "vi" else en)
         toast = lambda want: wait(lambda: (lambda x: x if want in x else "")(page.inner_text("#toast-t")), 6) or page.inner_text("#toast-t")
@@ -122,6 +124,11 @@ with sync_playwright() as pw:
            and T("Cửa sổ to hơn / nhỏ hơn để đổi cỡ", "Bigger / Smaller window to resize") in page.inner_text("#win-d")
            and page.inner_text("#win-sec") == T("Tab cửa sổ nhỏ", "Small tab windows") and T("Kéo thanh trên cùng", "Drag a window") in page.inner_text("#win-d")
            and T("Mở lại vừa khung (game khởi động lại", "Refit to window (the game restarts") in page.inner_text("#win-d"), (btns, page.inner_text("#win-d")))
+        win_d = page.inner_text("#win-d")
+        ck("#win-d có câu hướng dẫn mới về 2 game ép ngang xếp chồng (Việt + Anh, bản Anh không rơi về tiếng Việt)",
+           T("Game ép ngang giữ đúng tỉ lệ hình nên 2 game xếp chồng có thể còn 1 dải trống.",
+             "Landscape-only games keep their picture ratio, so two stacked games may leave an empty band.") in win_d
+           and (lang == "vi" or ("empty band" in win_d and "dải trống" not in win_d and "Chia đôi màn hình:" not in win_d)), win_d)
         page.screenshot(path=os.path.join(SHOTS, f"{lang}-win-2-menu.png"))
         page.click('#win-grid [data-a="winsplit"]')
         t = toast(T("Đã chia đôi màn hình", "Split screen: Roblox (top)"))
@@ -132,6 +139,21 @@ with sync_playwright() as pw:
         t = toast(T("Máy chủ của máy này chưa có", "doesn't have this feature"))
         ck("Chia đôi màn hình trên máy chủ cũ (400 Thiếu việc cần làm) → câu thân thiện", T("Máy chủ của máy này chưa có tính năng này", "This phone's server doesn't have this feature yet") in t, t)
         S["old_split"] = False
+        S["split_err"] = "Chưa chia đôi được — Chrome không thu nhỏ thành cửa sổ được. Hãy chia đôi với app khác."
+        page.evaluate("document.getElementById('menu').hidden = false"); page.click('#win-grid [data-a="winsplit"]')
+        t = toast(T("Chrome không thu nhỏ thành cửa sổ được", "Chrome can't be turned into a window"))
+        ck("Chia đôi màn hình gặp app không thu nhỏ thành cửa sổ được (409) → giữ tên app, dịch đúng tiếng Anh",
+           T("Chưa chia đôi được — Chrome không thu nhỏ thành cửa sổ được. Hãy chia đôi với app khác.",
+             "Couldn't split the screen — Chrome can't be turned into a window. Try splitting with another app.") in t
+           and (lang == "vi" or ("Chrome" in t and "không thu nhỏ" not in t)), t)
+        S["split_err"] = "Chưa chia đôi được — 1 trong 2 app vừa đóng. Mở lại app rồi bấm Chia đôi màn hình."
+        page.evaluate("document.getElementById('menu').hidden = false"); page.click('#win-grid [data-a="winsplit"]')
+        t = toast(T("1 trong 2 app vừa đóng", "one of the 2 apps just closed"))
+        ck("Chia đôi màn hình gặp lỗi '1 trong 2 app vừa đóng' (409) → vẫn dịch như cũ",
+           T("Chưa chia đôi được — 1 trong 2 app vừa đóng. Mở lại app rồi bấm Chia đôi màn hình.",
+             "Couldn't split the screen — one of the 2 apps just closed. Reopen it, then tap Split screen.") in t
+           and (lang == "vi" or "vừa đóng" not in t), t)
+        S["split_err"] = None
         page.evaluate("document.getElementById('menu').hidden = false")
         page.click('#win-grid [data-a="wintile"]')
         t = toast(T("Đã xếp 3 tab", "Arranged 3 small tabs"))

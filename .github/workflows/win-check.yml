@@ -54,6 +54,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: cpapi tab cửa sổ nhỏ (máy Android giả)
         run: python3 .github/win-check/test_win_sim.py
+      - name: "23/12h — #14 ◫ Chia đôi màn hình (cpapi + máy thật · win_split · chọn cặp · app không chuyển được)"
+        run: python3 .github/win-check/test_2312h_split.py
       - name: Quản lý máy chủ từ web + tự cập nhật theo máy chủ khác (23/11f)
         run: python3 .github/win-check/test_node.py
       - name: Chia đều card đồ hoạ giữa các máy khách (27/11a gpufair)

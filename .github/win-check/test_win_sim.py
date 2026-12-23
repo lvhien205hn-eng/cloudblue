@@ -1263,5 +1263,75 @@ D.open("com.example.second/.Main", resz=True)
 c, j = call(PID + "/win", "t-owner", {"do": "split"})
 ck("23/12h · HTTP POST /win {do: split} → 200", c == 200 and j.get("ok") and j.get("n") == 2, (c, j))
 
+# 23/12h (b) · chọn cặp: bỏ tab trùng app, giữ 2 tab cùng app nếu không còn app khác, clone (user khác) là app khác
+D_dup = Droid(31)
+tb = D_dup.open("com.example.b/.Main", resz=True)
+ta2 = D_dup.open("com.example.a/.Sub", resz=True); ta2["mode"] = FF; ta2["b"] = (10, 60, 400, 500)
+ta1 = D_dup.open("com.example.a/.Main", resz=True)
+c, j = cp.win_run(D_dup.sh, "split")
+ck("23/12h · split [A toàn màn, A-trùng cửa sổ nhỏ, B toàn màn] → cặp A+B, không resize tab trùng",
+   c == 200 and j.get("ids") == [ta1["id"], tb["id"]] and not any(f"am task resize {ta2['id']} " in x for x in D_dup.log),
+   (c, j, ta1["id"], ta2["id"], tb["id"]))
+
+D_same = Droid(31)
+ts2 = D_same.open("com.example.a/.Sub", resz=True)
+ts1 = D_same.open("com.example.a/.Main", resz=True)
+c, j = cp.win_run(D_same.sh, "split")
+ck("23/12h · split [A, A-trùng] (chỉ có 2 tab cùng app) → vẫn chia 2 tab đó, 200",
+   c == 200 and j.get("ids") == [ts1["id"], ts2["id"]], (c, j, ts1["id"], ts2["id"]))
+
+D_cl = Droid(31)
+tc10 = D_cl.open("com.example.a/.Main", user=10, resz=True)
+tc0 = D_cl.open("com.example.a/.Main", user=0, resz=True)
+c, j = cp.win_run(D_cl.sh, "split")
+ck("23/12h · split [A user 0, A user 10] (clone) → cặp là 2 bản đó, 200",
+   c == 200 and j.get("ids") == [tc0["id"], tc10["id"]], (c, j, tc0["id"], tc10["id"]))
+
+
+# 23/12h (c) · app không thu nhỏ thành cửa sổ được (sdk 29 và sdk 31)
+def _block_ff(d, bad_tasks):
+    def _sh(cmd, timeout=30):
+        if ("--windowingMode 5" in cmd or "am stack move-task" in cmd) and any(
+            (f"--task {t['id']} " in cmd or t["comp"] in cmd or f"move-task {t['id']} " in cmd) for t in bad_tasks
+        ):
+            d.log.append(cmd)
+            return "Error"
+        return d.sh(cmd, timeout)
+    return _sh
+
+
+for _sdk in (29, 31):
+    D_c1 = Droid(_sdk)
+    tb1 = D_c1.open("com.example.bot/.Main", resz=True)
+    tt1 = D_c1.open("com.android.vending/.AssetBrowserActivity", resz=True)
+    c, j = cp.win_run(_block_ff(D_c1, [tt1]), "split")
+    exp_err = f"Chưa chia đôi được — {cp.win_name({'pkg': tt1['comp'].split('/')[0], 'user': tt1['user']})} không thu nhỏ thành cửa sổ được. Hãy chia đôi với app khác."
+    ck(f"23/12h · sdk {_sdk} · split: app dưới chuyển được, app trên không → 409 đúng tên app, không reboot, trả app dưới + focus app trên",
+       c == 409 and j.get("error") == exp_err and "reboot" not in j and "cửa sổ nhỏ" not in j.get("error", "")
+       and any("--windowingMode 1" in x and (tb1["comp"] in x or f"--task {tb1['id']} " in x) for x in D_c1.log)
+       and D_c1.log[-1] == f"am task focus {tt1['id']} 2>&1",
+       (c, j, D_c1.log[-8:]))
+
+    D_c2 = Droid(_sdk)
+    tb2 = D_c2.open("com.example.bot/.Main", resz=True)
+    tt2 = D_c2.open("com.example.top/.Main", resz=True)
+    c, j = cp.win_run(_block_ff(D_c2, [tb2, tt2]), "split")
+    ck(f"23/12h · sdk {_sdk} · split: cả 2 không chuyển được + 0 tab nhỏ → 409 + reboot=True, đã thử cả 2 app",
+       c == 409 and j.get("reboot") is True
+       and j.get("error") == "Máy chưa bật được cửa sổ nhỏ — bấm ⚡ Khởi động lại máy 1 lần rồi thử lại."
+       and any("--windowingMode 5" in x and (tb2["comp"] in x or f"--task {tb2['id']} " in x) for x in D_c2.log)
+       and any("--windowingMode 5" in x and (tt2["comp"] in x or f"--task {tt2['id']} " in x) for x in D_c2.log),
+       (c, j, D_c2.log[-8:]))
+
+    D_c3 = Droid(_sdk)
+    to3 = D_c3.open("com.example.other/.Main", resz=True); to3["mode"] = FF; to3["b"] = (10, 60, 400, 500)
+    tb3 = D_c3.open("com.example.bot/.Main", resz=True)
+    tt3 = D_c3.open("com.example.top/.Main", resz=True)
+    c, j = cp.win_run(_block_ff(D_c3, [tb3, tt3]), "split")
+    exp_err3 = f"Chưa chia đôi được — {cp.win_name({'pkg': tt3['comp'].split('/')[0], 'user': tt3['user']})} không thu nhỏ thành cửa sổ được. Hãy chia đôi với app khác."
+    ck(f"23/12h · sdk {_sdk} · split: cả 2 không chuyển được + máy đã có 1 tab nhỏ → 409 tên app trên, không reboot",
+       c == 409 and j.get("error") == exp_err3 and "reboot" not in j and "cửa sổ nhỏ" not in j.get("error", ""),
+       (c, j))
+
 print("%d/%d dat" % (OK[0], OK[1]))
 sys.exit(0 if OK[0] == OK[1] else 1)

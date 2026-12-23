@@ -39,6 +39,9 @@ ck("menu() có mục thứ hai split '◫  Chia đôi màn hình (2 app)'",
    and _menu.index('"mini"') < _menu.index('"split"') < _menu.index('"tile"'))
 ck("menu() có lời hướng dẫn Chia đôi màn hình đủ Việt + Anh",
    "Chia đôi màn hình: mở 2 app rồi bấm" in WT and "Split screen: open 2 apps, then tap" in WT)
+ck("menu() có câu hướng dẫn mới về 2 game ép ngang xếp chồng đủ Việt + Anh",
+   "Game ép ngang giữ đúng tỉ lệ hình nên 2 game xếp chồng có thể còn 1 dải trống." in _menu
+   and "Landscape-only games keep their picture ratio, so two stacked games may leave an empty band." in _menu)
 ck("missing() xử lý 400 máy chủ cũ khi việc là split",
    '"split".equals(what)' in WT and "Thiếu việc cần làm" in WT and "missing(m, what)" in WT)
 
@@ -53,6 +56,12 @@ ck("Srv.java dịch đủ 3 câu máy chủ mới (Đã chia đôi màn hình tr
    and "Đã chia đôi màn hình: (.+) \\\\(trái\\\\)" in SRV
    and "Cần mở ít nhất 2 app rồi mới chia đôi được" in SRV
    and "Chưa chia đôi được — 1 trong 2 app vừa đóng" in SRV)
+_srv_lines = [ln.strip() for ln in SRV.splitlines() if ln.strip()]
+_i_closed = next((i for i, ln in enumerate(_srv_lines) if "Chưa chia đôi được — 1 trong 2 app vừa đóng" in ln), -1)
+_new_rule = '{"Chưa chia đôi được — (.+) không thu nhỏ thành cửa sổ được\\\\. Hãy chia đôi với app khác\\\\.", "Couldn\'t split the screen — {1} can\'t be turned into a window. Try splitting with another app.", ""},'
+ck("Srv.java có luật mới (app không thu nhỏ thành cửa sổ được) đứng ngay sau luật 'vừa đóng'",
+   _i_closed >= 0 and _i_closed + 1 < len(_srv_lines) and _srv_lines[_i_closed + 1] == _new_rule,
+   (_i_closed, _srv_lines[_i_closed:_i_closed + 2] if _i_closed >= 0 else None))
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

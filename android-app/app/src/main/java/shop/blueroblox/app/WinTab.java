@@ -113,13 +113,13 @@ final class WinTab {
         LinearLayout c = Ui.col(a, 10);
         c.addView(Ui.muted(a, Ui.L("Mở app (VD Roblox) → bấm Thu nhỏ tab: app thành cửa sổ nhỏ ngay trên màn hình máy, vẫn chạy và bấm được. "
                         + "Mở tab khác (VD bản clone trong 🧬 Clone tab) rồi thu nhỏ tiếp. Kéo thanh trên cùng của cửa sổ để dời, kéo mép để đổi cỡ. "
-                        + "Chia đôi màn hình: mở 2 app rồi bấm — 2 app chia đôi kín màn (màn dọc: trên / dưới · màn ngang: trái / phải). "
+                        + "Chia đôi màn hình: mở 2 app rồi bấm — 2 app chia đôi kín màn (màn dọc: trên / dưới · màn ngang: trái / phải). Game ép ngang giữ đúng tỉ lệ hình nên 2 game xếp chồng có thể còn 1 dải trống. "
                         + "Sắp xếp tab: xếp mọi cửa sổ gọn thành lưới. Bấm vào 1 cửa sổ rồi bấm Cửa sổ to hơn / nhỏ hơn để đổi cỡ. "
                         + "Màn ngang rộng: màn chính nằm ngang, chữ nhỏ lại, xếp được nhiều tab clone. "
                         + "Game bị tràn viền trong cửa sổ: bấm vào cửa sổ đó rồi bấm Mở lại vừa khung (game khởi động lại, vẽ đúng cỡ cửa sổ).",
                 "Open an app (e.g. Roblox) → tap Minimize tab: it becomes a small window right on the phone's screen, still running and tappable. "
                         + "Open another tab (e.g. a clone from 🧬 Clone tab) and minimize it too. Drag a window's top bar to move it, drag an edge to resize. "
-                        + "Split screen: open 2 apps, then tap — both apps split the screen cleanly (portrait: top / bottom · landscape: left / right). "
+                        + "Split screen: open 2 apps, then tap — both apps split the screen cleanly (portrait: top / bottom · landscape: left / right). Landscape-only games keep their picture ratio, so two stacked games may leave an empty band. "
                         + "Arrange tabs: lays all windows out in a neat grid. Tap a window, then Bigger / Smaller window to resize it. "
                         + "Wide landscape: the home screen turns landscape, text gets smaller and more clone tabs fit. "
                         + "A game spills out of its window? Tap that window, then Refit to window (the game restarts and draws at the window's size).")));
