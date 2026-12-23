@@ -3,8 +3,8 @@
  "files": {
   "agent/cbgamejava.py": "f1c3a828f0b31e3e10482ce228b2969f864188ab6366c6833f284b6ba82e6719",
   "agent/cbpc.cmd": "466e346f0683a34b37d794dee3c7372828f616264ee313d35153e7990524e49f",
-  "agent/pcagent.py": "b69b56b13459b6d7f9a9f1378ea51f442da4d07504cb90fae6dd4c8413d2fd6d",
-  "agent/pcremote.py": "e8082664ba70445594a2b669e129de39918605116c4ad7b7733bd191f483c688",
+  "agent/pcagent.py": "411c3709c9b724f63fb37cb5ea5d87f35f324d522eacf2dc164298a554f1c5be",
+  "agent/pcremote.py": "93bfb8658624c7cc15d301f5b49addb9539753c83709a67fcdd569a2efb2dfdd",
   "agent/watch.cmd": "675a88201f21bc46e8883a5cec3455c0d9fec43f34d6707b5201010eef5b143b",
   "lib/cbcore.py": "2e80c65e35a725efe2a89bd778c3a94420cacb5e31d24b4b636d184cac13c148",
   "lib/cbrec.py": "d1b8fe22cab0cbfea7f19d8c2efb6b4abd70be8696488883f4377b15ee2008cc",
@@ -24,15 +24,18 @@
   "linux/cbremote.py": "11d3f5bb76582b3802e3ad21270f2148de301228a4de9c5978b3f5e8e5246ff9",
   "linux/grub.cfg": "9bc7d842c0b3786e3520bb8c7b6dda06067958326b7e6adfe06a7153b4f0cb98"
  },
+ "media": {
+  "os/wallpaper.jpg": "7809a95f1d1c9a7335044d00e996aa00a8ec7a442e3d333b8665dcd3fa12312e"
+ },
  "sha256": {
   "CAI-DAT.cmd": "27c94610547e0ef1a6189dfb07eaa148f269bd125ed1f96169649f8fa18d90de",
   "agent/cbgamejava.py": "f1c3a828f0b31e3e10482ce228b2969f864188ab6366c6833f284b6ba82e6719",
   "agent/cbpc.cmd": "466e346f0683a34b37d794dee3c7372828f616264ee313d35153e7990524e49f",
-  "agent/pcagent.py": "b69b56b13459b6d7f9a9f1378ea51f442da4d07504cb90fae6dd4c8413d2fd6d",
-  "agent/pcremote.py": "e8082664ba70445594a2b669e129de39918605116c4ad7b7733bd191f483c688",
+  "agent/pcagent.py": "411c3709c9b724f63fb37cb5ea5d87f35f324d522eacf2dc164298a554f1c5be",
+  "agent/pcremote.py": "93bfb8658624c7cc15d301f5b49addb9539753c83709a67fcdd569a2efb2dfdd",
   "agent/watch.cmd": "675a88201f21bc46e8883a5cec3455c0d9fec43f34d6707b5201010eef5b143b",
   "boot/winpeshl.ini": "df803083d1620a7830dea8883404fb50cb7a63562d46c2009551a96281e8ec6a",
-  "cb_build.py": "d5d215728a1382ffe97e79ca8924ce623355f545005622df9993ab00a159a1be",
+  "cb_build.py": "d0fbed87336ee7bf747bd5f17ee677a0a88421f8f2bad1b2a7bccf423d97bd2e",
   "lib/cbcore.py": "2e80c65e35a725efe2a89bd778c3a94420cacb5e31d24b4b636d184cac13c148",
   "lib/cbrec.py": "d1b8fe22cab0cbfea7f19d8c2efb6b4abd70be8696488883f4377b15ee2008cc",
   "lib/cbsys.py": "fe70e283b63de04cd118c74fd5524b4058e42f9d36cbf493eb7c8943c149a813",
@@ -54,5 +57,5 @@
   "pe/start.cmd": "fb7b89eafc3df010800db0179c9eda44165d18fd53d58caf71b09e44316ab19c",
   "tao-iso.ps1": "02279d301913dc18262292af2935cb217d059cc9a81d25f5faa8978e490bc4d1"
  },
- "ver": "11.12a"
+ "ver": "23.12a"
 }
