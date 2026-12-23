@@ -157,10 +157,13 @@ public final class Ui {
     // 16/11 · CỠ GIAO DIỆN do khách tự chỉnh (Tài khoản › Giao diện): 80–130%, nhớ theo máy. Mọi kích thước (dp) + cỡ chữ (text / button /
     // input) của app đều đi qua lớp này nên chỉ cần nhân 1 hệ số ở đây — không đụng cài đặt hệ thống, không cần quyền gì. 100% = y như cũ.
     public static final int SCALE_MIN = 80, SCALE_MAX = 130, SCALE_STEP = 5;
+    // 23/12p (#21) · khách CHƯA tự chỉnh → mặc định NHỎ 80 % (trước là 100 %): nhiều máy màn nhỏ / máy phóng to sẵn bị cắt chữ « Trang… · Máy c… ».
+    // Khách đã tự kéo thanh (đã lưu "scale") thì giữ nguyên cỡ đã chọn.
+    public static final int SCALE_DEF = 80;
     private static float scale = 1f;
     public static int scalePct(Context c) {
-        int v = 100;
-        try { v = c.getSharedPreferences("ui", Context.MODE_PRIVATE).getInt("scale", 100); } catch (Exception ignored) { }
+        int v = SCALE_DEF;
+        try { v = c.getSharedPreferences("ui", Context.MODE_PRIVATE).getInt("scale", SCALE_DEF); } catch (Exception ignored) { }
         return Math.max(SCALE_MIN, Math.min(SCALE_MAX, v));
     }
     /** Lưu cỡ giao diện (%). Màn đang mở phải vẽ lại (recreate) mới thấy. */
@@ -170,6 +173,19 @@ public final class Ui {
     }
     /** Cỡ chữ (sp) đã nhân cỡ giao diện — cho những chỗ tự gọi setTextSize. */
     public static float sp(float v) { return v * scale; }
+    /** 23/12p (#21) · máy khách PHÓNG TO chữ hệ thống (Cài đặt › Cỡ chữ lớn hơn 100 %) làm cả app to, chữ ở thanh dưới bị cắt (« Trang… · Máy c… »)
+     *  → app KHÔNG phóng theo chữ hệ thống nữa: cỡ chữ của app chỉ theo thanh « Cỡ chữ & nút » (80–130 %). Gọi ĐẦU attachBaseContext của từng
+     *  màn (trước super — khi đó chắc chắn màn chưa đọc tài nguyên). Chỉ ghi đè ĐÚNG 1 trường fontScale (Configuration rỗng) → xoay màn / đổi cỡ cửa sổ vẫn cập nhật như cũ.
+     *  Chữ hệ thống nhỏ hơn 100 % thì giữ nguyên. */
+    public static void fitFont(android.view.ContextThemeWrapper w, Context base) {
+        try {
+            if (base.getResources().getConfiguration().fontScale > 1.001f) {
+                Configuration o = new Configuration();
+                o.fontScale = 1f;
+                w.applyOverrideConfiguration(o);
+            }
+        } catch (Exception ignored) { }
+    }
     public static void init(Context c) {
         loadFonts(c);
         loadLang(c);

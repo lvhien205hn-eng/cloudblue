@@ -77,6 +77,8 @@ public class MultiActivity extends Activity {
     private String userQ = "auto", wantFocus = null;
     private Object backCb;                                   // Android 13+: Back qua OnBackInvokedDispatcher (kiểu Object: máy cũ không nạp lớp mới)
 
+    @Override protected void attachBaseContext(android.content.Context base) { Ui.fitFont(this, base); super.attachBaseContext(base); }   // 23/12p (#21): app không phóng theo chữ hệ thống
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
