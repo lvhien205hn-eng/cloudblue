@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Kiểm thử bộ máy pháo hoa dùng chung tet/fx.js + thiệp chúc Tết 2027 + lời chào đầu phiên (#13 #28).
-   Chỉ còn 2 mẫu (t01 = Tết Âm lịch, t03 = Tết Dương lịch), TET_VER = "6".
+   Chỉ còn 2 mẫu (t01 = Tết Âm lịch, t03 = Tết Dương lịch), TET_VER = "7".
    Playwright + Supabase giả (mượn test_web_bluereal); không gọi ra ngoài.
    python winpc/tests/web/test_web_tet_fx.py [blueroblox-site/index.html]"""
 import json
@@ -135,10 +135,10 @@ def main():
     html = open(HTML, encoding="utf-8").read()
     chrome = find_chrome()
 
-    print("0. Kiểm tĩnh: tệp tet/fx.js tồn tại, TET_VER = '6', nhãn admin #tet-fx đã cập nhật, không prefers-reduced-motion")
+    print("0. Kiểm tĩnh: tệp tet/fx.js tồn tại, TET_VER = '7', nhãn admin #tet-fx đã cập nhật, không prefers-reduced-motion")
     fx_path = os.path.join(TET_DIR, "fx.js")
     ck("Tệp blueroblox-site/tet/fx.js tồn tại", os.path.isfile(fx_path), fx_path)
-    ck("index.html đặt TET_VER = \"6\"", 'TET_VER = "6"' in html)
+    ck("index.html đặt TET_VER = \"7\"", 'TET_VER = "7"' in html)
     ck("Nhãn admin #tet-fx khớp nghĩa mới (Pháo hoa & thiệp chúc Tết)", "Pháo hoa &amp; thiệp chúc Tết" in html)
     fx_txt = open(fx_path, encoding="utf-8").read()
     tet_js_s = html.find("/* ---------- 🧧 Giao diện Tết 2027 (TET-V1)")
@@ -162,7 +162,7 @@ def main():
            (s.tet_reqs, st, s.errors))
         s.close()
 
-        print("2. Tết BẬT (t01) → tải fx.js 1 lần kèm ?v=6, bảng 2 mẫu & ≥10 kiểu, chế độ trang trí chạy, lời chào đầu phiên 1 lần/phiên")
+        print("2. Tết BẬT (t01) → tải fx.js 1 lần kèm ?v=7, bảng 2 mẫu & ≥10 kiểu, chế độ trang trí chạy, lời chào đầu phiên 1 lần/phiên")
         # 23/12f: lời chào đợi trang yên ≈ 2 giây (không đè lên hộp Nội quy / tin app) → chờ 3,6 giây rồi mới đọc
         s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t01"}, wait=3600, extra_init_js=RAF_FX_WRAP_JS)
         st = s.js("""() => {
@@ -184,8 +184,8 @@ def main():
         }""")
         fx_urls = [u for u in s.tet_full_urls if "/tet/fx.js" in u]
         code_urls = [u for u in s.tet_full_urls if "/tet/img/" not in u]
-        ck("fx.js chỉ tải 1 lần và mọi yêu cầu /tet/ (css/js/fx.js) đều mang ?v=6",
-           len(fx_urls) == 1 and bool(code_urls) and all("?v=6" in u for u in code_urls), code_urls)
+        ck("fx.js chỉ tải 1 lần và mọi yêu cầu /tet/ (css/js/fx.js) đều mang ?v=7",
+           len(fx_urls) == 1 and bool(code_urls) and all("?v=7" in u for u in code_urls), code_urls)
         ck("TetFx có ≥ 10 kiểu (8 kiểu pháo hoa + firecracker + confetti) và đúng 2 mẫu [t01, t03]",
            st["hasFx"] and len(st["styles"]) >= 10 and "firecracker" in st["styles"] and "confetti" in st["styles"]
            and "crossette" in st["styles"] and "heart" in st["styles"] and "palm" in st["styles"] and "strobe" in st["styles"]
