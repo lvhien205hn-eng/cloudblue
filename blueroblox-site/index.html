@@ -1996,6 +1996,19 @@ window.BR_CONFIG = {
 };
 
 </script>
+<script>
+/* web nhanh · #30: xin sẵn cài đặt + sản phẩm NGAY khi trình duyệt đọc tới đây (không chờ đọc hết trang + supabase-js).
+   Chỉ dùng khoá CÔNG KHAI, không kèm phiên đăng nhập — 2 bảng này khách chưa đăng nhập cũng đọc được. Lỗi → bỏ qua, trang tải theo đường cũ. */
+(function () {
+  try {
+    var c = window.BR_CONFIG || {}, u = c.supabaseUrl, k = c.supabaseAnonKey;
+    if (!u || !k || u.indexOf("YOUR-") >= 0 || !window.fetch) return;
+    var h = { apikey: k, Authorization: "Bearer " + k, Accept: "application/json" };
+    var get = function (p) { var q = fetch(u + "/rest/v1/" + p, { headers: h }).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); q.catch(function () {}); return q; };
+    window.__cbEarly = { at: Date.now(), settings: get("settings?select=data&id=eq.1"), products: get("product_list?select=*&order=sort.asc") };
+  } catch (e) {}
+})();
+</script>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://nprftgodswlpzomcttal.supabase.co" crossorigin>
 <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js">
@@ -5998,8 +6011,48 @@ function vietqr(bin, acc, amount, memo) {
 }
 
 /* ---------- tải dữ liệu ---------- */
-async function loadSettings() { const { data, error } = await sb.from("settings").select("data").eq("id", 1).maybeSingle(); if (sysDownErr(error)) { sysDownOn(); return; } SITE = { ...DEF_SITE, ...((data && data.data) || {}) }; window.__siteLoaded = true; renderSite(); renderGrid(); try { renderFreeBar(); } catch (e) {} }
-async function loadProducts() { const { data, error } = await sb.from("product_list").select("*").order("sort"); if (sysDownErr(error)) sysDownOn(); if (error) { $("grid").innerHTML = `<div class="empty">${L("Không tải được sản phẩm. Tải lại trang để thử lại.", "Could not load products. Reload the page to try again.")}</div>`; return; } P = (data || []).filter(p => p && p.cat !== "vm"); renderCats(); renderGrid(); if (isAdmin()) renderTable(); }
+function cbEarlyTake(k) { try { const e = window.__cbEarly; if (!e || !e[k] || Date.now() - e.at > 15000) return null; const p = e[k]; e[k] = null; return p; } catch (x) { return null; } }
+async function loadSettings() {
+  let pre = null, preEarly = false;      // preEarly: vẽ sớm lúc trang còn đang đọc (các thẻ <script> phía sau chưa chạy) → lượt đọc thật VẪN vẽ lại theo đường chuẩn
+  const ep = cbEarlyTake("settings");
+  if (ep) {
+    try {
+      const rows = await ep;
+      if (Array.isArray(rows) && rows[0] && rows[0].data && typeof rows[0].data === "object" && !Array.isArray(rows[0].data)) {
+        pre = JSON.stringify(rows[0].data); preEarly = document.readyState === "loading";
+        SITE = { ...DEF_SITE, ...rows[0].data }; window.__siteLoaded = true; renderSite(); renderGrid(); try { renderFreeBar(); } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  const { data, error } = await sb.from("settings").select("data").eq("id", 1).maybeSingle();
+  if (sysDownErr(error)) { sysDownOn(); return; }
+  if (pre !== null) {
+    if (error || !data || !data.data) return;
+    if (!preEarly && JSON.stringify(data.data) === pre) return;
+  }
+  SITE = { ...DEF_SITE, ...((data && data.data) || {}) }; window.__siteLoaded = true; renderSite(); renderGrid(); try { renderFreeBar(); } catch (e) {}
+}
+async function loadProducts() {
+  let pre = null, preEarly = false;
+  const ep = cbEarlyTake("products");
+  if (ep) {
+    try {
+      const rows = await ep;
+      if (Array.isArray(rows)) {
+        pre = JSON.stringify(rows); preEarly = document.readyState === "loading";
+        P = rows.filter(p => p && p.cat !== "vm"); renderCats(); renderGrid(); if (isAdmin()) renderTable();
+      }
+    } catch (e) {}
+  }
+  const { data, error } = await sb.from("product_list").select("*").order("sort");
+  if (sysDownErr(error)) sysDownOn();
+  if (pre !== null) {
+    if (error) return;
+    if (!preEarly && JSON.stringify(data || []) === pre) { if (isAdmin()) renderTable(); return; }
+  }
+  if (error) { $("grid").innerHTML = `<div class="empty">${L("Không tải được sản phẩm. Tải lại trang để thử lại.", "Could not load products. Reload the page to try again.")}</div>`; return; }
+  P = (data || []).filter(p => p && p.cat !== "vm"); renderCats(); renderGrid(); if (isAdmin()) renderTable();
+}
 async function loadProfile() { if (!session) { profile = null; mfaState(); return; } const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); profile = data || null; await mfaState(); }
 /* đọc ngay trong phiên (không gọi mạng): đã bật 2 bước chưa (mã đã xác nhận), phiên này đã nhập mã chưa */
 async function mfaState() {
@@ -9597,7 +9650,7 @@ try { $("lang-vi").classList.toggle("on", LANG === "vi"); $("lang-en").classList
 sb.auth.onAuthStateChange((ev, s) => {
   const hadSess = !!session, wasAdmin = !!(profile && profile.role === "admin");
   session = s;
-  if (ev === "SIGNED_OUT") { let selfOut = false; try { selfOut = Date.now() - (+localStorage.getItem("cb_out_t") || 0) < 15000; } catch (e) {} if (!SEC.userOut && !selfOut && hadSess && !wasAdmin) toast(SEC_GONE()); SEC.userOut = false; }   // cb_out_t: tab khác vừa tự bấm Đăng xuất → không báo nhầm "đổi mật khẩu"
+  if (ev === "SIGNED_OUT") { try { localStorage.removeItem("cb_list_v1"); } catch (e) {} let selfOut = false; try { selfOut = Date.now() - (+localStorage.getItem("cb_out_t") || 0) < 15000; } catch (e) {} if (!SEC.userOut && !selfOut && hadSess && !wasAdmin) toast(SEC_GONE()); SEC.userOut = false; }   // cb_out_t: tab khác vừa tự bấm Đăng xuất → không báo nhầm "đổi mật khẩu"
   setTimeout(async () => { await loadProfile();
     if (profile && profile.locked) { const who = profile.username; profile = null; renderUser(); SEC.userOut = true; try { await sb.auth.signOut(); } catch (e) {} banNotice(who); return; }   // đang đăng nhập mà bị ban → đăng xuất + báo
     renderUser(); if (ev === "PASSWORD_RECOVERY") openAuth("newpw"); else pwForce(); if (profile) { minePending = null; watchMine(); pollPending(); secAutoOpen(); }

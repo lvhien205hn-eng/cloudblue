@@ -30,7 +30,7 @@ public class LoginActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Ui.init(this);
-        if (Api.loggedIn()) { openMain(); return; }
+        if (Api.loggedIn()) { Api.prefetch(); openMain(); return; }
         Ui.edgeToEdge(this);
 
         LinearLayout root = Ui.col(this, 18);
@@ -136,9 +136,9 @@ public class LoginActivity extends Activity {
         go.setAlpha(.6f);
         err.setText("");
         if (mode == 0) {
-            Api.bg(() -> { Api.login(e, p); return true; }, ok -> openMain(), this::fail);
+            Api.bg(() -> { Api.login(e, p); Api.prefetch(); return true; }, ok -> openMain(), this::fail);
         } else if (mode == 1) {
-            Api.bg(() -> Api.signup(u, e, p), in -> {
+            Api.bg(() -> { boolean in = Api.signup(u, e, p); if (Api.loggedIn()) Api.prefetch(); return in; }, in -> {
                 if (in) { openMain(); return; }
                 done();
                 setMode(0);

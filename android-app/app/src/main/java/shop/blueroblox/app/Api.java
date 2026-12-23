@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -15,8 +16,11 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /** Kết nối Supabase (tài khoản, máy, giá) + máy chủ điện thoại (cpapi). Mọi lệnh mạng chạy nền, trả kết quả về luồng giao diện. */
 public final class Api {
@@ -72,8 +76,21 @@ public final class Api {
     /** 1 lần mỗi lần mở app (nền): lấy tên miền web hiện tại. Lỗi thì bỏ qua, dùng tên miền mặc định. */
     public static void siteOnce() { if (!siteOk) try { site(); } catch (Exception ignored) { } }
 
+    static void siteSeed(JSONObject d) {
+        if (siteOk || d == null) return;
+        setWeb(d.optString("web", null));
+        tiers = d.optJSONArray("cp_tiers");
+        siteData = d;
+    }
+
     private static final ExecutorService POOL = Executors.newFixedThreadPool(4);
+    private static final ExecutorService FAST = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "BRS-fast");
+        t.setDaemon(true);
+        return t;
+    });
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static Context app;
     private static SharedPreferences prefs;
 
     public static String access = "", refresh = "", uid = "", email = "", version = "1";
@@ -204,11 +221,21 @@ public final class Api {
         }
     }
 
+    static String seal(String s) {
+        String e = encTok(s);
+        return e != null && e.startsWith(ENC_PREFIX) ? e : "";
+    }
+
+    static String open(String s) {
+        return s != null && s.startsWith(ENC_PREFIX) ? decTok(s) : "";
+    }
+
     public static void init(Context c) {
         PLAY = "vn.cloudblue.app".equals(c.getPackageName());
         SHOP = !PLAY || PlayPay.ON;                      // ▶️ bản CH Play: mở lại mua hàng khi có nạp qua Google Play
         Guard.check(c);                                 // 🔒 1.115: app bị sửa / ký lại → chặn mọi kết nối (Guard.java)
         if (prefs != null) return;
+        app = c.getApplicationContext();
         prefs = c.getApplicationContext().getSharedPreferences("auth", Context.MODE_PRIVATE);
         DEV = devId(c.getApplicationContext());
         String rawAccess = prefs.getString("access", "");
@@ -234,6 +261,19 @@ public final class Api {
     /** Chạy việc mạng ở luồng nền. */
     public static <T> void bg(Job<T> job, Cb<T> ok, Err err) {
         POOL.execute(() -> {
+            try {
+                T v = job.run();
+                MAIN.post(() -> { if (ok != null) ok.ok(v); });
+            } catch (Exception e) {
+                String m = friendly(e);
+                MAIN.post(() -> { if (err != null) err.fail(m); });
+            }
+        });
+    }
+
+    /** Chạy việc mạng mở app ở bể riêng (không xếp sau việc phụ của POOL). */
+    public static <T> void bgFast(Job<T> job, Cb<T> ok, Err err) {
+        FAST.execute(() -> {
             try {
                 T v = job.run();
                 MAIN.post(() -> { if (ok != null) ok.ok(v); });
@@ -404,7 +444,9 @@ public final class Api {
     public static void logout() {
         access = refresh = uid = email = ""; expiresAt = 0;
         lastProfile = null;
+        synchronized (PRE_LOCK) { pre = null; }
         if (prefs != null) prefs.edit().clear().apply();
+        if (app != null) Boot.clear(app);
     }
 
     // ---------------- 13/12a · #131: Bảo mật tài khoản (đổi mật khẩu · thiết bị · tự văng · MFA admin) ----------------
@@ -637,16 +679,31 @@ public final class Api {
         return p;
     }
 
-    /** Máy của tôi + máy người khác chia sẻ cho tôi (có "shared": true, "owner_name", "share_id"). */
-    public static JSONArray phones() throws Exception {
-        JSONArray own = (JSONArray) get("cloud_phones?user_id=eq." + uid + "&status=in.(active,pending,expired,error)&order=created_at.asc&select=*");
+    static JSONArray phonesOwn() throws Exception {
+        return (JSONArray) get("cloud_phones?user_id=eq." + uid + "&status=in.(active,pending,expired,error)&order=created_at.asc&select=*");
+    }
+
+    static JSONArray phonesShared() {
         try {
             Object sh = rpc("cp_shared_with_me", new JSONObject());
-            if (sh instanceof JSONArray) {
-                JSONArray s = (JSONArray) sh;
-                for (int i = 0; i < s.length(); i++) own.put(s.getJSONObject(i));
-            }
-        } catch (Exception ignored) { }        // máy chủ chưa chạy SQL v9 → bỏ qua
+            return sh instanceof JSONArray ? (JSONArray) sh : new JSONArray();
+        } catch (Exception ignored) {        // máy chủ chưa chạy SQL v9 → bỏ qua
+            return new JSONArray();
+        }
+    }
+
+    private static void appendShared(JSONArray own, JSONArray shared) {
+        if (own == null || shared == null) return;
+        for (int i = 0; i < shared.length(); i++) {
+            JSONObject it = shared.optJSONObject(i);
+            if (it != null) own.put(it);
+        }
+    }
+
+    /** Máy của tôi + máy người khác chia sẻ cho tôi (có "shared": true, "owner_name", "share_id"). */
+    public static JSONArray phones() throws Exception {
+        JSONArray own = phonesOwn();
+        appendShared(own, phonesShared());
         return own;
     }
 
@@ -658,6 +715,65 @@ public final class Api {
     public static JSONObject status() {
         try { Object o = rpc("cloudphone_status", new JSONObject()); return o instanceof JSONObject ? (JSONObject) o : new JSONObject(); }
         catch (Exception e) { return new JSONObject(); }
+    }
+
+    private static final Object PRE_LOCK = new Object();
+    private static Future<Object[]> pre;
+    private static long preAt;
+
+    private static <T> T await(Future<T> f) throws Exception {
+        try {
+            return f.get();
+        } catch (ExecutionException e) {
+            Throwable c = e.getCause();
+            if (c instanceof Exception) throw (Exception) c;
+            if (c instanceof Error) throw (Error) c;
+            throw e;
+        }
+    }
+
+    /** Tải song song toàn bộ dữ liệu chính cho MainActivity.refresh(). */
+    public static Object[] loadMain() throws Exception {
+        long t0 = SystemClock.elapsedRealtime();
+        token();
+        Future<Void> fSite = !siteOk ? FAST.submit((Callable<Void>) () -> { siteOnce(); return null; }) : null;
+        Future<JSONObject> fProf = FAST.submit((Callable<JSONObject>) Api::profile);
+        Future<JSONObject> fPrice = FAST.submit((Callable<JSONObject>) Api::pricing);
+        Future<JSONObject> fStat = FAST.submit((Callable<JSONObject>) Api::status);
+        Future<JSONArray> fOwn = FAST.submit((Callable<JSONArray>) Api::phonesOwn);
+        Future<JSONArray> fSh = FAST.submit((Callable<JSONArray>) Api::phonesShared);
+        if (fSite != null) await(fSite);
+        JSONObject prof = await(fProf);
+        JSONObject price = await(fPrice);
+        JSONObject status = await(fStat);
+        JSONArray own = await(fOwn);
+        JSONArray shared = await(fSh);
+        appendShared(own, shared);
+        long ms = SystemClock.elapsedRealtime() - t0;
+        android.util.Log.i("CloudBlueBoot", "main " + ms + " ms");
+        return new Object[]{new JSONObject[]{prof, price, status}, own};
+    }
+
+    public static void prefetch() {
+        if (!loggedIn() || Guard.bad) return;
+        long now = SystemClock.elapsedRealtime();
+        synchronized (PRE_LOCK) {
+            if (pre != null && now - preAt < 8000L) return;
+            preAt = now;
+            pre = FAST.submit((Callable<Object[]>) Api::loadMain);
+        }
+    }
+
+    static Object[] takePrefetch() throws Exception {
+        Future<Object[]> f;
+        long age;
+        synchronized (PRE_LOCK) {
+            f = pre;
+            pre = null;
+            age = SystemClock.elapsedRealtime() - preAt;
+        }
+        if (f == null || age > 8000L) return null;
+        return await(f);
     }
 
     // ---------------- Máy chủ điện thoại (cpapi) ----------------
