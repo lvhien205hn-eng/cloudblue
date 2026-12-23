@@ -1587,7 +1587,7 @@ public class ControlActivity extends Activity {
                 {"dpismall", "🔍", Ui.L("Hiển thị nhỏ", "Smaller"), SC, (Runnable) () -> homeUi(false), null},
                 {"winwide", "🖥", Ui.L("Màn rộng", "Wide"), WI, (Runnable) () -> { if (!pc && id != null) WinTab.wide(this, api, id); }, null},
                 {"gps", "📍", Ui.L("Vị trí GPS", "GPS"), NE, (Runnable) this::gps, null},
-                {"device", "🎲", Ui.L("Đổi thiết bị", "Change device"), MA, (Runnable) this::deviceTool, null},
+                {"device", "🎲", Ui.L("Đổi thông tin máy", "Change device info"), MA, (Runnable) this::deviceTool, null},
                 {"root", "🔓", "Root", MA, (Runnable) this::root, null},
                 {"rootall", "🔓", Ui.L("Root toàn máy", "Root all apps"), MA, (Runnable) this::rootAll, null},
                 {"proxy", "🌐", "Proxy", NE, (Runnable) this::proxy, null},
@@ -1629,7 +1629,7 @@ public class ControlActivity extends Activity {
     /** Ẩn / hiện theo KHOÁ ổn định (trước 12/12a so theo chữ nhãn đã dịch) — luật giữ nguyên như bảng cũ. */
     private boolean toolShown(String k) {
         if (Api.PLAY && ("clone".equals(k) || "root".equals(k) || "rootall".equals(k) || "proxy".equals(k))) return false;   // bản CH Play: ẩn Clone + Root + Proxy (đặt proxy trên web)
-        if ("device".equals(k) && (real || pc || Api.PLAY)) return false;   // Đổi thiết bị: chỉ ĐT đám mây ảo (ẩn máy thật / máy PC / bản CH Play)
+        if ("device".equals(k) && (real || pc || Api.PLAY)) return false;   // Đổi thông tin máy: chỉ ĐT đám mây ảo (ẩn máy thật / máy PC / bản CH Play)
         if ((!real || pc) && "rootall".equals(k)) return false;         // 05/12 · F: Root toàn máy chỉ có ở máy thật (Magisk)
         if (real && !pc && ("android".equals(k) || "chgsrv".equals(k))) return false;   // 14/12h · 📱 máy thật: chỉ ẩn Đổi Android / máy chủ (bật Dải vuốt + Tab cửa sổ nhỏ như Cloud Phone)
         if (real && !pc && "kbfab".equals(k)) return false;                              // 14/12l · #168: máy thật giữ bàn phím ảo trên máy, ẩn nút ⌨️ nổi
@@ -3063,7 +3063,7 @@ public class ControlActivity extends Activity {
         d.show();
     }
 
-    // ---------------- 🎲 Đổi thiết bị (chỉ ĐT đám mây ảo · GET/POST /cpapi/<id>/device) ----------------
+    // ---------------- 🎲 Đổi thông tin máy (chỉ ĐT đám mây ảo · GET/POST /cpapi/<id>/device) ----------------
     private static boolean deviceLuhnOk(String s) {
         if (s == null || !s.matches("\\d{15}")) return false;
         int sum = 0;
@@ -3075,6 +3075,14 @@ public class ControlActivity extends Activity {
         return sum % 10 == 0;
     }
 
+    private static String deviceFmtVal(String key, String raw) {
+        String s = raw == null ? "" : raw.trim();
+        if (!s.isEmpty()) return s;
+        if ("number".equals(key)) return Ui.L("chưa đặt", "not set");
+        if ("imei".equals(key) || "android_id".equals(key) || "mac".equals(key)) return Ui.L("mặc định của máy", "device default");
+        return "—";
+    }
+
     private void deviceTool() {
         if (pc || Api.PLAY) return;
         if (real) {
@@ -3082,25 +3090,32 @@ public class ControlActivity extends Activity {
                     "Real phones don't support this feature (cloud phones only)."));
             return;
         }
-        Dialog[] pd = progress(Ui.L("Đang đọc thông tin thiết bị…", "Loading device info…"));
+        Dialog[] pd = progress(Ui.L("Đang đọc thông tin máy…", "Loading device info…"));
         final String base = api, pid = id;
         Api.bg(() -> Api.cpAt(base, "GET", pid + "/device", null),
-                j -> { pd[0].dismiss(); deviceSheet(j); },
+                j -> { pd[0].dismiss(); deviceSheet(j, null, false); },
                 m -> { pd[0].dismiss(); Ui.toast(this, m); });
     }
 
-    private void deviceRun(JSONObject body) {
-        Dialog[] pd = progress(Ui.L("Đang tắt máy để đổi thiết bị…", "Shutting down the phone to change device info…"));
+    private void deviceRun(JSONObject body, JSONObject before) {
+        Dialog[] pd = progress(Ui.L("Đang tắt máy để đổi thông tin máy…", "Shutting down the phone to change device info…"));
         final String base = api, pid = id;
         Api.bgLong(() -> {
             JSONObject r = Api.cpAt(base, "POST", pid + "/device", body);
             String job = r.optString("job");
-            if (job.isEmpty()) return Ui.srvJob(r.optString("msg"), "Device changed.");
+            if (job.isEmpty()) return Ui.srvJob(r.optString("msg"), "Device info changed.");
             return waitJob(base, job, pd);
         }, msg -> {
             pd[0].dismiss();
             Ui.toast(this, msg);
             if (pid != null && pid.equals(id) && resumed && loaded) forceConnect();
+            if (pid != null && pid.equals(id) && !isFinishing()) {
+                Api.bg(() -> Api.cpAt(base, "GET", pid + "/device", null),
+                        fresh -> {
+                            if (pid.equals(id) && !isFinishing()) deviceSheet(fresh, before, true);
+                        },
+                        err -> { /* GET lỗi → chỉ giữ toast kết quả ở trên */ });
+            }
         }, m -> {
             pd[0].dismiss();
             Ui.toast(this, m);
@@ -3108,11 +3123,15 @@ public class ControlActivity extends Activity {
     }
 
     private void deviceSheet(JSONObject j) {
+        deviceSheet(j, null, false);
+    }
+
+    private void deviceSheet(JSONObject j, JSONObject before, boolean done) {
         if (j != null && !j.optBoolean("can", true)) {
             LinearLayout c = Ui.col(this, 10);
-            String why = j.optString("why", Ui.L("Máy này chưa hỗ trợ đổi thiết bị.", "This phone doesn't support changing device info."));
+            String why = j.optString("why", Ui.L("Máy này chưa hỗ trợ đổi thông tin máy.", "This phone doesn't support changing device info."));
             c.addView(Ui.muted(this, Ui.srv(why)), Ui.fill());
-            Ui.sheet(this, "🎲 " + Ui.L("Đổi thiết bị", "Change device"), c).show();
+            Ui.sheet(this, "🎲 " + Ui.L("Đổi thông tin máy", "Change device info"), c).show();
             return;
         }
         java.util.HashSet<String> fields = new java.util.HashSet<>();
@@ -3134,32 +3153,123 @@ public class ControlActivity extends Activity {
         final String origAid = cur.optString("android_id", "").trim();
         final String origMac = cur.optString("mac", "").trim();
         final boolean changed = j != null && j.optBoolean("changed", false);
+        final JSONObject curSnap = new JSONObject();
+        try {
+            curSnap.put("brand", origBrand);
+            curSnap.put("model", origModel);
+            curSnap.put("miit", origMiit);
+            curSnap.put("imei", origImei);
+            curSnap.put("number", origNumber);
+            curSnap.put("android_id", origAid);
+            curSnap.put("mac", origMac);
+        } catch (Exception ignored) { }
 
         final Dialog[] d = new Dialog[1];
         final String confirmMsg = Ui.L(
                 "Máy sẽ tắt rồi bật lại 1–3 phút, app đang mở bị đóng. App / game sẽ coi đây là máy mới nên có thể bắt đăng nhập lại. Dữ liệu và app trong máy không mất.",
                 "The phone will shut down and restart in 1–3 minutes; open apps will close. Apps / games will see this as a new device and may ask you to sign in again. Your apps and data won't be lost.");
-        final Api.Cb<JSONObject> submit = body -> Ui.confirm(this, "🎲 " + Ui.L("Đổi thiết bị", "Change device"), confirmMsg,
-                Ui.L("Đổi thiết bị", "Change device"), () -> {
+        final Api.Cb<JSONObject> submit = body -> Ui.confirm(this, "🎲 " + Ui.L("Đổi thông tin máy", "Change device info"), confirmMsg,
+                Ui.L("Đổi thông tin máy", "Change device info"), () -> {
                     if (d[0] != null) d[0].dismiss();
-                    deviceRun(body);
+                    deviceRun(body, curSnap);
                 });
 
         LinearLayout c = Ui.col(this, 10);
 
-        // 1. Đang dùng
-        String defTxt = Ui.L("mặc định của máy", "device default");
-        LinearLayout curBox = Ui.col(this, 3);
+        if (done) {
+            LinearLayout doneBox = Ui.col(this, 2);
+            doneBox.setBackground(Ui.round(Ui.alpha(Ui.OK, 34), 12, Ui.alpha(Ui.OK, 130)));
+            doneBox.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(12), Ui.dp(10));
+            doneBox.addView(Ui.text(this, Ui.L("✅ Đã đổi xong — kiểm tra thông tin máy bên dưới.", "✅ Done — check the device info below."), 13.5f, Ui.FG, true));
+            c.addView(doneBox, Ui.fill());
+        }
+
+        // 1. 🔍 Kiểm tra thông tin máy (đủ 7 dòng đúng thứ tự)
+        LinearLayout curBox = Ui.col(this, 6);
         curBox.setBackground(Ui.round(Ui.PANEL2, 14, Ui.LINE));
         curBox.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
-        String titleModel = (origBrand + " " + origModel).trim() + (origMiit.isEmpty() ? "" : " (" + origMiit + ")");
-        curBox.addView(Ui.text(this, Ui.L("Đang dùng: ", "Current: ") + (titleModel.isEmpty() ? "—" : titleModel), 14.5f, Ui.FG, true));
-        StringBuilder sb = new StringBuilder();
-        if (hasImei) sb.append("IMEI: ").append(origImei.isEmpty() ? defTxt : origImei);
-        if (hasNumber && !origNumber.isEmpty()) { if (sb.length() > 0) sb.append(" · "); sb.append(Ui.L("SĐT: ", "Phone: ")).append(origNumber); }
-        if (hasAid) { if (sb.length() > 0) sb.append(" · "); sb.append("Android ID: ").append(origAid.isEmpty() ? defTxt : origAid); }
-        if (hasMac) { if (sb.length() > 0) sb.append(" · "); sb.append("MAC: ").append(origMac.isEmpty() ? defTxt : origMac); }
-        curBox.addView(Ui.text(this, sb.length() > 0 ? sb.toString() : defTxt, 12.5f, Ui.MUTED, false));
+        curBox.addView(Ui.text(this, Ui.L("🔍 Kiểm tra thông tin máy", "🔍 Check device info"), 14.5f, Ui.FG, true));
+        final String[][] rows = {
+                {"brand", Ui.L("Hãng", "Brand"), origBrand},
+                {"model", Ui.L("Tên máy", "Model name"), origModel},
+                {"miit", Ui.L("Mã model", "Model code"), origMiit},
+                {"imei", "IMEI", origImei},
+                {"number", Ui.L("Số điện thoại", "Phone number"), origNumber},
+                {"android_id", "Android ID", origAid},
+                {"mac", Ui.L("MAC Wi-Fi", "Wi-Fi MAC"), origMac},
+        };
+        final StringBuilder allCopy = new StringBuilder();
+        for (int i = 0; i < rows.length; i++) {
+            final String rk = rows[i][0], rLbl = rows[i][1], rRaw = rows[i][2];
+            final String rDisp = deviceFmtVal(rk, rRaw);
+            if (i > 0) allCopy.append("\n");
+            allCopy.append(rLbl).append(": ").append(rDisp);
+            String oldRaw = before != null ? before.optString(rk, "").trim() : null;
+            boolean isNew = done && before != null && !rRaw.equals(oldRaw);
+
+            LinearLayout row = Ui.row(this, 8);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setBackground(Ui.round(isNew ? Ui.alpha(Ui.OK, 28) : Ui.SUNK, 10, isNew ? Ui.alpha(Ui.OK, 140) : 0));
+            row.setPadding(Ui.dp(10), Ui.dp(7), Ui.dp(10), Ui.dp(7));
+
+            TextView tvLbl = Ui.text(this, rLbl, 12.5f, Ui.MUTED, false);
+            row.addView(tvLbl, new LinearLayout.LayoutParams(Ui.dp(96), LinearLayout.LayoutParams.WRAP_CONTENT));
+
+            LinearLayout vCol = Ui.col(this, 2);
+            LinearLayout vTop = Ui.row(this, 6);
+            vTop.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            TextView tvVal = Ui.text(this, rDisp, 13f, rRaw.isEmpty() ? Ui.MUTED : Ui.FG, !rRaw.isEmpty());
+            vTop.addView(tvVal, Ui.wrap());
+            if (isNew) {
+                TextView badge = Ui.text(this, Ui.L("MỚI", "NEW"), 10.5f, Color.WHITE, true);
+                badge.setBackground(Ui.round(Ui.OK, 999, 0));
+                badge.setPadding(Ui.dp(6), Ui.dp(1), Ui.dp(6), Ui.dp(1));
+                vTop.addView(badge, Ui.wrap());
+            }
+            vCol.addView(vTop, Ui.fill());
+            if (isNew) {
+                vCol.addView(Ui.text(this, Ui.L("trước: ", "was: ") + deviceFmtVal(rk, oldRaw), 11.5f, Ui.MUTED, false));
+            }
+            row.addView(vCol, Ui.weight(1));
+
+            if (!rRaw.isEmpty()) {
+                row.addView(Ui.text(this, "📋", 13f, Ui.MUTED, false), Ui.wrap());
+                row.setClickable(true);
+                row.setOnClickListener(v -> {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText(rLbl, rRaw));
+                    Ui.toast(this, Ui.L("Đã chép", "Copied"));
+                });
+            }
+            curBox.addView(row, Ui.fill());
+        }
+        if ((hasAid && origAid.isEmpty()) || (hasMac && origMac.isEmpty())) {
+            curBox.addView(Ui.muted(this, Ui.L(
+                    "Android ID / MAC đang là số gốc của máy — bấm 🎲 Đổi ngẫu nhiên để máy có số riêng.",
+                    "Android ID / MAC are the phone's defaults — tap 🎲 Randomize to get unique ones.")), Ui.fill());
+        }
+        LinearLayout infoActs = Ui.row(this, 8);
+        Button copyAllBtn = Ui.button(this, "📋 " + Ui.L("Sao chép tất cả", "Copy all"), Ui.GHOST);
+        copyAllBtn.setOnClickListener(v -> {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("device", allCopy.toString()));
+            Ui.toast(this, Ui.L("Đã chép", "Copied"));
+        });
+        Button recheckBtn = Ui.button(this, "🔄 " + Ui.L("Kiểm tra lại", "Check again"), Ui.GHOST);
+        recheckBtn.setOnClickListener(v -> {
+            final String base = api, pid = id;
+            Dialog[] pd = progress(Ui.L("Đang đọc thông tin máy…", "Loading device info…"));
+            Api.bg(() -> Api.cpAt(base, "GET", pid + "/device", null),
+                    fresh -> {
+                        pd[0].dismiss();
+                        if (d[0] != null) d[0].dismiss();
+                        if (pid != null && pid.equals(id) && !isFinishing()) deviceSheet(fresh, before, done);
+                    },
+                    m -> { pd[0].dismiss(); Ui.toast(this, m); });
+        });
+        infoActs.addView(copyAllBtn, Ui.weight(1));
+        infoActs.addView(recheckBtn, Ui.weight(1));
+        curBox.addView(infoActs, Ui.fill());
         c.addView(curBox, Ui.fill());
 
         // 2. Nút chính Đổi ngẫu nhiên
@@ -3245,7 +3355,7 @@ public class ControlActivity extends Activity {
                 });
                 c.addView(brandBtn, Ui.fill());
                 c.addView(modelBtn, Ui.fill());
-                c.addView(Ui.muted(this, Ui.L("★ = đổi đủ cả tên mã thiết bị", "★ = also changes device codename")), Ui.fill());
+                c.addView(Ui.muted(this, Ui.L("★ = đổi đủ cả tên mã máy", "★ = also changes device codename")), Ui.fill());
                 Button pickGo = Ui.button(this, Ui.L("Đổi sang mẫu này", "Switch to this model"), Ui.PRIMARY);
                 pickGo.setOnClickListener(v -> {
                     if (selModel[0] == null) return;
@@ -3389,7 +3499,7 @@ public class ControlActivity extends Activity {
 
         ScrollView sv = new ScrollView(this);
         sv.addView(c);
-        d[0] = Ui.sheet(this, "🎲 " + Ui.L("Đổi thiết bị", "Change device"), sv);
+        d[0] = Ui.sheet(this, "🎲 " + Ui.L("Đổi thông tin máy", "Change device info"), sv);
         d[0].show();
     }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122304 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -1564,7 +1564,7 @@ DEV_GAP = 120                   # giây tối thiểu giữa 2 lần đổi thi�
 _dev_t = {}                     # pid → lúc đổi xong gần nhất
 _devcache = {}                  # pid → (lúc đọc, kết quả devget) — nhớ 30 giây (mở công cụ nhiều lần không hỏi giả lập liên tục)
 DEV_BODY = ("random", "reset", "id", "brand", "model", "miit", "imei", "number", "android_id", "mac")
-DEV_STEPS = {"stop": "Đang tắt máy để đổi thiết bị…", "write": "Đang ghi thông tin thiết bị mới…", "start": "Đang bật lại máy…"}
+DEV_STEPS = {"stop": "Đang tắt máy để đổi thông tin máy…", "write": "Đang ghi thông tin máy mới…", "start": "Đang bật lại máy…"}
 DEV_VI = {"imei": "IMEI", "number": "số điện thoại", "android_id": "Android ID", "mac": "MAC"}
 _DEV_RE = {"brand": r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,23}", "model": r"[A-Za-z0-9][A-Za-z0-9 ._+()/-]{0,39}", "miit": r"[A-Za-z0-9][A-Za-z0-9 ._()/-]{0,31}",
            "imei": r"[0-9]{15}", "number": r"(?:\+?[0-9]{6,15})?", "android_id": r"[0-9a-f]{16}", "mac": r"[0-9a-f]{2}(?::[0-9a-f]{2}){5}"}
@@ -5086,7 +5086,7 @@ class H(BaseHTTPRequestHandler):
 
         if act == "device":                                  # 23/12c · #7: 🎲 ĐỔI THIẾT BỊ (máy ảo MuMu): mẫu máy / IMEI / số ĐT / Android ID / MAC — CHỈ chủ máy / admin
             if not me["admin"] and p.get("user_id") != me["uid"]:      # người được chia sẻ không đổi được « danh tính » máy của chủ máy
-                return self.send_json(403, {"error": "Chỉ chủ máy mới xem / đổi được thông tin thiết bị của máy này."})
+                return self.send_json(403, {"error": "Chỉ chủ máy mới xem / đổi được thông tin của máy này."})
             if not cont: return self.send_json(409, {"error": "Không xác định được máy."})
             pc_ = os.path.join(HOME, "phonectl.py")
             if self.command == "GET":
@@ -5101,8 +5101,8 @@ class H(BaseHTTPRequestHandler):
                 except Exception: d_ = None
                 if not isinstance(d_, dict) or "can" not in d_:           # phonectl bản cũ / giả lập đang bận → báo « chưa dùng được », không báo lỗi
                     return self.send_json(200, {"ok": True, "can": False,
-                                                "why": "Máy chủ chưa cập nhật bản có Đổi thiết bị — báo hỗ trợ để cập nhật." if old
-                                                else "Chưa đọc được thông tin thiết bị của máy — thử lại sau ít phút."})
+                                                "why": "Máy chủ chưa cập nhật bản có Đổi thông tin máy — báo hỗ trợ để cập nhật." if old
+                                                else "Chưa đọc được thông tin máy — thử lại sau ít phút."})
                 if d_.get("can"): _devcache[pid] = (time.time(), d_)
                 return self.send_json(200, d_)
             if self.command != "POST": return self.send_json(405, {"error": "Chỉ GET hoặc POST."})
@@ -5110,21 +5110,21 @@ class H(BaseHTTPRequestHandler):
             if bad: return self.send_json(400, {"error": bad})
             if pid in _busy: return self.send_json(409, {"error": "Máy đang khởi động lại / đổi cấu hình — đợi xong rồi thử lại."})
             gap = DEV_GAP - (time.time() - _dev_t.get(pid, 0))
-            if gap > 0 and not me["admin"]: return self.send_json(429, {"error": f"Máy vừa đổi thiết bị xong — đợi {int(gap) + 1} giây nữa rồi thử lại."})
+            if gap > 0 and not me["admin"]: return self.send_json(429, {"error": f"Máy vừa đổi thông tin xong — đợi {int(gap) + 1} giây nữa rồi thử lại."})
             body = {k: b[k] for k in DEV_BODY if b.get(k) is not None}
             _busy.add(pid); _devcache.pop(pid, None)             # giữ chỗ ngay: bấm 2 lần liền không chạy chồng
-            jid = new_job(me["uid"], "Đổi thiết bị")
+            jid = new_job(me["uid"], "Đổi thông tin máy")
             def work(j):
                 try:
                     JOBS[j]["msg"] = DEV_STEPS["stop"]
                     last, tail = dev_run(pc_, cont, body, lambda st_: JOBS[j].update(msg=DEV_STEPS.get(st_, JOBS[j]["msg"])))
-                    if last.startswith("DEV_REFUSE"): raise RuntimeError(last[10:].strip() or "Máy chưa đổi được thiết bị lúc này.")
+                    if last.startswith("DEV_REFUSE"): raise RuntimeError(last[10:].strip() or "Máy chưa đổi được thông tin lúc này.")
                     if last.startswith("DEV_FAIL"):
                         why = last[8:].strip().rstrip(".") or "giả lập không nhận"
-                        raise RuntimeError(f"Chưa đổi được thiết bị: {why}." + ("" if "chưa bật lại được" in why else " Máy đã được bật lại như cũ."))
+                        raise RuntimeError(f"Chưa đổi được thông tin máy: {why}." + ("" if "chưa bật lại được" in why else " Máy đã được bật lại như cũ."))
                     if not last:
-                        if "invalid choice" in tail: raise RuntimeError("Máy chủ chưa cập nhật bản có Đổi thiết bị — báo hỗ trợ để cập nhật.")
-                        raise RuntimeError("Chưa đổi được thiết bị: máy chủ không trả lời — đợi 1–2 phút rồi mở lại công cụ để xem máy đã đổi chưa.")
+                        if "invalid choice" in tail: raise RuntimeError("Máy chủ chưa cập nhật bản có Đổi thông tin máy — báo hỗ trợ để cập nhật.")
+                        raise RuntimeError("Chưa đổi được thông tin máy: máy chủ không trả lời — đợi 1–2 phút rồi mở lại công cụ để xem máy đã đổi chưa.")
                     _dev_t[pid] = time.time()
                     try: inf = json.loads(last.split(" ", 1)[1])
                     except Exception: inf = {}
@@ -5135,7 +5135,7 @@ class H(BaseHTTPRequestHandler):
                     if any(k in keys for k in ("brand", "model", "miit")) or not keys:
                         what = " ".join(str(x) for x in (inf.get("brand"), inf.get("model")) if x) + (f" ({inf['miit']})" if inf.get("miit") else "")
                     else: what = " / ".join(DEV_VI.get(k, k) for k in keys) + " mới"
-                    return f"Đã đổi sang {what or 'thiết bị mới'}." + (" Máy đã bật lại — mở lại app để nhận thiết bị mới." if ready
+                    return f"Đã đổi sang {what or 'thông tin máy mới'}." + (" Máy đã bật lại — mở lại app / game để nhận thông tin mới." if ready
                                                                        else " Máy đang bật lại, đợi thêm 1–2 phút rồi mở lại app.")
                 finally:
                     _busy.discard(pid); _devcache.pop(pid, None)
