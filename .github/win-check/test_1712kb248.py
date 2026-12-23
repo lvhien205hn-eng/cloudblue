@@ -144,7 +144,7 @@ ck("ControlActivity.java: sinkType(0) dùng TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
    "if (it == 0) t = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;" in JAVA)
 ck("ControlActivity.java: giữ nguyên máy thật (if (real) return) và pcIme",
    "if (real) return;" in JAVA
-   and "private final Runnable pcImeOff = () -> { if (pc && !remoteIme && kbOpen && pref.getBoolean(\"pc_autokb\", false)) kbShow(false); };" in JAVA)
+   and re.search(r"private final Runnable pcImeOff = \(\) -> \{ if \(pc && !remoteIme && kbOpen(?: && !kbManual)? && pref\.getBoolean\(\"pc_autokb\", false\)\) kbShow\(false\); \};", JAVA) is not None)
 
 ck("play.html: VER web-3.74 + chú thích #248 ở đầu chuỗi chú thích",
    bool(re.search(r'const VER = "web-3\.(7[4-9]|[89]\d|\d{3,})";', PLAY)) and "web-3.74 · 17/12f · #248" in PLAY)

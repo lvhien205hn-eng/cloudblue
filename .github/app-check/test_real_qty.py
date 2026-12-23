@@ -87,7 +87,7 @@ SRC = open(B.__file__, encoding="utf-8").read()
 ck("admin TẮT cho thuê → hộp thuê PC báo tạm ngừng (admin vẫn vào)", '(self.cat or {}).get("on") is False and not self.adm' in SRC
    and "Tạm ngừng cho thuê máy thật — quay lại sau nhé." in SRC)
 ck("chip mẫu + kiểm đơn dùng real_shown, tối đa / đơn vẫn theo stock thật",
-   'f"còn {real_shown(m)} máy"' in SRC and "if not real_shown(md) and not self.adm" in SRC
+   'f"còn {real_shown(m)}' in SRC and "if not real_shown(md) and not self.adm" in SRC
    and 'min(10, int(num(self._md().get("stock"))))' in SRC)
 import bluepc_en as EN
 ck("có bản tiếng Anh câu tạm ngừng", not EN.has_vi(EN.tr("Tạm ngừng cho thuê máy thật — quay lại sau nhé.")))

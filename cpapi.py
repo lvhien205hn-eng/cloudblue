@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122201 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122304 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -1555,6 +1555,80 @@ VIEWERS, VLOCK = {}, threading.Lock()      # cổng máy → nơi đang xem (mã
 
 
 PCTL_LONG = 2400        # 16/11e: giây tối đa cho lệnh tắt → bật lại 1 máy (phonectl chờ lượt bật / chờ nhân bản máy khác xong khi máy chủ bận)
+
+# ---------- 23/12c · #7: 🎲 ĐỔI THIẾT BỊ (máy ảo MuMu) — khách hỏi « cloud phone có đổi được thông tin máy (HWID) không » ----------
+# GET /cpapi/<pid>/device → thông tin đang dùng + danh sách mẫu máy (phonectl devget, chỉ đọc) · POST → đổi (phonectl devset: tắt máy → ghi →
+# bật lại 1–3 phút, chạy nền như « đổi chế độ hình »). Thân yêu cầu được kiểm nhanh ở đây (sai → 400 ngay), phonectl kiểm lại rồi mới làm.
+# Máy thật: bị từ chối ở cửa chung (không có trong REAL_ACTS). CHỈ THÊM — không đổi chức năng nào đang có.
+DEV_GAP = 120                   # giây tối thiểu giữa 2 lần đổi thiết bị của 1 máy (mỗi lần máy tắt rồi bật lại)
+_dev_t = {}                     # pid → lúc đổi xong gần nhất
+_devcache = {}                  # pid → (lúc đọc, kết quả devget) — nhớ 30 giây (mở công cụ nhiều lần không hỏi giả lập liên tục)
+DEV_BODY = ("random", "reset", "id", "brand", "model", "miit", "imei", "number", "android_id", "mac")
+DEV_STEPS = {"stop": "Đang tắt máy để đổi thông tin máy…", "write": "Đang ghi thông tin máy mới…", "start": "Đang bật lại máy…"}
+DEV_VI = {"imei": "IMEI", "number": "số điện thoại", "android_id": "Android ID", "mac": "MAC"}
+_DEV_RE = {"brand": r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,23}", "model": r"[A-Za-z0-9][A-Za-z0-9 ._+()/-]{0,39}", "miit": r"[A-Za-z0-9][A-Za-z0-9 ._()/-]{0,31}",
+           "imei": r"[0-9]{15}", "number": r"(?:\+?[0-9]{6,15})?", "android_id": r"[0-9a-f]{16}", "mac": r"[0-9a-f]{2}(?::[0-9a-f]{2}){5}"}
+_DEV_BAD = {"brand": "Hãng chỉ gồm chữ không dấu, số, dấu cách và . _ - (1–24 ký tự, bắt đầu bằng chữ hoặc số).",
+            "model": "Tên máy chỉ gồm chữ không dấu, số, dấu cách và . _ + ( ) / - (1–40 ký tự, bắt đầu bằng chữ hoặc số).",
+            "miit": "Mã model chỉ gồm chữ không dấu, số, dấu cách và . _ ( ) / - (1–32 ký tự, bắt đầu bằng chữ hoặc số).",
+            "imei": "IMEI phải đủ 15 chữ số và đúng số kiểm — bấm 🎲 để tạo số hợp lệ.",
+            "number": "Số điện thoại để trống hoặc 6–15 chữ số (có thể có dấu + ở đầu).",
+            "android_id": "Android ID phải đủ 16 ký tự 0–9, a–f — bấm 🎲 để tạo.",
+            "mac": "MAC phải dạng aa:bb:cc:dd:ee:ff, byte đầu là số chẵn — bấm 🎲 để tạo."}
+def dev_ok(k, v):
+    """Giá trị v hợp lệ cho mục k? (cùng luật với dev_valid của phonectl)"""
+    v = str(v)
+    if k not in _DEV_RE or not re.fullmatch(_DEV_RE[k], v): return False
+    if k == "imei":                                             # số kiểm Luhn
+        t = 0
+        for i, ch in enumerate(v[:14]):
+            x = int(ch)
+            if i % 2: x = x * 2 - (9 if x > 4 else 0)
+            t += x
+        return str((10 - t % 10) % 10) == v[14]
+    if k == "android_id": return v.strip("0") != ""
+    if k == "mac": return int(v[:2], 16) % 2 == 0 and v.replace(":", "").strip("0") != ""
+    return True
+def dev_check(b):
+    """Thân POST /device có hợp lệ? → "" hoặc câu báo lỗi cho khách (400)."""
+    if not isinstance(b, dict): return "Yêu cầu không hợp lệ."
+    if any(k in b and not isinstance(b[k], bool) for k in ("random", "reset")): return "Yêu cầu không hợp lệ."
+    if any(b.get(k) is not None and not isinstance(b[k], str) for k in DEV_BODY[2:]): return "Yêu cầu không hợp lệ."
+    if b.get("reset") is True: return ""
+    rand = b.get("random") is True
+    if b.get("id") is not None and not rand and not re.fullmatch(r"[a-z0-9-]{1,64}", b["id"]): return "Không có mẫu máy này trong danh sách."
+    for k in (("brand",) if rand else () if b.get("id") is not None else ("brand", "model", "miit")):
+        if b.get(k) is not None and not dev_ok(k, " ".join(b[k].split())): return _DEV_BAD[k]
+    for k in ("imei", "android_id", "mac"):
+        v = b.get(k)
+        if v is None: continue
+        v = v.strip().lower()
+        if v != "new" and not (v == "" and k != "imei") and not dev_ok(k, v): return _DEV_BAD[k]
+    if b.get("number") is not None and not dev_ok("number", re.sub(r"[ .()-]", "", b["number"].strip())): return _DEV_BAD["number"]
+    if not rand and not any(b.get(k) is not None for k in DEV_BODY[2:]): return "Chưa chọn mục nào để đổi."
+    return ""
+def dev_run(pc_, cont, body, on_step):
+    """Chạy `phonectl devset <máy> --stdin`, đọc tiến độ từng dòng (DEV_STEP …) → (dòng kết quả cuối, mấy dòng cuối để báo lỗi).
+       Thân yêu cầu đưa qua stdin (không nằm trên dòng lệnh). Quá PCTL_LONG giây → tắt lệnh."""
+    pr = subprocess.Popen(["python3", pc_, "devset", cont, "--stdin"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    tm = threading.Timer(PCTL_LONG, pr.kill); tm.daemon = True; tm.start()
+    last, tail = "", []
+    try:
+        try: pr.stdin.write(json.dumps(body).encode()); pr.stdin.close()
+        except OSError: pass
+        for raw in pr.stdout:
+            ln = raw.decode("utf-8", "replace").strip()
+            if not ln: continue
+            tail = (tail + [ln])[-6:]
+            if ln.startswith("DEV_STEP "): on_step(ln[9:].strip())
+            elif ln.startswith(("DEV_OK", "DEV_RESET_OK", "DEV_FAIL", "DEV_REFUSE")): last = ln; break
+        try: pr.wait(timeout=60)
+        except Exception: pass
+    finally:
+        tm.cancel()
+        try: pr.stdout.close()
+        except Exception: pass
+    return last, " · ".join(tail)[-300:]
 
 
 # ---------- 03/12k · 🛰 THAY VPS TRUNG CHUYỂN BẰNG SSH (web admin › 🛠 Quản lý › 🛰 › "Thay VPS") ----------
@@ -5007,6 +5081,64 @@ class H(BaseHTTPRequestHandler):
                     if not line and old_(r): raise RuntimeError("Máy chủ chưa cập nhật bản có Proxy — báo admin cập nhật.")
                     raise RuntimeError(line.split(" ", 1)[1].strip() if " " in line else "Không áp dụng được proxy, thử lại sau.")
                 finally: _pxbusy.discard(pid)
+            run_job(jid, work)
+            return self.send_json(200, {"job": jid})
+
+        if act == "device":                                  # 23/12c · #7: 🎲 ĐỔI THIẾT BỊ (máy ảo MuMu): mẫu máy / IMEI / số ĐT / Android ID / MAC — CHỈ chủ máy / admin
+            if not me["admin"] and p.get("user_id") != me["uid"]:      # người được chia sẻ không đổi được « danh tính » máy của chủ máy
+                return self.send_json(403, {"error": "Chỉ chủ máy mới xem / đổi được thông tin của máy này."})
+            if not cont: return self.send_json(409, {"error": "Không xác định được máy."})
+            pc_ = os.path.join(HOME, "phonectl.py")
+            if self.command == "GET":
+                c_ = _devcache.get(pid)
+                if c_ and time.time() - c_[0] < 30 and pid not in _busy: return self.send_json(200, c_[1])
+                d_, old = None, False
+                try:
+                    r = subprocess.run(["python3", pc_, "devget", cont], capture_output=True, timeout=40)
+                    m = re.search(r"^DEV_JSON (\{.*\})\s*$", (r.stdout or b"").decode("utf-8", "replace"), re.M)
+                    d_ = json.loads(m.group(1)) if m else None
+                    old = r.returncode == 2 and b"invalid choice" in (r.stderr or b"")
+                except Exception: d_ = None
+                if not isinstance(d_, dict) or "can" not in d_:           # phonectl bản cũ / giả lập đang bận → báo « chưa dùng được », không báo lỗi
+                    return self.send_json(200, {"ok": True, "can": False,
+                                                "why": "Máy chủ chưa cập nhật bản có Đổi thông tin máy — báo hỗ trợ để cập nhật." if old
+                                                else "Chưa đọc được thông tin máy — thử lại sau ít phút."})
+                if d_.get("can"): _devcache[pid] = (time.time(), d_)
+                return self.send_json(200, d_)
+            if self.command != "POST": return self.send_json(405, {"error": "Chỉ GET hoặc POST."})
+            b = self.jbody(); bad = dev_check(b)
+            if bad: return self.send_json(400, {"error": bad})
+            if pid in _busy: return self.send_json(409, {"error": "Máy đang khởi động lại / đổi cấu hình — đợi xong rồi thử lại."})
+            gap = DEV_GAP - (time.time() - _dev_t.get(pid, 0))
+            if gap > 0 and not me["admin"]: return self.send_json(429, {"error": f"Máy vừa đổi thông tin xong — đợi {int(gap) + 1} giây nữa rồi thử lại."})
+            body = {k: b[k] for k in DEV_BODY if b.get(k) is not None}
+            _busy.add(pid); _devcache.pop(pid, None)             # giữ chỗ ngay: bấm 2 lần liền không chạy chồng
+            jid = new_job(me["uid"], "Đổi thông tin máy")
+            def work(j):
+                try:
+                    JOBS[j]["msg"] = DEV_STEPS["stop"]
+                    last, tail = dev_run(pc_, cont, body, lambda st_: JOBS[j].update(msg=DEV_STEPS.get(st_, JOBS[j]["msg"])))
+                    if last.startswith("DEV_REFUSE"): raise RuntimeError(last[10:].strip() or "Máy chưa đổi được thông tin lúc này.")
+                    if last.startswith("DEV_FAIL"):
+                        why = last[8:].strip().rstrip(".") or "giả lập không nhận"
+                        raise RuntimeError(f"Chưa đổi được thông tin máy: {why}." + ("" if "chưa bật lại được" in why else " Máy đã được bật lại như cũ."))
+                    if not last:
+                        if "invalid choice" in tail: raise RuntimeError("Máy chủ chưa cập nhật bản có Đổi thông tin máy — báo hỗ trợ để cập nhật.")
+                        raise RuntimeError("Chưa đổi được thông tin máy: máy chủ không trả lời — đợi 1–2 phút rồi mở lại công cụ để xem máy đã đổi chưa.")
+                    _dev_t[pid] = time.time()
+                    try: inf = json.loads(last.split(" ", 1)[1])
+                    except Exception: inf = {}
+                    ready = bool(inf.get("boot")) or wait_ready(cont, port)
+                    if last.startswith("DEV_RESET_OK"):
+                        return "Đã trả máy về thông tin gốc. Máy đã bật lại." if ready else "Đã trả máy về thông tin gốc. Máy đang bật lại, đợi thêm 1–2 phút."
+                    keys = inf.get("keys") or []
+                    if any(k in keys for k in ("brand", "model", "miit")) or not keys:
+                        what = " ".join(str(x) for x in (inf.get("brand"), inf.get("model")) if x) + (f" ({inf['miit']})" if inf.get("miit") else "")
+                    else: what = " / ".join(DEV_VI.get(k, k) for k in keys) + " mới"
+                    return f"Đã đổi sang {what or 'thông tin máy mới'}." + (" Máy đã bật lại — mở lại app / game để nhận thông tin mới." if ready
+                                                                       else " Máy đang bật lại, đợi thêm 1–2 phút rồi mở lại app.")
+                finally:
+                    _busy.discard(pid); _devcache.pop(pid, None)
             run_job(jid, work)
             return self.send_json(200, {"job": jid})
 
