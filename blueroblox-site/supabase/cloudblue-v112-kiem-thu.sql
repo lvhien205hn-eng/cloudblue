@@ -111,7 +111,7 @@ begin
 
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', v_adm::text, true);
-  perform set_config('request.jwt.claims', json_build_object('sub', v_adm::text, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_adm::text, 'role', 'authenticated', 'aal', 'aal2')::text, true);
 
   v_res := public.admin_play_track();
   if coalesce((v_res->>'v')::int, 0) <> 112
@@ -130,7 +130,7 @@ begin
 
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', v_adm::text, true);
-  perform set_config('request.jwt.claims', json_build_object('sub', v_adm::text, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_adm::text, 'role', 'authenticated', 'aal', 'aal2')::text, true);
 
   v_res := public.admin_play_track();
   if coalesce((v_res->>'v')::int, 0) <> 112
@@ -145,7 +145,7 @@ begin
 
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', v_adm::text, true);
-  perform set_config('request.jwt.claims', json_build_object('sub', v_adm::text, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_adm::text, 'role', 'authenticated', 'aal', 'aal2')::text, true);
 
   v_res := public.admin_play_track();
   if coalesce((v_res->>'v')::int, 0) <> 112

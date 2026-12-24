@@ -348,7 +348,7 @@ begin
   if v_adm is not null then
     set local role authenticated;
     perform set_config('request.jwt.claim.sub', v_adm::text, true);
-    perform set_config('request.jwt.claims', json_build_object('sub', v_adm::text, 'role', 'authenticated')::text, true);
+    perform set_config('request.jwt.claims', json_build_object('sub', v_adm::text, 'role', 'authenticated', 'aal', 'aal2')::text, true);
 
     v_lst := public.admin_play_trial_list();
     if coalesce((v_lst->>'v')::int, 0) <> 111
