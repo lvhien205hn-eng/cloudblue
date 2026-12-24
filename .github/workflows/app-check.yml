@@ -155,6 +155,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_play_icon.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_play_track.py ..
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           if (Test-Path ..\.github\app-check\test_pc_fast.py) { python ..\.github\app-check\test_pc_fast.py .; if ($LASTEXITCODE -ne 0) { exit 1 } }
           if (Test-Path ..\.github\app-check\test_web_fast.py) { python ..\.github\app-check\test_web_fast.py ..; if ($LASTEXITCODE -ne 0) { exit 1 } }
           python -m PyInstaller --noconfirm --clean --windowed --name CloudBluePC --collect-submodules av bluepc.py

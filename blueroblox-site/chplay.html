@@ -251,6 +251,165 @@
     color: var(--muted);
     font-weight: 400;
   }
+  .trk-head {
+    background: var(--bg2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.4;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+  .trk-head.is-live {
+    border-color: rgba(34, 197, 94, .5);
+    color: #bbf7d0;
+  }
+  .trk-head.is-err {
+    border-color: rgba(239, 68, 68, .5);
+    color: #fecaca;
+  }
+  .trk-head a {
+    display: inline-block;
+    margin-left: 8px;
+    color: #93c5fd;
+    text-decoration: underline;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .trk-eta {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(59, 130, 246, .1);
+    border: 1px solid rgba(59, 130, 246, .28);
+    color: #dbeafe;
+    font-size: 13.5px;
+    word-break: break-word;
+  }
+  #trk-alert {
+    margin-top: 10px;
+    margin-bottom: 0;
+  }
+  .trk-alert-line + .trk-alert-line {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, .1);
+  }
+  .trk-steps {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .trk-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--bg2);
+    border: 1px solid var(--line);
+    font-size: 14px;
+  }
+  .trk-step.is-done {
+    border-color: rgba(34, 197, 94, .32);
+  }
+  .trk-step.is-now {
+    border-color: rgba(245, 158, 11, .55);
+    background: rgba(245, 158, 11, .08);
+  }
+  .trk-step.is-err {
+    border-color: rgba(239, 68, 68, .55);
+    background: rgba(239, 68, 68, .1);
+  }
+  .trk-step.is-todo {
+    opacity: .78;
+  }
+  .trk-step-ic {
+    flex: 0 0 auto;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .trk-step-body {
+    min-width: 0;
+    flex: 1 1 auto;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+  .trk-step-name {
+    font-weight: 700;
+  }
+  .trk-step-det {
+    margin-top: 2px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .trk-step.is-err .trk-step-det {
+    color: #fecaca;
+  }
+  .trk-meta {
+    margin-top: 10px;
+    font-size: 12.5px;
+    color: var(--muted);
+    word-break: break-word;
+  }
+  .trk-sub {
+    margin-top: 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg2);
+    padding: 10px 12px;
+  }
+  .trk-sub-hd {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .trk-google {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+  .trk-g-grp {
+    padding-top: 6px;
+    border-top: 1px solid rgba(148, 179, 232, .12);
+  }
+  .trk-g-grp:first-child {
+    padding-top: 0;
+    border-top: none;
+  }
+  .trk-g-lbl {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .trk-g-sub {
+    color: var(--muted);
+    font-size: 12.5px;
+    padding-left: 14px;
+  }
+  .trk-log {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+  .trk-log-ok { color: var(--ok); }
+  .trk-log-info { color: var(--text); }
+  .trk-log-warn { color: var(--warn); }
+  .trk-log-err { color: var(--err); }
   [hidden] { display: none !important; }
   @media (max-width: 680px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -273,6 +432,26 @@
   </section>
 
   <main id="panel" hidden>
+    <section class="card" id="trk-card">
+      <div class="tbl-hd">
+        <h2>📊 Tiến độ lên CH Play</h2>
+        <button type="button" class="btn ghost" id="trk-reload">🔄 Tải lại</button>
+      </div>
+      <div id="trk-head" class="trk-head">Đang tải tiến độ…</div>
+      <div id="trk-eta" class="trk-eta" hidden></div>
+      <div id="trk-alert" class="banner" role="alert" hidden></div>
+      <ol id="trk-steps" class="trk-steps"></ol>
+      <div id="trk-meta" class="trk-meta"></div>
+      <div id="trk-google-wrap" class="trk-sub" hidden>
+        <div class="trk-sub-hd">Google đang ghi</div>
+        <div id="trk-google" class="trk-google"></div>
+      </div>
+      <div id="trk-log-wrap" class="trk-sub" hidden>
+        <div class="trk-sub-hd">Nhật ký</div>
+        <div id="trk-log" class="trk-log"></div>
+      </div>
+    </section>
+
     <section class="card">
       <h1>📲 Bản CH Play (thử nghiệm) — quà máy dùng thử</h1>
       <div class="info">
@@ -369,10 +548,12 @@
   const AUTH_KEY = "sb-nprftgodswlpzomcttal-auth-token";
   const GATE_TEXT = "Trang này chỉ dành cho admin. Mở cloudblue.vn, đăng nhập tài khoản admin (kèm mã xác thực 2 bước), rồi quay lại bấm Tải lại.";
   const SQL_MISSING_TEXT = "⚠️ Chưa chạy SQL v111 (cloudblue-v111-dung-thu-ch-play.sql) trên Supabase";
+  const SQL_TRACK_MISSING_TEXT = "⚠️ Chưa chạy SQL v112 (cloudblue-v112-theo-doi-ch-play.sql) trên Supabase";
 
   const $ = function (id) { return document.getElementById(id); };
   let busyLoad = false;
   let busySave = false;
+  let busyTrack = false;
 
   function clearNode(el) {
     while (el.firstChild) {
@@ -690,11 +871,513 @@
     }
   }
 
+  function asObj(v) {
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  }
+
+  function asArr(v) {
+    return Array.isArray(v) ? v : [];
+  }
+
+  function asStr(v) {
+    return typeof v === "string" ? v.trim() : "";
+  }
+
+  function nonNegInt(v, def) {
+    if (typeof v === "number" && isFinite(v) && v >= 0) return Math.floor(v);
+    if (typeof v === "string" && /^[0-9]+$/.test(v.trim())) return parseInt(v.trim(), 10);
+    return def;
+  }
+
+  function posInt(v, def) {
+    const n = nonNegInt(v, 0);
+    return n > 0 ? n : def;
+  }
+
+  function parseIsoMs(val) {
+    if (typeof val !== "string" || !val.trim()) return NaN;
+    const ms = Date.parse(val);
+    return isFinite(ms) ? ms : NaN;
+  }
+
+  function fmtDateDMY(ms) {
+    const dt = new Date(ms);
+    if (isNaN(dt.getTime())) return "";
+    const dd = String(dt.getDate()).padStart(2, "0");
+    const mm = String(dt.getMonth() + 1).padStart(2, "0");
+    const yy = dt.getFullYear();
+    return dd + "/" + mm + "/" + yy;
+  }
+
+  function trackSteps(d) {
+    const root = asObj(d);
+    const review = asObj(root.review);
+    const subs = asArr(root.subs);
+    const closed = asObj(root.closed);
+    const crit = asArr(root.crit);
+    const testers = asObj(root.testers);
+    const days = asObj(root.days);
+    const prodAccess = asObj(root.prod_access);
+    const production = asObj(root.production);
+    const store = asObj(root.store);
+
+    const closedState = asStr(closed.state);
+    const reviewState = asStr(review.state);
+    const prodAccessState = asStr(prodAccess.state);
+    const prodState = asStr(production.state);
+    const storeLive = store.live === true;
+
+    const s1Done = closedState === "in_review" || closedState === "live" || subs.length >= 1;
+    const s1Detail = !s1Done && closedState === "not_sent" ? "Đã lưu, chưa gửi duyệt" : "";
+
+    const s2Done = closedState === "live";
+    const s2Err = !s2Done && (closedState === "rejected" || reviewState === "rejected");
+    let s2Detail = "";
+    if (s2Done) {
+      const rel = asStr(closed.release);
+      const released = asStr(closed.released);
+      if (rel && released) {
+        s2Detail = "Bản " + rel + " đang phát cho người thử từ " + released;
+      } else if (rel) {
+        s2Detail = "Bản " + rel + " đang phát cho người thử";
+      } else {
+        s2Detail = "Đang phát cho người thử";
+      }
+    } else if (s2Err) {
+      s2Detail = asStr(closed.status) || asStr(review.raw);
+    } else if (closedState === "in_review" || reviewState === "in_review") {
+      s2Detail = "Đang chờ Google duyệt (thường 1–3 ngày, có khi tới 7 ngày)";
+    }
+
+    const tNeed = posInt(testers.need, 12);
+    const tOpted = nonNegInt(testers.opted, 0);
+    const crit1 = asObj(crit[1]);
+    const s3Done = tOpted >= tNeed || crit1.done === true;
+    const s3Detail = s3Done
+      ? (tOpted + "/" + tNeed + " người đã tham gia")
+      : (tOpted + "/" + tNeed + " người đã tham gia — gửi link mời khách, Gmail của khách phải nằm trong danh sách người thử");
+
+    const dNeed = posInt(days.need, 14);
+    const dN = nonNegInt(days.n, 0);
+    const crit2 = asObj(crit[2]);
+    const s4Done = days.done === true || crit2.done === true;
+    const sinceMs = parseIsoMs(days.since);
+    let s4Detail = "";
+    if (s4Done) {
+      s4Detail = dN > 0 ? ("Đã đủ " + dN + "/" + dNeed + " ngày") : "";
+    } else if (!isNaN(sinceMs)) {
+      const t0 = sinceMs + dNeed * 86400000;
+      s4Detail = "Ngày " + dN + "/" + dNeed + " · đủ vào khoảng " + fmtDateDMY(t0);
+    } else if (dN > 0) {
+      s4Detail = "Ngày " + dN + "/" + dNeed;
+    }
+
+    const s5Done = prodAccessState === "applied" || prodAccessState === "granted";
+    const s5Detail = !s5Done && prodAccessState === "can_apply"
+      ? "👉 Đã đủ điều kiện — vào Play Console › Trang tổng quan › Đăng ký phát hành công khai"
+      : "";
+
+    const s6Done = prodAccessState === "granted";
+    const s6Err = !s6Done && prodAccessState === "rejected";
+    let s6Detail = "";
+    if (s6Err) {
+      s6Detail = asStr(prodAccess.raw);
+    } else if (!s6Done && prodAccessState === "applied") {
+      s6Detail = "Đang chờ Google xét đơn (thường trong 7 ngày)";
+    }
+
+    const s7Done = prodState === "live";
+    const s7Err = !s7Done && prodState === "rejected";
+    let s7Detail = "";
+    if (s7Err) {
+      s7Detail = asStr(production.status);
+    } else if (!s7Done && prodState === "in_review") {
+      s7Detail = "Bản chính thức đang chờ duyệt";
+    }
+
+    const s8Done = storeLive;
+    const s8Detail = "";
+
+    const steps = [
+      { n: 1, name: "Gửi bản thử cho Google duyệt", state: s1Done ? "done" : "todo", detail: s1Detail },
+      { n: 2, name: "Google duyệt bản thử", state: s2Done ? "done" : (s2Err ? "err" : "todo"), detail: s2Detail },
+      { n: 3, name: "Đủ 12 người thử tham gia", state: s3Done ? "done" : "todo", detail: s3Detail },
+      { n: 4, name: "Chạy thử đủ 14 ngày", state: s4Done ? "done" : "todo", detail: s4Detail },
+      { n: 5, name: "Nộp đơn xin lên chính thức", state: s5Done ? "done" : "todo", detail: s5Detail },
+      { n: 6, name: "Google duyệt đơn", state: s6Done ? "done" : (s6Err ? "err" : "todo"), detail: s6Detail },
+      { n: 7, name: "Đưa bản chính thức lên, Google duyệt", state: s7Done ? "done" : (s7Err ? "err" : "todo"), detail: s7Detail },
+      { n: 8, name: "App có trên CH Play", state: s8Done ? "done" : "todo", detail: s8Detail }
+    ];
+
+    if (storeLive) {
+      for (let i = 0; i < steps.length; i++) {
+        steps[i].state = "done";
+      }
+      return steps;
+    }
+
+    let foundNow = false;
+    for (let i = 0; i < steps.length; i++) {
+      if (steps[i].state === "done") continue;
+      if (steps[i].state === "err") {
+        foundNow = true;          // bước bị Google từ chối chặn các bước sau — không bước nào sau nó là « đang làm »
+        continue;
+      }
+      if (!foundNow) {
+        steps[i].state = "now";
+        foundNow = true;
+      } else {
+        steps[i].state = "todo";
+      }
+    }
+    return steps;
+  }
+
+  function trackEta(d, nowMs) {
+    void nowMs;
+    const root = asObj(d);
+    const store = asObj(root.store);
+    if (store.live === true) {
+      return "Đã lên CH Play.";
+    }
+    const paState = asStr(asObj(root.prod_access).state);
+    if (paState === "granted") {
+      return "Google đã cho phép phát hành chính thức — còn bước đưa bản chính thức lên và chờ duyệt (thường vài ngày).";
+    }
+    if (paState === "applied") {
+      return "Đã nộp đơn xin lên chính thức — Google thường trả lời trong 7 ngày, sau đó đưa bản chính thức lên và chờ duyệt thêm vài ngày.";
+    }
+    const days = asObj(root.days);
+    const sinceMs = parseIsoMs(days.since);
+    if (!isNaN(sinceMs)) {
+      const dNeed = posInt(days.need, 14);
+      const t0 = sinceMs + dNeed * 86400000;
+      const tMin = t0 + 3 * 86400000;
+      const tMax = t0 + 14 * 86400000;
+      return "Dự kiến: đủ " + dNeed + " ngày vào " + fmtDateDMY(t0)
+        + " → nộp đơn → Google xét tối đa 7 ngày → bản chính thức lên CH Play khoảng "
+        + fmtDateDMY(tMin) + " – " + fmtDateDMY(tMax) + ".";
+    }
+    return "Chưa tính được ngày: cần đủ 12 người thử tham gia trước. Từ ngày đủ 12 người: 14 ngày chạy thử + tối đa 7 ngày Google xét đơn + vài ngày duyệt bản chính thức (khoảng 3–4 tuần).";
+  }
+
+  window.CBTrack = { steps: trackSteps, eta: trackEta };
+
+  function clearTrackSections() {
+    const etaEl = $("trk-eta");
+    etaEl.textContent = "";
+    etaEl.hidden = true;
+
+    const alertEl = $("trk-alert");
+    clearNode(alertEl);
+    alertEl.className = "banner";
+    alertEl.hidden = true;
+
+    clearNode($("trk-steps"));
+    $("trk-meta").textContent = "";
+
+    clearNode($("trk-google"));
+    $("trk-google-wrap").hidden = true;
+
+    clearNode($("trk-log"));
+    $("trk-log-wrap").hidden = true;
+  }
+
+  function renderTrackMessage(msg, isErr) {
+    const head = $("trk-head");
+    clearNode(head);
+    head.className = "trk-head" + (isErr ? " is-err" : "");
+    head.textContent = msg;
+    clearTrackSections();
+  }
+
+  function addGoogleGroup(parent, title, lines) {
+    if (!lines.length) return;
+    const grp = document.createElement("div");
+    grp.className = "trk-g-grp";
+    const lbl = document.createElement("div");
+    lbl.className = "trk-g-lbl";
+    lbl.textContent = title;
+    grp.appendChild(lbl);
+    for (let i = 0; i < lines.length; i++) {
+      const item = lines[i];
+      const row = document.createElement("div");
+      if (item && typeof item === "object") {
+        row.className = item.cls || "";
+        row.textContent = item.text;
+      } else {
+        row.textContent = String(item);
+      }
+      grp.appendChild(row);
+    }
+    parent.appendChild(grp);
+  }
+
+  function renderTrack(raw) {
+    const d = asObj(raw);
+    const checkedAt = asStr(d.checked_at);
+    if (!checkedAt) {
+      renderTrackMessage("Chưa có lượt kiểm nào — chờ máy theo dõi chạy lần đầu.", false);
+      return;
+    }
+
+    const steps = trackSteps(d);
+    const store = asObj(d.store);
+    const storeLive = store.live === true;
+
+    const head = $("trk-head");
+    clearNode(head);
+    if (storeLive) {
+      head.className = "trk-head is-live";
+      const txt = document.createElement("span");
+      txt.textContent = "🎉 App đã có trên CH Play";
+      head.appendChild(txt);
+      const url = asStr(store.url);
+      if (url && url.indexOf("https://play.google.com/") === 0) {
+        const a = document.createElement("a");
+        a.href = url;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = "Mở trên CH Play ↗";
+        head.appendChild(a);
+      }
+    } else {
+      let cur = null;
+      for (let i = 0; i < steps.length; i++) {
+        if (steps[i].state === "err") {
+          cur = steps[i];
+          break;
+        }
+      }
+      if (!cur) {
+        for (let i = 0; i < steps.length; i++) {
+          if (steps[i].state === "now") {
+            cur = steps[i];
+            break;
+          }
+        }
+      }
+      if (!cur) cur = steps[steps.length - 1];
+      head.className = "trk-head" + (cur.state === "err" ? " is-err" : "");
+      head.textContent = "Bước " + cur.n + "/8 — " + cur.name + (cur.detail ? (": " + cur.detail) : "");
+    }
+
+    const etaEl = $("trk-eta");
+    etaEl.textContent = trackEta(d, Date.now());
+    etaEl.hidden = false;
+
+    const alertLines = [];
+    const errCode = asStr(d.err);
+    const errMsg = asStr(d.err_msg);
+    if (errCode === "LOGIN") {
+      alertLines.push({
+        kind: "err",
+        text: "⚠️ Phiên đăng nhập Google trên máy theo dõi đã hết hạn — mở Chrome theo dõi, đăng nhập lại Play Console. Số liệu dưới đây là của lần đọc được gần nhất."
+      });
+    } else if (errCode) {
+      alertLines.push({
+        kind: "warn",
+        text: "⚠️ Lượt kiểm gần nhất không đọc được Play Console: " + (errMsg || errCode)
+      });
+    }
+    const checkedMs = parseIsoMs(checkedAt);
+    if (!isNaN(checkedMs) && (Date.now() - checkedMs) > 3 * 3600 * 1000) {
+      alertLines.push({
+        kind: "warn",
+        text: "⚠️ Máy theo dõi chưa kiểm lại từ " + fmtTime(checkedAt) + " — máy tính theo dõi đang tắt hoặc chương trình chưa chạy."
+      });
+    }
+    const issues = asArr(d.issues);
+    let issueCount = 0;
+    for (let i = 0; i < issues.length && issueCount < 10; i++) {
+      const it = issues[i];
+      const txt = typeof it === "string" ? it.trim() : asStr(asObj(it).text);
+      if (!txt) continue;
+      alertLines.push({ kind: "err", text: "❌ Google báo: " + txt });
+      issueCount++;
+    }
+
+    const alertEl = $("trk-alert");
+    clearNode(alertEl);
+    if (alertLines.length > 0) {
+      let hasErr = false;
+      for (let i = 0; i < alertLines.length; i++) {
+        if (alertLines[i].kind === "err") hasErr = true;
+        const line = document.createElement("div");
+        line.className = "trk-alert-line";
+        line.textContent = alertLines[i].text;
+        alertEl.appendChild(line);
+      }
+      alertEl.className = "banner " + (hasErr ? "err" : "warn");
+      alertEl.hidden = false;
+    } else {
+      alertEl.className = "banner";
+      alertEl.hidden = true;
+    }
+
+    const stepsEl = $("trk-steps");
+    clearNode(stepsEl);
+    const ICONS = { done: "✅", now: "⏳", todo: "⬜", err: "❌" };
+    for (let i = 0; i < steps.length; i++) {
+      const st = steps[i];
+      const li = document.createElement("li");
+      li.className = "trk-step is-" + st.state;
+
+      const ic = document.createElement("span");
+      ic.className = "trk-step-ic";
+      ic.textContent = ICONS[st.state] || "⬜";
+      li.appendChild(ic);
+
+      const body = document.createElement("div");
+      body.className = "trk-step-body";
+      const nm = document.createElement("div");
+      nm.className = "trk-step-name";
+      nm.textContent = st.n + ". " + st.name;
+      body.appendChild(nm);
+      if (st.detail) {
+        const det = document.createElement("div");
+        det.className = "trk-step-det";
+        det.textContent = st.detail;
+        body.appendChild(det);
+      }
+      li.appendChild(body);
+      stepsEl.appendChild(li);
+    }
+
+    $("trk-meta").textContent = "Kiểm lần cuối: " + fmtTime(d.checked_at) + " · đọc được lần cuối: " + fmtTime(d.ok_at);
+
+    const gEl = $("trk-google");
+    clearNode(gEl);
+
+    const review = asObj(d.review);
+    const revLines = [];
+    if (asStr(review.raw)) revLines.push(asStr(review.raw));
+    const revItems = asArr(review.items);
+    for (let i = 0; i < revItems.length; i++) {
+      const it = asStr(revItems[i]);
+      if (it) revLines.push("• " + it);
+    }
+    addGoogleGroup(gEl, "Xem xét thay đổi", revLines);
+
+    const closed = asObj(d.closed);
+    const clParts = [asStr(closed.release), asStr(closed.status), asStr(closed.released)].filter(Boolean);
+    addGoogleGroup(gEl, "Thử nghiệm khép kín", clParts.length ? [clParts.join(" · ")] : []);
+
+    const crit = asArr(d.crit);
+    const critLines = [];
+    for (let i = 0; i < crit.length; i++) {
+      const c = asObj(crit[i]);
+      const t = asStr(c.text);
+      if (!t) continue;
+      critLines.push((c.done === true ? "✔ " : "○ ") + t);
+      const sub = asStr(c.sub);
+      if (sub) critLines.push({ cls: "trk-g-sub", text: sub });
+    }
+    addGoogleGroup(gEl, "Điều kiện mở chính thức", critLines);
+
+    const production = asObj(d.production);
+    if (asStr(production.status)) {
+      addGoogleGroup(gEl, "Phát hành chính thức", [asStr(production.status)]);
+    }
+
+    const policy = asObj(d.policy);
+    if (asStr(policy.raw)) {
+      addGoogleGroup(gEl, "Chính sách", [asStr(policy.raw)]);
+    }
+
+    const subs = asArr(d.subs);
+    const subLines = [];
+    for (let i = 0; i < subs.length && i < 5; i++) {
+      const s = asObj(subs[i]);
+      const parts = [];
+      if (asStr(s.id)) parts.push("#" + asStr(s.id));
+      if (asStr(s.sent)) parts.push(asStr(s.sent));
+      if (asStr(s.what)) parts.push(asStr(s.what));
+      if (asStr(s.status)) parts.push(asStr(s.status));
+      if (parts.length) subLines.push(parts.join(" · "));
+    }
+    addGoogleGroup(gEl, "Lần gửi gần đây", subLines);
+
+    const notes = asArr(d.notes);
+    const noteLines = [];
+    for (let i = 0; i < notes.length && i < 5; i++) {
+      const n = asObj(notes[i]);
+      const dt = asStr(n.date);
+      const tx = asStr(n.text);
+      if (dt && tx) noteLines.push(dt + " — " + tx);
+      else if (tx || dt) noteLines.push(tx || dt);
+    }
+    addGoogleGroup(gEl, "Thông báo Play Console", noteLines);
+
+    if (d.pay && typeof d.pay === "object" && !Array.isArray(d.pay)) {
+      const have = asArr(d.pay.have).map(asStr).filter(Boolean);
+      const missing = asArr(d.pay.missing).map(asStr).filter(Boolean);
+      if (have.length || missing.length) {
+        addGoogleGroup(gEl, "Gói nạp trong ứng dụng", [
+          "Gói nạp đã có: " + (have.length ? have.join(", ") : "—") + " · còn thiếu: " + (missing.length ? missing.join(", ") : "không")
+        ]);
+      }
+    }
+
+    $("trk-google-wrap").hidden = gEl.childNodes.length === 0;
+
+    const logEl = $("trk-log");
+    clearNode(logEl);
+    const logs = asArr(d.log);
+    const VALID_KINDS = { ok: "ok", info: "info", warn: "warn", err: "err" };
+    for (let i = 0; i < logs.length && i < 20; i++) {
+      const lg = asObj(logs[i]);
+      const msg = asStr(lg.msg);
+      if (!msg && !asStr(lg.at)) continue;
+      const kind = VALID_KINDS[asStr(lg.kind)] || "info";
+      const row = document.createElement("div");
+      row.className = "trk-log-" + kind;
+      row.textContent = fmtTime(lg.at) + " — " + msg;
+      logEl.appendChild(row);
+    }
+    $("trk-log-wrap").hidden = logEl.childNodes.length === 0;
+  }
+
+  async function loadTrack() {
+    if (busyTrack) return;
+    if (!readToken()) {
+      showGate();
+      return;
+    }
+    busyTrack = true;
+    const btn = $("trk-reload");
+    btn.disabled = true;
+    try {
+      const res = await rpc("admin_play_track", {});
+      showPanel();
+      const d = res && typeof res === "object" && res.data && typeof res.data === "object" ? res.data : {};
+      renderTrack(d);
+    } catch (err) {
+      if (err && err.authFail) {
+        showGate();
+      } else if (err && err.sqlMissing) {
+        showPanel();
+        renderTrackMessage(SQL_TRACK_MISSING_TEXT, false);
+      } else {
+        showPanel();
+        renderTrackMessage(err && err.message ? err.message : "Không tải được tiến độ.", true);
+      }
+    } finally {
+      busyTrack = false;
+      btn.disabled = false;
+    }
+  }
+
   $("cfg-form").addEventListener("submit", onSave);
   $("btn-reload").addEventListener("click", function () { loadData(false); });
+  $("trk-reload").addEventListener("click", function () { loadTrack(); });
   $("gate-reload").addEventListener("click", function () { window.location.reload(); });
 
   loadData(false);
+  loadTrack();
+  window.setInterval(function () {
+    if (!document.hidden) loadTrack();
+  }, 300000);
 })();
 </script>
 </body>
