@@ -1,0 +1,197 @@
+# -*- coding: utf-8 -*-
+"""24/12 · Gói R — Bản CH Play luôn giữ 1 biểu tượng chuẩn (gỡ alias Noel .HomeNoel khỏi src/play).
+   Kiểm tĩnh các manifest (play, main, web), NoelIcon.java, play_scope.py và workflow app-check.yml.
+   Chạy:  python .github/app-check/test_play_icon.py [thư mục gốc repo]"""
+import importlib.util
+import os
+import re
+import sys
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+PLAY_MF = os.path.join(ROOT, "android-app", "app", "src", "play", "AndroidManifest.xml")
+MAIN_MF = os.path.join(ROOT, "android-app", "app", "src", "main", "AndroidManifest.xml")
+WEB_MF = os.path.join(ROOT, "android-app", "app", "src", "web", "AndroidManifest.xml")
+NOEL_JAVA = os.path.join(ROOT, "android-app", "app", "src", "main", "java", "shop", "blueroblox", "app", "NoelIcon.java")
+SCOPE_PY = os.path.join(ROOT, ".github", "app-check", "play_scope.py")
+WF_CHK = os.path.join(ROOT, ".github", "workflows", "app-check.yml")
+
+
+def rd(path):
+    """Đọc tệp UTF-8 và chuẩn hoá xuống dòng LF; trả chuỗi rỗng nếu không tồn tại."""
+    if not os.path.exists(path):
+        return ""
+    with open(path, encoding="utf-8") as f:
+        return f.read().replace("\r\n", "\n")
+
+
+def strip_xml_comments(text):
+    """Bỏ toàn bộ khối chú thích XML <!-- ... --> trước khi so khớp."""
+    return re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+
+
+def has_tag_attrs(xml_text, tag, attrs):
+    """Kiểm tra có thẻ <tag ...> mang đủ các cặp thuộc tính (không phụ thuộc thứ tự hay khoảng trắng)."""
+    pattern = re.compile(r"<" + re.escape(tag) + r"\b[^>]*>", re.DOTALL)
+    for m in pattern.finditer(xml_text):
+        chunk = m.group(0)
+        if all(
+            re.search(r"\b" + re.escape(k) + r'\s*=\s*"' + re.escape(v) + r'"', chunk)
+            for k, v in attrs.items()
+        ):
+            return True
+    return False
+
+
+PASSED = 0
+FAILED = 0
+
+
+def check(name, cond, detail=""):
+    """Ghi nhận và in kết quả 1 ca kiểm."""
+    global PASSED, FAILED
+    if cond:
+        PASSED += 1
+        print(f"  ✔ {name}")
+    else:
+        FAILED += 1
+        suffix = f" → {str(detail)[:300]}" if detail else ""
+        print(f"  ✘ {name}{suffix}")
+
+
+play_xml = strip_xml_comments(rd(PLAY_MF))
+main_xml = strip_xml_comments(rd(MAIN_MF))
+web_xml = strip_xml_comments(rd(WEB_MF))
+noel_src = rd(NOEL_JAVA)
+wf_chk = rd(WF_CHK)
+
+# 1. Play manifest gỡ alias Noel .HomeNoel
+print("1. Bản CH Play gỡ biểu tượng Noel .HomeNoel")
+check(
+    "play manifest gỡ activity-alias .HomeNoel bằng tools:node=\"remove\"",
+    has_tag_attrs(play_xml, "activity-alias", {"android:name": ".HomeNoel", "tools:node": "remove"}),
+)
+
+# 2. Play manifest vẫn gỡ đủ các thành phần & quyền không dành cho CH Play
+print("2. Bản CH Play vẫn gỡ đủ thành phần bản web / máy cloud")
+PLAY_REMOVALS = [
+    ("activity-alias", ".Clone1"),
+    ("activity-alias", ".Clone2"),
+    ("activity-alias", ".Clone3"),
+    ("activity-alias", ".Clone4"),
+    ("activity", ".CloneLaunch"),
+    ("receiver", ".Updater$Result"),
+    ("uses-permission", "android.permission.REQUEST_INSTALL_PACKAGES"),
+    ("uses-permission", "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"),
+]
+for tag, name in PLAY_REMOVALS:
+    check(
+        f'play manifest gỡ {tag} "{name}" bằng tools:node="remove"',
+        has_tag_attrs(play_xml, tag, {"android:name": name, "tools:node": "remove"}),
+    )
+
+# 3. Play manifest giữ nguyên biểu tượng chuẩn .LoginActivity
+print("3. Bản CH Play giữ biểu tượng chuẩn và không tự thêm biểu tượng mới")
+check(
+    "play manifest KHÔNG có thẻ nào tên .LoginActivity",
+    bool(play_xml)
+    and re.search(r'<[^>]*\bandroid:name\s*=\s*"\.LoginActivity"[^>]*>', play_xml, re.DOTALL) is None,
+)
+
+# 4. Play manifest không khai thêm intent-filter hay LAUNCHER
+check(
+    "play manifest không khai thêm intent-filter hay android.intent.category.LAUNCHER",
+    bool(play_xml)
+    and "intent-filter" not in play_xml
+    and "android.intent.category.LAUNCHER" not in play_xml,
+)
+
+# 5. Main manifest giữ nguyên 2 alias cho bản web
+print("4. Bản gốc (main) và bản web giữ nguyên cơ chế đổi logo Noel")
+check(
+    'main manifest vẫn khai activity-alias .LoginActivity (enabled="true", targetActivity=".LoginScreen")',
+    has_tag_attrs(
+        main_xml,
+        "activity-alias",
+        {
+            "android:name": ".LoginActivity",
+            "android:enabled": "true",
+            "android:targetActivity": ".LoginScreen",
+        },
+    ),
+)
+check(
+    'main manifest vẫn khai activity-alias .HomeNoel (enabled="false", targetActivity=".LoginScreen")',
+    has_tag_attrs(
+        main_xml,
+        "activity-alias",
+        {
+            "android:name": ".HomeNoel",
+            "android:enabled": "false",
+            "android:targetActivity": ".LoginScreen",
+        },
+    ),
+)
+
+# 6. Web manifest không đụng HomeNoel
+check(
+    "web manifest không chứa chuỗi HomeNoel",
+    bool(web_xml) and "HomeNoel" not in web_xml,
+)
+
+# 7. NoelIcon.apply bọc try/catch trước khi gọi get/setComponentEnabledSetting
+print("5. NoelIcon.java nuốt êm lỗi khi thiếu alias .HomeNoel")
+sig = "static void apply(Context c)"
+sig_idx = noel_src.find(sig)
+apply_body = noel_src[sig_idx:] if sig_idx >= 0 else ""
+pos_try = apply_body.find("try {")
+pos_get = apply_body.find("getComponentEnabledSetting(")
+pos_set = apply_body.find("setComponentEnabledSetting(")
+pos_catch = apply_body.find("catch (Exception")
+check(
+    "NoelIcon.apply có try { trước get/setComponentEnabledSetting và có catch (Exception sau đó",
+    sig_idx >= 0
+    and pos_try >= 0
+    and pos_try < pos_get
+    and pos_try < pos_set
+    and pos_catch > pos_get
+    and pos_catch > pos_set,
+    f"sig={sig_idx}, try={pos_try}, get={pos_get}, set={pos_set}, catch={pos_catch}",
+)
+
+# 8. play_scope.py phân loại đúng phạm vi build CH Play
+print("6. Phạm vi build CH Play (play_scope.py) và workflow kiểm thử")
+scope_mod = None
+if os.path.exists(SCOPE_PY):
+    spec = importlib.util.spec_from_file_location("play_scope", SCOPE_PY)
+    scope_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(scope_mod)
+
+play_only = getattr(scope_mod, "play_only", None)
+check(
+    "play_scope.play_only chỉ nhận src/play/AndroidManifest.xml trả True",
+    callable(play_only) and play_only(["android-app/app/src/play/AndroidManifest.xml"]) is True,
+)
+check(
+    "play_scope.play_only có thêm src/main/AndroidManifest.xml trả False",
+    callable(play_only)
+    and play_only([
+        "android-app/app/src/play/AndroidManifest.xml",
+        "android-app/app/src/main/AndroidManifest.xml",
+    ])
+    is False,
+)
+
+# 9. app-check.yml có dòng chạy test_play_icon.py
+check(
+    "app-check.yml có dòng chạy test_play_icon.py",
+    re.search(r"(?m)^\s*python\s+\.\.\\\.github\\app-check\\test_play_icon\.py\s+\.\.\s*$", wf_chk) is not None,
+)
+
+print(f"\n{PASSED} đạt / {FAILED} lỗi")
+sys.exit(1 if FAILED else 0)
