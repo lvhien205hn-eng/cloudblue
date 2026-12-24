@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>CloudBlue · Bản CH Play (thử nghiệm)</title>
+<style>
+  :root {
+    --bg: #071022;
+    --bg2: #0d1a33;
+    --card: #11203d;
+    --line: rgba(148, 179, 232, .2);
+    --text: #eef4ff;
+    --muted: #9eb3d6;
+    --ac: #3b82f6;
+    --ac2: #2563eb;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+    --r: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: radial-gradient(circle at top right, #132850 0%, var(--bg) 52%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  .wrap {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 20px 14px 48px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    padding: 18px;
+    margin-bottom: 16px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .28);
+  }
+  h1 {
+    margin: 0 0 10px;
+    font-size: 20px;
+    line-height: 1.3;
+    font-weight: 700;
+  }
+  h2 {
+    margin: 0 0 12px;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .info {
+    background: rgba(59, 130, 246, .12);
+    border: 1px solid rgba(59, 130, 246, .35);
+    border-radius: 10px;
+    padding: 12px 14px;
+    color: #dbeafe;
+    font-size: 14px;
+    margin-bottom: 14px;
+  }
+  .status-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    background: var(--bg2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .status-line.is-on {
+    border-color: rgba(34, 197, 94, .45);
+    color: #bbf7d0;
+  }
+  .banner {
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+    font-size: 14px;
+    font-weight: 500;
+    border: 1px solid transparent;
+  }
+  .banner.ok {
+    background: rgba(34, 197, 94, .14);
+    border-color: rgba(34, 197, 94, .45);
+    color: #bbf7d0;
+  }
+  .banner.warn {
+    background: rgba(245, 158, 11, .14);
+    border-color: rgba(245, 158, 11, .45);
+    color: #fde68a;
+  }
+  .banner.err {
+    background: rgba(239, 68, 68, .15);
+    border-color: rgba(239, 68, 68, .48);
+    color: #fecaca;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .full { grid-column: 1 / -1; }
+  label.fld {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  input[type="number"],
+  input[type="text"] {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--bg2);
+    color: var(--text);
+    font-size: 15px;
+    outline: none;
+  }
+  input[type="number"]:focus,
+  input[type="text"]:focus {
+    border-color: var(--ac);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, .22);
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--bg2);
+    border: 1px solid var(--line);
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle-row input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--ok);
+    cursor: pointer;
+    margin: 0;
+    flex: 0 0 auto;
+  }
+  .toggle-txt {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .acts {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 4px;
+  }
+  .btn {
+    appearance: none;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    color: #fff;
+    background: var(--ac);
+    transition: opacity .15s ease, background .15s ease;
+  }
+  .btn:hover:not(:disabled) { background: var(--ac2); }
+  .btn.ghost {
+    background: transparent;
+    color: var(--text);
+    border-color: var(--line);
+  }
+  .btn.ghost:hover:not(:disabled) {
+    background: rgba(148, 179, 232, .12);
+  }
+  .btn:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+  }
+  .tbl-hd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .tbl-hd h2 { margin: 0; }
+  .tbl-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg2);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 640px;
+    font-size: 13.5px;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(148, 179, 232, .12);
+    vertical-align: middle;
+  }
+  th {
+    color: var(--muted);
+    font-weight: 700;
+    background: rgba(255, 255, 255, .02);
+    white-space: nowrap;
+  }
+  tr:last-child td { border-bottom: none; }
+  code.dev {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: rgba(148, 179, 232, .14);
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 12.5px;
+  }
+  .empty {
+    color: var(--muted);
+    text-align: center;
+    padding: 20px 12px;
+  }
+  .gate {
+    max-width: 520px;
+    margin: 48px auto;
+    text-align: left;
+  }
+  .gate p {
+    margin: 0 0 16px;
+    color: #dbeafe;
+  }
+  .hint {
+    font-size: 12.5px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  [hidden] { display: none !important; }
+  @media (max-width: 680px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .wrap { padding: 14px 10px 36px; }
+    .card { padding: 14px; }
+  }
+  @media (max-width: 440px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section id="gate-box" class="card gate" hidden>
+    <h1>📲 CloudBlue · Bản CH Play (thử nghiệm)</h1>
+    <p id="gate-msg">Trang này chỉ dành cho admin. Mở cloudblue.vn, đăng nhập tài khoản admin (kèm mã xác thực 2 bước), rồi quay lại bấm Tải lại.</p>
+    <div class="acts">
+      <button type="button" class="btn" id="gate-reload">Tải lại</button>
+    </div>
+  </section>
+
+  <main id="panel" hidden>
+    <section class="card">
+      <h1>📲 Bản CH Play (thử nghiệm) — quà máy dùng thử</h1>
+      <div class="info">
+        Quà CHỈ hiện trong app CloudBlue tải từ CH Play (gói vn.cloudblue.app); app tải ở web và trang web KHÔNG thay đổi. Mỗi tài khoản + mỗi điện thoại nhận 1 máy; hết số suất là tự dừng; máy dùng thử hết hạn thì khách gia hạn theo giá thường.
+      </div>
+      <div id="msg-box" class="banner" role="status" hidden></div>
+      <div id="status-line" class="status-line">Đang tải trạng thái…</div>
+    </section>
+
+    <section class="card">
+      <h2>Cấu hình quà dùng thử</h2>
+      <form id="cfg-form" class="grid" novalidate>
+        <label class="toggle-row full" for="f-on">
+          <input id="f-on" type="checkbox">
+          <span class="toggle-txt">BẬT / TẮT quà dùng thử CH Play</span>
+        </label>
+
+        <label class="fld">
+          <span>Số ngày (1–60)</span>
+          <input id="f-days" type="number" min="1" max="60" step="1" inputmode="numeric" placeholder="14">
+        </label>
+
+        <label class="fld">
+          <span>RAM GB (1–64)</span>
+          <input id="f-ram" type="number" min="1" max="64" step="1" inputmode="numeric" placeholder="5">
+        </label>
+
+        <label class="fld">
+          <span>CPU nhân (1–32)</span>
+          <input id="f-cpu" type="number" min="1" max="32" step="1" inputmode="numeric" placeholder="8">
+        </label>
+
+        <label class="fld">
+          <span>Bản Android</span>
+          <input id="f-android" type="text" maxlength="2" inputmode="numeric" autocomplete="off" placeholder="12">
+        </label>
+
+        <label class="fld">
+          <span>Tổng số suất (0–1000)</span>
+          <input id="f-max" type="number" min="0" max="1000" step="1" inputmode="numeric" placeholder="25">
+        </label>
+
+        <label class="fld">
+          <span>Tổng nạp tối thiểu đ <span class="hint">(0 = không cần)</span></span>
+          <input id="f-topup" type="number" min="0" max="100000000" step="1000" inputmode="numeric" placeholder="0">
+        </label>
+
+        <label class="fld full">
+          <span>Ghi chú tiếng Việt <span class="hint">(tối đa 160 ký tự)</span></span>
+          <input id="f-note" type="text" maxlength="160" placeholder="VD: Quà cảm ơn người thử nghiệm CH Play">
+        </label>
+
+        <label class="fld full">
+          <span>Ghi chú tiếng Anh <span class="hint">(tối đa 160 ký tự)</span></span>
+          <input id="f-note-en" type="text" maxlength="160" placeholder="E.g. Thank you for testing on Google Play">
+        </label>
+
+        <div class="acts full">
+          <button type="submit" class="btn" id="btn-save">💾 Lưu</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="tbl-hd">
+        <h2>Đã nhận</h2>
+        <button type="button" class="btn ghost" id="btn-reload">🔄 Tải lại</button>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Lúc nhận</th>
+              <th>Khách</th>
+              <th>Máy</th>
+              <th>Tình trạng</th>
+              <th>Hết hạn</th>
+              <th>Thiết bị</th>
+            </tr>
+          </thead>
+          <tbody id="rows-tb">
+            <tr><td colspan="6" class="empty">Đang tải…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+"use strict";
+(function () {
+  const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
+  const AUTH_KEY = "sb-nprftgodswlpzomcttal-auth-token";
+  const GATE_TEXT = "Trang này chỉ dành cho admin. Mở cloudblue.vn, đăng nhập tài khoản admin (kèm mã xác thực 2 bước), rồi quay lại bấm Tải lại.";
+  const SQL_MISSING_TEXT = "⚠️ Chưa chạy SQL v111 (cloudblue-v111-dung-thu-ch-play.sql) trên Supabase";
+
+  const $ = function (id) { return document.getElementById(id); };
+  let busyLoad = false;
+  let busySave = false;
+
+  function clearNode(el) {
+    while (el.firstChild) {
+      el.removeChild(el.firstChild);
+    }
+  }
+
+  function showGate() {
+    $("panel").hidden = true;
+    $("gate-msg").textContent = GATE_TEXT;
+    $("gate-box").hidden = false;
+  }
+
+  function showPanel() {
+    $("gate-box").hidden = true;
+    $("panel").hidden = false;
+  }
+
+  function showMsg(text, kind) {
+    const box = $("msg-box");
+    if (!text) {
+      box.hidden = true;
+      box.textContent = "";
+      box.className = "banner";
+      return;
+    }
+    box.className = "banner " + (kind || "warn");
+    box.textContent = text;
+    box.hidden = false;
+  }
+
+  function readToken() {
+    let raw = null;
+    try {
+      raw = window.localStorage.getItem(AUTH_KEY);
+    } catch (_) {
+      return null;
+    }
+    if (!raw) return null;
+    let data = null;
+    try {
+      data = JSON.parse(raw);
+    } catch (_) {
+      return null;
+    }
+    if (!data || typeof data !== "object") return null;
+    const sess = data.access_token ? data : (data.currentSession && typeof data.currentSession === "object" ? data.currentSession : null);
+    if (!sess) return null;
+    const accessToken = typeof sess.access_token === "string" ? sess.access_token.trim() : "";
+    const expiresAt = Number(sess.expires_at);
+    if (!accessToken || !isFinite(expiresAt)) return null;
+    if (expiresAt * 1000 < Date.now() + 5000) return null;
+    return accessToken;
+  }
+
+  async function rpc(fn, args) {
+    const token = readToken();
+    if (!token) {
+      const err = new Error("FORBIDDEN");
+      err.authFail = true;
+      throw err;
+    }
+    let res;
+    try {
+      res = await fetch(CFG.url + "/rest/v1/rpc/" + fn, {
+        method: "POST",
+        headers: {
+          apikey: CFG.key,
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(args || {})
+      });
+    } catch (_) {
+      const err = new Error("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
+      err.netFail = true;
+      throw err;
+    }
+
+    let payload = null;
+    let text = "";
+    try {
+      text = await res.text();
+      payload = text ? JSON.parse(text) : null;
+    } catch (_) {
+      payload = null;
+    }
+
+    const code = payload && typeof payload === "object" && payload.code ? String(payload.code) : "";
+    const msg = payload && typeof payload === "object" && payload.message
+      ? String(payload.message)
+      : (payload && typeof payload === "object" && payload.error ? String(payload.error) : text);
+
+    if (res.status === 401 || res.status === 403 || msg.indexOf("FORBIDDEN") !== -1) {
+      const err = new Error("FORBIDDEN");
+      err.authFail = true;
+      throw err;
+    }
+    if (res.status === 404 || code === "PGRST202") {
+      const err = new Error(SQL_MISSING_TEXT);
+      err.sqlMissing = true;
+      throw err;
+    }
+    if (!res.ok) {
+      const err = new Error(msg || ("Lỗi máy chủ (HTTP " + res.status + ")"));
+      err.code = code;
+      throw err;
+    }
+    return payload;
+  }
+
+  function fmtTime(val) {
+    if (!val) return "—";
+    const d = new Date(val);
+    if (isNaN(d.getTime())) return String(val);
+    try {
+      return d.toLocaleString("vi-VN");
+    } catch (_) {
+      return d.toISOString();
+    }
+  }
+
+  function renderStatus(cfg, taken) {
+    const el = $("status-line");
+    const on = Boolean(cfg && cfg.on === true);
+    const maxTotal = cfg && typeof cfg.max_total === "number" ? cfg.max_total : 25;
+    const t = typeof taken === "number" && isFinite(taken) ? taken : 0;
+    el.className = "status-line" + (on ? " is-on" : "");
+    el.textContent = on
+      ? ("🟢 ĐANG BẬT — đã phát " + t + " / " + maxTotal + " suất")
+      : ("⚪ Đang tắt — đã phát " + t + " / " + maxTotal + " suất");
+  }
+
+  function fillForm(cfg) {
+    const c = cfg && typeof cfg === "object" ? cfg : {};
+    $("f-on").checked = c.on === true;
+    $("f-days").value = c.days != null ? String(c.days) : "14";
+    $("f-ram").value = c.ram != null ? String(c.ram) : "5";
+    $("f-cpu").value = c.cpu != null ? String(c.cpu) : "8";
+    $("f-android").value = c.android != null ? String(c.android) : "12";
+    $("f-max").value = c.max_total != null ? String(c.max_total) : "25";
+    $("f-topup").value = c.min_topup != null ? String(c.min_topup) : "0";
+    $("f-note").value = c.note != null ? String(c.note) : "";
+    $("f-note-en").value = c.note_en != null ? String(c.note_en) : "";
+  }
+
+  function renderEmptyRow(text) {
+    const tb = $("rows-tb");
+    clearNode(tb);
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 6;
+    td.className = "empty";
+    td.textContent = text;
+    tr.appendChild(td);
+    tb.appendChild(tr);
+  }
+
+  function renderRows(rows) {
+    const tb = $("rows-tb");
+    clearNode(tb);
+    if (!Array.isArray(rows) || rows.length === 0) {
+      renderEmptyRow("Chưa có ai nhận");
+      return;
+    }
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i] && typeof rows[i] === "object" ? rows[i] : {};
+      const tr = document.createElement("tr");
+
+      const tdAt = document.createElement("td");
+      tdAt.textContent = fmtTime(r.at);
+      tr.appendChild(tdAt);
+
+      const tdUser = document.createElement("td");
+      tdUser.textContent = r.username ? String(r.username) : "—";
+      tr.appendChild(tdUser);
+
+      const tdPhone = document.createElement("td");
+      tdPhone.textContent = r.phone_name ? String(r.phone_name) : "—";
+      tr.appendChild(tdPhone);
+
+      const tdStatus = document.createElement("td");
+      tdStatus.textContent = r.status ? String(r.status) : "—";
+      tr.appendChild(tdStatus);
+
+      const tdExp = document.createElement("td");
+      tdExp.textContent = fmtTime(r.expires_at);
+      tr.appendChild(tdExp);
+
+      const tdDev = document.createElement("td");
+      const devStr = r.dev ? String(r.dev) : "";
+      if (devStr) {
+        const codeEl = document.createElement("code");
+        codeEl.className = "dev";
+        codeEl.textContent = "…" + devStr.slice(-6);
+        tdDev.appendChild(codeEl);
+      } else {
+        tdDev.textContent = "—";
+      }
+      tr.appendChild(tdDev);
+
+      tb.appendChild(tr);
+    }
+  }
+
+  async function loadData(keepMsg) {
+    if (busyLoad) return;
+    if (!readToken()) {
+      showGate();
+      return;
+    }
+    busyLoad = true;
+    const reloadBtn = $("btn-reload");
+    reloadBtn.disabled = true;
+    if (!keepMsg) showMsg("", "");
+    try {
+      const data = await rpc("admin_play_trial_list", {});
+      showPanel();
+      const cfg = data && typeof data === "object" && data.cfg ? data.cfg : {};
+      const taken = data && typeof data === "object" ? Number(data.taken || 0) : 0;
+      const rows = data && typeof data === "object" && Array.isArray(data.rows) ? data.rows : [];
+      renderStatus(cfg, taken);
+      fillForm(cfg);
+      renderRows(rows);
+    } catch (err) {
+      if (err && err.authFail) {
+        showGate();
+      } else if (err && err.sqlMissing) {
+        showPanel();
+        showMsg(SQL_MISSING_TEXT, "warn");
+        $("status-line").textContent = SQL_MISSING_TEXT;
+        renderEmptyRow("Chưa có dữ liệu.");
+      } else {
+        showPanel();
+        showMsg(err && err.message ? err.message : "Không tải được dữ liệu.", "err");
+        renderEmptyRow("Không tải được danh sách.");
+      }
+    } finally {
+      busyLoad = false;
+      reloadBtn.disabled = false;
+    }
+  }
+
+  function parseIntField(id, min, max, label) {
+    const raw = String($(id).value || "").trim();
+    if (!/^[0-9]+$/.test(raw)) {
+      return { err: label + " phải là số nguyên từ " + min + " đến " + max + "." };
+    }
+    const val = Number(raw);
+    if (!Number.isInteger(val) || val < min || val > max) {
+      return { err: label + " phải là số nguyên từ " + min + " đến " + max + "." };
+    }
+    return { val: val };
+  }
+
+  async function onSave(ev) {
+    ev.preventDefault();
+    if (busySave) return;
+
+    const rDays = parseIntField("f-days", 1, 60, "Số ngày");
+    if (rDays.err) return showMsg(rDays.err, "err");
+    const rRam = parseIntField("f-ram", 1, 64, "RAM GB");
+    if (rRam.err) return showMsg(rRam.err, "err");
+    const rCpu = parseIntField("f-cpu", 1, 32, "CPU nhân");
+    if (rCpu.err) return showMsg(rCpu.err, "err");
+
+    const android = String($("f-android").value || "").trim();
+    if (!/^[0-9]{1,2}$/.test(android)) {
+      return showMsg("Bản Android không hợp lệ (VD: 12).", "err");
+    }
+
+    const rMax = parseIntField("f-max", 0, 1000, "Tổng số suất");
+    if (rMax.err) return showMsg(rMax.err, "err");
+
+    const topupRaw = String($("f-topup").value || "").trim();
+    const rTopup = topupRaw === ""
+      ? { val: 0 }
+      : parseIntField("f-topup", 0, 100000000, "Tổng nạp tối thiểu");
+    if (rTopup.err) return showMsg(rTopup.err, "err");
+
+    const pCfg = {
+      on: $("f-on").checked === true,
+      days: rDays.val,
+      ram: rRam.val,
+      cpu: rCpu.val,
+      android: android,
+      max_total: rMax.val,
+      min_topup: rTopup.val,
+      note: String($("f-note").value || "").trim().slice(0, 160),
+      note_en: String($("f-note-en").value || "").trim().slice(0, 160)
+    };
+
+    busySave = true;
+    const btn = $("btn-save");
+    btn.disabled = true;
+    showMsg("Đang lưu…", "warn");
+    try {
+      await rpc("admin_play_trial_set", { p_cfg: pCfg });
+      showMsg("Đã lưu", "ok");
+      busySave = false;
+      btn.disabled = false;
+      await loadData(true);
+    } catch (err) {
+      if (err && err.authFail) {
+        showGate();
+      } else if (err && err.sqlMissing) {
+        showMsg(SQL_MISSING_TEXT, "warn");
+      } else if (err && err.message && err.message.indexOf("TRIAL_BAD") !== -1) {
+        showMsg("Giá trị nhập chưa hợp lệ — kiểm lại số ngày / RAM / CPU / bản Android", "err");
+      } else {
+        showMsg(err && err.message ? err.message : "Lưu thất bại.", "err");
+      }
+      busySave = false;
+      btn.disabled = false;
+    }
+  }
+
+  $("cfg-form").addEventListener("submit", onSave);
+  $("btn-reload").addEventListener("click", function () { loadData(false); });
+  $("gate-reload").addEventListener("click", function () { window.location.reload(); });
+
+  loadData(false);
+})();
+</script>
+</body>
+</html>
