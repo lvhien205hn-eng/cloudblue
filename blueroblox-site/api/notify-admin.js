@@ -3,8 +3,9 @@
 // Chỉ nhận từ 3 nguồn (còn lại trả 401):
 //   1. Admin đã đăng nhập (web gửi kèm mã đăng nhập)  → gửi nguyên văn.
 //   2. Khách đã đăng nhập (đơn mới, nhận máy tặng, đăng ký CTV) → ghi rõ tên khách, lọc chữ, tối đa 6 tin / 10 phút.
-//   3. Máy chủ của shop (cloudphoned) → nhận ra bằng IP công khai mà máy chủ tự báo trong bảng cloud_nodes,
-//      hoặc header x-notify-key đúng biến NOTIFY_KEY trên Vercel (nếu có đặt).
+//   3. Máy chủ của shop (cloudphoned / play_track) → header x-notify-key đúng NOTIFY_KEY,
+//      hoặc chữ ký HMAC-SHA256 (x-notify-ts + x-notify-sig), hoặc IP công khai trong bảng cloud_nodes.
+const crypto = require("crypto");
 const { body, tgTo, rateLimit, rateLimitKey, whoAmI, clientIp, sb, esc, same } = require("./_lib");
 
 const normIp = ip => String(ip || "").trim().toLowerCase().replace(/^::ffff:/, "");
@@ -37,7 +38,9 @@ module.exports = async (req, res) => {
   if (req.query && req.query.px === "1") return require("./_px-check")(req, res);
   if (req.method !== "POST") return res.status(405).json({ error: "method" });
   if (!(await rateLimit(req, "notify-admin", 30, 60))) return res.status(429).json({ error: "slow" });
-  const raw = String((body(req) || {}).text || "").slice(0, 1500);
+  const b = body(req) || {};
+  const origText = typeof b.text === "string" ? b.text : "";
+  const raw = String(b.text || "").slice(0, 1500);
   if (!raw) return res.status(400).json({ error: "empty" });
 
   let text = null;
@@ -48,8 +51,18 @@ module.exports = async (req, res) => {
     if (!(await rateLimitKey(`notify-user:${who.uid}`, 6, 600))) return res.status(429).json({ error: "slow" });
     text = `👤 Khách <b>${esc(who.username || who.email || who.uid.slice(0, 8))}</b>\n` + safeHtml(raw).slice(0, 900);
   } else {
-    const key = process.env.NOTIFY_KEY, given = (req.headers || {})["x-notify-key"];
+    const h = req.headers || {};
+    const key = process.env.NOTIFY_KEY, given = h["x-notify-key"];
     let server = !!(key && given && same(given, key));
+    if (!server) {
+      const sk = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      const ts = String(h["x-notify-ts"] ?? "").trim();
+      const sig = String(h["x-notify-sig"] ?? "").trim();
+      if (sk && /^\d+$/.test(ts) && sig && Math.abs(Math.floor(Date.now() / 1000) - Number(ts)) <= 300) {
+        const expected = crypto.createHmac("sha256", sk).update(ts + "." + origText, "utf8").digest("hex");
+        if (same(sig, expected)) server = true;
+      }
+    }
     if (!server) { try { server = (await serverIps()).has(normIp(clientIp(req))); } catch (e) { server = false; } }
     if (server) text = raw;
   }

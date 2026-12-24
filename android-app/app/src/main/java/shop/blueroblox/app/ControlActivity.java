@@ -141,6 +141,15 @@ public class ControlActivity extends Activity {
     private boolean sinkMute = false, kbOpen = false, kbBusy = false, kbDead = false, remoteIme = false, imeUp = false, kbManual = false;
     private boolean imeSrv = false;                 // 12/12c · #112: máy chủ tự báo ô nhập chữ (S_IME) → thôi hỏi cpapi /ime
     private long imeTapAt = 0;                      // lúc khách chạm màn máy gần nhất (uptimeMillis)
+    private long kbHideAt = 0;                      // 25/12 · #51: lúc app gọi kbShow(false) gần nhất
+    private String imeSq = "";
+    private int imeIt = 1;
+    private boolean kbDis = false;
+    private int kbDisIt = 0;
+    private String kbDisSq = "";
+    private int kbDisN = 0;
+    private long kbDisAt = 0;
+    private boolean kbDisHinted = false;
     private int kbOff = 0;
     // chữ app vừa dán sang máy (máy báo copy lại đúng chữ đó thì không đưa về điện thoại)
     private final java.util.LinkedHashMap<String, Long> sentClips = new java.util.LinkedHashMap<>();
@@ -448,6 +457,17 @@ public class ControlActivity extends Activity {
         stage.setOnApplyWindowInsetsListener((v, in) -> {      // biết bàn phím điện thoại đang hiện hay không
             boolean up = Build.VERSION.SDK_INT >= 30 ? in.isVisible(WindowInsets.Type.ime()) : in.getSystemWindowInsetBottom() > Ui.dp(120);
             if (imeUp && !up) kbManual = false;                // 17/12f · #248: khách vuốt / bấm cụp bàn phím → bỏ cờ mở tay
+            if (imeUp && !up && kbOpen) {                      // 25/12 · #51: khách tự cụp (nút Quay lại / vuốt)
+                long now = SystemClock.uptimeMillis();
+                if (now - kbHideAt > 800) {
+                    kbDis = true;
+                    kbDisIt = imeIt;
+                    kbDisSq = imeSq;
+                    kbDisN = (now - kbDisAt < 60000L) ? kbDisN + 1 : 1;
+                    kbDisAt = now;
+                    kbOffState();
+                }
+            }
             imeUp = up;
             return in;
         });
@@ -551,6 +571,7 @@ public class ControlActivity extends Activity {
         super.onPause();
         resumed = false;
         kbManual = false;
+        kbDis = false; kbDisN = 0; kbDisAt = 0; imeSq = ""; kbDisHinted = false;
         if (rtc != null) rtc.onForeground(false);
         Reboots.visible = Math.max(0, Reboots.visible - 1);
         h.removeCallbacks(kbPoll);
@@ -579,6 +600,7 @@ public class ControlActivity extends Activity {
         loaded = false;
         kicked = false;
         kbManual = false;
+        kbDis = false; kbDisN = 0; kbDisAt = 0; imeSq = ""; kbDisHinted = false;
         stopped = false;
         api = "";
         fixing = false; srvMsg = ""; probN = 0;          // 16/11: đổi sang máy khác → bỏ trạng thái "đang khởi động lại" của máy trước
@@ -1361,11 +1383,25 @@ public class ControlActivity extends Activity {
     private void kbToggleManual() {
         boolean open = !(kbOpen && imeUp);
         kbManual = open;
+        if (open) kbDis = false;
         kbShow(open);
+    }
+
+    /** 25/12 · #51: đưa ô gõ về trạng thái tắt (dùng chung cho kbShow(false) và khi khách tự cụp bàn phím). */
+    private void kbOffState() {
+        kbOpen = false;
+        kbManual = false;
+        resetSink();
+        if (sink != null) {
+            sink.clearFocus();
+            sink.setFocusable(false);
+            sink.setFocusableInTouchMode(false);
+        }
     }
 
     private void kbShow(boolean on) {
         if (drawer != null && drawer.searching()) return;       // 12/12a · VTX2: khách đang gõ ô "Tìm công cụ…" → không giành / tắt bàn phím
+        if (!on) kbHideAt = SystemClock.uptimeMillis();
         kbOpen = on;
         if (!on) kbManual = false;
         InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
@@ -1376,10 +1412,7 @@ public class ControlActivity extends Activity {
             h.postDelayed(() -> { if (im != null && kbOpen) im.showSoftInput(sink, 0); }, 120);
         } else {
             if (im != null) im.hideSoftInputFromWindow(sink.getWindowToken(), 0);
-            resetSink();
-            sink.clearFocus();
-            sink.setFocusable(false);
-            sink.setFocusableInTouchMode(false);
+            kbOffState();
         }
     }
 
@@ -1389,7 +1422,7 @@ public class ControlActivity extends Activity {
         if (!mirror.isEmpty() || sink.length() > 0) resetSink();
         // 23/12c · #8 (chủ shop: điều khiển VPS « hở tý là hiện bàn phím »): Windows gần như lúc nào cũng có 1 ô chữ giữ con trỏ → máy PC / VPS
         // KHÔNG bật lại bàn phím theo từng cú chạm (khách đã cụp thì thôi, muốn gõ tiếp bấm ⌨ hoặc chạm sang ô chữ khác).
-        if (!pc && remoteIme && kbOpen && !imeUp) h.postDelayed(() -> { if (remoteIme && kbOpen && !imeUp) kbShow(true); }, 350);
+        if (!pc && remoteIme && kbOpen && !imeUp) h.postDelayed(() -> { if (remoteIme && kbOpen && !imeUp && !kbDis && pref.getBoolean("phone_autokb", true)) kbShow(true); }, 350);
     }
 
     /** Ô gõ đổi chữ → so với phần đã gửi: gửi phím Xoá cho phần bị sửa + gõ phần mới (bộ gõ Telex / tự sửa chữ vẫn đúng). */
@@ -1532,6 +1565,7 @@ public class ControlActivity extends Activity {
         final int SC = ToolDrawer.G_SCREEN, AU = ToolDrawer.G_AUDIO, TX = ToolDrawer.G_TEXT, FI = ToolDrawer.G_FILES,
                 WI = ToolDrawer.G_WIN, MA = ToolDrawer.G_MACH, NE = ToolDrawer.G_NET, AT = ToolDrawer.G_AUTO;
         final boolean kf = pref.getBoolean("show_kbfab", true);
+        final boolean ka = pref.getBoolean("phone_autokb", true);
         return pc ? new Object[][]{           // 21/11: máy PC thật — phím Windows thay cho công cụ Android
                 {"pcview", "🖐", Ui.L("Kiểu chạm · xoay", "Touch & rotate"), SC, (Runnable) this::pcView, null},
                 {"swr", "⇅", Ui.L("Dải vuốt: " + (swrOn ? "BẬT" : "TẮT"), "Swipe bar: " + (swrOn ? "ON" : "OFF")), MA, (Runnable) this::toggleSwr, swrOn},
@@ -1570,6 +1604,7 @@ public class ControlActivity extends Activity {
                 {"shot", "📷", Ui.L("Chụp màn", "Screenshot"), SC, (Runnable) this::shot, null},
                 {"kb", "⌨️", Ui.L("Bàn phím", "Keyboard"), TX, (Runnable) this::kbToggleManual, null},
                 {"kbfab", "🔘", Ui.L("Nút ⌨️ nổi", "Floating ⌨️"), TX, (Runnable) this::toggleKbFab, kf},
+                {"kbauto", "⌨️", Ui.L("Chạm ô chữ là hiện bàn phím", "Auto keyboard on text fields"), TX, (Runnable) this::toggleKbAuto, ka},
                 {"paste", "📋", Ui.L("Dán chữ vào máy", "Paste into phone"), TX, (Runnable) this::pasteFromPhone, null},
                 {"copyin", "📄", Ui.L("Copy từ máy", "Copy out"), TX, (Runnable) this::copyFromPhone, null},
                 {"typetx", "📝", Ui.L("Gõ chữ", "Type text"), TX, (Runnable) this::typeText, null},
@@ -1635,7 +1670,7 @@ public class ControlActivity extends Activity {
         if ("device".equals(k) && (real || pc || Api.PLAY)) return false;   // Đổi thông tin máy: chỉ ĐT đám mây ảo (ẩn máy thật / máy PC / bản CH Play)
         if ((!real || pc) && "rootall".equals(k)) return false;         // 05/12 · F: Root toàn máy chỉ có ở máy thật (Magisk)
         if (real && !pc && ("android".equals(k) || "chgsrv".equals(k))) return false;   // 14/12h · 📱 máy thật: chỉ ẩn Đổi Android / máy chủ (bật Dải vuốt + Tab cửa sổ nhỏ như Cloud Phone)
-        if (real && !pc && "kbfab".equals(k)) return false;                              // 14/12l · #168: máy thật giữ bàn phím ảo trên máy, ẩn nút ⌨️ nổi
+        if (real && !pc && ("kbfab".equals(k) || "kbauto".equals(k))) return false;      // 14/12l · #168 + 25/12 · #51: máy thật giữ bàn phím ảo trên máy, ẩn nút ⌨️ nổi & tự bật bàn phím
         if (pc && "winmenu".equals(k)) return false;          // menu tab cửa sổ: chỉ ẩn trên máy PC (cả Cloud Phone và máy thật đều dùng)
         if ("fps".equals(k) && !fpsCan()) return false;                // 12/12l · #130: Tăng FPS chỉ máy cloud của chính khách
         if (!Api.SHOP && "renew".equals(k)) return false;               // bản CH Play: gia hạn trên web
@@ -2619,6 +2654,7 @@ public class ControlActivity extends Activity {
                 if (kbOpen) kbShow(false);
                 resetSink();
                 remoteIme = false;
+                kbDis = false; kbDisN = 0; kbDisAt = 0; imeSq = ""; kbDisHinted = false;
                 id = nid;
                 getIntent().putExtra(pc ? "pc" : "id", nid).putExtra("name", name);
                 swrSync();
@@ -4122,8 +4158,28 @@ public class ControlActivity extends Activity {
         if (real) return;
         if (!imeSrv || id == null || isFinishing()) return;
         if (j.optInt("ime", 0) == 1) {
+            String sq = j.optString("sq", "");
+            boolean fresh = !sq.isEmpty() && !sq.equals(imeSq);
+            if (!sq.isEmpty()) imeSq = sq;
+            int it = j.optInt("it", 1);
+            boolean wasOn = remoteIme;
+            if (!pref.getBoolean("phone_autokb", true)) { remoteIme = true; imeIt = it; return; }
             if (!remoteIme && SystemClock.uptimeMillis() - imeTapAt > 3000) return;
+            if (kbDis) {
+                long now = SystemClock.uptimeMillis();
+                if (kbDisN >= 2 && now - kbDisAt < 180000L) {
+                    remoteIme = true; imeIt = it;
+                    if (!kbDisHinted) {
+                        kbDisHinted = true;
+                        Ui.toast(this, Ui.L("Đã tạm thôi tự bật bàn phím (bạn vừa cụp 2 lần). Cần gõ thì bấm ⌨️.", "Auto keyboard paused (you closed it twice). Tap ⌨️ to type."));
+                    }
+                    return;
+                }
+                if (!fresh && it == kbDisIt && wasOn) { remoteIme = true; imeIt = it; return; }
+                kbDis = false;
+            }
             sinkType(j.optInt("it", 1));
+            imeIt = it;
             kbOff = 0;
             if (!remoteIme || !kbOpen || !imeUp) kbShow(true);
             remoteIme = true;
@@ -4340,6 +4396,14 @@ public class ControlActivity extends Activity {
         }
         Ui.toast(this, on ? Ui.L("Đã bật nút ⌨️ nổi — kéo để dời chỗ", "Floating ⌨️ on — drag to move")
                 : Ui.L("Đã ẩn nút ⌨️ nổi (bật lại trong Công cụ)", "Floating ⌨️ hidden (re-enable in Tools)"));
+    }
+
+    private void toggleKbAuto() {
+        boolean on = !pref.getBoolean("phone_autokb", true);
+        pref.edit().putBoolean("phone_autokb", on).apply();
+        if (!on && kbOpen && !kbManual) kbShow(false);
+        Ui.toast(this, on ? Ui.L("Đã bật tự hiện bàn phím khi chạm ô chữ", "Auto keyboard on text fields enabled")
+                : Ui.L("Đã tắt tự hiện bàn phím (cần gõ thì bấm ⌨️)", "Auto keyboard disabled (tap ⌨️ to type)"));
     }
 
     /** Kéo mọi công cụ nổi trên màn hình để dời chỗ tùy ý khách (nhớ vị trí cho lần sau). */

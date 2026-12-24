@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Gói S1 · Kiểm tĩnh khối 📲 Người thử CH Play (CBPT, SQL v113) trong blueroblox-site/index.html.
+"""Gói S1 · Kiểm tĩnh khối 📲 Người thử CH Play (CBPT, SQL v114) trong blueroblox-site/index.html.
    Chạy:  python .github/app-check/test_play_tester_web.py [thư mục gốc repo]"""
 import os
 import re
@@ -63,7 +63,7 @@ m_guide_box = re.search(r"\$\{rlGuideHtml\(\)\}\s*\n\s*<div class=\"gpubox\" id=
 ck('Khung id="rl-pt-box" nằm ngay sau ${rlGuideHtml()} trong admDraw()', m_guide_box is not None)
 
 print("2. Khối CBPT (CSS + JS) cuối trang")
-MARKER = "/* ===== 25/12 · 📲 NGƯỜI THỬ CH PLAY (SQL v113) — CBPT ===== */"
+MARKER = "/* ===== 25/12 · 📲 NGƯỜI THỬ CH PLAY (SQL v114) — CBPT ===== */"
 ck("Có đúng dòng chú thích mở đầu khối CBPT", MARKER in idx)
 
 m_css = re.search(r'<style id="cbpt-css">(.*?)</style>', idx, re.S)
@@ -77,8 +77,8 @@ m_js = re.search(r"<script>\s*" + re.escape(MARKER) + r"(.*?)</script>\s*</body>
 js_blk = (MARKER + m_js.group(1)) if m_js else ""
 ck("Tách được thẻ <script> khối CBPT nằm ngay trước </body>", bool(js_blk))
 
-ck('Khối CBPT có "use strict" và khai báo window.CBPT = { v: 113, load, admShow }',
-   '"use strict"' in js_blk and re.search(r"window\.CBPT\s*=\s*\{\s*v:\s*113\s*,\s*load\s*,\s*admShow\s*\}", js_blk) is not None)
+ck('Khối CBPT có "use strict" và khai báo window.CBPT = { v: 114, load, admShow }',
+   '"use strict"' in js_blk and re.search(r"window\.CBPT\s*=\s*\{\s*v:\s*114\s*,\s*load\s*,\s*admShow\s*\}", js_blk) is not None)
 
 rpcs = [
     "play_tester_me",
@@ -141,7 +141,29 @@ ck("Không lọt đường dẫn người dùng Windows (C:\\Users\\) hoặc IP 
    re.search(r"[A-Za-z]:\\Users\\", js_blk, re.I) is None
    and re.search(r"\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b", js_blk) is None)
 
-print("6. Kiểm cú pháp JS bằng node --check")
+print("6. Tính năng v114 (#48 duyệt + điều kiện nạp & #49 máy tự thêm Gmail)")
+ck('Có "CBPT = { v: 114" trong khối CBPT', "CBPT = { v: 114" in js_blk)
+ck('Có mã lỗi "PT_LOW_TOPUP"', "PT_LOW_TOPUP" in js_blk)
+ck('Có nút nạp tiền id="cbpt-topup" gọi openTopup(',
+   "cbpt-topup" in js_blk and "openTopup(" in js_blk)
+ck('Gọi RPC "admin_play_tester_approve"', '"admin_play_tester_approve"' in js_blk)
+ck('Hỗ trợ trạng thái "review" (Chờ shop duyệt / Chờ duyệt)',
+   '"review"' in js_blk and "Chờ shop duyệt" in js_blk and "Chờ duyệt" in js_blk)
+ck('Đọc trường min_topup và my_topup',
+   "min_topup" in js_blk and "my_topup" in js_blk)
+ck('Cấu hình admin có "Bắt buộc shop duyệt Gmail" và "Nạp tối thiểu"',
+   "Bắt buộc shop duyệt Gmail" in js_blk and "Nạp tối thiểu" in js_blk)
+ck('Có ô "Máy tự thêm Gmail" cùng handover_after và runner',
+   "Máy tự thêm Gmail" in js_blk and "handover_after" in js_blk and "runner" in js_blk)
+ck('Không chứa tên máy thật "win9" trong khối CBPT',
+   "win9" not in js_blk.lower())
+
+raw_idx = open(IDX_PATH, "rb").read() if os.path.isfile(IDX_PATH) else b""
+bare_lf = raw_idx.count(b"\n") - raw_idx.count(b"\r\n")
+ck(f"blueroblox-site/index.html giữ nguyên CRLF toàn tệp (LF trần = {bare_lf})",
+   bool(raw_idx) and bare_lf == 0, bare_lf)
+
+print("7. Kiểm cú pháp JS bằng node --check")
 node_bin = shutil.which("node")
 if node_bin and js_blk:
     tf = tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=False)
