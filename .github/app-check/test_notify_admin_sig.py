@@ -45,6 +45,7 @@ ck("Có header x-notify-ts", "x-notify-ts" in src)
 ck("Có header x-notify-sig", "x-notify-sig" in src)
 ck('Có createHmac("sha256"', 'createHmac("sha256"' in src)
 ck("Dùng biến môi trường SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_ROLE_KEY" in src)
+ck("Có khoá ký dự phòng từ bảng notify_secret (SQL v116)", "notify_secret" in src and "notifySecret()" in src)
 ck("Có cửa sổ lệch thời gian 300 giây", re.search(r"\b300\b", src) is not None)
 ck("So chữ ký bằng hàm same(", "same(" in src)
 ck("Giữ nguyên nhánh NOTIFY_KEY", "NOTIFY_KEY" in src)
@@ -69,6 +70,7 @@ const crypto = require("crypto");
 const path = require("path");
 
 const apiPath = path.resolve(process.argv[1]);
+const DB_SECRET = "db-notify-secret-0123456789abcdef0123456789abcdef";
 const sent = [];
 
 const mockLib = {
@@ -78,7 +80,7 @@ const mockLib = {
   rateLimitKey: async () => true,
   whoAmI: async () => null,
   clientIp: () => "unknown",
-  sb: async () => [],
+  sb: async p => (String(p).includes("notify_secret") ? [{ secret: DB_SECRET }] : []),
   esc: s => String(s ?? "").replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])),
   same: (a, b) => {
     const x = Buffer.from(String(a ?? "")), y = Buffer.from(String(b ?? ""));
@@ -144,6 +146,36 @@ function sign(ts, text) {
       body: { text: longText },
     }, res);
     results.longValid = { status: out.status, ok: !!(out.body && out.body.ok), sentLen: sent[0] ? sent[0].text.length : 0 };
+  }
+
+  // (a3) Ký bằng mã bí mật trong bảng notify_secret (máy theo dõi chỉ có khoá dịch vụ kiểu mới) -> HTTP 200
+  sent.length = 0;
+  {
+    const text = "Thong bao ky bang ma DB";
+    const ts = String(now);
+    const sigDb = crypto.createHmac("sha256", DB_SECRET).update(ts + "." + text, "utf8").digest("hex");
+    const { res, out } = makeRes();
+    await handler({
+      method: "POST",
+      headers: { "x-notify-ts": ts, "x-notify-sig": sigDb },
+      body: { text },
+    }, res);
+    results.dbValid = { status: out.status, ok: !!(out.body && out.body.ok), sentCount: sent.length };
+  }
+
+  // (a4) Ký bằng khoá lạ (không phải khoá web, không phải mã DB) -> HTTP 401
+  sent.length = 0;
+  {
+    const text = "Thong bao khoa la";
+    const ts = String(now);
+    const sigX = crypto.createHmac("sha256", "khoa-la-khong-dung").update(ts + "." + text, "utf8").digest("hex");
+    const { res, out } = makeRes();
+    await handler({
+      method: "POST",
+      headers: { "x-notify-ts": ts, "x-notify-sig": sigX },
+      body: { text },
+    }, res);
+    results.otherKey = { status: out.status, sentCount: sent.length };
   }
 
   // (b) Sai chữ ký -> HTTP 401
@@ -227,6 +259,12 @@ function sign(ts, text) {
         lv = data["longValid"]
         ck("(a2) Tin > 1500 ký tự ký trên toàn văn → HTTP 200 và gửi 1500 ký tự",
            lv["status"] == 200 and lv["ok"] and lv["sentLen"] == 1500, lv)
+        dv = data["dbValid"]
+        ck("(a3) Ký bằng mã bí mật bảng notify_secret → HTTP 200 và gửi Telegram",
+           dv["status"] == 200 and dv["ok"] and dv["sentCount"] == 1, dv)
+        ok_ = data["otherKey"]
+        ck("(a4) Ký bằng khoá lạ → HTTP 401 và không gửi Telegram",
+           ok_["status"] == 401 and ok_["sentCount"] == 0, ok_)
         bs = data["badSig"]
         ck("(b) Sai chữ ký → HTTP 401 và không gửi Telegram",
            bs["status"] == 401 and bs["sentCount"] == 0, bs)

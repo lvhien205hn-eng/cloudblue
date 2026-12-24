@@ -5,6 +5,8 @@
 //   2. Khách đã đăng nhập (đơn mới, nhận máy tặng, đăng ký CTV) → ghi rõ tên khách, lọc chữ, tối đa 6 tin / 10 phút.
 //   3. Máy chủ của shop (cloudphoned / play_track) → header x-notify-key đúng NOTIFY_KEY,
 //      hoặc chữ ký HMAC-SHA256 (x-notify-ts + x-notify-sig), hoặc IP công khai trong bảng cloud_nodes.
+//      Khoá ký: SUPABASE_SERVICE_ROLE_KEY hoặc mã bí mật trong bảng notify_secret (SQL v116 — máy theo dõi chỉ có
+//      khoá dịch vụ kiểu mới nên dùng mã này; chỉ khoá dịch vụ đọc được bảng).
 const crypto = require("crypto");
 const { body, tgTo, rateLimit, rateLimitKey, whoAmI, clientIp, sb, esc, same } = require("./_lib");
 
@@ -18,6 +20,18 @@ async function serverIps() {
   ipCache = { t: Date.now(), set };
   return set;
 }
+// SQL v116: mã bí mật ký tin báo (bảng notify_secret, 1 dòng). Nhớ 10 phút; lỗi đọc thì dùng bản đã nhớ.
+let nsCache = { t: 0, v: "" };
+async function notifySecret() {
+  if (nsCache.v && Date.now() - nsCache.t < 600000) return nsCache.v;
+  try {
+    const rows = await sb("/rest/v1/notify_secret?id=eq.1&select=secret");
+    const v = String((rows && rows[0] && rows[0].secret) || "");
+    nsCache = { t: Date.now(), v };
+    return v;
+  } catch (e) { return nsCache.v; }
+}
+const hmacHex = (k, ts, text) => crypto.createHmac("sha256", k).update(ts + "." + text, "utf8").digest("hex");
 
 // Chữ của khách: bỏ hết thẻ HTML, chỉ giữ <b> <i> <code> trơn (không thuộc tính).
 const safeHtml = s => esc(s).replace(/&lt;(\/?)(b|i|code)&gt;/g, "<$1$2>");
@@ -58,9 +72,15 @@ module.exports = async (req, res) => {
       const sk = process.env.SUPABASE_SERVICE_ROLE_KEY;
       const ts = String(h["x-notify-ts"] ?? "").trim();
       const sig = String(h["x-notify-sig"] ?? "").trim();
-      if (sk && /^\d+$/.test(ts) && sig && Math.abs(Math.floor(Date.now() / 1000) - Number(ts)) <= 300) {
-        const expected = crypto.createHmac("sha256", sk).update(ts + "." + origText, "utf8").digest("hex");
-        if (same(sig, expected)) server = true;
+      if (/^\d+$/.test(ts) && /^[0-9a-f]{64}$/.test(sig) && Math.abs(Math.floor(Date.now() / 1000) - Number(ts)) <= 300) {
+        if (sk) {
+          const expected = crypto.createHmac("sha256", sk).update(ts + "." + origText, "utf8").digest("hex");
+          if (same(sig, expected)) server = true;
+        }
+        if (!server) {
+          const ns = await notifySecret();
+          if (ns && ns.length >= 32 && same(sig, hmacHex(ns, ts, origText))) server = true;
+        }
       }
     }
     if (!server) { try { server = (await serverIps()).has(normIp(clientIp(req))); } catch (e) { server = false; } }
