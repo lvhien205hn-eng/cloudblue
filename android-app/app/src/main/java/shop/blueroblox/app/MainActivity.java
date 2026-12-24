@@ -314,15 +314,6 @@ public class MainActivity extends Activity {
         Updater.check(this, false);
         NoelIcon.load();                            // 07/12 · 🎄 logo app theo công tắc Noel trên web
         PlayPay.resume(this, this::credited);       // ▶️ bản CH Play: đã trả tiền Google Play mà chưa cộng (mất mạng / tắt app) → gửi lại
-        if (Api.PLAY && Api.loggedIn() && System.currentTimeMillis() - PlayTrial.at > 60_000L) {
-            final boolean was = PlayTrial.live();
-            PlayTrial.load(() -> {
-                if (destroyed || !loaded || was == PlayTrial.live()) return;
-                if (tab == 1) renderRent();
-                else if (tab == 0) { phonesSig = null; renderPhones(); }
-                else if (tab == T_HOME) { homeSig = null; renderHome(); }
-            });
-        }
         h.removeCallbacks(vis);
         h.postDelayed(vis, 400);                    // quay lại màn này → bật lại hình các ô đang hiện
         h.removeCallbacks(homeTk);
@@ -829,7 +820,6 @@ public class MainActivity extends Activity {
         PcVps.sharedSection(this, body);                 // 27/11 · ⚡ VPS NVMe của bạn (Ẩn / Hiện) — ngay dưới VPS GPU
 
         if (phones.length() == 0) {
-            if (PlayTrial.live()) body.addView(PlayTrial.card(this), Ui.fill());
             LinearLayout e = Ui.card(this);
             e.setGravity(Gravity.CENTER_HORIZONTAL);
             TextView ic = Ui.text(this, "📱", 44, Ui.FG, false);
@@ -945,9 +935,9 @@ public class MainActivity extends Activity {
     String phonesSig() {
         StringBuilder b = new StringBuilder(256);
         b.append(status.optBoolean("maint", false)).append('|').append(status.optString("maint_msg", "")).append('|')
-                .append(isAdmin()).append('|').append(maintBlocks()).append('|').append(PlayTrial.live());
+                .append(isAdmin()).append('|').append(maintBlocks());
         String[] keys = {"id", "name", "status", "ram", "cpu", "pending_ram", "pending_cpu", "res", "fps", "expires_at", "lock_reason", "shared", "share_expires", "owner_name", "share_id",
-                "android", "switch_to", "replaces", "error", "play_trial"};
+                "android", "switch_to", "replaces", "error"};
         for (int i = 0; i < phones.length(); i++) {
             JSONObject p = phones.optJSONObject(i);
             if (p == null) continue;
@@ -1358,7 +1348,6 @@ public class MainActivity extends Activity {
         else { label = Ui.L("Lỗi", "Error"); col = Ui.BAD; }
         r1.addView(Ui.pill(this, label, col), Ui.wrap());
         c.addView(r1, Ui.fill());
-        if (p.optBoolean("play_trial", false)) c.addView(Ui.pill(this, "🎁 " + Ui.L("Dùng thử", "Trial"), Ui.SKY), Ui.wrap());
 
         String av = p.optString("android", "").trim();
         final boolean real = RealPhone.isReal(p);           // 28/11 · SQL v70: 📱 máy THẬT (BlueReal)
@@ -2054,13 +2043,6 @@ public class MainActivity extends Activity {
         body.addView(Ui.muted(this, Ui.L("3 bước: chọn hệ điều hành → chọn gói → số ngày. Máy mới tinh, có Play Store.",
                 "3 steps: Android version → plan → days. Fresh device with Play Store.")), Ui.fill());
         promo(body, false);                         // 🎡 vòng quay may mắn — dải gọn, bấm là mở · khách ẩn / hiện được (16/11)
-        if (PlayTrial.live()) body.addView(PlayTrial.card(this), Ui.fill());
-        if (Api.PLAY && System.currentTimeMillis() - PlayTrial.at > 60_000L) {
-            final boolean was = PlayTrial.live();
-            PlayTrial.load(() -> {
-                if (!destroyed && loaded && tab == 1 && was != PlayTrial.live()) renderRent();
-            });
-        }
         if (Api.SHOP) {                             // 28/11 · SQL v70: 📱 BlueReal — thuê điện thoại THẬT (admin mở bán ≥ 1 mẫu máy)
             if (RealPhone.on() && !vtx) body.addView(RealPhone.card(this), Ui.fill());   // VTX2 · #109: Cloud thật có mục riêng trong Thuê máy
             if (System.currentTimeMillis() - RealPhone.at > 60_000L) RealPhone.load(this::realChanged);
@@ -2964,7 +2946,7 @@ public class MainActivity extends Activity {
         out.setOnClickListener(v -> Ui.confirm(this, Ui.L("Đăng xuất?", "Log out?"), Ui.L("Máy của bạn vẫn chạy bình thường.", "Your phones keep running."),
                 Ui.L("Đăng xuất", "Log out"), () -> {
                     final String tok = Api.accessNow(); new Thread(() -> Api.logoutServer(tok)).start();   // 13/12a · #131
-                    StreamPool.closeAll(); ExpiryAlarm.cancelAll(this); PlayTrial.st = null; PlayTrial.at = 0; Api.logout(); toLogin();
+                    StreamPool.closeAll(); ExpiryAlarm.cancelAll(this); Api.logout(); toLogin();
                 }));
         body.addView(out, Ui.fill());
         Button upd = Ui.button(this, "🔄 " + Ui.L("Kiểm tra cập nhật", "Check for updates"), Ui.GHOST);
@@ -3247,7 +3229,7 @@ public class MainActivity extends Activity {
                 int r = Api.sessionOk();
                 if (r == 0) h.post(() -> {
                     if (!isFinishing() && !destroyed && !isAdmin()) {
-                        StreamPool.closeAll(); ExpiryAlarm.cancelAll(this); PlayTrial.st = null; PlayTrial.at = 0; Api.logout();
+                        StreamPool.closeAll(); ExpiryAlarm.cancelAll(this); Api.logout();
                         Ui.toast(this, Ui.L("Tài khoản vừa đổi mật khẩu hoặc đã đăng xuất khỏi mọi thiết bị — hãy đăng nhập lại.",
                                 "This account's password was changed or it was signed out of all devices — please log in again."));
                         toLogin();
@@ -3673,7 +3655,7 @@ public class MainActivity extends Activity {
     }
 
     private String homeSigNow() {
-        return phonesSig() + "\n#" + Home.sig(Home.machines(this)) + "#" + isCtv() + prof.optInt("ctv_discount") + "#" + Offers.on() + "#" + PlayTrial.live();
+        return phonesSig() + "\n#" + Home.sig(Home.machines(this)) + "#" + isCtv() + prof.optInt("ctv_discount") + "#" + Offers.on();
     }
 
     /** Danh sách VPS GPU / VPS ảo hoá (chồng thẻ + nhắc hạn) + bảng giá 4 sản phẩm — tải nền, tối đa 1 lần / 15 giây. */
@@ -3750,10 +3732,7 @@ public class MainActivity extends Activity {
         body.addView(head, Ui.fill());
         if (ctlCount() >= 2) body.addView(multiRow(), Ui.fill());       // 🎮 điều khiển nhiều máy cùng lúc
         homeStack = null;
-        if (homeAll.isEmpty()) {
-            if (PlayTrial.live()) body.addView(PlayTrial.card(this), Ui.fill());
-            body.addView(emptyCard(), Ui.fill());
-        }
+        if (homeAll.isEmpty()) body.addView(emptyCard(), Ui.fill());
         else {
             body.addView(filterRow(), Ui.fill());
             if (homeAll.size() > 6) body.addView(searchBox(), Ui.fill());
@@ -4038,8 +4017,6 @@ public class MainActivity extends Activity {
             l.addView(sb);
         }
         if (m.shared) l.addView(Ui.text(this, "👥 " + Ui.L("Được chia sẻ cho bạn", "Shared with you"), 11.5f, Ui.SKY, false));
-        if ((m.prod == 0 || m.prod == 3) && m.o != null && m.o.optBoolean("play_trial", false))
-            l.addView(Ui.pill(this, "🎁 " + Ui.L("Dùng thử", "Trial"), Ui.SKY), Ui.wrap());
         r.addView(l, Ui.weight(1));
         LinearLayout rt = Ui.col(this, 2);
         rt.setGravity(Gravity.END);

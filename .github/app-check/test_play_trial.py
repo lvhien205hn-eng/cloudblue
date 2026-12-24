@@ -1,20 +1,55 @@
 # -*- coding: utf-8 -*-
-"""24/12 · Gói Q (#41) — Quà người thử nghiệm CH Play (SQL v110 · Android · Web admin).
-   Kiểm tĩnh toàn bộ thành phần: SQL v110, tệp kiểm thử SQL v110, Api.java, PlayTrial.java,
-   MainActivity.java, blueroblox-site/index.html và không rò rỉ dữ liệu nhạy cảm.
+"""24/12 · Gói Q2 (#42) — Quà người thử nghiệm CH Play (tách riêng src/play + build riêng .aab).
+   Kiểm tĩnh phần Android (src/main, src/web, src/play), play_scope.py và workflow android-app.yml / app-check.yml.
    Chạy:  python .github/app-check/test_play_trial.py [thư mục gốc repo]"""
-import os, re, sys
-try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception: pass
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-JD = os.path.join(ROOT, "android-app", "app", "src", "main", "java", "shop", "blueroblox", "app")
-SB = os.path.join(ROOT, "blueroblox-site", "supabase")
+MAIN_DIR = os.path.join(ROOT, "android-app", "app", "src", "main")
+WEB_DIR = os.path.join(ROOT, "android-app", "app", "src", "web")
+PLAY_DIR = os.path.join(ROOT, "android-app", "app", "src", "play")
+PKG_REL = os.path.join("java", "shop", "blueroblox", "app")
+
+MAIN_PT = os.path.join(MAIN_DIR, PKG_REL, "PlayTrial.java")
+WEB_PT = os.path.join(WEB_DIR, PKG_REL, "PlayTrial.java")
+PLAY_PT = os.path.join(PLAY_DIR, PKG_REL, "PlayTrial.java")
+PLAY_PAY = os.path.join(PLAY_DIR, PKG_REL, "PlayPay.java")
+SCOPE_PY = os.path.join(ROOT, ".github", "app-check", "play_scope.py")
+WF_AND = os.path.join(ROOT, ".github", "workflows", "android-app.yml")
+WF_CHK = os.path.join(ROOT, ".github", "workflows", "app-check.yml")
+
 
 def rd(path):
     if not os.path.exists(path):
         return ""
-    return open(path, encoding="utf-8").read().replace("\r\n", "\n")
+    return open(path, encoding="utf-8", errors="replace").read().replace("\r\n", "\n")
+
+
+def scan_dir(base, needles):
+    hits = []
+    if not os.path.isdir(base):
+        return hits
+    for dp, _, fns in os.walk(base):
+        for fn in fns:
+            p = os.path.join(dp, fn)
+            if not fn.endswith((".java", ".kt", ".xml", ".gradle", ".pro", ".json", ".txt")):
+                continue
+            txt = rd(p)
+            rel = os.path.relpath(p, ROOT).replace("\\", "/")
+            for n in needles:
+                if n in txt:
+                    hits.append((rel, n))
+    return hits
+
 
 def fn_body(src, sig):
     i = src.find(sig)
@@ -33,23 +68,24 @@ def fn_body(src, sig):
                 return src[j:k + 1]
     return ""
 
-SQL_P = os.path.join(SB, "cloudblue-v110-dung-thu-ch-play.sql")
-SQL_T_P = os.path.join(SB, "cloudblue-v110-kiem-thu.sql")
-PT_P = os.path.join(JD, "PlayTrial.java")
-API_P = os.path.join(JD, "Api.java")
-MA_P = os.path.join(JD, "MainActivity.java")
-IDX_P = os.path.join(ROOT, "blueroblox-site", "index.html")
-WF_P = os.path.join(ROOT, ".github", "workflows", "app-check.yml")
 
-SQL = rd(SQL_P)
-SQL_T = rd(SQL_T_P)
-PT = rd(PT_P)
-API = rd(API_P)
-MA = rd(MA_P)
-IDX = rd(IDX_P)
-WF = rd(WF_P)
+def split_steps(yml_text):
+    """Tách danh sách các khối step trong jobs.build.steps của android-app.yml."""
+    m = re.search(r"(?m)^    steps:\s*$", yml_text)
+    if not m:
+        return []
+    body = yml_text[m.end():]
+    starts = [x.start() for x in re.finditer(r"(?m)^      - ", body)]
+    blocks = []
+    for idx, pos in enumerate(starts):
+        end = starts[idx + 1] if idx + 1 < len(starts) else len(body)
+        blocks.append(body[pos:end])
+    return blocks
+
 
 OK = [0, 0]
+
+
 def ck(name, cond, detail=""):
     OK[1] += 1
     if cond:
@@ -59,166 +95,173 @@ def ck(name, cond, detail=""):
         print("  ✗", name, "→", str(detail)[:320])
 
 
-print("1. SQL v110 — cloudblue-v110-dung-thu-ch-play.sql")
-ck("Tệp SQL v110 tồn tại, bọc begin; ... commit; và có notify pgrst, 'reload schema';",
-   bool(SQL) and re.search(r"(?m)^begin;\s*$", SQL) is not None
-   and re.search(r"(?m)^commit;\s*$", SQL) is not None
-   and "notify pgrst, 'reload schema';" in SQL)
+PT = rd(PLAY_PT)
+PP = rd(PLAY_PAY)
+Y_AND = rd(WF_AND)
+Y_CHK = rd(WF_CHK)
 
-ck("Thêm cột cloud_phones.play_trial boolean not null default false",
-   "alter table public.cloud_phones add column if not exists play_trial boolean not null default false;" in SQL)
+print("1. Tách riêng mã nguồn (src/main & src/web sạch, chỉ có ở src/play)")
+ck("KHÔNG có src/main/java/shop/blueroblox/app/PlayTrial.java", not os.path.exists(MAIN_PT))
+ck("KHÔNG có src/web/java/shop/blueroblox/app/PlayTrial.java", not os.path.exists(WEB_PT))
+ck("CÓ src/play/java/shop/blueroblox/app/PlayTrial.java", os.path.exists(PLAY_PT))
 
-ck("Tạo bảng play_trials bật RLS, không tạo policy, thu hồi quyền bảng và sequence",
-   "create table if not exists public.play_trials" in SQL
-   and "alter table public.play_trials enable row level security;" in SQL
-   and re.search(r"(?i)create\s+policy", SQL) is None
-   and "revoke all on table public.play_trials from public, anon, authenticated;" in SQL
-   and "revoke all on sequence public.play_trials_id_seq from public, anon, authenticated;" in SQL)
+main_pt_hits = scan_dir(MAIN_DIR, ("PlayTrial",))
+ck("Không tệp nào dưới src/main/ chứa PlayTrial", not main_pt_hits, main_pt_hits)
 
-ck("Đủ 5 hàm security definer (_play_trial_cfg, _play_trial_hdr, play_trial_status, cloudphone_play_trial, admin_play_trial_list)",
-   all(f"create or replace function public.{fn}(" in SQL for fn in (
-       "_play_trial_cfg", "_play_trial_hdr", "play_trial_status", "cloudphone_play_trial", "admin_play_trial_list"
-   )) and SQL.lower().count("security definer") >= 5)
+main_tok_hits = scan_dir(MAIN_DIR, ("x-cb-pkg", "play_trial", "TRIAL_"))
+ck("Không tệp nào dưới src/main/ chứa x-cb-pkg / play_trial / TRIAL_", not main_tok_hits, main_tok_hits)
 
-ck("cloudphone_play_trial gọi _app_gate() và pg_advisory_xact_lock(hashtext('cb_play_trial'))",
-   "perform _app_gate();" in SQL and "pg_advisory_xact_lock(hashtext('cb_play_trial'))" in SQL)
+web_hits = scan_dir(WEB_DIR, ("PlayTrial", "x-cb-pkg", "play_trial", "TRIAL_"))
+ck("Không tệp nào dưới src/web/ chứa PlayTrial / x-cb-pkg / play_trial / TRIAL_", not web_hits, web_hits)
 
-TRIAL_CODES = ("TRIAL_OFF", "TRIAL_PLAY_ONLY", "TRIAL_NO_DEVICE", "TRIAL_USED", "TRIAL_DEVICE_USED", "TRIAL_FULL", "TRIAL_TOPUP")
-miss_codes = [c for c in TRIAL_CODES if f"'{c}'" not in SQL]
-ck("Có đủ 7 mã lỗi TRIAL_* trong SQL v110", not miss_codes, miss_codes)
-
-ck("Đặt cấu hình mặc định play_trial khi chưa có và luôn đặt play_trial_v = 110",
-   '"play_trial_v": 110' in SQL and '"max_total": 25' in SQL and '"ram": 5' in SQL and '"cpu": 8' in SQL and '"days": 14' in SQL)
-
-grant_lines = re.findall(r"(?im)^\s*grant\s+[^\n;]+", SQL)
-ck("Cấp quyền execute cho authenticated cho 3 RPC và KHÔNG có câu grant nào 'to anon'",
-   len(grant_lines) >= 3
-   and all("to authenticated" in g.lower() for g in grant_lines)
-   and all("to anon" not in g.lower() for g in grant_lines)
-   and "revoke all on function public.cloudphone_play_trial(text) from anon;" in SQL
-   and "revoke all on function public.play_trial_status() from anon;" in SQL
-   and "revoke all on function public.admin_play_trial_list() from anon;" in SQL, grant_lines)
-
-ck("KHÔNG trừ số dư profiles (không có update profiles set balance)",
-   re.search(r"(?i)update\s+(?:public\.)?profiles\s+set\s+[^\n;]*balance", SQL) is None)
-
-ck("Tạo dòng cloud_phones với is_free = false, paid = 0, play_trial = true và ghi play_trials",
-   "insert into cloud_phones(" in SQL
-   and "play_trial)" in SQL
-   and ", 'pending', 0, 0, v_android, false, null, false, true)" in SQL
-   and "insert into play_trials(user_id, dev, phone_id)" in SQL)
-
-ck("admin_play_trial_list kiểm is_admin() (FORBIDDEN), cắt dev 6 ký tự cuối và limit 200",
-   "raise exception 'FORBIDDEN';" in SQL and "right(x.dev, 6)" in SQL and "limit 200" in SQL)
+ck("PlayTrial.java khai báo đúng package shop.blueroblox.app và final class PlayTrial",
+   "package shop.blueroblox.app;" in PT and "final class PlayTrial" in PT)
 
 
-print("2. Tệp kiểm thử SQL v110 — cloudblue-v110-kiem-thu.sql")
-ck("Tệp kiểm thử v110 tồn tại, bọc begin; ... rollback; và có $test_v110$",
-   bool(SQL_T) and re.search(r"(?m)^begin;\s*$", SQL_T) is not None
-   and re.search(r"(?m)^rollback;\s*$", SQL_T) is not None
-   and "$test_v110$" in SQL_T)
+print("2. Android src/play — PlayTrial.java")
+ck("PlayTrial.java có header x-cb-pkg và gói vn.cloudblue.app",
+   '"x-cb-pkg"' in PT and '"vn.cloudblue.app"' in PT)
 
-ck("Tệp kiểm thử v110 kiểm RLS, prosecdef, anon, play_trial_v = 110, đủ kịch bản (a)-(h) và reset role",
-   all(k in SQL_T for k in (
-       "relrowsecurity", "prosecdef", "has_function_privilege('anon'", "play_trial_v",
-       "TRIAL_PLAY_ONLY", "TRIAL_NO_DEVICE", "TRIAL_USED", "TRIAL_DEVICE_USED",
-       "TRIAL_FULL", "TRIAL_OFF", "play_trial_status()", "reset role;"
-   )))
+ck("PlayTrial.java gọi 2 RPC play_trial_status và cloudphone_play_trial",
+   '"play_trial_status"' in PT and '"cloudphone_play_trial"' in PT)
 
+ck("PlayTrial.java dùng Api.PLAY, Api.http(, Api.token(), Api.friendly(, Api.mustUpdate()",
+   all(k in PT for k in ("Api.PLAY", "Api.http(", "Api.token()", "Api.friendly(", "Api.mustUpdate()")))
 
-print("3. Android — Api.java")
-http_fn = fn_body(API, "public static Res http(")
-ck("Api.http gửi header x-cb-pkg = vn.cloudblue.app CHỈ khi PLAY và url.startsWith(SB)",
-   re.search(r'if\s*\(\s*PLAY\s*&&\s*url\.startsWith\(SB\)\s*\)\s*c\.setRequestProperty\(\s*"x-cb-pkg"\s*,\s*"vn\.cloudblue\.app"\s*\)', http_fn) is not None,
-   http_fn)
+ck("PlayTrial.java có later_, isFinishing, chống bấm 2 lần, Ui.sheet(, Ui.card(",
+   all(k in PT for k in ("later_", "isFinishing", "busy[0]", "Ui.sheet(", "Ui.card(")))
 
-ERR_KEYS = (
-    "TRIAL_DEVICE_USED", "TRIAL_USED", "TRIAL_FULL", "TRIAL_OFF",
-    "TRIAL_PLAY_ONLY", "TRIAL_NO_DEVICE", "TRIAL_TOPUP", "cloudphone_play_trial",
+ck("PlayTrial.java KHÔNG gọi Api.rpc(", "Api.rpc(" not in PT)
+ck("PlayTrial.java KHÔNG chứa chuỗi refresh", "refresh" not in PT.lower())
+
+why_fn = fn_body(PT, "private static String why(")
+TRIAL_CODES = (
+    "TRIAL_DEVICE_USED",
+    "TRIAL_USED",
+    "TRIAL_FULL",
+    "TRIAL_OFF",
+    "TRIAL_PLAY_ONLY",
+    "TRIAL_NO_DEVICE",
+    "TRIAL_TOPUP",
 )
-friendly_fn = fn_body(API, "public static String friendly(")
-bad_errs = []
-for k in ERR_KEYS:
-    m = re.search(r'\{\s*"' + re.escape(k) + r'"\s*,\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\}', friendly_fn)
-    if not m or not m.group(1).strip() or not m.group(2).strip():
-        bad_errs.append(k)
-ck("Bảng lỗi Api.java có đủ 8 mục mới cả tiếng Việt và tiếng Anh", not bad_errs, bad_errs)
+for code in TRIAL_CODES:
+    m = re.search(
+        r'\{\s*"' + re.escape(code) + r'"\s*,\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\}',
+        why_fn,
+        re.S,
+    )
+    has_vi = bool(m and any(ord(ch) > 127 for ch in m.group(1)))
+    has_en = bool(m and m.group(2).strip() and m.group(1).strip() != m.group(2).strip())
+    ck(f"PlayTrial.why có đủ Việt + Anh cho mã {code}", bool(m and has_vi and has_en), m.groups() if m else "missing")
 
-pos_trial = min((friendly_fn.find('{"' + k + '"') for k in ERR_KEYS if friendly_fn.find('{"' + k + '"') >= 0), default=-1)
-pos_too = friendly_fn.find('{"TOO_MANY"')
-pos_lock = friendly_fn.find('{"LOCKED"')
-ck("Các mục lỗi TRIAL_* đặt TRƯỚC các mã chung (TOO_MANY / LOCKED)",
-   0 <= pos_trial < pos_too and pos_trial < pos_lock, (pos_trial, pos_too, pos_lock))
-
-
-print("4. Android — PlayTrial.java")
-ck("PlayTrial.java tồn tại (final class) có play_trial_status, cloudphone_play_trial và Api.PLAY",
-   "final class PlayTrial" in PT and '"play_trial_status"' in PT and '"cloudphone_play_trial"' in PT and "Api.PLAY" in PT)
-
-ck("PlayTrial.java dùng Ui.card, Ui.sheet, Ui.L song ngữ, chống bấm 2 lần, tải lại MainActivity",
-   all(k in PT for k in ("Ui.card(", "Ui.sheet(", "Ui.L(", "busy[0]", "st = null;", "at = 0;", "a.show(0);", "a.refresh();")))
-
-ck("PlayTrial.java ẩn thẻ khi chưa có hàm trên máy chủ (Could not find the function)",
-   "Could not find the function" in PT and "st = null;" in PT)
+ck("PlayTrial xử lý thiếu hàm máy chủ (Could not find the function) và chuyển tab MainActivity.T_HOME",
+   "Could not find the function" in why_fn and "MainActivity.T_HOME" in PT)
 
 
-print("5. Android — MainActivity.java")
-rent_fn = fn_body(MA, "void renderRent()")
-ck("MainActivity.renderRent gọi PlayTrial.card và nạp lại PlayTrial.load khi cũ > 60 giây",
-   "PlayTrial.live()" in rent_fn and "PlayTrial.card(this)" in rent_fn and "PlayTrial.load(" in rent_fn)
+print("3. Android src/play — PlayPay.java")
+pp_resume = fn_body(PP, "static void resume(")
+pos_pt_res = pp_resume.find("PlayTrial.resume(a, credited);")
+pos_login = pp_resume.find("if (!Api.loggedIn()) return;")
+ck("PlayPay.resume gọi PlayTrial.resume(a, credited);", pos_pt_res >= 0, pp_resume)
+ck("PlayTrial.resume(a, credited); đứng TRƯỚC if (!Api.loggedIn()) return;",
+   0 <= pos_pt_res < pos_login, (pos_pt_res, pos_login))
 
-pos_promo = rent_fn.find("promo(body, false);")
-pos_pt = rent_fn.find("PlayTrial.card(this)")
-pos_shop = rent_fn.find("if (Api.SHOP)")
-ck("PlayTrial.card trong renderRent nằm SAU promo(body, false) và TRƯỚC if (Api.SHOP)",
-   0 <= pos_promo < pos_pt < pos_shop, (pos_promo, pos_pt, pos_shop))
-
-phones_fn = fn_body(MA, "void renderPhones()")
-home_fn = fn_body(MA, "void renderHome()")
-ck("Màn trống Máy của tôi (renderPhones) và Trang chủ (renderHome) chèn PlayTrial.card khi PlayTrial.live()",
-   "PlayTrial.card(this)" in phones_fn and "PlayTrial.card(this)" in home_fn)
-
-resume_fn = fn_body(MA, "protected void onResume()")
-ck("onResume (bản CH Play) gọi PlayTrial.load khi PlayTrial.at cũ > 60 giây",
-   "Api.PLAY" in resume_fn and "PlayTrial.at" in resume_fn and "PlayTrial.load(" in resume_fn)
-
-pcard_fn = fn_body(MA, "private View phoneCard(")
-ck("Thẻ máy hiển thị viên nhỏ 🎁 Dùng thử / Trial khi play_trial = true",
-   'optBoolean("play_trial", false)' in pcard_fn and '"Dùng thử"' in pcard_fn and '"Trial"' in pcard_fn)
-
-ck("Đăng xuất xoá trạng thái PlayTrial (st = null; at = 0)",
-   "PlayTrial.st = null; PlayTrial.at = 0;" in MA and "PlayTrial.st = null; PlayTrial.at = 0;" in API)
+pp_sheet = fn_body(PP, "private void showSheet(")
+ck("PlayPay.showSheet chèn PlayTrial.card( khi PlayTrial.live()",
+   "PlayTrial.live()" in pp_sheet and "PlayTrial.card(" in pp_sheet, pp_sheet[:300])
 
 
-print("6. Web admin — blueroblox-site/index.html")
-pane = re.search(r'<div class="subpane" data-sub="test" hidden>(.*?)<div class="subpane" data-sub="tools" hidden>', IDX, re.S)
-pane_s = pane.group(1) if pane else ""
-PTR_IDS = ("ptr-box", "ptr-state", "ptr-on", "ptr-days", "ptr-ram", "ptr-cpu", "ptr-android",
-           "ptr-max", "ptr-topup", "ptr-note", "ptr-note-en", "ptr-save", "ptr-reload", "ptr-tb")
-miss_ids = [i for i in PTR_IDS if f'id="{i}"' not in pane_s]
-dup_ids = [i for i in PTR_IDS if IDX.count(f'id="{i}"') != 1]
-ck("Khối #ptr-box nằm trong subpane data-sub='test' với đủ 14 id duy nhất",
-   not miss_ids and not dup_ids and pane_s.find('id="cpk-box"') < pane_s.find('id="ptr-box"'), (miss_ids, dup_ids))
+print("4. Phạm vi build CH Play — .github/app-check/play_scope.py")
+scope_mod = None
+if os.path.exists(SCOPE_PY):
+    spec = importlib.util.spec_from_file_location("play_scope", SCOPE_PY)
+    scope_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(scope_mod)
 
-ck("index.html có admin_play_trial_list, play_trial_v, saveSettings({ play_trial và dùng esc()",
-   "admin_play_trial_list" in IDX and "play_trial_v" in IDX
-   and "saveSettings({ play_trial" in IDX
-   and "esc(r.username" in IDX and "esc(r.phone_name" in IDX)
+ck("Nạp play_scope.py qua importlib và có hàm play_only",
+   scope_mod is not None and callable(getattr(scope_mod, "play_only", None)))
 
-ck("SUB_HOOK['cloud:test'] bọc giữ hàm cũ + gọi ptrFill() và VIA_DO có cloudphone_play_trial",
-   re.search(r'SUB_HOOK\["cloud:test"\]\s*=\s*\(f\s*=>\s*\(\)\s*=>\s*\{[^\n]*f\s*&&\s*f\(\)[^\n]*ptrFill\(\)', IDX) is not None
-   and 'cloudphone_play_trial: "Nhận máy dùng thử CH Play"' in IDX)
+play_only = getattr(scope_mod, "play_only", lambda _x: None)
+SCOPE_CASES = [
+    ("chỉ tệp trong src/play/", ["android-app/app/src/play/java/shop/blueroblox/app/PlayTrial.java"], True),
+    ("src/play/ + android-app.yml", ["android-app/app/src/play/java/shop/blueroblox/app/PlayTrial.java", ".github/workflows/android-app.yml"], True),
+    ("chỉ .github/workflows/android-app.yml", [".github/workflows/android-app.yml"], True),
+    ("src/play/ + blueroblox-site/chplay.html", ["android-app/app/src/play/java/shop/blueroblox/app/PlayTrial.java", "blueroblox-site/chplay.html"], True),
+    ("src/play/ + src/main/Api.java", ["android-app/app/src/play/java/shop/blueroblox/app/PlayTrial.java", "android-app/app/src/main/java/shop/blueroblox/app/Api.java"], False),
+    ("android-app/app/build.gradle", ["android-app/app/build.gradle"], False),
+    ("src/web/Updater.java", ["android-app/app/src/web/java/shop/blueroblox/app/Updater.java"], False),
+    ("danh sách rỗng []", [], False),
+    ("chỉ blueroblox-site/index.html", ["blueroblox-site/index.html"], False),
+]
+for label, files, want in SCOPE_CASES:
+    got = play_only(files)
+    ck(f"play_only({label}) == {want}", got is want, f"got={got!r}")
+
+cli_ok = False
+cli_detail = ""
+if os.path.exists(SCOPE_PY):
+    r1 = subprocess.run([sys.executable, SCOPE_PY], input="android-app/app/src/play/java/shop/blueroblox/app/PlayTrial.java\n", text=True, capture_output=True)
+    r0 = subprocess.run([sys.executable, SCOPE_PY], input="android-app/app/build.gradle\n", text=True, capture_output=True)
+    cli_ok = (r1.returncode == 0 and r1.stdout.strip() == "1" and r0.returncode == 0 and r0.stdout.strip() == "0")
+    cli_detail = (r1.returncode, r1.stdout.strip(), r0.returncode, r0.stdout.strip())
+ck("Chạy trực tiếp play_scope.py qua stdin in 1 / 0 và mã thoát luôn 0", cli_ok, cli_detail)
 
 
-print("7. Workflow & bảo mật kho công khai")
-ck("app-check.yml chạy test_play_trial.py ngay sau test_android_pass.py",
-   re.search(r'test_android_pass\.py\s+\.\.\s*\n\s*if \(\$LASTEXITCODE -ne 0\) \{ exit 1 \}\s*\n\s*python \.\.\\\.github\\app-check\\test_play_trial\.py \.\.\s*\n\s*if \(\$LASTEXITCODE -ne 0\) \{ exit 1 \}', WF) is not None)
+print("5. Workflow — android-app.yml & app-check.yml")
+ck("android-app.yml có workflow_dispatch.inputs.target với lựa chọn all và play",
+   re.search(r"workflow_dispatch:\s*\n\s+inputs:\s*\n\s+target:", Y_AND) is not None
+   and re.search(r"(?m)^\s+-\s+all\s*$", Y_AND) is not None
+   and re.search(r"(?m)^\s+-\s+play\s*$", Y_AND) is not None)
 
-# Không chứa chuỗi giống email hoặc IPv4 trong các tệp mới
+steps = split_steps(Y_AND)
+scope_steps = [b for b in steps if "id: scope" in b]
+ck("android-app.yml có bước id: scope gọi play_scope.py và ghi PLAY_ONLY",
+   len(scope_steps) == 1 and "play_scope.py" in scope_steps[0] and "PLAY_ONLY=" in scope_steps[0])
+
+WEB_MARKERS = (
+    "name: Build APK (web)",
+    "name: Bộ UDP bản web (06/12f)",
+    "name: Rotate signing key (old -> new)",
+    "name: Copy APK to website",
+    "name: Key rotation result",
+    "name: blueroblox-cloud-apk",
+    "name: Save APK to repo (Vercel publishes it)",
+)
+web_guarded = []
+web_missing = []
+for marker in WEB_MARKERS:
+    matched = [b for b in steps if marker in b]
+    if matched and "env.PLAY_ONLY != '1'" in matched[0]:
+        web_guarded.append(marker)
+    else:
+        web_missing.append(marker)
+
+ck("Đủ 7 bước riêng bản web trong android-app.yml có điều kiện env.PLAY_ONLY != '1'",
+   len(web_guarded) == 7 and not web_missing, f"guarded={len(web_guarded)}, missing={web_missing}")
+
+rot_steps = [b for b in steps if "name: Rotate signing key (old -> new)" in b]
+ck("Bước Rotate signing key giữ đủ điều kiện env.PLAY_ONLY != '1' && env.OLD_KEYSTORE_FILE != ''",
+   len(rot_steps) == 1 and "if: env.PLAY_ONLY != '1' && env.OLD_KEYSTORE_FILE != ''" in rot_steps[0])
+
+aab_steps = [b for b in steps if "name: Build CH Play bundle (.aab)" in b]
+ck("Bước Build CH Play bundle (.aab) KHÔNG có điều kiện PLAY_ONLY",
+   len(aab_steps) == 1 and "PLAY_ONLY" not in aab_steps[0])
+
+last_step = steps[-1] if steps else ""
+ck("Bước cuối android-app.yml báo đỏ khi env.PLAY_ONLY == '1' && steps.play.outcome != 'success'",
+   "env.PLAY_ONLY == '1' && steps.play.outcome != 'success'" in last_step and "::error::" in last_step and "exit 1" in last_step,
+   last_step[:240])
+
+ck("app-check.yml gọi cả test_play_trial.py và test_play_trial_sql.py",
+   re.search(
+       r"python \.\.\\\.github\\app-check\\test_play_trial\.py \.\.\s*\n\s*if \(\$LASTEXITCODE -ne 0\) \{ exit 1 \}\s*\n\s*python \.\.\\\.github\\app-check\\test_play_trial_sql\.py \.\.\s*\n\s*if \(\$LASTEXITCODE -ne 0\) \{ exit 1 \}",
+       Y_CHK,
+   ) is not None)
+
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 IPV4_RE = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b")
 leaks = []
-for fp in (SQL_P, SQL_T_P, PT_P, os.path.abspath(__file__)):
+for fp in (PLAY_PT, SCOPE_PY, os.path.abspath(__file__)):
     txt = rd(fp)
     em = EMAIL_RE.findall(txt)
     ip = IPV4_RE.findall(txt)

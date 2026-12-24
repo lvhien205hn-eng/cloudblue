@@ -1,5 +1,7 @@
 # Build Android app BlueRoblox Cloud -> blueroblox-site/download/blueroblox-cloud.apk (ban web)
 #   + ban CH Play vn.cloudblue.app -> file .aab o GitHub Release "chplay-latest" (va tu day len CH Play neu co secret PLAY_SERVICE_ACCOUNT_JSON)
+#   + Che do chi-CH-Play (PLAY_ONLY=1): khi push chi sua android-app/app/src/play/** (hoac chon target=play o workflow_dispatch)
+#     -> chi build .aab CH Play, KHONG phat hanh lai APK web.
 name: Build Android app
 
 on:
@@ -9,6 +11,14 @@ on:
       - "android-app/**"
       - ".github/workflows/android-app.yml"
   workflow_dispatch:
+    inputs:
+      target:
+        description: "Pham vi build: all (APK web + CH Play .aab) hoac play (chi .aab CH Play)"
+        type: choice
+        default: all
+        options:
+          - all
+          - play
 
 permissions:
   contents: write
@@ -31,6 +41,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Pham vi thay doi (chi ban CH Play?)
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+          TARGET: ${{ github.event.inputs.target }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          PLAY_ONLY=0
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            if [ "$TARGET" = "play" ]; then
+              PLAY_ONLY=1
+            fi
+          elif [ "$EVENT" = "push" ]; then
+            if [ -n "$BEFORE" ] && ! printf '%s' "$BEFORE" | grep -Eq '^0+$'; then
+              if git fetch --quiet --depth=1 origin "$BEFORE" 2>/dev/null; then
+                RES=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" 2>/dev/null | python3 .github/app-check/play_scope.py 2>/dev/null || echo 0)
+                if [ "$RES" = "1" ]; then
+                  PLAY_ONLY=1
+                fi
+              fi
+            fi
+          fi
+          echo "PLAY_ONLY=$PLAY_ONLY" >> "$GITHUB_ENV"
+          echo "play_only=$PLAY_ONLY" >> "$GITHUB_OUTPUT"
+          if [ "$PLAY_ONLY" = "1" ]; then
+            echo "::notice::Che do chi-CH-Play (PLAY_ONLY=1): chi build .aab CH Play (vn.cloudblue.app), bo qua APK web"
+          else
+            echo "::notice::Che do build day du (PLAY_ONLY=0): build APK web + .aab CH Play"
+          fi
 
       - uses: actions/setup-java@v4
         with:
@@ -77,6 +117,7 @@ jobs:
 
       # Bản web (shop.blueroblox.app, file .apk cho cloudblue.vn) — bản chính, lỗi là dừng
       - name: Build APK (web)
+        if: env.PLAY_ONLY != '1'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: gradle -p android-app assembleWebRelease --no-daemon --stacktrace
@@ -84,6 +125,7 @@ jobs:
       # 06/12f: bản web không đóng bộ WebRTC (.so) vào APK — app tải 1 lần từ web/download/webrtc/ và kiểm sha256 ghim trong RtcLib.java.
       # Kiểm khớp AAR thật + file trên web + APK không còn .so; lệch là DỪNG (không phát hành APK tải về không nạp được UDP).
       - name: Bộ UDP bản web (06/12f)
+        if: env.PLAY_ONLY != '1'
         run: python3 android-app/check-rtclib.py
 
       # Bản CH Play (vn.cloudblue.app, file .aab) — lỗi KHÔNG làm hỏng bản web (continue-on-error)
@@ -99,7 +141,7 @@ jobs:
       #   • App 1.101 / 1.102 ký khoá mới → cập nhật được trên Android 9 trở lên
       # Lỗi bất kỳ bước nào / kiểm chữ ký không đúng → GIỮ bản ký khoá mới như cũ (build vẫn xong, app.json có dòng hướng dẫn gỡ / cài lại).
       - name: Rotate signing key (old -> new)
-        if: env.OLD_KEYSTORE_FILE != ''
+        if: env.PLAY_ONLY != '1' && env.OLD_KEYSTORE_FILE != ''
         continue-on-error: true
         env:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -154,6 +196,7 @@ jobs:
           echo "ROTATED=1" >> "$GITHUB_ENV"
 
       - name: Copy APK to website
+        if: env.PLAY_ONLY != '1'
         run: |
           mkdir -p blueroblox-site/download
           cp android-app/app/build/outputs/apk/web/release/app-web-release.apk blueroblox-site/download/blueroblox-cloud.apk
@@ -164,11 +207,13 @@ jobs:
           cat blueroblox-site/download/app.json
 
       - name: Key rotation result
+        if: env.PLAY_ONLY != '1'
         run: |
           if [ "$ROTATED" = "1" ]; then echo "::notice::APK 1.$APP_VERSION_CODE da XOAY KHOA (v2 khoa cu + v3 khoa moi)"
           else echo "::warning::APK 1.$APP_VERSION_CODE CHUA xoay khoa - chi ky khoa moi. Xem buoc 'Signing key' / 'Rotate signing key' de biet ly do."; fi
 
       - uses: actions/upload-artifact@v4
+        if: env.PLAY_ONLY != '1'
         with:
           name: blueroblox-cloud-apk
           path: blueroblox-site/download/blueroblox-cloud.apk
@@ -247,9 +292,16 @@ jobs:
           PY
 
       - name: Save APK to repo (Vercel publishes it)
+        if: env.PLAY_ONLY != '1'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add blueroblox-site/download
           git commit -m "App Android v1.$APP_VERSION_CODE" || exit 0
           for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break; sleep 5; done
+
+      - name: Kiem ket qua ban CH Play (che do chi-CH-Play)
+        if: env.PLAY_ONLY == '1' && steps.play.outcome != 'success'
+        run: |
+          echo "::error::Build ban CH Play (.aab) that bai trong che do chi-CH-Play (PLAY_ONLY=1)"
+          exit 1

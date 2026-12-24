@@ -92,6 +92,7 @@ final class PlayPay implements PurchasesUpdatedListener {
 
     /** Mở app / quay lại app: giao dịch đã trả tiền mà chưa cộng (mất mạng, tắt app giữa chừng) → gửi lại máy chủ. */
     static void resume(Activity a, Runnable credited) {
+        PlayTrial.resume(a, credited);
         if (!Api.loggedIn()) return;
         PlayPay p = get(a);
         p.act = a; p.onCredit = credited;
@@ -170,6 +171,7 @@ final class PlayPay implements PurchasesUpdatedListener {
 
     private void showSheet(Activity a, double balance, double need) {
         LinearLayout c = Ui.col(a, 12);
+        if (PlayTrial.live()) c.addView(PlayTrial.card(a, onCredit), Ui.fill());
         c.addView(Ui.muted(a, Ui.L("Số dư hiện tại: ", "Balance: ") + Ui.vnd(balance) + (need > 0 ? Ui.L("  ·  Cần thêm ", "  ·  Need ") + Ui.vnd(need) : "")));
         LinearLayout list = Ui.col(a, 10);
         c.addView(list, Ui.fill());
