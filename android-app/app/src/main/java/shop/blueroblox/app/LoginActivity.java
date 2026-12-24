@@ -21,6 +21,7 @@ public class LoginActivity extends Activity {
     private LinearLayout form;
     private TextView err, title, sub;
     private EditText user, mail, pass, pass2;
+    private View passBox, pass2Box;
     private Button go;
     private TextView[] tabs = new TextView[2];
 
@@ -85,8 +86,10 @@ public class LoginActivity extends Activity {
         pass2 = Ui.input(this, Ui.L("Nhập lại mật khẩu", "Repeat password"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         form.addView(user, Ui.fill());
         form.addView(mail, Ui.fill());
-        form.addView(pass, Ui.fill());
-        form.addView(pass2, Ui.fill());
+        passBox = Ui.passField(this, pass);
+        pass2Box = Ui.passField(this, pass2);
+        form.addView(passBox, Ui.fill());
+        form.addView(pass2Box, Ui.fill());
         err = Ui.text(this, "", 13.5f, Ui.BAD, false);
         form.addView(err, Ui.fill());
         go = Ui.button(this, "", Ui.PRIMARY);
@@ -117,8 +120,8 @@ public class LoginActivity extends Activity {
         Ui.setChip(tabs[0], m == 0 || m == 2);
         Ui.setChip(tabs[1], m == 1);
         user.setVisibility(m == 1 ? View.VISIBLE : View.GONE);
-        pass.setVisibility(m == 2 ? View.GONE : View.VISIBLE);
-        pass2.setVisibility(m == 1 ? View.VISIBLE : View.GONE);
+        passBox.setVisibility(m == 2 ? View.GONE : View.VISIBLE);
+        pass2Box.setVisibility(m == 1 ? View.VISIBLE : View.GONE);
         go.setText(m == 0 ? Ui.L("Đăng nhập", "Log in") : m == 1 ? Ui.L("Tạo tài khoản", "Create account") : Ui.L("Gửi email đặt lại mật khẩu", "Send reset email"));
         err.setText("");
         err.setTextColor(Ui.BAD);

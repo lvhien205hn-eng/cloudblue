@@ -197,7 +197,7 @@ ck("Vượt KEEP_MAX=3: chỉ giữ 3 máy mới nhất (P2, P3, P4), tự đón
    (set(v.parked.keys()), {k: x.closed for k, x in cs.items()}))
 
 # Hết hạn TTL 5 phút (300s): _park_sweep đóng máy quá hạn
-dropped = v._park_sweep(now=t_base + 1 + B.KEEP_TTL)   # P2 quá hạn (t_base+1 + 300), P3/P4 còn hạn
+dropped = v._park_sweep(now=t_base + 1 + B.KEEP_TTL + 0.01)   # P2 quá hạn (t_base+1 + 300 + 0,01 — 24/12: quét đúng mốc thì phép trừ số thực có lúc ra 299,99999… → bộ kiểm chập chờn), P3/P4 còn hạn
 time.sleep(0.05)
 ck("Quét TTL 300s: đóng P2 quá hạn, giữ P3 và P4 còn hạn",
    dropped == 1 and P2 not in v.parked and cs[P2].closed and set(v.parked.keys()) == {P3, P4},

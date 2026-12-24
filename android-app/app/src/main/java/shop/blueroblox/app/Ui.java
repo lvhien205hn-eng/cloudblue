@@ -23,6 +23,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.text.InputType;
+import android.text.method.HideReturnsTransformationMethod;
+import android.text.method.PasswordTransformationMethod;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -481,6 +483,13 @@ public final class Ui {
     }
 
     // ---------------- Ô nhập ----------------
+    /** 24/12 · #38: kiểu nhập là mật khẩu (phải che chữ)? VISIBLE_PASSWORD (ô tên đăng nhập) KHÔNG tính. */
+    public static boolean isPassword(int type) {
+        int cls = type & InputType.TYPE_MASK_CLASS, v = type & InputType.TYPE_MASK_VARIATION;
+        return (cls == InputType.TYPE_CLASS_TEXT && (v == InputType.TYPE_TEXT_VARIATION_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD))
+            || (cls == InputType.TYPE_CLASS_NUMBER && v == InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+    }
+
     public static EditText input(Context c, String hint, int type) {
         EditText e = new EditText(c);
         e.setHint(hint);
@@ -490,10 +499,40 @@ public final class Ui {
         e.setTypeface(font(W400));
         e.setInputType(type);
         e.setSingleLine(type != (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE));
+        if (isPassword(type)) e.setTransformationMethod(PasswordTransformationMethod.getInstance());   // 24/12 · #38: setSingleLine vừa bỏ lớp che chữ
+        e.setTypeface(font(W400));                                                                      // setInputType(mật khẩu) ép monospace → đặt lại phông app
         e.setPadding(dp(14), dp(12), dp(14), dp(12));
         e.setBackground(round(SUNK, 14, LINE2));
         e.setMinHeight(dp(48));
         return e;
+    }
+
+    /** 24/12 · #38: khung bọc ô mật khẩu kèm nút 👁 hiện / ẩn (vùng chạm 48dp). */
+    public static FrameLayout passField(Context c, EditText e) {
+        FrameLayout f = new FrameLayout(c);
+        f.addView(e, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        e.setPadding(e.getPaddingLeft(), e.getPaddingTop(), dp(52), e.getPaddingBottom());
+        TextView eye = new TextView(c);
+        eye.setText("👁");
+        eye.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18 * scale);
+        eye.setGravity(Gravity.CENTER);
+        eye.setAlpha(0.55f);
+        eye.setContentDescription(L("Hiện mật khẩu", "Show password"));
+        eye.setOnClickListener(v -> {
+            if (e.getTransformationMethod() instanceof PasswordTransformationMethod) {
+                e.setTransformationMethod(HideReturnsTransformationMethod.getInstance());
+                eye.setAlpha(1f);
+                eye.setContentDescription(L("Ẩn mật khẩu", "Hide password"));
+            } else {
+                e.setTransformationMethod(PasswordTransformationMethod.getInstance());
+                eye.setAlpha(0.55f);
+                eye.setContentDescription(L("Hiện mật khẩu", "Show password"));
+            }
+            e.setTypeface(font(W400));
+            e.setSelection(e.length());
+        });
+        f.addView(eye, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END | Gravity.CENTER_VERTICAL));
+        return f;
     }
 
     // ---------------- Bố cục ----------------

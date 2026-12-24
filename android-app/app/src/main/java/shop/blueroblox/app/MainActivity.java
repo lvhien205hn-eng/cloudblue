@@ -3012,9 +3012,9 @@ public class MainActivity extends Activity {
         Button ok = Ui.button(this, Ui.L("Đổi mật khẩu", "Change password"), Ui.PRIMARY);
         box.addView(Ui.muted(this, Ui.L("Đổi xong, mọi thiết bị khác (web, app điện thoại, app máy tính) bị đăng xuất ngay — máy đang mở ở đó cũng bị ngắt. Thiết bị này vẫn đăng nhập.",
                 "Once changed, all other devices (web, phone app, PC app) are signed out right away — phones open there are disconnected. This device stays signed in.")));
-        box.addView(eCur, Ui.fill());
-        box.addView(eN1, Ui.fill());
-        box.addView(eN2, Ui.fill());
+        box.addView(Ui.passField(this, eCur), Ui.fill());
+        box.addView(Ui.passField(this, eN1), Ui.fill());
+        box.addView(Ui.passField(this, eN2), Ui.fill());
         box.addView(errV, Ui.fill());
         box.addView(ok, Ui.fill());
         Dialog d = Ui.sheet(this, "🔑 " + Ui.L("Đổi mật khẩu", "Change password"), box);
