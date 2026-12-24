@@ -25198,7 +25198,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   })();
   const RL_LAN_RX = /^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$/;
   /* 17/12r10 · #229: tách subtab 💲 Giá bán & cho thuê (price) riêng ngay sau Tổng quan; #245/#241 thêm subtab 🛡 CH Play & Bảo mật (sec); #273 thêm subtab 💿 ROM gốc (rom) */
-  const RL_SUBS = ["all", "price", "servers", "box", "hosts", "rented", "cfg", "sec", "rom", "history", "finance", "guide"];
+  const RL_SUBS = ["all", "price", "servers", "box", "hosts", "rented", "cfg", "sec", "rom", "history", "finance", "ptest", "guide"];
   const RL_BOX_CHECK = { fixBySr: {}, phantom: [], at: 0 };
   const RL_BOXCHK = {};
   const RL_AUTO = { timer: 0, busy: false, byNode: {}, errByNode: {} };
@@ -25926,6 +25926,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     showSec("rl-sec-hist", RL_SUB === "history");
     showSec("rla-fin-wrap", RL_SUB === "finance");
     showSec("rl-sec-guide", RL_SUB === "guide");
+    showSec("rl-pt-box", RL_SUB === "ptest");
     if (sp) {
       sp.hidden = !(RL_SUB === "hosts" || RL_SUB === "rented");
       sp.style.gridTemplateColumns = "1fr";
@@ -25936,6 +25937,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (RL_SUB === "rom") rlRomDraw();
     if (RL_SUB === "history") rlHistLoad(false);
     if (RL_SUB === "finance") { rlRevLoad(false); rlElecDraw(); }
+    if (RL_SUB === "ptest" && window.CBPT) { try { window.CBPT.admShow($i("rl-pt-box")); } catch (e) {} }
     rlAutoPollSync();
   }
   // 21/12r7 · 🧪 Kiểm tất cả (admin/real-selftest): tối đa 4 máy cùng lúc / máy chủ, bỏ qua máy đang thuê / mất kết nối, mọi chữ từ máy chủ qua esc()
@@ -26618,6 +26620,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <button type="button" role="tab" data-rlsub="rom" class="${RL_SUB === "rom" ? "on" : ""}" aria-selected="${RL_SUB === "rom"}">💿 ROM gốc</button>
         <button type="button" role="tab" data-rlsub="history" class="${RL_SUB === "history" ? "on" : ""}" aria-selected="${RL_SUB === "history"}">📜 Lịch sử <span class="hint" id="rl-cnt-hist">${RLHIST.at ? `(${RLHIST.rows.length})` : ""}</span></button>
         <button type="button" role="tab" data-rlsub="finance" class="${RL_SUB === "finance" ? "on" : ""}" aria-selected="${RL_SUB === "finance"}">💰 Tiền thu &amp; ⚡ Điện</button>
+        <button type="button" role="tab" data-rlsub="ptest" class="${RL_SUB === "ptest" ? "on" : ""}" aria-selected="${RL_SUB === "ptest"}">📲 Người thử CH Play</button>
         <button type="button" role="tab" data-rlsub="guide" class="${RL_SUB === "guide" ? "on" : ""}" aria-selected="${RL_SUB === "guide"}">📘 Hướng dẫn</button>
       </div>
       <div id="rl-box-auto-banner"></div>
@@ -27169,7 +27172,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           })()}`;
         })()}`;
       })()}
-      ${rlGuideHtml()}`;
+      ${rlGuideHtml()}
+      <div class="gpubox" id="rl-pt-box" hidden></div>`;
     rlkWire();
     rlbWire();
     rlRevDraw();
@@ -28272,6 +28276,873 @@ window._arGuard = function(cb) {
   }
 };
 
+</script>
+<style id="cbpt-css">
+#grid > .cbpt-card{grid-column:1/-1}
+.cbpt-card{background:var(--panel,#111827);border:1px solid var(--line,rgba(148,163,184,.25));border-radius:var(--r,14px);padding:16px;margin-bottom:14px;color:var(--fg,#f1f5f9);min-width:0;box-sizing:border-box}
+.cbpt-card *{box-sizing:border-box}
+.cbpt-hd{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px}
+.cbpt-title{margin:0;font-size:17px;line-height:1.3;font-weight:700}
+.cbpt-sub{margin:4px 0 0;font-size:13px;color:var(--muted,#94a3b8);line-height:1.45}
+.cbpt-prog{background:var(--panel2,rgba(15,23,42,.55));border:1px solid var(--line,rgba(148,163,184,.2));border-radius:var(--r-sm,10px);padding:12px;margin:10px 0}
+.cbpt-bar{height:9px;background:var(--line2,rgba(148,163,184,.22));border-radius:999px;overflow:hidden;margin-bottom:8px}
+.cbpt-bar > i{display:block;height:100%;background:var(--blue,#3b82f6);border-radius:999px;transition:width .25s ease}
+.cbpt-bar.done > i{background:var(--ok,#22c55e)}
+.cbpt-stats{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;font-weight:600}
+.cbpt-stage{margin-top:6px;font-size:13px;color:var(--muted,#94a3b8);display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cbpt-steps{margin:10px 0;padding-left:20px;font-size:13px;line-height:1.55;color:var(--fg,#f1f5f9)}
+.cbpt-steps li{margin:4px 0}
+.cbpt-box{background:var(--panel2,rgba(15,23,42,.55));border:1px solid var(--line,rgba(148,163,184,.2));border-radius:var(--r-sm,10px);padding:12px;margin-top:10px;min-width:0}
+.cbpt-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+.cbpt-row > .in{flex:1 1 200px;min-width:0;max-width:100%}
+.cbpt-em{font-weight:700;overflow-wrap:anywhere;word-break:break-word}
+.cbpt-warn{margin-top:6px;padding:8px 10px;border-radius:var(--r-sm,8px);border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.12);color:#f59e0b;font-size:13px;overflow-wrap:anywhere}
+.cbpt-err{margin-top:6px;padding:8px 10px;border-radius:var(--r-sm,8px);border:1px solid rgba(239,68,68,.5);background:rgba(239,68,68,.12);color:var(--bad,#ef4444);font-size:13px;overflow-wrap:anywhere}
+.cbpt-ok{margin-top:6px;padding:8px 10px;border-radius:var(--r-sm,8px);border:1px solid rgba(34,197,94,.45);background:rgba(34,197,94,.12);color:var(--ok,#22c55e);font-size:13px;overflow-wrap:anywhere}
+.cbpt-rep-form{display:flex;flex-direction:column;gap:8px;margin-top:8px;min-width:0}
+.cbpt-rep-form .in{width:100%;max-width:100%;min-width:0}
+.cbpt-rep-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.cbpt-rep-item{border:1px solid var(--line,rgba(148,163,184,.2));border-radius:var(--r-sm,8px);padding:9px 10px;font-size:13px;min-width:0}
+.cbpt-rep-meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:12px;color:var(--muted,#94a3b8);margin-bottom:4px}
+.cbpt-rep-body{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.cbpt-rep-reply{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line,rgba(148,163,184,.25));color:var(--ok,#22c55e);white-space:pre-wrap;overflow-wrap:anywhere}
+.cbpt-tag{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--line,rgba(148,163,184,.3))}
+.cbpt-counts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.cbpt-cnt{padding:5px 10px;border-radius:var(--r-sm,8px);background:var(--panel2,rgba(15,23,42,.55));border:1px solid var(--line,rgba(148,163,184,.2));font-size:12px}
+.cbpt-tbl-wrap{overflow-x:auto;max-width:100%;margin-top:10px;-webkit-overflow-scrolling:touch}
+.cbpt-tbl{width:100%;border-collapse:collapse;font-size:12px;min-width:680px}
+.cbpt-tbl th,.cbpt-tbl td{padding:7px 8px;border-bottom:1px solid var(--line,rgba(148,163,184,.18));text-align:left;vertical-align:top}
+.cbpt-tbl th{color:var(--muted,#94a3b8);font-weight:600;white-space:nowrap}
+.cbpt-tbl td.cbpt-em-cell{max-width:220px;overflow-wrap:anywhere;word-break:break-word}
+.cbpt-tbl td.cbpt-body-cell{max-width:260px;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.cbpt-tbl select.in,.cbpt-tbl input.in{padding:4px 6px;font-size:12px;min-width:120px}
+.cbpt-copybox{margin-top:8px}
+.cbpt-copybox textarea{width:100%;max-width:100%;min-height:84px;font-size:12px}
+@media (max-width:480px){
+  .cbpt-card{padding:12px}
+  .cbpt-title{font-size:16px}
+  .cbpt-row .btn{width:auto;max-width:100%}
+}
+</style>
+<script>
+/* ===== 25/12 · 📲 NGƯỜI THỬ CH PLAY (SQL v113) — CBPT ===== */
+(() => {
+  "use strict";
+  const DEF_JOIN = "https://play.google.com/apps/testing/vn.cloudblue.app";
+  const DEF_STORE = "https://play.google.com/store/apps/details?id=vn.cloudblue.app";
+  const DEF_WEB = "https://cloudblue.vn/#thu-chplay";
+  const EMAIL_RX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+  const ERR_CODES = [
+    "PT_EMAIL_TAKEN", "PT_BAD_EMAIL", "PT_NOT_ADDED", "PT_REMOVED",
+    "FORBIDDEN", "PT_FULL", "PT_SLOW", "PT_NONE", "PT_OFF", "PT_BAD", "AUTH"
+  ];
+  const ST = { data: null, at: 0, loading: false, missing: false, err: "", changeEmail: false };
+  const ADM = { data: null, at: 0, loading: false, missing: false, err: "", errCode: "", el: null };
+  const DRAFT = { gmail: "", kind: "bug", body: "" };
+  const RDRAFT = {};
+
+  function safeUrl(u, fallback) {
+    const s = String(u || "").trim();
+    if (s.startsWith("https://play.google.com/") || s.startsWith("https://cloudblue.vn/")) return s;
+    return fallback;
+  }
+  function isMissingFn(err) {
+    const m = String((err && (err.message || err.code)) || err || "");
+    return m.includes("PGRST202") || m.includes("Could not find the function");
+  }
+  function errCodeOf(err) {
+    const m = String((err && (err.message || err.code)) || err || "");
+    for (const c of ERR_CODES) {
+      if (new RegExp("(^|[^A-Z0-9_])" + c + "([^A-Z0-9_]|$)").test(m)) return c;
+    }
+    return "";
+  }
+  function errText(err) {
+    const code = typeof err === "string" && ERR_CODES.includes(err) ? err : errCodeOf(err);
+    const map = {
+      AUTH: L("Hãy đăng nhập trước.", "Please log in first."),
+      PT_OFF: L("Shop đang tạm đóng đăng ký người thử.", "Tester registration is currently paused."),
+      PT_FULL: L("Đã đủ người đăng ký, cảm ơn bạn!", "Tester slots are full, thank you!"),
+      PT_BAD_EMAIL: L("Gmail chưa đúng (ví dụ: ten@gmail.com).", "Invalid Gmail (e.g. ten@gmail.com)."),
+      PT_EMAIL_TAKEN: L("Gmail này đã được tài khoản khác gửi.", "This Gmail was already submitted by another account."),
+      PT_SLOW: L("Bạn thao tác hơi nhanh, đợi chút rồi thử lại.", "Too many requests, please wait a moment."),
+      PT_NONE: L("Bạn chưa gửi Gmail.", "You have not submitted a Gmail yet."),
+      PT_NOT_ADDED: L("Shop chưa thêm Gmail của bạn — đợi « Đã thêm » rồi bấm lại.", "Your Gmail is not added yet — wait for “Added” and try again."),
+      PT_REMOVED: L("Gmail đã bị bỏ — gửi Gmail khác.", "This Gmail was removed — please submit another Gmail."),
+      PT_BAD: L("Nội dung chưa hợp lệ (3–1000 ký tự).", "Invalid content (3–1000 characters)."),
+      FORBIDDEN: L("Cần đăng nhập admin (kèm mã 2 bước).", "Admin login (with 2FA) required.")
+    };
+    if (code && map[code]) return map[code];
+    const raw = String((err && err.message) || err || "").trim().slice(0, 120);
+    return L("Lỗi: ", "Error: ") + (raw || L("Không rõ", "Unknown"));
+  }
+  function pad2(n) { return n < 10 ? "0" + n : String(n); }
+  function fmtShortTime(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  }
+  function fmtFullTime(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  }
+  function fmtEtaDate(since, daysNeed) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(since || ""));
+    if (!m) return "…";
+    const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + (Number(daysNeed) || 14)));
+    return `${pad2(dt.getUTCDate())}/${pad2(dt.getUTCMonth() + 1)}/${dt.getUTCFullYear()}`;
+  }
+  function kindLabel(k) {
+    if (k === "bug") return L("Lỗi", "Bug");
+    if (k === "idea") return L("Góp ý", "Idea");
+    return L("Khác", "Other");
+  }
+  function repStatusLabel(s) {
+    if (s === "done") return L("✔ Đã xử lý", "✔ Resolved");
+    if (s === "seen") return L("👀 Shop đã xem", "👀 Seen by shop");
+    return L("🆕 Mới", "🆕 New");
+  }
+  function progressHtml(p, links) {
+    const pr = p && typeof p === "object" ? p : {};
+    const opted = Math.max(0, Number(pr.opted) || 0);
+    const need = Math.max(1, Number(pr.need) || 12);
+    const daysN = Math.max(0, Number(pr.days_n) || 0);
+    const daysNeed = Math.max(1, Number(pr.days_need) || 14);
+    const signups = Math.max(0, Number(pr.signups) || 0);
+    const pct = Math.max(0, Math.min(100, Math.round((opted / need) * 100)));
+    const stage = String(pr.stage || "need_testers");
+    const storeUrl = safeUrl(links && links.store, DEF_STORE);
+    let stHtml = "";
+    if (stage === "live") {
+      stHtml = `<span>${esc(L("🎉 App đã có trên CH Play!", "🎉 App is now live on Google Play!"))}</span>` +
+        `<a class="btn sm" href="${esc(storeUrl)}" target="_blank" rel="noopener">${esc(L("Mở CH Play", "Open Google Play"))}</a>`;
+    } else if (stage === "prod_review") {
+      stHtml = `<span>${esc(L("Google đang xét bản chính thức (thường ≤ 7 ngày)", "Google is reviewing the production release (usually ≤ 7 days)"))}</span>`;
+    } else if (stage === "can_apply") {
+      stHtml = `<span>${esc(L(`Đã đủ ${need} người × ${daysNeed} ngày — shop đang nộp đơn lên CH Play chính thức`, `Reached ${need} testers × ${daysNeed} days — submitting to Google Play production`))}</span>`;
+    } else if (stage === "counting") {
+      const eta = fmtEtaDate(pr.since, daysNeed);
+      stHtml = `<span>${esc(L(`Đã đủ người — đang đếm ngày, dự kiến đủ ngày ${eta}`, `Enough testers — counting days, estimated completion ${eta}`))}</span>`;
+    } else {
+      const rem = Math.max(0, need - opted);
+      stHtml = `<span>${esc(L(`Cần thêm ${rem} người nữa`, `Need ${rem} more testers`))}</span>`;
+    }
+    return `<div class="cbpt-prog">` +
+      `<div class="cbpt-bar${pct >= 100 ? " done" : ""}"><i style="width:${pct}%"></i></div>` +
+      `<div class="cbpt-stats">` +
+      `<span>${esc(L(`Đã có ${opted}/${need} người thử tham gia`, `${opted}/${need} testers opted in`))}</span>` +
+      `<span>${esc(L(`Ngày thử: ${daysN}/${daysNeed}`, `Test days: ${daysN}/${daysNeed}`))}</span>` +
+      `<span>${esc(L(`${signups} bạn đã gửi Gmail`, `${signups} ${signups === 1 ? "user" : "users"} submitted Gmail`))}</span>` +
+      `</div>` +
+      `<div class="cbpt-stage">${stHtml}</div>` +
+      `</div>`;
+  }
+
+  function captureFocus() {
+    const a = document.activeElement;
+    if (!a || !a.id || !a.id.startsWith("cbpt-")) return null;
+    if (a.id === "cbpt-gmail") DRAFT.gmail = a.value;
+    if (a.id === "cbpt-kind") DRAFT.kind = a.value;
+    if (a.id === "cbpt-body") DRAFT.body = a.value;
+    const f = { id: a.id, ss: null, se: null };
+    try {
+      if (typeof a.selectionStart === "number") {
+        f.ss = a.selectionStart;
+        f.se = a.selectionEnd;
+      }
+    } catch (e) {}
+    return f;
+  }
+  function restoreDraftAndFocus(f) {
+    const gm = $("cbpt-gmail");
+    if (gm && DRAFT.gmail) gm.value = DRAFT.gmail;
+    const kd = $("cbpt-kind");
+    if (kd && DRAFT.kind) kd.value = DRAFT.kind;
+    const bd = $("cbpt-body");
+    if (bd && DRAFT.body) bd.value = DRAFT.body;
+    if (f && f.id) {
+      const el = $(f.id);
+      if (el && !el.disabled) {
+        try {
+          el.focus({ preventScroll: true });
+          if (f.ss !== null && typeof el.setSelectionRange === "function") {
+            el.setSelectionRange(f.ss, f.se !== null ? f.se : f.ss);
+          }
+        } catch (e) {}
+      }
+    }
+  }
+
+  function custHtml() {
+    const d = ST.data;
+    const g = (d && d.gift && typeof d.gift === "object") ? d.gift : {};
+    const ram = Number(g.ram) || 5;
+    const cpu = Number(g.cpu) || 8;
+    const days = Number(g.days) || 14;
+    const giftOn = !!(g.on && Number(g.left) > 0);
+    const sub = !d
+      ? L("Giúp shop đưa app lên CH Play.", "Help us launch CloudBlue on Google Play.")
+      : giftOn
+        ? L(`Giúp shop đưa app lên CH Play — tặng máy ${ram}GB · ${cpu} nhân dùng ${days} ngày`, `Help us launch on Google Play — get a free ${ram}GB · ${cpu}-core phone for ${days} days`)
+        : L("Giúp shop đưa app lên CH Play — quà đã hết suất", "Help us launch on Google Play — trial gifts are out of stock");
+
+    let body = "";
+    if (ST.missing) {
+      body = `<div class="cbpt-box hint">${esc(L("Tính năng đang cập nhật, quay lại sau.", "This feature is being updated, please check back later."))}</div>`;
+    } else if (!d && ST.loading) {
+      body = `<div class="cbpt-box hint">${esc(L("Đang tải thông tin chương trình thử nghiệm…", "Loading tester program info…"))}</div>`;
+    } else if (!d && ST.err) {
+      body = `<div class="cbpt-err">${esc(ST.err)}</div>` +
+        `<div class="cbpt-row" style="margin-top:8px"><button class="btn sm ghost" type="button" id="cbpt-retry">${esc(L("🔄 Thử lại", "🔄 Retry"))}</button></div>`;
+    } else if (d) {
+      const links = d.links || {};
+      const joinUrl = safeUrl(links.join, DEF_JOIN);
+      const storeUrl = safeUrl(links.store, DEF_STORE);
+      const me = d.me || null;
+      const st = me ? String(me.status || "") : "";
+      const closed = (d.on === false) || (!!d.full && !me);
+
+      body += progressHtml(d.progress, links);
+      body += `<div class="cbpt-box">` +
+        `<div style="font-weight:700;font-size:13px">${esc(L("Cách làm", "How it works"))}</div>` +
+        `<ol class="cbpt-steps">` +
+        `<li>${esc(L("Gửi Gmail bạn đang dùng trên CH Play ở ô dưới (cần đăng nhập CloudBlue).", "Submit the Gmail you use on Google Play below (CloudBlue login required)."))}</li>` +
+        `<li>${esc(L("Đợi « ✅ Đã thêm » (thường 10–60 phút, trang tự cập nhật).", "Wait for “✅ Added” (usually 10–60 minutes, page updates automatically)."))}</li>` +
+        `<li>${esc(L("Bấm « Tham gia thử » → « Trở thành người thử nghiệm » (mở bằng đúng Gmail đã gửi).", "Tap “Join test” → “Become a tester” (open with the exact Gmail you submitted)."))}</li>` +
+        `<li>${esc(L("Bấm « Cài app » → cài CloudBlue từ CH Play (cài song song app cũ), đăng nhập tài khoản như cũ → nhận quà máy dùng thử nếu còn suất.", "Tap “Install app” → install CloudBlue from Google Play (runs alongside the old app), log in as usual → receive a free trial phone if available."))}</li>` +
+        `<li>${esc(L("Giữ app 14 ngày, KHÔNG bấm « Rời khỏi chương trình »; lỗi gì báo ngay ở ô « Báo lỗi / góp ý ».", "Keep the app for 14 days, DO NOT tap “Leave the program”; report any bugs below in “Bug report / feedback”."))}</li>` +
+        `</ol></div>`;
+
+      body += `<div class="cbpt-box">`;
+      if (typeof session === "undefined" || !session) {
+        body += `<div class="cbpt-row">` +
+          `<button class="btn sm" type="button" id="cbpt-login">${esc(L("Đăng nhập để tham gia", "Log in to join"))}</button>` +
+          `</div>`;
+      } else if ((!me || st === "removed" || (st === "pending" && ST.changeEmail)) && closed && !(st === "pending" && ST.changeEmail)) {
+        if (st === "removed") {
+          const note = me.sync_note ? `: ${me.sync_note}` : "";
+          body += `<div class="cbpt-warn">${esc(L(`⚠️ Shop đã bỏ Gmail này${note}`, `⚠️ Shop removed this Gmail${note}`))}</div>`;
+        }
+        body += `<div class="hint" style="margin-top:4px">${esc(L("Đã đủ người đăng ký / tạm đóng, cảm ơn bạn!", "Registration is full or paused, thank you!"))}</div>`;
+      } else if (!me || st === "removed" || (st === "pending" && ST.changeEmail)) {
+        if (st === "removed") {
+          const note = me.sync_note ? `: ${me.sync_note}` : "";
+          body += `<div class="cbpt-warn" style="margin-bottom:8px">${esc(L(`⚠️ Shop đã bỏ Gmail này${note} — gửi Gmail khác`, `⚠️ Shop removed this Gmail${note} — submit another Gmail`))}</div>`;
+        }
+        body += `<div class="cbpt-row">` +
+          `<input class="in" id="cbpt-gmail" type="email" maxlength="120" placeholder="ten@gmail.com" autocomplete="email" value="${esc(DRAFT.gmail)}">` +
+          `<button class="btn sm" type="button" id="cbpt-join">${esc(L("Gửi Gmail", "Submit Gmail"))}</button>` +
+          (st === "pending" && ST.changeEmail ? `<button class="btn sm ghost" type="button" id="cbpt-chg-cancel">${esc(L("Huỷ", "Cancel"))}</button>` : "") +
+          `</div>`;
+      } else if (st === "pending") {
+        if (me.sync_note) {
+          // Máy shop không thêm được Gmail này (vd. Google báo Gmail không tồn tại) → báo rõ, mời đổi Gmail
+          body += `<div>${esc(L("⚠️ Chưa thêm được Gmail ", "⚠️ Could not add Gmail "))}<span class="cbpt-em">${esc(me.gmail)}</span></div>`;
+          body += `<div class="cbpt-warn">${esc(me.sync_note)}${esc(L(" — bấm « Đổi Gmail » để gửi Gmail đúng.", " — tap “Change Gmail” to submit the correct one."))}</div>`;
+        } else {
+          body += `<div>${esc(L("⏳ Đã nhận Gmail ", "⏳ Received Gmail "))}<span class="cbpt-em">${esc(me.gmail)}</span>${esc(L(". Máy của shop sẽ tự thêm vào danh sách thử trong khoảng 10–60 phút, trang tự cập nhật.", ". Our server will add you to the tester list within 10–60 minutes; this page updates automatically."))}</div>`;
+        }
+        if (d.on !== false) {
+          body += `<div class="cbpt-row" style="margin-top:8px"><button class="btn sm ghost" type="button" id="cbpt-chg">${esc(L("Đổi Gmail", "Change Gmail"))}</button></div>`;
+        }
+      } else if (st === "added") {
+        body += `<div class="cbpt-ok">${esc(L("✅ Gmail ", "✅ Gmail "))}<span class="cbpt-em">${esc(me.gmail)}</span>${esc(L(" đã được thêm!", " has been added!"))}</div>`;
+        body += `<div class="cbpt-row" style="margin-top:10px">` +
+          `<a class="btn sm" href="${esc(joinUrl)}" target="_blank" rel="noopener">${esc(L("1. Tham gia thử", "1. Join test"))}</a>` +
+          `<a class="btn sm ghost" href="${esc(storeUrl)}" target="_blank" rel="noopener">${esc(L("2. Cài app", "2. Install app"))}</a>` +
+          `<button class="btn sm" type="button" id="cbpt-joined">${esc(L("3. Tôi đã tham gia & cài app", "3. I joined & installed"))}</button>` +
+          `</div>`;
+      } else if (st === "joined") {
+        body += `<div class="cbpt-ok">${esc(L("🎉 Cảm ơn bạn đã tham gia! Giữ app 14 ngày, không bấm « Rời khỏi chương trình ».", "🎉 Thank you for joining! Keep the app for 14 days and do not tap “Leave the program”."))}</div>`;
+        if (me.has_trial) {
+          body += `<div class="cbpt-ok">${esc(L("🎁 Bạn đã nhận máy dùng thử", "🎁 You received your free trial phone"))}</div>`;
+        } else if (giftOn) {
+          body += `<div class="hint" style="margin-top:8px">${esc(L("🎁 Mở app CloudBlue (bản CH Play) để nhận quà máy dùng thử", "🎁 Open the CloudBlue app (Google Play version) to claim your free trial phone"))}</div>`;
+        }
+      }
+      body += `</div>`;
+
+      if (typeof session !== "undefined" && session && me) {
+        const reps = Array.isArray(d.reports) ? d.reports : [];
+        body += `<div class="cbpt-box">` +
+          `<div style="font-weight:700;font-size:13px">${esc(L("🐞 Báo lỗi / góp ý", "🐞 Bug report / feedback"))}</div>` +
+          `<div class="cbpt-rep-form">` +
+          `<select class="in" id="cbpt-kind">` +
+          `<option value="bug"${DRAFT.kind === "bug" ? " selected" : ""}>${esc(L("Lỗi", "Bug"))}</option>` +
+          `<option value="idea"${DRAFT.kind === "idea" ? " selected" : ""}>${esc(L("Góp ý", "Idea"))}</option>` +
+          `<option value="other"${DRAFT.kind === "other" ? " selected" : ""}>${esc(L("Khác", "Other"))}</option>` +
+          `</select>` +
+          `<textarea class="in" id="cbpt-body" maxlength="1000" rows="3" placeholder="${esc(L("Mô tả lỗi hoặc góp ý của bạn (3–1000 ký tự)…", "Describe your bug or feedback (3–1000 chars)…"))}">${esc(DRAFT.body)}</textarea>` +
+          `<div class="cbpt-row"><button class="btn sm" type="button" id="cbpt-send">${esc(L("Gửi báo cáo", "Send report"))}</button></div>` +
+          `</div>`;
+        if (reps.length) {
+          body += `<div class="cbpt-rep-list">` + reps.map(r => {
+            const repReply = r.reply ? `<div class="cbpt-rep-reply"><b>${esc(L("Shop trả lời: ", "Shop reply: "))}</b>${esc(r.reply)}</div>` : "";
+            return `<div class="cbpt-rep-item">` +
+              `<div class="cbpt-rep-meta">` +
+              `<span>${esc(fmtShortTime(r.created_at))}</span>` +
+              `<span class="cbpt-tag">${esc(kindLabel(r.kind))}</span>` +
+              `<span class="cbpt-tag">${esc(repStatusLabel(r.status))}</span>` +
+              `</div>` +
+              `<div class="cbpt-rep-body">${esc(r.body)}</div>` +
+              repReply +
+              `</div>`;
+          }).join("") + `</div>`;
+        }
+        body += `</div>`;
+      }
+    }
+
+    return `<section class="cbpt-card" id="cbpt-card">` +
+      `<div class="cbpt-hd">` +
+      `<div style="min-width:0">` +
+      `<h3 class="cbpt-title">${esc(L("📲 Thử app CloudBlue trên CH Play", "📲 Test CloudBlue app on Google Play"))}</h3>` +
+      `<div class="cbpt-sub">${esc(sub)}</div>` +
+      `</div></div>` +
+      body +
+      `</section>`;
+  }
+
+  function wireCust() {
+    const card = $("cbpt-card");
+    if (!card) return;
+    const gm = $("cbpt-gmail");
+    if (gm) gm.addEventListener("input", () => { DRAFT.gmail = gm.value; });
+    const kd = $("cbpt-kind");
+    if (kd) kd.addEventListener("change", () => { DRAFT.kind = kd.value; });
+    const bd = $("cbpt-body");
+    if (bd) bd.addEventListener("input", () => { DRAFT.body = bd.value; });
+
+    const retry = $("cbpt-retry");
+    if (retry) retry.onclick = () => load(true);
+    const login = $("cbpt-login");
+    if (login) login.onclick = () => { if (typeof openAuth === "function") openAuth("login"); };
+    const chg = $("cbpt-chg");
+    if (chg) chg.onclick = () => {
+      ST.changeEmail = true;
+      DRAFT.gmail = (ST.data && ST.data.me && ST.data.me.gmail) || "";
+      reDrawCard();
+    };
+    const chgCan = $("cbpt-chg-cancel");
+    if (chgCan) chgCan.onclick = () => { ST.changeEmail = false; reDrawCard(); };
+
+    const joinBtn = $("cbpt-join");
+    if (joinBtn) joinBtn.onclick = async () => {
+      if (joinBtn.disabled) return;
+      const inp = $("cbpt-gmail");
+      const em = String((inp ? inp.value : DRAFT.gmail) || "").trim().toLowerCase();
+      if (em.length < 6 || em.length > 120 || !EMAIL_RX.test(em)) {
+        toast(errText("PT_BAD_EMAIL"), 1);
+        return;
+      }
+      joinBtn.disabled = true;
+      try {
+        const { data, error } = await sb.rpc("play_tester_join", { p_gmail: em });
+        if (error) { toast(errText(error), 1); return; }
+        ST.data = data;
+        ST.at = Date.now();
+        ST.missing = false;
+        ST.err = "";
+        ST.changeEmail = false;
+        DRAFT.gmail = "";
+        toast(L("Đã gửi Gmail thành công!", "Gmail submitted!"));
+        reDrawCard();
+      } catch (e) {
+        toast(errText(e), 1);
+      } finally {
+        const b = $("cbpt-join");
+        if (b) b.disabled = false;
+      }
+    };
+
+    const joinedBtn = $("cbpt-joined");
+    if (joinedBtn) joinedBtn.onclick = async () => {
+      if (joinedBtn.disabled) return;
+      joinedBtn.disabled = true;
+      try {
+        const { data, error } = await sb.rpc("play_tester_joined");
+        if (error) { toast(errText(error), 1); return; }
+        ST.data = data;
+        ST.at = Date.now();
+        toast(L("Cảm ơn bạn đã xác nhận tham gia!", "Thanks for confirming!"));
+        reDrawCard();
+      } catch (e) {
+        toast(errText(e), 1);
+      } finally {
+        const b = $("cbpt-joined");
+        if (b) b.disabled = false;
+      }
+    };
+
+    const sendBtn = $("cbpt-send");
+    if (sendBtn) sendBtn.onclick = async () => {
+      if (sendBtn.disabled) return;
+      const kEl = $("cbpt-kind");
+      const bEl = $("cbpt-body");
+      const kind = kEl ? kEl.value : (DRAFT.kind || "bug");
+      const bodyTxt = String((bEl ? bEl.value : DRAFT.body) || "").trim();
+      if (bodyTxt.length < 3 || bodyTxt.length > 1000) {
+        toast(errText("PT_BAD"), 1);
+        return;
+      }
+      sendBtn.disabled = true;
+      try {
+        const { data, error } = await sb.rpc("play_tester_report", { p_kind: kind, p_body: bodyTxt });
+        if (error) { toast(errText(error), 1); return; }
+        ST.data = data;
+        ST.at = Date.now();
+        DRAFT.body = "";
+        toast(L("Đã gửi, cảm ơn bạn!", "Sent, thank you!"));
+        reDrawCard();
+      } catch (e) {
+        toast(errText(e), 1);
+      } finally {
+        const b = $("cbpt-send");
+        if (b) b.disabled = false;
+      }
+    };
+  }
+
+  function reDrawCard(savedFocus) {
+    const el = $("cbpt-card");
+    if (!el) return;
+    const f = savedFocus !== undefined ? savedFocus : captureFocus();
+    el.outerHTML = custHtml();
+    wireCust();
+    restoreDraftAndFocus(f);
+  }
+
+  function custMount(savedFocus) {
+    if (typeof cat === "undefined" || cat !== "real") return;
+    const grid = $("grid");
+    if (!grid) return;
+    const f = savedFocus !== undefined ? savedFocus : captureFocus();
+    const old = $("cbpt-card");
+    if (old) old.remove();
+    grid.insertAdjacentHTML("afterbegin", custHtml());
+    wireCust();
+    restoreDraftAndFocus(f);
+    if (!ST.loading && (!ST.at || Date.now() - ST.at > 60000)) {
+      load(false);
+    }
+  }
+
+  async function load(force) {
+    if (!force && ST.at && (Date.now() - ST.at < 60000) && (ST.data || ST.missing)) {
+      return ST.data;
+    }
+    if (ST.loading) return ST.data;
+    ST.loading = true;
+    const prevSig = JSON.stringify([ST.data, ST.missing, ST.err]);
+    try {
+      const { data, error } = await sb.rpc("play_tester_me");
+      if (error) {
+        if (isMissingFn(error)) {
+          ST.missing = true;
+          ST.data = null;
+          ST.err = "";
+        } else {
+          ST.err = errText(error);
+        }
+      } else {
+        ST.data = data;
+        ST.missing = false;
+        ST.err = "";
+      }
+      ST.at = Date.now();
+    } catch (e) {
+      ST.err = errText(e);
+      ST.at = Date.now();
+    } finally {
+      ST.loading = false;
+    }
+    // Chỉ vẽ lại khi dữ liệu đổi — lượt tự cập nhật 30 s không làm mất chữ / bàn phím khi khách đang gõ
+    if ($("cbpt-card") && JSON.stringify([ST.data, ST.missing, ST.err]) !== prevSig) reDrawCard();
+    return ST.data;
+  }
+
+  function copyWithFallback(el, txt, okMsg) {
+    const box = el.querySelector("#cbpt-a-copybox");
+    const showFallback = () => {
+      if (!box) return;
+      box.hidden = false;
+      box.innerHTML = `<div class="hint" style="margin-bottom:4px">${esc(L("Trình duyệt chặn tự chép — chọn và chép thủ công:", "Clipboard blocked — copy manually:"))}</div>` +
+        `<textarea class="in" readonly id="cbpt-a-copyta">${esc(txt)}</textarea>`;
+      const ta = box.querySelector("#cbpt-a-copyta");
+      if (ta) { try { ta.focus(); ta.select(); } catch (e) {} }
+    };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      navigator.clipboard.writeText(txt).then(() => {
+        if (box) { box.hidden = true; box.innerHTML = ""; }
+        toast(okMsg);
+      }).catch(showFallback);
+    } else {
+      showFallback();
+    }
+  }
+
+  function buildInviteMsg(gift) {
+    const g = gift && typeof gift === "object" ? gift : {};
+    const ram = Number(g.ram) || 5;
+    const cpu = Number(g.cpu) || 8;
+    const days = Number(g.days) || 14;
+    return [
+      "📢 CloudBlue sắp lên CH Play — cần 20 bạn dùng thử!",
+      "Bạn dùng điện thoại Android? Giúp shop 2 phút:",
+      "1️⃣ Mở https://cloudblue.vn/#thu-chplay , đăng nhập, gửi Gmail bạn dùng trên CH Play",
+      "2️⃣ Khi báo « Đã thêm » → bấm Tham gia thử → Cài app",
+      "3️⃣ Giữ app 14 ngày, lỗi gì báo ngay trên trang đó",
+      `🎁 Tặng máy ${ram}GB · ${cpu} nhân dùng ${days} ngày (có hạn suất)`,
+      "Cảm ơn mọi người 💙"
+    ].join("\n");
+  }
+
+  function admRender(el) {
+    if (!el) return;
+    const head = `<div class="gph">` +
+      `<h3 style="margin:0">${esc("📲 Người thử CH Play")}</h3>` +
+      `<div class="cbpt-row"><a class="btn sm ghost" href="/chplay.html" target="_blank" rel="noopener">${esc("Xem chi tiết tiến độ")}</a>` +
+      `<button class="btn sm" type="button" id="cbpt-a-reload">${esc("🔄 Tải lại")}</button></div>` +
+      `</div>`;
+
+    if (ADM.loading && !ADM.data) {
+      el.innerHTML = head + `<div class="hint" style="margin-top:8px">${esc("Đang tải…")}</div>`;
+      wireAdm(el);
+      return;
+    }
+    if (ADM.missing) {
+      el.innerHTML = head + `<div class="cbpt-warn" style="margin-top:8px">${esc("⚠️ Chưa chạy SQL v113 (cloudblue-v113-nguoi-thu-ch-play.sql) trên Supabase")}</div>`;
+      wireAdm(el);
+      return;
+    }
+    if (ADM.errCode === "FORBIDDEN") {
+      el.innerHTML = head + `<div class="cbpt-err" style="margin-top:8px">${esc("Cần đăng nhập admin (kèm mã 2 bước)")}</div>`;
+      wireAdm(el);
+      return;
+    }
+    if (ADM.err && !ADM.data) {
+      el.innerHTML = head + `<div class="cbpt-err" style="margin-top:8px">${esc(ADM.err)}</div>`;
+      wireAdm(el);
+      return;
+    }
+    const d = ADM.data;
+    if (!d) {
+      el.innerHTML = head + `<div class="hint" style="margin-top:8px">${esc("Đang tải…")}</div>`;
+      wireAdm(el);
+      return;
+    }
+    const pr = d.progress || {};
+    const cfg = d.cfg || {};
+    const cnt = d.counts || {};
+    const rows = Array.isArray(d.rows) ? d.rows : [];
+    const reps = Array.isArray(d.reports) ? d.reports : [];
+    const checkedMs = pr.checked_at ? new Date(pr.checked_at).getTime() : NaN;
+    const stale3h = !pr.checked_at || Number.isNaN(checkedMs) || (Date.now() - checkedMs > 3 * 3600 * 1000);
+
+    let html = head;
+    html += progressHtml(pr, d.links);
+    html += `<div class="hint" style="margin-top:4px">${esc("Lần máy theo dõi kiểm: " + fmtFullTime(pr.checked_at))}</div>`;
+    if (pr.err) {
+      html += `<div class="cbpt-err">${esc(`Máy theo dõi báo lỗi ${pr.err} — xem /chplay.html`)}</div>`;
+    } else if (stale3h) {
+      html += `<div class="cbpt-err">${esc("Cảnh báo: máy theo dõi chưa cập nhật hơn 3 giờ — xem /chplay.html")}</div>`;
+    }
+
+    html += `<div class="cbpt-box">` +
+      `<div class="cbpt-row">` +
+      `<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">` +
+      `<input type="checkbox" id="cbpt-a-on"${cfg.on ? " checked" : ""}> <span>${esc("Mở đăng ký người thử")}</span>` +
+      `</label>` +
+      `<label style="display:inline-flex;align-items:center;gap:6px">` +
+      `<span>${esc("Tối đa Gmail")}</span>` +
+      `<input class="in" id="cbpt-a-cap" type="number" min="1" max="2000" style="width:92px;flex:0 0 auto" value="${esc(Number(cfg.cap) || 100)}">` +
+      `</label>` +
+      `<button class="btn sm" type="button" id="cbpt-a-cfg-save">${esc("Lưu")}</button>` +
+      `</div></div>`;
+
+    html += `<div class="cbpt-counts">` +
+      `<span class="cbpt-cnt">${esc("Chờ thêm: " + (Number(cnt.pending) || 0))}</span>` +
+      `<span class="cbpt-cnt">${esc("Đã thêm: " + (Number(cnt.added) || 0))}</span>` +
+      `<span class="cbpt-cnt">${esc("Đã tham gia: " + (Number(cnt.joined) || 0))}</span>` +
+      `<span class="cbpt-cnt">${esc("Bỏ: " + (Number(cnt.removed) || 0))}</span>` +
+      `<span class="cbpt-cnt">${esc("Báo cáo mới: " + (Number(cnt.reports_new) || 0))}</span>` +
+      `</div>`;
+
+    html += `<div class="cbpt-row">` +
+      `<button class="btn sm ghost" type="button" id="cbpt-a-cp-gm">${esc("📋 Chép Gmail chờ thêm")}</button>` +
+      `<button class="btn sm ghost" type="button" id="cbpt-a-cp-inv">${esc("📋 Chép tin mời khách")}</button>` +
+      `</div>` +
+      `<div class="cbpt-copybox" id="cbpt-a-copybox" hidden></div>`;
+
+    html += `<h4 style="margin:14px 0 6px">${esc(`Danh sách Gmail (${rows.length})`)}</h4>`;
+    if (!rows.length) {
+      html += `<div class="hint">${esc("Chưa có khách nào gửi Gmail.")}</div>`;
+    } else {
+      html += `<div class="cbpt-tbl-wrap"><table class="cbpt-tbl"><thead><tr>` +
+        `<th>${esc("Gửi lúc")}</th><th>${esc("Khách")}</th><th>${esc("Gmail")}</th>` +
+        `<th>${esc("Trạng thái")}</th><th>${esc("Đã thêm lúc")}</th><th>${esc("Quà")}</th>` +
+        `<th>${esc("Ghi chú máy")}</th><th>${esc("Báo cáo")}</th>` +
+        `</tr></thead><tbody>` +
+        rows.map(r => {
+          const rid = String(r.id);
+          const cur = String(r.status || "pending");
+          return `<tr>` +
+            `<td>${esc(fmtShortTime(r.created_at))}</td>` +
+            `<td>${esc(r.username || "—")}</td>` +
+            `<td class="cbpt-em-cell">${esc(r.gmail || "")}</td>` +
+            `<td><select class="in" data-pt-st="${esc(rid)}">` +
+            `<option value="pending"${cur === "pending" ? " selected" : ""}>${esc("⏳ Chờ thêm")}</option>` +
+            `<option value="added"${cur === "added" ? " selected" : ""}>${esc("✅ Đã thêm")}</option>` +
+            `<option value="joined"${cur === "joined" ? " selected" : ""}>${esc("🎉 Đã tham gia")}</option>` +
+            `<option value="removed"${cur === "removed" ? " selected" : ""}>${esc("🚫 Bỏ")}</option>` +
+            `</select></td>` +
+            `<td>${esc(fmtShortTime(r.added_at))}</td>` +
+            `<td>${r.has_trial ? "✓" : "—"}</td>` +
+            `<td class="cbpt-em-cell">${esc(r.sync_note || "")}</td>` +
+            `<td>${esc(Number(r.reports_n) || 0)}</td>` +
+            `</tr>`;
+        }).join("") + `</tbody></table></div>`;
+    }
+
+    html += `<h4 style="margin:14px 0 6px">${esc(`Báo cáo lỗi / góp ý (${reps.length})`)}</h4>`;
+    if (!reps.length) {
+      html += `<div class="hint">${esc("Chưa có báo cáo nào.")}</div>`;
+    } else {
+      html += `<div class="cbpt-tbl-wrap"><table class="cbpt-tbl"><thead><tr>` +
+        `<th>${esc("Lúc")}</th><th>${esc("Khách")}</th><th>${esc("Gmail")}</th>` +
+        `<th>${esc("Loại")}</th><th>${esc("Nội dung")}</th><th>${esc("Trạng thái")}</th><th>${esc("Trả lời")}</th>` +
+        `</tr></thead><tbody>` +
+        reps.map(r => {
+          const rid = String(r.id);
+          const cur = String(r.status || "new");
+          const repVal = Object.prototype.hasOwnProperty.call(RDRAFT, rid) ? RDRAFT[rid] : (r.reply || "");
+          return `<tr>` +
+            `<td>${esc(fmtShortTime(r.created_at))}</td>` +
+            `<td>${esc(r.username || "—")}</td>` +
+            `<td class="cbpt-em-cell">${esc(r.gmail || "")}</td>` +
+            `<td>${esc(kindLabel(r.kind))}</td>` +
+            `<td class="cbpt-body-cell">${esc(r.body || "")}</td>` +
+            `<td><select class="in" data-pt-rst="${esc(rid)}">` +
+            `<option value="new"${cur === "new" ? " selected" : ""}>${esc("🆕 Mới")}</option>` +
+            `<option value="seen"${cur === "seen" ? " selected" : ""}>${esc("👀 Đã xem")}</option>` +
+            `<option value="done"${cur === "done" ? " selected" : ""}>${esc("✔ Đã xử lý")}</option>` +
+            `</select></td>` +
+            `<td><div class="cbpt-row" style="min-width:200px">` +
+            `<input class="in" type="text" maxlength="1000" data-pt-rep="${esc(rid)}" value="${esc(repVal)}" placeholder="${esc("Nhập trả lời…")}">` +
+            `<button class="btn sm" type="button" data-pt-rsave="${esc(rid)}">${esc("Lưu")}</button>` +
+            `</div></td>` +
+            `</tr>`;
+        }).join("") + `</tbody></table></div>`;
+    }
+
+    html += `<div class="cbpt-box" style="margin-top:14px">` +
+      `<div style="font-weight:700;font-size:13px">${esc("📘 Cách làm")}</div>` +
+      `<ol class="cbpt-steps">` +
+      `<li>${esc("Gửi link https://cloudblue.vn/#thu-chplay vào nhóm Zalo / Discord (nút chép tin mời ở trên).")}</li>` +
+      `<li>${esc("Khách đăng nhập web → gửi Gmail. Máy theo dõi của shop (máy tính cài play_track, phải bật) tự thêm Gmail vào danh sách « Khach thu » trên Play Console mỗi 10 phút → trạng thái thành « Đã thêm ».")}</li>` +
+      `<li>${esc("Khách bấm Tham gia + Cài app rồi bấm « Tôi đã tham gia ». Cột Quà ✓ = khách đã mở app CH Play và nhận máy thử (chắc chắn đã cài).")}</li>` +
+      `<li>${esc("Xem « x/12 người · ngày y/14 »; đủ thì trang /chplay.html báo « Đã đủ điều kiện » → nộp đơn lên chính thức.")}</li>` +
+      `<li>${esc("Đọc báo cáo, trả lời ở ô Trả lời — khách thấy ngay trong thẻ của họ; các góp ý này dùng để điền đơn xin lên chính thức.")}</li>` +
+      `<li>${esc("« Chờ thêm » quá 1 giờ: máy theo dõi đang tắt hoặc hết phiên Google → trên máy theo dõi mở thư mục cloudblue-ops\\play_track › bấm đúp Mo-Chrome-theo-doi.cmd đăng nhập lại; hoặc bấm « Chép Gmail chờ thêm » → Play Console › Thử nghiệm khép kín › Nhân viên kiểm thử › Khach thu › dán vào ô « Thêm các địa chỉ email » › Enter › Lưu thay đổi → đổi trạng thái thành « Đã thêm ».")}</li>` +
+      `<li>${esc("App lên chính thức → bỏ tick « Mở đăng ký » (và tắt quà ở /chplay.html).")}</li>` +
+      `</ol></div>`;
+
+    el.innerHTML = html;
+    wireAdm(el);
+  }
+
+  function wireAdm(el) {
+    const rel = el.querySelector("#cbpt-a-reload");
+    if (rel) rel.onclick = () => admFetch(el, true);
+
+    const cfgBtn = el.querySelector("#cbpt-a-cfg-save");
+    if (cfgBtn) cfgBtn.onclick = async () => {
+      if (cfgBtn.disabled) return;
+      const onEl = el.querySelector("#cbpt-a-on");
+      const capEl = el.querySelector("#cbpt-a-cap");
+      const cap = Math.round(Number(capEl ? capEl.value : 100));
+      if (!Number.isFinite(cap) || cap < 1 || cap > 2000) {
+        toast("Tối đa Gmail phải từ 1 đến 2000.", 1);
+        return;
+      }
+      cfgBtn.disabled = true;
+      try {
+        const { data, error } = await sb.rpc("admin_play_tester_cfg", { p_cfg: { on: !!(onEl && onEl.checked), cap } });
+        if (error) { toast(errText(error), 1); return; }
+        if (ADM.data) ADM.data.cfg = data || { on: !!(onEl && onEl.checked), cap };
+        toast("Đã lưu cấu hình.");
+      } catch (e) {
+        toast(errText(e), 1);
+      } finally {
+        cfgBtn.disabled = false;
+      }
+    };
+
+    const cpGm = el.querySelector("#cbpt-a-cp-gm");
+    if (cpGm) cpGm.onclick = () => {
+      const rows = (ADM.data && Array.isArray(ADM.data.rows)) ? ADM.data.rows : [];
+      const list = rows.filter(r => r.status === "pending" && r.gmail).map(r => r.gmail).join(", ");
+      if (!list) { toast("Không có Gmail nào đang chờ thêm.", 1); return; }
+      copyWithFallback(el, list, "Đã chép Gmail chờ thêm!");
+    };
+
+    const cpInv = el.querySelector("#cbpt-a-cp-inv");
+    if (cpInv) cpInv.onclick = () => {
+      const msg = buildInviteMsg(ADM.data && ADM.data.gift);
+      copyWithFallback(el, msg, "Đã chép tin mời khách!");
+    };
+
+    el.querySelectorAll("select[data-pt-st]").forEach(sel => {
+      sel.onchange = async () => {
+        const id = Number(sel.dataset.ptSt);
+        const st = sel.value;
+        sel.disabled = true;
+        try {
+          const { data, error } = await sb.rpc("admin_play_tester_set", { p_id: id, p_status: st });
+          if (error) { toast(errText(error), 1); admRender(el); return; }
+          ADM.data = data;
+          ADM.at = Date.now();
+          toast("Đã cập nhật trạng thái.");
+          admRender(el);
+        } catch (e) {
+          toast(errText(e), 1);
+          admRender(el);
+        }
+      };
+    });
+
+    el.querySelectorAll("input[data-pt-rep]").forEach(inp => {
+      inp.addEventListener("input", () => { RDRAFT[inp.dataset.ptRep] = inp.value; });
+    });
+
+    el.querySelectorAll("button[data-pt-rsave]").forEach(btn => {
+      btn.onclick = async () => {
+        if (btn.disabled) return;
+        const rid = btn.dataset.ptRsave;
+        const stEl = el.querySelector(`select[data-pt-rst="${rid}"]`);
+        const repEl = el.querySelector(`input[data-pt-rep="${rid}"]`);
+        const st = stEl ? stEl.value : "seen";
+        const reply = String((repEl ? repEl.value : (RDRAFT[rid] || "")) || "").slice(0, 1000);
+        btn.disabled = true;
+        try {
+          const { data, error } = await sb.rpc("admin_play_tester_report_set", { p_id: Number(rid), p_status: st, p_reply: reply });
+          if (error) { toast(errText(error), 1); return; }
+          delete RDRAFT[rid];
+          ADM.data = data;
+          ADM.at = Date.now();
+          toast("Đã lưu trả lời báo cáo.");
+          admRender(el);
+        } catch (e) {
+          toast(errText(e), 1);
+        } finally {
+          if (btn.isConnected) btn.disabled = false;
+        }
+      };
+    });
+  }
+
+  async function admFetch(el, force) {
+    if (!el) return;
+    if (!force && document.activeElement && el.contains(document.activeElement)) return;
+    if (ADM.loading) { admRender(el); return; }   // bảng Máy thật vừa vẽ lại hộp mới trong lúc đang tải → hiện « Đang tải… »
+    ADM.loading = true;
+    if (!ADM.data) admRender(el);
+    try {
+      const { data, error } = await sb.rpc("admin_play_tester_list");
+      if (error) {
+        if (isMissingFn(error)) {
+          ADM.missing = true;
+          ADM.data = null;
+          ADM.err = "";
+          ADM.errCode = "";
+        } else {
+          ADM.missing = false;
+          ADM.errCode = errCodeOf(error);
+          ADM.err = errText(error);
+        }
+      } else {
+        ADM.data = data;
+        ADM.missing = false;
+        ADM.err = "";
+        ADM.errCode = "";
+      }
+      ADM.at = Date.now();
+    } catch (e) {
+      ADM.errCode = errCodeOf(e);
+      ADM.err = errText(e);
+      ADM.at = Date.now();
+    } finally {
+      ADM.loading = false;
+    }
+    const target = (ADM.el && ADM.el.isConnected) ? ADM.el : el;   // vẽ vào hộp đang hiện (admDraw có thể đã thay hộp)
+    if (!force && document.activeElement && target.contains(document.activeElement)) return;
+    admRender(target);
+  }
+
+  function admShow(el) {
+    if (!el) return;
+    ADM.el = el;
+    if (document.activeElement && el.contains(document.activeElement)) return;
+    if (ADM.at && (Date.now() - ADM.at < 30000) && (ADM.data || ADM.missing)) {
+      admRender(el);
+      return;
+    }
+    admFetch(el, false);
+  }
+
+  if (typeof renderGrid === "function") {
+    const _rg = renderGrid;
+    renderGrid = function () {
+      const f = captureFocus();
+      const r = _rg.apply(this, arguments);
+      try { custMount(f); } catch (e) {}
+      return r;
+    };
+  }
+
+  function handleHash() {
+    if (location.hash !== "#thu-chplay") return;
+    try {
+      if (typeof cat !== "undefined") cat = "real";
+      if (typeof renderGrid === "function") renderGrid();
+    } catch (e) {}
+    setTimeout(() => {
+      const card = $("cbpt-card");
+      if (card) {
+        try { card.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { card.scrollIntoView(); }
+      }
+    }, 80);
+  }
+  setTimeout(handleHash, 600);
+  window.addEventListener("hashchange", handleHash);
+
+  try {
+    if (typeof sb !== "undefined" && sb && sb.auth && typeof sb.auth.onAuthStateChange === "function") {
+      sb.auth.onAuthStateChange(() => {
+        ST.at = 0;
+        ST.changeEmail = false;
+        ADM.at = 0;
+        setTimeout(() => { if ($("cbpt-card")) load(true); }, 400);
+      });
+    }
+  } catch (e) {}
+
+  setInterval(() => {
+    if (document.hidden || !$("cbpt-card")) return;
+    const st = ST.data && ST.data.me && ST.data.me.status;
+    const stale = !ST.at || (Date.now() - ST.at > 300000);
+    if (st === "pending" || stale) load(true);
+  }, 30000);
+
+  if (typeof cat !== "undefined" && cat === "real") {
+    try { custMount(); } catch (e) {}
+  }
+
+  window.CBPT = { v: 113, load, admShow };
+})();
 </script>
 </body>
 </html>
