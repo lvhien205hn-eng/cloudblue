@@ -395,6 +395,7 @@ public final class Api {
         c.setRequestProperty("Accept", "application/json");
         c.setRequestProperty("User-Agent", "BlueRobloxApp/" + version);
         if (DEV != null && url.startsWith(SB)) c.setRequestProperty("x-cb-dev", DEV);       // chỉ gửi cho Supabase
+        if (PLAY && url.startsWith(SB)) c.setRequestProperty("x-cb-pkg", "vn.cloudblue.app");
         if (headers != null) for (String[] h : headers) if (h[1] != null) c.setRequestProperty(h[0], h[1]);
         if (body != null) {
             c.setDoOutput(true);
@@ -444,6 +445,7 @@ public final class Api {
     public static void logout() {
         access = refresh = uid = email = ""; expiresAt = 0;
         lastProfile = null;
+        PlayTrial.st = null; PlayTrial.at = 0;
         synchronized (PRE_LOCK) { pre = null; }
         if (prefs != null) prefs.edit().clear().apply();
         if (app != null) Boot.clear(app);
@@ -1035,6 +1037,15 @@ public final class Api {
                 {"WHEEL_DAY_MAX", "Hôm nay bạn đã quay đủ số lượt miễn phí tối đa — mai quay tiếp, lượt còn lại vẫn giữ nguyên.", "You've used today's free spins — come back tomorrow, your remaining spins are kept."},
                 {"WHEEL_TERMS_CHANGED", "Điều kiện mua lượt / vé vừa đổi — xem lại rồi bấm lại.", "The spin / ticket terms just changed — check them and try again."},
                 {"WHEEL_NO_LUCKY", "Hiện không bán vé may mắn.", "Lucky tickets aren't on sale right now."},
+                // 24/12 · 🎁 Quà người thử nghiệm CH Play (SQL v110) — đặt TRƯỚC các mã chung chung
+                {"TRIAL_DEVICE_USED", "Điện thoại này đã nhận máy dùng thử rồi (bằng tài khoản khác).", "This phone has already claimed a trial phone (with another account)."},
+                {"TRIAL_USED", "Tài khoản này đã nhận máy dùng thử rồi.", "This account has already claimed its trial phone."},
+                {"TRIAL_FULL", "Đã hết suất máy dùng thử — cảm ơn bạn đã tham gia thử nghiệm!", "All trial phones have been claimed — thanks for testing!"},
+                {"TRIAL_OFF", "Chương trình máy dùng thử đã kết thúc.", "The trial-phone program has ended."},
+                {"TRIAL_PLAY_ONLY", "Quà này chỉ dành cho app CloudBlue tải từ CH Play.", "This gift is only for the CloudBlue app from Google Play."},
+                {"TRIAL_NO_DEVICE", "Không nhận diện được điện thoại — mở lại app rồi thử lại.", "Couldn't identify this phone — reopen the app and try again."},
+                {"TRIAL_TOPUP", "Tài khoản cần nạp tiền trước khi nhận máy dùng thử.", "Please top up your account before claiming a trial phone."},
+                {"cloudphone_play_trial", "Quà dùng thử chưa sẵn sàng — vui lòng thử lại sau.", "The trial gift isn't ready yet — please try again later."},
                 // 11/12d · 🧪 gói test Cloud Phone (SQL v94)
                 {"TEST_OFF", "Gói test đã tắt.", "The test plan is no longer available."},
                 {"TEST_USED", "Bạn đã dùng hết lượt mua gói test.", "You have used up your test plan purchases."},

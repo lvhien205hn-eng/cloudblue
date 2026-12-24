@@ -4292,6 +4292,21 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <div class="full"><div class="hint" style="margin-bottom:4px">Xem trước — nút khách thấy trên thẻ Điện thoại đám mây:</div><div class="cpk-pv" id="cpk-pv"></div></div>
         <div class="acts full"><button class="btn" type="button" id="cpk-save">💾 Lưu gói test</button><button class="btn ghost" type="button" id="cpk-reset" style="border-color:#ffb800;color:#ffcf4a">🔄 Làm mới lượt mua (mọi tài khoản)</button></div>
       </div>
+      <div class="f mtbox freebox" id="ptr-box">
+        <h3>📲 Quà người thử nghiệm CH Play — mỗi tài khoản + mỗi điện thoại 1 máy</h3>
+        <div class="hint full" id="ptr-state"></div>
+        <label class="chk full"><input id="ptr-on" type="checkbox"> <b>BẬT — chỉ app CloudBlue tải từ CH Play thấy</b></label>
+        <label>Số ngày (1–60)<input id="ptr-days" type="number" min="1" max="60" step="1" inputmode="numeric" placeholder="14"></label>
+        <label>RAM (GB, 1–64)<input id="ptr-ram" type="number" min="1" max="64" step="1" inputmode="numeric" placeholder="5"></label>
+        <label>CPU (nhân, 1–32)<input id="ptr-cpu" type="number" min="1" max="32" step="1" inputmode="numeric" placeholder="8"></label>
+        <label>🤖 Bản Android<input id="ptr-android" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="12"></label>
+        <label>Tổng số suất (0–1000)<input id="ptr-max" type="number" min="0" max="1000" step="1" inputmode="numeric" placeholder="25"></label>
+        <label>Tổng nạp tối thiểu (đ) <span class="hint">(0 = không cần)</span><input id="ptr-topup" type="number" min="0" step="1000" inputmode="numeric" placeholder="0"></label>
+        <label class="full">Ghi chú cho khách — tiếng Việt (tuỳ chọn)<input id="ptr-note" maxlength="200" placeholder="VD: Quà cảm ơn người thử nghiệm CH Play"></label>
+        <label class="full">Ghi chú — tiếng Anh (tuỳ chọn)<input id="ptr-note-en" maxlength="200" placeholder="E.g. Thank you for testing on Google Play"></label>
+        <div class="acts full"><button class="btn" type="button" id="ptr-save">💾 Lưu quà CH Play</button><button class="btn ghost" type="button" id="ptr-reload">🔄 Xem danh sách đã nhận</button></div>
+        <div class="tbl full" id="ptr-tblbox"><table><thead><tr><th>Lúc nhận</th><th>Khách</th><th>Máy</th><th>Tình trạng</th><th>Hết hạn</th><th>Thiết bị</th></tr></thead><tbody id="ptr-tb"><tr><td colspan="6" class="hint">Bấm "Xem danh sách đã nhận" để tải.</td></tr></tbody></table></div>
+      </div>
       </div>
       <div class="subpane" data-sub="tools" hidden>
       <div class="gpubox" id="swcbox">
@@ -15508,6 +15523,111 @@ $("cpk-reset") && ($("cpk-reset").onclick = () => {
 });
 SUB_HOOK["cloud:test"] = () => { cpLoadPricing().then(() => cpTestFill(), () => cpTestFill()); };
 
+// ----- admin: 📲 Quà người thử nghiệm CH Play (Gói Q · SQL v110) -----
+let PTR_TAKEN = 0;
+function ptrCfg() {
+  const c = typeof SITE === "object" && SITE && typeof SITE.play_trial === "object" && SITE.play_trial ? SITE.play_trial : {};
+  return {
+    on: c.on === true,
+    days: c.days != null ? +c.days : 14,
+    ram: c.ram != null ? +c.ram : 5,
+    cpu: c.cpu != null ? +c.cpu : 8,
+    android: String(c.android != null && String(c.android).trim() ? c.android : "12").trim(),
+    max_total: c.max_total != null ? +c.max_total : 25,
+    min_topup: c.min_topup != null ? +c.min_topup : 0,
+    note: String(c.note || ""),
+    note_en: String(c.note_en || "")
+  };
+}
+function ptrReady() { return +((typeof SITE === "object" && SITE && SITE.play_trial_v) || 0) >= 110; }
+function ptrState(taken) {
+  const el = $("ptr-state"); if (!el) return;
+  if (typeof taken === "number" && isFinite(taken)) PTR_TAKEN = taken;
+  const c = ptrCfg();
+  if (!ptrReady()) {
+    el.innerHTML = "⚠️ Chưa chạy SQL v110 (<b>cloudblue-v110-dung-thu-ch-play.sql</b>) trên Supabase";
+    return;
+  }
+  el.innerHTML = c.on
+    ? `🟢 <b>ĐANG BẬT</b> — đã phát <b>${esc(String(PTR_TAKEN))}</b> / <b>${esc(String(c.max_total))}</b> suất`
+    : `⚪ <b>Đang tắt</b> — đã phát <b>${esc(String(PTR_TAKEN))}</b> / <b>${esc(String(c.max_total))}</b> suất`;
+}
+async function ptrLoad() {
+  const tb = $("ptr-tb"); if (!tb) return;
+  if (!ptrReady()) {
+    ptrState(0);
+    tb.innerHTML = `<tr><td colspan="6" class="hint">${esc("Chưa chạy SQL v110 trên Supabase.")}</td></tr>`;
+    return;
+  }
+  tb.innerHTML = `<tr><td colspan="6" class="hint">${esc("Đang tải danh sách…")}</td></tr>`;
+  try {
+    const { data, error } = await sb.rpc("admin_play_trial_list");
+    if (error) {
+      tb.innerHTML = `<tr><td colspan="6" class="hint">${esc(errMsg(error))}</td></tr>`;
+      ptrState();
+      return;
+    }
+    const rows = Array.isArray(data) ? data : [];
+    ptrState(rows.length);
+    if (!rows.length) {
+      tb.innerHTML = `<tr><td colspan="6" class="hint">${esc("Chưa có lượt nhận nào.")}</td></tr>`;
+      return;
+    }
+    tb.innerHTML = rows.map(r => {
+      const atTxt = r.at ? new Date(r.at).toLocaleString("vi-VN") : "—";
+      const expTxt = r.expires_at ? new Date(r.expires_at).toLocaleString("vi-VN") : "—";
+      const devTxt = r.dev ? "…" + String(r.dev).slice(-6) : "—";
+      return `<tr><td>${esc(atTxt)}</td><td>${esc(r.username || "—")}</td><td>${esc(r.phone_name || "—")}</td><td>${esc(r.status || "—")}</td><td>${esc(expTxt)}</td><td><code>${esc(devTxt)}</code></td></tr>`;
+    }).join("");
+  } catch (e) {
+    tb.innerHTML = `<tr><td colspan="6" class="hint">${esc(errMsg(e))}</td></tr>`;
+  }
+}
+function ptrFill() {
+  if (!$("ptr-box")) return;
+  const c = ptrCfg();
+  $("ptr-on").checked = c.on === true;
+  $("ptr-days").value = c.days;
+  $("ptr-ram").value = c.ram;
+  $("ptr-cpu").value = c.cpu;
+  $("ptr-android").value = c.android;
+  $("ptr-max").value = c.max_total;
+  $("ptr-topup").value = c.min_topup;
+  $("ptr-note").value = c.note;
+  $("ptr-note-en").value = c.note_en;
+  ptrState();
+  ptrLoad();
+}
+$("ptr-save") && ($("ptr-save").onclick = () => {
+  const days = Number($("ptr-days").value);
+  const ram = Number($("ptr-ram").value);
+  const cpu = Number($("ptr-cpu").value);
+  const android = String($("ptr-android").value || "").trim() || "12";
+  const max_total = Number($("ptr-max").value);
+  const min_topup = Number($("ptr-topup").value === "" ? "0" : $("ptr-topup").value);
+  if (!Number.isInteger(days) || days < 1 || days > 60) return toast("Số ngày phải là số nguyên từ 1 đến 60.", 1);
+  if (!Number.isInteger(ram) || ram < 1 || ram > 64) return toast("RAM phải là số nguyên từ 1 đến 64 GB.", 1);
+  if (!Number.isInteger(cpu) || cpu < 1 || cpu > 32) return toast("CPU phải là số nguyên từ 1 đến 32 nhân.", 1);
+  if (!/^\d{1,2}$/.test(android)) return toast("Bản Android không hợp lệ (VD 12).", 1);
+  if (!Number.isInteger(max_total) || max_total < 0 || max_total > 1000) return toast("Tổng số suất phải là số nguyên từ 0 đến 1000.", 1);
+  if (!Number.isFinite(min_topup) || min_topup < 0 || !Number.isInteger(min_topup)) return toast("Tổng nạp tối thiểu phải là số nguyên ≥ 0.", 1);
+  const cfg = {
+    on: $("ptr-on").checked === true,
+    days,
+    ram,
+    cpu,
+    android,
+    max_total,
+    min_topup,
+    note: String($("ptr-note").value || "").trim().slice(0, 200),
+    note_en: String($("ptr-note-en").value || "").trim().slice(0, 200)
+  };
+  saveSettings({ play_trial: cfg }, $("ptr-save"), cfg.on ? "📲 Đã lưu & BẬT quà người thử nghiệm CH Play." : "Đã lưu quà người thử nghiệm CH Play (đang TẮT).")
+    .then(() => ptrFill());
+});
+$("ptr-reload") && ($("ptr-reload").onclick = () => ptrLoad());
+SUB_HOOK["cloud:test"] = (f => () => { try { f && f(); } catch (e) {} try { ptrFill(); } catch (e) {} })(SUB_HOOK["cloud:test"]);
+
 // ----- admin: bật / tắt ưu đãi -----
 function frFill(pr) {
   if (!$("fr-days")) return;
@@ -16127,7 +16247,7 @@ const V29_TXT = "⚠️ Chưa chạy file SQL <b>cloud-phones-v29.sql</b> trong 
 const VIA_TXT = { sepay: "🏦 Ngân hàng (tự động)", crypto: "🪙 Crypto", manual: "✋ Duyệt tay", assign: "🔗 Gán tiền về", play: "▶️ Google Play" };
 const VIA_DO = { credit_topup: "Nạp ngân hàng (tự động)", credit_crypto: "Nạp crypto", credit_play_topup: "▶️ Nạp Google Play", reverse_play_topup: "↩️ Google Play hoàn tiền", admin_topup_approve: "Admin duyệt tay", admin_bank_in_assign: "Admin gán tiền về",
   admin_adjust_balance: "Admin cộng / trừ", admin_set_balance: "Admin đặt số dư", cloudphone_refund: "Hoàn tiền máy tạo lỗi", _refund: "Hoàn đơn hàng", admin_refund_order: "Admin hoàn đơn",
-  cloudphone_order_custom: "Thuê máy", cloudphone_order_test: "Thuê gói test", realphone_order_test: "Thuê thử máy thật", cloudphone_renew: "Gia hạn máy", cloudphone_upgrade: "Nâng cấp máy", buy_product: "Mua hàng", renew_vps: "Gia hạn VPS",
+  cloudphone_order_custom: "Thuê máy", cloudphone_order_test: "Thuê gói test", cloudphone_play_trial: "Nhận máy dùng thử CH Play", realphone_order_test: "Thuê thử máy thật", cloudphone_renew: "Gia hạn máy", cloudphone_upgrade: "Nâng cấp máy", buy_product: "Mua hàng", renew_vps: "Gia hạn VPS",
   blue_checkin: "Điểm danh", blue_task: "Nhiệm vụ Blue", admin_blue_add: "Admin cộng / trừ Blue", admin_user_ban: "Ban (thu hồi)", sec_watch: "Bot gác" };
 const viaTxt = v => VIA_DO[v] || (String(v || "").startsWith("sql:") ? "✍️ Sửa tay bằng SQL" : (v || "?"));
 const secLv = l => l === "crit" ? '<span class="pill bad">ĐỎ</span>' : l === "warn" ? '<span class="pill wt">VÀNG</span>' : '<span class="pill">Tin</span>';
