@@ -8,7 +8,7 @@
 //      Khoá ký: SUPABASE_SERVICE_ROLE_KEY hoặc mã bí mật trong bảng notify_secret (SQL v116 — máy theo dõi chỉ có
 //      khoá dịch vụ kiểu mới nên dùng mã này; chỉ khoá dịch vụ đọc được bảng).
 const crypto = require("crypto");
-const { body, tgTo, rateLimit, rateLimitKey, whoAmI, clientIp, sb, esc, same } = require("./_lib");
+const { body, tgTo, mail, rateLimit, rateLimitKey, whoAmI, clientIp, sb, esc, same } = require("./_lib");
 
 const normIp = ip => String(ip || "").trim().toLowerCase().replace(/^::ffff:/, "");
 let ipCache = { t: 0, set: new Set() };
@@ -37,6 +37,19 @@ const hmacHex = (k, ts, text) => crypto.createHmac("sha256", k).update(ts + "." 
 const safeHtml = s => esc(s).replace(/&lt;(\/?)(b|i|code)&gt;/g, "<$1$2>");
 const plain = s => String(s).replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
+// Tin do máy theo dõi CH Play ký (ít tin, máy đã chống gửi trùng) mà Telegram chưa cài / lỗi → gửi thư về ADMIN_EMAIL (Resend).
+async function mailAdmin(text) {
+  const to = process.env.ADMIN_EMAIL;
+  if (!to) return { ok: false, reason: "chưa đặt ADMIN_EMAIL trên Vercel" };
+  if (!process.env.RESEND_API_KEY) return { ok: false, reason: "chưa đặt RESEND_API_KEY trên Vercel" };
+  const p = plain(text);
+  const html = `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1b2540;line-height:1.5">${esc(p).replace(/\n/g, "<br>")}`
+    + `<p style="color:#667;font-size:12.5px;margin-top:14px">Xem: <a href="https://cloudblue.vn/chplay.html">cloudblue.vn/chplay.html</a> · admin › 📲 Người thử CH Play.<br>`
+    + `Thư tự động của máy theo dõi CH Play (gửi qua thư vì chưa cài Telegram trên Vercel).</p></div>`;
+  try { const r = await mail(to, "[CloudBlue] " + p.replace(/\s+/g, " ").trim().slice(0, 110), html); return r && r.id ? { ok: true } : { ok: false, reason: "dịch vụ gửi thư không nhận" }; }
+  catch (e) { return { ok: false, reason: String((e && e.message) || e).slice(0, 160) }; }
+}
+
 async function send(text) {
   const chat = process.env.TELEGRAM_CHAT_ID;
   let r = await tgTo(chat, text);
@@ -57,7 +70,7 @@ module.exports = async (req, res) => {
   const raw = String(b.text || "").slice(0, 1500);
   if (!raw) return res.status(400).json({ error: "empty" });
 
-  let text = null;
+  let text = null, bySig = false;
   const who = await whoAmI(req);
   if (who && who.admin) {
     text = raw;
@@ -75,11 +88,11 @@ module.exports = async (req, res) => {
       if (/^\d+$/.test(ts) && /^[0-9a-f]{64}$/.test(sig) && Math.abs(Math.floor(Date.now() / 1000) - Number(ts)) <= 300) {
         if (sk) {
           const expected = crypto.createHmac("sha256", sk).update(ts + "." + origText, "utf8").digest("hex");
-          if (same(sig, expected)) server = true;
+          if (same(sig, expected)) server = bySig = true;
         }
         if (!server) {
           const ns = await notifySecret();
-          if (ns && ns.length >= 32 && same(sig, hmacHex(ns, ts, origText))) server = true;
+          if (ns && ns.length >= 32 && same(sig, hmacHex(ns, ts, origText))) server = bySig = true;
         }
       }
     }
@@ -88,8 +101,15 @@ module.exports = async (req, res) => {
   }
   if (!text) return res.status(401).json({ ok: false, error: "unauthorized", reason: "Cần đăng nhập" });
 
-  if (!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID)
-    return res.status(200).json({ ok: false, reason: "Chưa cài TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID trên Vercel" });
-  try { const r = await send(text); return res.status(200).json({ ok: !!(r && r.ok), reason: (r && r.description) || "" }); }
-  catch (e) { return res.status(200).json({ ok: false, reason: String(e && e.message || e) }); }
+  const tgReady = !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID);
+  let tg = { ok: false, reason: "Chưa cài TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID trên Vercel" };
+  if (tgReady) {
+    try { const r = await send(text); tg = { ok: !!(r && r.ok), reason: (r && r.description) || "" }; }
+    catch (e) { tg = { ok: false, reason: String(e && e.message || e) }; }
+  }
+  if (!tg.ok && bySig) {
+    const ml = await mailAdmin(text);
+    return res.status(200).json({ ok: ml.ok, via: ml.ok ? "mail" : "", reason: ml.ok ? "" : (tg.reason + " · thư: " + ml.reason) });
+  }
+  return res.status(200).json({ ok: tg.ok, reason: tg.reason });
 };

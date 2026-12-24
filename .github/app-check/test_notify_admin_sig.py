@@ -45,6 +45,7 @@ ck("Có header x-notify-ts", "x-notify-ts" in src)
 ck("Có header x-notify-sig", "x-notify-sig" in src)
 ck('Có createHmac("sha256"', 'createHmac("sha256"' in src)
 ck("Dùng biến môi trường SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_ROLE_KEY" in src)
+ck("Có thư dự phòng mailAdmin chỉ cho tin có chữ ký (bySig)", "mailAdmin(" in src and "bySig" in src)
 ck("Có khoá ký dự phòng từ bảng notify_secret (SQL v116)", "notify_secret" in src and "notifySecret()" in src)
 ck("Có cửa sổ lệch thời gian 300 giây", re.search(r"\b300\b", src) is not None)
 ck("So chữ ký bằng hàm same(", "same(" in src)
@@ -72,10 +73,12 @@ const path = require("path");
 const apiPath = path.resolve(process.argv[1]);
 const DB_SECRET = "db-notify-secret-0123456789abcdef0123456789abcdef";
 const sent = [];
+const mails = [];
 
 const mockLib = {
   body: req => typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {}),
   tgTo: async (chat, text, extra) => { sent.push({ chat, text, extra }); return { ok: true }; },
+  mail: async (to, subject, html) => { mails.push({ to, subject, html }); return { id: "m1" }; },
   rateLimit: async () => true,
   rateLimitKey: async () => true,
   whoAmI: async () => null,
@@ -178,6 +181,31 @@ function sign(ts, text) {
     results.otherKey = { status: out.status, sentCount: sent.length };
   }
 
+  // (a5) Chưa cài Telegram + tin ký đúng → gửi thư về ADMIN_EMAIL (via: "mail")
+  sent.length = 0; mails.length = 0;
+  {
+    const saveTok = process.env.TELEGRAM_BOT_TOKEN;
+    delete process.env.TELEGRAM_BOT_TOKEN;
+    process.env.ADMIN_EMAIL = "admin-test@example.com";
+    process.env.RESEND_API_KEY = "unit-test-resend";
+    const text = "📲 CH Play · may-a: Gmail <b>moi</b> cho duyet";
+    const ts = String(now);
+    const { res, out } = makeRes();
+    await handler({ method: "POST", headers: { "x-notify-ts": ts, "x-notify-sig": sign(ts, text) }, body: { text } }, res);
+    results.mailFallback = { status: out.status, ok: !!(out.body && out.body.ok), via: out.body && out.body.via, mails: mails.length, tg: sent.length,
+      subjectPlain: mails[0] ? !/[<>]/.test(mails[0].subject) : false, htmlEsc: mails[0] ? !mails[0].html.includes("<b>moi</b>") : false };
+
+    // (a6) Không có chữ ký (máy trong cloud_nodes / NOTIFY_KEY) → KHÔNG gửi thư dự phòng (tránh dồn thư)
+    mails.length = 0;
+    process.env.NOTIFY_KEY = "unit-notify-key";
+    const r2 = makeRes();
+    await handler({ method: "POST", headers: { "x-notify-key": "unit-notify-key" }, body: { text: "tin may chu" } }, r2.res);
+    results.noSigNoMail = { status: r2.out.status, ok: !!(r2.out.body && r2.out.body.ok), mails: mails.length };
+    delete process.env.NOTIFY_KEY;
+    delete process.env.ADMIN_EMAIL; delete process.env.RESEND_API_KEY;
+    process.env.TELEGRAM_BOT_TOKEN = saveTok;
+  }
+
   // (b) Sai chữ ký -> HTTP 401
   sent.length = 0;
   {
@@ -265,6 +293,13 @@ function sign(ts, text) {
         ok_ = data["otherKey"]
         ck("(a4) Ký bằng khoá lạ → HTTP 401 và không gửi Telegram",
            ok_["status"] == 401 and ok_["sentCount"] == 0, ok_)
+        mf = data["mailFallback"]
+        ck("(a5) Chưa cài Telegram + chữ ký đúng → gửi 1 thư về admin (via mail), chủ đề không có thẻ HTML, nội dung đã esc",
+           mf["status"] == 200 and mf["ok"] and mf["via"] == "mail" and mf["mails"] == 1 and mf["tg"] == 0
+           and mf["subjectPlain"] and mf["htmlEsc"], mf)
+        nm = data["noSigNoMail"]
+        ck("(a6) Tin máy chủ không ký (NOTIFY_KEY / IP) → không gửi thư dự phòng",
+           nm["status"] == 200 and (not nm["ok"]) and nm["mails"] == 0, nm)
         bs = data["badSig"]
         ck("(b) Sai chữ ký → HTTP 401 và không gửi Telegram",
            bs["status"] == 401 and bs["sentCount"] == 0, bs)
