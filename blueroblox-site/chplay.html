@@ -903,9 +903,9 @@
   function fmtDateDMY(ms) {
     const dt = new Date(ms);
     if (isNaN(dt.getTime())) return "";
-    const dd = String(dt.getUTCDate()).padStart(2, "0");
-    const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
-    const yy = dt.getUTCFullYear();
+    const dd = String(dt.getDate()).padStart(2, "0");
+    const mm = String(dt.getMonth() + 1).padStart(2, "0");
+    const yy = dt.getFullYear();
     return dd + "/" + mm + "/" + yy;
   }
 
@@ -1018,7 +1018,11 @@
 
     let foundNow = false;
     for (let i = 0; i < steps.length; i++) {
-      if (steps[i].state === "done" || steps[i].state === "err") continue;
+      if (steps[i].state === "done") continue;
+      if (steps[i].state === "err") {
+        foundNow = true;          // bước bị Google từ chối chặn các bước sau — không bước nào sau nó là « đang làm »
+        continue;
+      }
       if (!foundNow) {
         steps[i].state = "now";
         foundNow = true;
@@ -1035,6 +1039,13 @@
     const store = asObj(root.store);
     if (store.live === true) {
       return "Đã lên CH Play.";
+    }
+    const paState = asStr(asObj(root.prod_access).state);
+    if (paState === "granted") {
+      return "Google đã cho phép phát hành chính thức — còn bước đưa bản chính thức lên và chờ duyệt (thường vài ngày).";
+    }
+    if (paState === "applied") {
+      return "Đã nộp đơn xin lên chính thức — Google thường trả lời trong 7 ngày, sau đó đưa bản chính thức lên và chờ duyệt thêm vài ngày.";
     }
     const days = asObj(root.days);
     const sinceMs = parseIsoMs(days.since);
