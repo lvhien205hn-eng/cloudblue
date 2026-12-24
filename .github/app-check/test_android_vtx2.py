@@ -101,12 +101,12 @@ PC_KEYS = re.findall(key_re, pcp, re.M)
 PH_KEYS = re.findall(key_re, php, re.M)
 EXP_PC = ["pcview", "swr", "win", "alttab", "altf4", "taskmgr", "macro", "explorer", "desktop", "enter", "mute", "vol_up", "vol_down",
           "kb", "kbfab", "paste", "copyin", "typetx", "quality", "stats", "disp", "hide", "multi", "reload"]
-EXP_PH = ["macro", "vol_up", "vol_down", "power", "rotate", "swr", "keep", "swidth", "notif", "shot", "kb", "kbfab", "paste", "copyin",
+EXP_PH = ["macro", "vol_up", "vol_down", "power", "rotate", "swr", "keep", "swidth", "notif", "shot", "kb", "kbfab", "kbauto", "paste", "copyin",
           "typetx", "web", "apkfile", "apklink", "store", "apps", "clone", "winmini", "winsplit", "wintile", "winfull", "winrefit", "wingrow",
           "winshrink", "dpibig", "dpismall", "winwide", "gps", "device", "root", "rootall", "proxy", "quality", "fps", "stats", "disp", "hide",
           "swphone", "multi", "android", "chgsrv", "reload", "reboot"]
 ck("toolItems: máy PC đủ 24 công cụ đúng thứ tự bảng cũ (khoá ổn định)", PC_KEYS == EXP_PC, PC_KEYS)
-ck("toolItems: điện thoại đủ 47 công cụ đúng thứ tự bảng cũ (khoá ổn định) · + Chia đôi màn hình + Đổi thiết bị", PH_KEYS == EXP_PH, PH_KEYS)
+ck("toolItems: điện thoại đủ 48 công cụ đúng thứ tự bảng cũ (khoá ổn định) · + Chia đôi màn hình + Đổi thiết bị + Tự hiện bàn phím", PH_KEYS == EXP_PH, PH_KEYS)
 LABELS = ["Kiểu chạm · xoay", "Nút Windows", '"Alt + Tab"', '"Alt + F4"', '"Task Manager"', '"File Explorer"', "Màn hình nền", '"Enter"',
           "Tắt tiếng", "Tăng âm", "Giảm âm", "Tắt/mở màn", "Xoay màn", "Dải vuốt: ", "Giữ kết nối 5p: ", "Độ rộng nhỏ nhất", "Thông báo",
           "Chụp màn", "Bàn phím", "Nút ⌨️ nổi", "Dán chữ vào máy", "Copy từ máy", "Gõ chữ", "Mở web", "Cài APK", "Cài từ link", "Kho app",
@@ -115,7 +115,7 @@ LABELS = ["Kiểu chạm · xoay", "Nút Windows", '"Alt + Tab"', '"Alt + F4"', 
           "dispMenuLabel()", "Ẩn thanh", "Đổi máy", "Nhiều máy", "Đổi Android / máy chủ", "Đổi máy chủ", "Tải lại hình", "Khởi động lại", "Tự động click"]
 ck("giữ NGUYÊN nhãn cũ của mọi công cụ", all(l in items for l in LABELS), [l for l in LABELS if l not in items])
 grp = re.findall(r'^\s*\{"[a-z0-9_]+", [^\n]*?, (SC|AU|TX|FI|WI|MA|NE|AT), \(Runnable\)', items, re.M)
-ck("mỗi công cụ có nhóm ngăn kéo (71 dòng · + Chia đôi màn hình + Đổi thiết bị)", len(grp) == 71, len(grp))
+ck("mỗi công cụ có nhóm ngăn kéo (72 dòng · + Chia đôi màn hình + Đổi thiết bị + Tự hiện bàn phím)", len(grp) == 72, len(grp))
 old = method(CA, "private void tools()")
 ck("tools(): giao diện mới → ngăn kéo; giao diện cũ → bảng lưới cũ đọc cùng danh mục + toolShown(khoá)",
    "if (vtx) { toolDrawer(); return; }" in old and "for (Object[] it : toolItems())" in old and "if (!toolShown((String) it[0])) continue;" in old

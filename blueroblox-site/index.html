@@ -3754,7 +3754,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
     <div class="dbody" id="pane-stats" hidden>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">Tổng quan cửa hàng</h3><span class="hint" id="st-time"></span><button class="btn ghost sm" id="st-reload" style="margin-left:auto">Tải lại</button></div>
       <div class="hint" id="st-db" style="margin:0"></div>
-      <div class="stg"><h4>💰 Tiền</h4><span class="hint">không tính tiền của tài khoản admin</span></div>
+      <div class="stg"><h4>💰 Tiền</h4><span class="hint" id="st-money-hint">không tính tiền của tài khoản admin</span></div>
       <div class="tiles stx" id="st-tiles"></div>
       <div class="revbox" id="rsv-box">
         <div class="revhead"><h3 style="margin:0">📊 Doanh thu theo dịch vụ</h3><div class="upchips rsvp" id="rsv-per" role="group" aria-label="Khoảng thời gian"></div><span class="hint" id="rsv-msg"></span></div>
@@ -10219,6 +10219,138 @@ async function dbCheck() {
   el.innerHTML = "🧩 Cơ sở dữ liệu: " + (parts.join(" · ") || "—") + (d.v68 && d.v68.fresh === false ? " — chạy <code>select public._nadm_refresh();</code> trong Supabase" : "")
     + (d.v71 && d.v71.auto_clean_cron === false && d.v71.auto_clean ? ' <span class="hint">(tự dọn máy: máy chủ tự gọi 5 phút / lần — Supabase không có pg_cron)</span>' : "");
 }
+function revCashSub(c) {
+  if (!c) return "";
+  const parts = [];
+  if (+c.bank) parts.push("Ngân hàng " + vnd(c.bank));
+  if (+c.crypto) parts.push("Crypto (ví crypto) " + vnd(c.crypto));
+  if (+c.play) parts.push("CH Play " + vnd(c.play));
+  if (+c.manual) parts.push("Duyệt tay " + vnd(c.manual));
+  return parts.length ? parts.join(" · ") : "chưa có";
+}
+function rxErrText(e) {
+  const m = String((e && (e.message || e.code)) || e || "");
+  if (/(^|[^A-Z0-9_])RX_BAD([^A-Z0-9_]|$)/.test(m)) return "Nhập email, tên tài khoản hoặc mã tài khoản";
+  if (/(^|[^A-Z0-9_])RX_NOT_FOUND([^A-Z0-9_]|$)/.test(m)) return "Không tìm thấy tài khoản";
+  if (/(^|[^A-Z0-9_])RX_ADMIN([^A-Z0-9_]|$)/.test(m)) return "Tài khoản admin mặc định đã không tính doanh thu";
+  if (/(^|[^A-Z0-9_])NOT_ADMIN([^A-Z0-9_]|$)/.test(m)) return "Không có quyền admin";
+  return errMsg(e);
+}
+const rxMiss = e => /admin_rev_exclude_(list|set)|schema cache|does not exist|Could not find|PGRST202/i.test(String((e && (e.message || e.code)) || e || ""));
+async function revRxLoad(el, hasV115) {
+  const box = el || $("st-rx"); if (!box || !isAdmin()) return;
+  if (!hasV115) {
+    box.innerHTML = `<div class="hint" style="margin:4px 0">🧪 Tài khoản không tính doanh thu: chạy SQL v115 để quản lý danh sách tài khoản thử / nội bộ.</div>`;
+    return;
+  }
+  let r;
+  try { r = await sb.rpc("admin_rev_exclude_list"); } catch (e) { r = { error: e }; }
+  if (!r || r.error) {
+    if (rxMiss(r && r.error)) {
+      box.innerHTML = `<div class="hint" style="margin:4px 0">🧪 Tài khoản không tính doanh thu: chạy SQL v115 để quản lý danh sách tài khoản thử / nội bộ.</div>`;
+    } else {
+      box.innerHTML = `<div class="revbox"><div class="revhead"><h3 style="margin:0;font-size:15px">🧪 Tài khoản không tính doanh thu (tài khoản thử / nội bộ)</h3></div><div class="hint">${esc(rxErrText(r && r.error))}</div></div>`;
+    }
+    return;
+  }
+  const d = r.data || {};
+  const rows = Array.isArray(d.rows) ? d.rows : [];
+  const suggest = Array.isArray(d.suggest) ? d.suggest : [];
+  const tblRows = rows.length
+    ? rows.map(u => `<tr>`
+      + `<td><b>${esc(u.username || "—")}</b></td>`
+      + `<td>${esc(u.email || "—")}</td>`
+      + `<td>${esc(u.reason || "")}${u.auto ? ' <span class="pill">tự động</span>' : ""}</td>`
+      + `<td class="num">${vnd(u.topup)}</td>`
+      + `<td class="num">${vnd(u.spent_month)}</td>`
+      + `<td><button class="btn ghost sm" type="button" data-rx-del="${esc(String(u.user_id || ""))}">Bỏ</button></td>`
+      + `</tr>`).join("")
+    : `<tr><td colspan="6" class="hint" style="text-align:center;padding:12px">Chưa có tài khoản nào trong danh sách loại trừ.</td></tr>`;
+  const sugHtml = suggest.length
+    ? `<div style="margin-top:8px"><div style="font-weight:700;font-size:13px;margin-bottom:6px">Gợi ý <span class="hint" style="font-weight:400">(chỉ có tiền admin cộng, chưa nạp thật)</span></div>`
+      + `<div class="tbl" style="overflow-x:auto;-webkit-overflow-scrolling:touch"><table class="rsvt" style="min-width:560px"><thead><tr>`
+      + `<th>Tài khoản</th><th>Email</th><th class="num">Admin cộng</th><th class="num">Đã tiêu</th><th class="num">Số dư</th><th></th>`
+      + `</tr></thead><tbody>`
+      + suggest.map(u => `<tr>`
+        + `<td><b>${esc(u.username || "—")}</b></td>`
+        + `<td>${esc(u.email || "—")}</td>`
+        + `<td class="num">${vnd(u.credited)}</td>`
+        + `<td class="num">${vnd(u.spent)}</td>`
+        + `<td class="num">${vnd(u.balance)}</td>`
+        + `<td><button class="btn ghost sm" type="button" data-rx-sug="${esc(String(u.user_id || ""))}">＋ Không tính</button></td>`
+        + `</tr>`).join("")
+      + `</tbody></table></div></div>`
+    : "";
+  box.innerHTML = `<div class="revbox">`
+    + `<div class="revhead"><h3 style="margin:0;font-size:15px">🧪 Tài khoản không tính doanh thu (tài khoản thử / nội bộ)</h3><span class="hint">${rows.length} tài khoản</span></div>`
+    + `<div class="revhead" style="gap:8px">`
+    + `<input class="in" id="st-rx-key" style="max-width:240px;flex:1 1 180px" placeholder="email / tên tài khoản" autocomplete="off">`
+    + `<input class="in" id="st-rx-reason" style="max-width:260px;flex:1 1 180px" placeholder="Lý do (tuỳ chọn)" autocomplete="off">`
+    + `<button class="btn sm" type="button" id="st-rx-add">Không tính doanh thu</button>`
+    + `<span class="hint" id="st-rx-msg"></span>`
+    + `</div>`
+    + `<div class="tbl" style="overflow-x:auto;-webkit-overflow-scrolling:touch"><table class="rsvt" style="min-width:600px"><thead><tr>`
+    + `<th>Tên</th><th>Email</th><th>Lý do</th><th class="num">Đã nạp thật</th><th class="num">Tiêu tháng này</th><th></th>`
+    + `</tr></thead><tbody>${tblRows}</tbody></table></div>`
+    + sugHtml
+    + `</div>`;
+  const msgEl = box.querySelector("#st-rx-msg");
+  const addBtn = box.querySelector("#st-rx-add");
+  if (addBtn) addBtn.onclick = async () => {
+    if (addBtn.disabled) return;
+    const key = String((box.querySelector("#st-rx-key") || {}).value || "").trim();
+    const reason = String((box.querySelector("#st-rx-reason") || {}).value || "").trim();
+    if (!key) { const m = rxErrText("RX_BAD"); if (msgEl) msgEl.textContent = m; toast(m, 1); return; }
+    addBtn.disabled = true;
+    try {
+      const { data, error } = await sb.rpc("admin_rev_exclude_set", { p_key: key, p_on: true, p_reason: reason || null });
+      if (error) { const m = rxErrText(error); if (msgEl) msgEl.textContent = m; toast(m, 1); return; }
+      toast("Đã đưa " + ((data && data.username) || key) + " vào danh sách không tính doanh thu.");
+      await revRxLoad(box, true);
+      loadStats(true);
+    } catch (e) {
+      const m = rxErrText(e); if (msgEl) msgEl.textContent = m; toast(m, 1);
+    } finally {
+      if (addBtn.isConnected) addBtn.disabled = false;
+    }
+  };
+  box.querySelectorAll("button[data-rx-del]").forEach(btn => {
+    btn.onclick = async () => {
+      if (btn.disabled) return;
+      const uid = btn.dataset.rxDel;
+      btn.disabled = true;
+      try {
+        const { error } = await sb.rpc("admin_rev_exclude_set", { p_key: uid, p_on: false, p_reason: null });
+        if (error) { toast(rxErrText(error), 1); return; }
+        toast("Đã bỏ tài khoản khỏi danh sách không tính doanh thu.");
+        await revRxLoad(box, true);
+        loadStats(true);
+      } catch (e) {
+        toast(rxErrText(e), 1);
+      } finally {
+        if (btn.isConnected) btn.disabled = false;
+      }
+    };
+  });
+  box.querySelectorAll("button[data-rx-sug]").forEach(btn => {
+    btn.onclick = async () => {
+      if (btn.disabled) return;
+      const uid = btn.dataset.rxSug;
+      btn.disabled = true;
+      try {
+        const { error } = await sb.rpc("admin_rev_exclude_set", { p_key: uid, p_on: true, p_reason: "Chỉ có tiền admin cộng, chưa nạp thật" });
+        if (error) { toast(rxErrText(error), 1); return; }
+        toast("Đã thêm tài khoản vào danh sách không tính doanh thu.");
+        await revRxLoad(box, true);
+        loadStats(true);
+      } catch (e) {
+        toast(rxErrText(e), 1);
+      } finally {
+        if (btn.isConnected) btn.disabled = false;
+      }
+    };
+  });
+}
 async function loadStats(force) {
   if (!isAdmin()) return;
   const box = $("st-tiles"); if (!box) return;
@@ -10226,17 +10358,82 @@ async function loadStats(force) {
   try { dbCheck(); } catch (e) {} try { rsvLoad(force === true); } catch (e) {} try { loadCpSales(); } catch (e) {}      // không cần số của admin_stats → gửi cùng lúc
   const { data: s, error } = await sb.rpc("admin_stats");
   if (error || !s) { box.innerHTML = `<div class="hint">Chưa tải được (hãy chạy file stats.sql trong Supabase).</div>`; return; }
-  $("st-time").textContent = "Cập nhật: " + (s.generated_at || "") + " · không tính tiền của tài khoản admin (nạp / mua / cộng thử)";
-  const tile = (b, lab, hot) => `<div${hot ? ' class="hot"' : ""}><b>${b}</b><span>${lab}</span></div>`, n = v => (+v || 0).toLocaleString("vi-VN");
-  const revM = (+s.revenue_month || 0) + (+s.cp_revenue_month || 0);       // SQL v69: ô 1 = doanh thu THÁNG NÀY (cửa hàng + ĐT đám mây) — sang tháng mới về 0, tháng cũ đã chốt
-  box.innerHTML = [      // 28/11f: chia nhóm 💰 Tiền · 📊 theo dịch vụ · 📱 ĐT đám mây · 🖥 VPS · 🛒 Cửa hàng — dễ nhìn
-    `<div class="hot"><b id="st-revm">${vnd(revM)}</b><span>Tổng doanh thu tháng này (sang tháng mới về 0 · tháng cũ đã chốt ở dưới)</span></div>`,
-    `<div><b id="st-profm">…</b><span>Lãi tháng này (đã trừ tiền điện + chi phí)</span></div>`,
-    tile(vnd((+s.revenue_today || 0) + (+s.cp_revenue_today || 0)), "Doanh thu hôm nay"),
-    tile(vnd(s.topup_total), "Tổng khách đã nạp"),
-    tile(vnd(s.balance_total), "Số dư khách còn trong tài khoản"),
-    tile(vnd(s.ref_paid_total), "Hoa hồng giới thiệu đã trả"),
-  ].join("");
+  const hasEx = s.excluded_n !== undefined && s.excluded_n !== null;
+  const exTxt = hasEx ? ("không tính tài khoản admin + " + (+s.excluded_n || 0) + " tài khoản thử") : "";
+  $("st-time").textContent = "Cập nhật: " + (s.generated_at || "") + " · " + (hasEx ? exTxt : "không tính tiền của tài khoản admin (nạp / mua / cộng thử)");
+  const mHint = $("st-money-hint") || (box.previousElementSibling && box.previousElementSibling.querySelector(".hint"));
+  if (mHint) mHint.textContent = hasEx ? exTxt : "không tính tiền của tài khoản admin";
+  const tile = (b, lab, hot) => `<div${hot ? ' class="hot"' : ""}><b>${b}</b><span>${lab}</span></div>`;
+  const tile2 = (b, lab, sub, hot) => `<div${hot ? ' class="hot"' : ""}><b>${b}</b><span>${lab}${sub ? `<small style="display:block;margin-top:3px;color:var(--muted);font-weight:500;font-size:11.5px">${sub}</small>` : ""}</span></div>`;
+  const n = v => (+v || 0).toLocaleString("vi-VN");
+  const revM = (+s.revenue_month || 0) + (+s.cp_revenue_month || 0);       // SQL v69: doanh thu dịch vụ tháng này (cửa hàng + ĐT đám mây) — sang tháng mới về 0, tháng cũ đã chốt
+  const revToday = s.rev_today != null ? (+s.rev_today || 0) : ((+s.revenue_today || 0) + (+s.cp_revenue_today || 0));
+  const hasV115 = (+s.rev_v >= 115);
+  if (hasV115) {
+    const cm = (s.cash && s.cash.month) || {};
+    const ct = (s.cash && s.cash.today) || {};
+    const ca = (s.cash && s.cash.all) || {};
+    const bim = (s.bank_in && s.bank_in.month) || {};
+    const ac = s.admin_credit || {};
+    const biSub = (+bim.n_unmatched > 0) ? ("chưa khớp mã nạp: " + n(bim.n_unmatched) + " lệnh · " + vnd(bim.unmatched)) : "";
+    box.innerHTML = [
+      tile2(vnd(cm.total), "🏦 Tiền thật khách nạp tháng này", esc(revCashSub(cm)), 1),
+      tile2(vnd(ct.total), "Tiền thật hôm nay", esc(revCashSub(ct))),
+      tile2(vnd(bim.sum), "Tiền vào ngân hàng tháng này (khớp sao kê)", esc(biSub)),
+      `<div><b id="st-revm">${vnd(revM)}</b><span>Doanh thu dịch vụ tháng này (tiền khách đã dùng để thuê / mua)</span></div>`,
+      `<div><b id="st-profm">…</b><span>Lãi tháng này (đã trừ tiền điện + chi phí)</span></div>`,
+      tile(vnd(revToday), "Doanh thu dịch vụ hôm nay"),
+      tile2(vnd(ca.total), "Tổng tiền thật đã nhận (từ trước tới nay)", esc(revCashSub(ca))),
+      tile2(vnd(ac.month), "Tiền admin cộng tay tháng này", "không phải tiền thật"),
+      tile(vnd(s.balance_total), "Số dư khách còn trong tài khoản"),
+      tile(vnd(s.ref_paid_total), "Hoa hồng giới thiệu đã trả"),
+    ].join("");
+  } else {
+    box.innerHTML = [      // 28/11f: chia nhóm 💰 Tiền · 📊 theo dịch vụ · 📱 ĐT đám mây · 🖥 VPS · 🛒 Cửa hàng — dễ nhìn
+      `<div class="hot"><b id="st-revm">${vnd(revM)}</b><span>Tổng doanh thu tháng này (sang tháng mới về 0 · tháng cũ đã chốt ở dưới)</span></div>`,
+      `<div><b id="st-profm">…</b><span>Lãi tháng này (đã trừ tiền điện + chi phí)</span></div>`,
+      tile(vnd(revToday), "Doanh thu hôm nay"),
+      tile(vnd(s.topup_total), "Tổng khách đã nạp"),
+      tile(vnd(s.balance_total), "Số dư khách còn trong tài khoản"),
+      tile(vnd(s.ref_paid_total), "Hoa hồng giới thiệu đã trả"),
+      `<div class="hint" style="grid-column:1/-1">Chạy SQL v115 để tách tiền thật theo kênh</div>`,
+    ].join("");
+  }
+  let daysEl = $("st-days");
+  if (!daysEl) {
+    daysEl = document.createElement("div");
+    daysEl.id = "st-days";
+    box.insertAdjacentElement("afterend", daysEl);
+  }
+  if (hasV115 && Array.isArray(s.days) && s.days.length) {
+    const cv = v => (+v ? vnd(v) : '<span class="hint">—</span>');
+    const dm = d => { const p = String(d || "").split("-"); return p.length === 3 ? (p[2] + "/" + p[1]) : String(d || ""); };
+    daysEl.hidden = false;
+    daysEl.innerHTML = `<div class="revbox">`
+      + `<div class="revhead"><h3 style="margin:0;font-size:15px">📅 14 ngày gần nhất</h3></div>`
+      + `<div class="tbl" style="overflow-x:auto;-webkit-overflow-scrolling:touch"><table class="rsvt" style="min-width:680px"><thead><tr>`
+      + `<th>Ngày (dd/mm)</th><th class="num">Ngân hàng</th><th class="num">Crypto</th><th class="num">CH Play</th><th class="num">Duyệt tay</th>`
+      + `<th class="num">Tổng tiền thật</th><th class="num">Admin cộng tay</th><th class="num">Doanh thu dịch vụ</th>`
+      + `</tr></thead><tbody>`
+      + s.days.map(r => {
+        const tot = (+r.bank || 0) + (+r.crypto || 0) + (+r.play || 0) + (+r.manual || 0);
+        return `<tr><td><b>${esc(dm(r.d))}</b></td>`
+          + `<td class="num">${cv(r.bank)}</td><td class="num">${cv(r.crypto)}</td><td class="num">${cv(r.play)}</td><td class="num">${cv(r.manual)}</td>`
+          + `<td class="num">${tot ? `<b>${vnd(tot)}</b>` : '<span class="hint">—</span>'}</td>`
+          + `<td class="num">${cv(r.admin_credit)}</td><td class="num">${cv(r.rev)}</td></tr>`;
+      }).join("")
+      + `</tbody></table></div></div>`;
+  } else {
+    daysEl.innerHTML = "";
+    daysEl.hidden = true;
+  }
+  let rxEl = $("st-rx");
+  if (!rxEl) {
+    rxEl = document.createElement("div");
+    rxEl.id = "st-rx";
+    daysEl.insertAdjacentElement("afterend", rxEl);
+  }
+  try { revRxLoad(rxEl, hasV115); } catch (e) {}
   const put = (id, h) => { const e = $(id); if (e) e.innerHTML = h; };
   put("st-cp", s.cp_revenue_total != null ? [
     tile(vnd(s.cp_revenue_month), "DT tháng này", 1), tile(vnd(s.cp_revenue_today), "DT hôm nay"), tile(vnd(s.cp_revenue_total), "DT từ trước tới nay"),
@@ -28325,21 +28522,23 @@ window._arGuard = function(cb) {
 }
 </style>
 <script>
-/* ===== 25/12 · 📲 NGƯỜI THỬ CH PLAY (SQL v113) — CBPT ===== */
+/* ===== 25/12 · 📲 NGƯỜI THỬ CH PLAY (SQL v114) — CBPT ===== */
 (() => {
   "use strict";
   const DEF_JOIN = "https://play.google.com/apps/testing/vn.cloudblue.app";
   const DEF_STORE = "https://play.google.com/store/apps/details?id=vn.cloudblue.app";
   const DEF_WEB = "https://cloudblue.vn/#thu-chplay";
   const EMAIL_RX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+  const HOST_RX = /^[a-z0-9-]{1,32}$/;
   const ERR_CODES = [
-    "PT_EMAIL_TAKEN", "PT_BAD_EMAIL", "PT_NOT_ADDED", "PT_REMOVED",
+    "PT_EMAIL_TAKEN", "PT_BAD_EMAIL", "PT_NOT_ADDED", "PT_LOW_TOPUP", "PT_REMOVED",
     "FORBIDDEN", "PT_FULL", "PT_SLOW", "PT_NONE", "PT_OFF", "PT_BAD", "AUTH"
   ];
-  const ST = { data: null, at: 0, loading: false, missing: false, err: "", changeEmail: false };
+  const ST = { data: null, at: 0, loading: false, missing: false, err: "", changeEmail: false, watchingTopup: false };
   const ADM = { data: null, at: 0, loading: false, missing: false, err: "", errCode: "", el: null };
   const DRAFT = { gmail: "", kind: "bug", body: "" };
   const RDRAFT = {};
+  let pollTimer = null;
 
   function safeUrl(u, fallback) {
     const s = String(u || "").trim();
@@ -28359,12 +28558,15 @@ window._arGuard = function(cb) {
   }
   function errText(err) {
     const code = typeof err === "string" && ERR_CODES.includes(err) ? err : errCodeOf(err);
+    const min = Math.max(0, Number(ST.data && ST.data.min_topup) || 0);
+    const minStr = min > 0 ? vnd(min) : L("mức tối thiểu", "the minimum amount");
     const map = {
       AUTH: L("Hãy đăng nhập trước.", "Please log in first."),
       PT_OFF: L("Shop đang tạm đóng đăng ký người thử.", "Tester registration is currently paused."),
       PT_FULL: L("Đã đủ người đăng ký, cảm ơn bạn!", "Tester slots are full, thank you!"),
       PT_BAD_EMAIL: L("Gmail chưa đúng (ví dụ: ten@gmail.com).", "Invalid Gmail (e.g. ten@gmail.com)."),
       PT_EMAIL_TAKEN: L("Gmail này đã được tài khoản khác gửi.", "This Gmail was already submitted by another account."),
+      PT_LOW_TOPUP: L("Tài khoản cần nạp từ " + minStr + " trước khi gửi Gmail.", "Your account needs at least " + minStr + " in top-ups before submitting Gmail."),
       PT_SLOW: L("Bạn thao tác hơi nhanh, đợi chút rồi thử lại.", "Too many requests, please wait a moment."),
       PT_NONE: L("Bạn chưa gửi Gmail.", "You have not submitted a Gmail yet."),
       PT_NOT_ADDED: L("Shop chưa thêm Gmail của bạn — đợi « Đã thêm » rồi bấm lại.", "Your Gmail is not added yet — wait for “Added” and try again."),
@@ -28389,6 +28591,13 @@ window._arGuard = function(cb) {
     if (Number.isNaN(d.getTime())) return String(iso);
     return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   }
+  function fmtAgoMin(iso) {
+    if (!iso) return { txt: "chưa báo", stale: true };
+    const ms = new Date(iso).getTime();
+    if (Number.isNaN(ms)) return { txt: String(iso), stale: true };
+    const mins = Math.max(0, Math.floor((Date.now() - ms) / 60000));
+    return { txt: mins + " phút trước", stale: mins > 30 };
+  }
   function fmtEtaDate(since, daysNeed) {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(since || ""));
     if (!m) return "…";
@@ -28404,6 +28613,51 @@ window._arGuard = function(cb) {
     if (s === "done") return L("✔ Đã xử lý", "✔ Resolved");
     if (s === "seen") return L("👀 Shop đã xem", "👀 Seen by shop");
     return L("🆕 Mới", "🆕 New");
+  }
+  function isLowTopup(d) {
+    if (typeof session === "undefined" || !session || !d) return false;
+    const min = Math.max(0, Number(d.min_topup) || 0);
+    if (min <= 0) return false;
+    const my = d.my_topup != null && Number.isFinite(Number(d.my_topup)) ? Number(d.my_topup) : 0;
+    return my < min;
+  }
+  function stateSig() {
+    const d = ST.data;
+    return JSON.stringify([
+      d,
+      d ? !!d.approve : false,
+      d ? (Math.max(0, Number(d.min_topup) || 0)) : 0,
+      d && d.my_topup != null && Number.isFinite(Number(d.my_topup)) ? Number(d.my_topup) : null,
+      ST.missing,
+      ST.err
+    ]);
+  }
+  function stopPoll() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+  function syncPoll() {
+    if (document.hidden || !$("cbpt-card")) { stopPoll(); return; }
+    const d = ST.data;
+    const st = d && d.me && d.me.status;
+    const low = isLowTopup(d);
+    if (!low) ST.watchingTopup = false;
+    const active = st === "pending" || st === "review" || low || ST.watchingTopup;
+    if (!active) { stopPoll(); return; }
+    if (!pollTimer) {
+      pollTimer = setInterval(() => {
+        if (document.hidden || !$("cbpt-card")) { stopPoll(); return; }
+        const cur = ST.data;
+        const curSt = cur && cur.me && cur.me.status;
+        const curLow = isLowTopup(cur);
+        if (!curLow) ST.watchingTopup = false;
+        const stale = !ST.at || (Date.now() - ST.at > 300000);
+        if (curSt === "pending" || curSt === "review" || curLow || ST.watchingTopup || stale) {
+          load(true);
+        } else {
+          stopPoll();
+        }
+      }, 30000);
+    }
   }
   function progressHtml(p, links) {
     const pr = p && typeof p === "object" ? p : {};
@@ -28503,40 +28757,75 @@ window._arGuard = function(cb) {
       const storeUrl = safeUrl(links.store, DEF_STORE);
       const me = d.me || null;
       const st = me ? String(me.status || "") : "";
+      const approveOn = !!d.approve;
+      const min = Math.max(0, Number(d.min_topup) || 0);
+      const my = d.my_topup != null && Number.isFinite(Number(d.my_topup)) ? Number(d.my_topup) : null;
+      const myVal = my != null ? Math.max(0, my) : 0;
+      const lowTopup = min > 0 && myVal < min;
+      const changing = (st === "pending" || st === "review") && ST.changeEmail;
       const closed = (d.on === false) || (!!d.full && !me);
 
       body += progressHtml(d.progress, links);
+      const steps = [];
+      if (min > 0) {
+        steps.push(L("Nạp tài khoản CloudBlue tổng từ " + vnd(min) + " (điều kiện tham gia).", "Top up your CloudBlue account to at least " + vnd(min) + " in total (eligibility requirement)."));
+      }
+      if (approveOn) {
+        steps.push(L("Gửi Gmail bạn đang dùng trên CH Play ở ô dưới (cần đăng nhập CloudBlue) → chờ shop duyệt → máy tự thêm, đợi « ✅ Đã thêm ».", "Submit the Gmail you use on Google Play below (CloudBlue login required) → wait for shop approval → added automatically, wait for “✅ Added”."));
+      } else {
+        steps.push(L("Gửi Gmail bạn đang dùng trên CH Play ở ô dưới (cần đăng nhập CloudBlue) → đợi « ✅ Đã thêm » (thường 10–60 phút, trang tự cập nhật).", "Submit the Gmail you use on Google Play below (CloudBlue login required) → wait for “✅ Added” (usually 10–60 minutes, page updates automatically)."));
+      }
+      steps.push(L("Khi thấy « ✅ Đã thêm » → bấm « Tham gia thử » → « Trở thành người thử nghiệm » (mở bằng đúng Gmail đã gửi) → bấm « Cài app » từ CH Play (cài song song app cũ), đăng nhập nhận quà máy dùng thử nếu còn suất.", "When you see “✅ Added” → tap “Join test” → “Become a tester” (with the exact Gmail) → tap “Install app” on Google Play (runs alongside the old app) and log in to receive a free trial phone if available."));
+      steps.push(L("Giữ app 14 ngày, KHÔNG bấm « Rời khỏi chương trình »; lỗi gì báo ngay trong thẻ ở ô « Báo lỗi / góp ý ».", "Keep the app for 14 days, DO NOT tap “Leave the program”; report any bugs right in this card under “Bug report / feedback”."));
+
       body += `<div class="cbpt-box">` +
         `<div style="font-weight:700;font-size:13px">${esc(L("Cách làm", "How it works"))}</div>` +
         `<ol class="cbpt-steps">` +
-        `<li>${esc(L("Gửi Gmail bạn đang dùng trên CH Play ở ô dưới (cần đăng nhập CloudBlue).", "Submit the Gmail you use on Google Play below (CloudBlue login required)."))}</li>` +
-        `<li>${esc(L("Đợi « ✅ Đã thêm » (thường 10–60 phút, trang tự cập nhật).", "Wait for “✅ Added” (usually 10–60 minutes, page updates automatically)."))}</li>` +
-        `<li>${esc(L("Bấm « Tham gia thử » → « Trở thành người thử nghiệm » (mở bằng đúng Gmail đã gửi).", "Tap “Join test” → “Become a tester” (open with the exact Gmail you submitted)."))}</li>` +
-        `<li>${esc(L("Bấm « Cài app » → cài CloudBlue từ CH Play (cài song song app cũ), đăng nhập tài khoản như cũ → nhận quà máy dùng thử nếu còn suất.", "Tap “Install app” → install CloudBlue from Google Play (runs alongside the old app), log in as usual → receive a free trial phone if available."))}</li>` +
-        `<li>${esc(L("Giữ app 14 ngày, KHÔNG bấm « Rời khỏi chương trình »; lỗi gì báo ngay ở ô « Báo lỗi / góp ý ».", "Keep the app for 14 days, DO NOT tap “Leave the program”; report any bugs below in “Bug report / feedback”."))}</li>` +
+        steps.map(s => `<li>${esc(s)}</li>`).join("") +
         `</ol></div>`;
 
       body += `<div class="cbpt-box">`;
       if (typeof session === "undefined" || !session) {
+        if (min > 0) {
+          body += `<div class="hint" style="margin-bottom:8px">${esc(L("💰 Điều kiện: tài khoản CloudBlue đã nạp tổng từ " + vnd(min) + ".", "💰 Requirement: your CloudBlue account has topped up at least " + vnd(min) + " in total."))}</div>`;
+        }
         body += `<div class="cbpt-row">` +
           `<button class="btn sm" type="button" id="cbpt-login">${esc(L("Đăng nhập để tham gia", "Log in to join"))}</button>` +
           `</div>`;
-      } else if ((!me || st === "removed" || (st === "pending" && ST.changeEmail)) && closed && !(st === "pending" && ST.changeEmail)) {
+      } else if ((!me || st === "removed" || changing) && closed && !changing) {
         if (st === "removed") {
           const note = me.sync_note ? `: ${me.sync_note}` : "";
           body += `<div class="cbpt-warn">${esc(L(`⚠️ Shop đã bỏ Gmail này${note}`, `⚠️ Shop removed this Gmail${note}`))}</div>`;
         }
         body += `<div class="hint" style="margin-top:4px">${esc(L("Đã đủ người đăng ký / tạm đóng, cảm ơn bạn!", "Registration is full or paused, thank you!"))}</div>`;
-      } else if (!me || st === "removed" || (st === "pending" && ST.changeEmail)) {
+      } else if (!me || st === "removed" || changing) {
         if (st === "removed") {
           const note = me.sync_note ? `: ${me.sync_note}` : "";
           body += `<div class="cbpt-warn" style="margin-bottom:8px">${esc(L(`⚠️ Shop đã bỏ Gmail này${note} — gửi Gmail khác`, `⚠️ Shop removed this Gmail${note} — submit another Gmail`))}</div>`;
         }
+        if (min > 0) {
+          if (lowTopup) {
+            body += `<div class="cbpt-warn" style="margin-bottom:8px">` +
+              `<div>${esc(L("💰 Điều kiện: tài khoản đã nạp từ " + vnd(min) + " — bạn đã nạp " + vnd(myVal) + ", còn thiếu " + vnd(min - myVal) + ".", "💰 Requirement: your account has topped up at least " + vnd(min) + " — you have topped up " + vnd(myVal) + ", " + vnd(min - myVal) + " remaining."))}</div>` +
+              `<div class="cbpt-row" style="margin-top:8px">` +
+              `<button type="button" class="btn sm" id="cbpt-topup">${esc(L("Nạp tiền", "Top up"))}</button>` +
+              `<span class="hint">${esc(L("Nạp đủ rồi quay lại đây, trang tự cập nhật", "Once topped up, return here — this page updates automatically"))}</span>` +
+              `</div></div>`;
+          } else {
+            body += `<div style="color:var(--ok,#22c55e);font-size:12.5px;margin-bottom:8px">${esc(L("✓ Điều kiện: tài khoản đã nạp từ " + vnd(min) + " — bạn đã nạp " + vnd(myVal), "✓ Requirement: your account has topped up at least " + vnd(min) + " — you have topped up " + vnd(myVal)))}</div>`;
+          }
+        }
         body += `<div class="cbpt-row">` +
           `<input class="in" id="cbpt-gmail" type="email" maxlength="120" placeholder="ten@gmail.com" autocomplete="email" value="${esc(DRAFT.gmail)}">` +
-          `<button class="btn sm" type="button" id="cbpt-join">${esc(L("Gửi Gmail", "Submit Gmail"))}</button>` +
-          (st === "pending" && ST.changeEmail ? `<button class="btn sm ghost" type="button" id="cbpt-chg-cancel">${esc(L("Huỷ", "Cancel"))}</button>` : "") +
+          `<button class="btn sm" type="button" id="cbpt-join"${lowTopup ? " disabled" : ""}>${esc(L("Gửi Gmail", "Submit Gmail"))}</button>` +
+          (changing ? `<button class="btn sm ghost" type="button" id="cbpt-chg-cancel">${esc(L("Huỷ", "Cancel"))}</button>` : "") +
           `</div>`;
+      } else if (st === "review") {
+        body += `<div>${esc(L("🕐 Chờ shop duyệt Gmail ", "🕐 Waiting for shop approval "))}<span class="cbpt-em">${esc(me.gmail)}</span></div>`;
+        body += `<div class="hint" style="margin-top:4px">${esc(L("Shop duyệt trong ngày; duyệt xong máy tự thêm Gmail trong khoảng 10 phút, trang tự cập nhật.", "The shop reviews within the day; once approved, your Gmail is added automatically within ~10 minutes and this page updates itself."))}</div>`;
+        if (d.on !== false) {
+          body += `<div class="cbpt-row" style="margin-top:8px"><button class="btn sm ghost" type="button" id="cbpt-chg">${esc(L("Đổi Gmail", "Change Gmail"))}</button></div>`;
+        }
       } else if (st === "pending") {
         if (me.sync_note) {
           // Máy shop không thêm được Gmail này (vd. Google báo Gmail không tồn tại) → báo rõ, mời đổi Gmail
@@ -28620,6 +28909,14 @@ window._arGuard = function(cb) {
     if (retry) retry.onclick = () => load(true);
     const login = $("cbpt-login");
     if (login) login.onclick = () => { if (typeof openAuth === "function") openAuth("login"); };
+    const topupBtn = $("cbpt-topup");
+    if (topupBtn) topupBtn.onclick = () => {
+      const min = Math.max(0, Number(ST.data && ST.data.min_topup) || 0);
+      const my = Math.max(0, Number(ST.data && ST.data.my_topup) || 0);
+      ST.watchingTopup = true;
+      syncPoll();
+      if (typeof openTopup === "function") openTopup(Math.max(10000, Math.ceil((min - my) / 10000) * 10000));
+    };
     const chg = $("cbpt-chg");
     if (chg) chg.onclick = () => {
       ST.changeEmail = true;
@@ -28641,7 +28938,11 @@ window._arGuard = function(cb) {
       joinBtn.disabled = true;
       try {
         const { data, error } = await sb.rpc("play_tester_join", { p_gmail: em });
-        if (error) { toast(errText(error), 1); return; }
+        if (error) {
+          toast(errText(error), 1);
+          if (errCodeOf(error) === "PT_LOW_TOPUP") load(true);
+          return;
+        }
         ST.data = data;
         ST.at = Date.now();
         ST.missing = false;
@@ -28652,9 +28953,10 @@ window._arGuard = function(cb) {
         reDrawCard();
       } catch (e) {
         toast(errText(e), 1);
+        if (errCodeOf(e) === "PT_LOW_TOPUP") load(true);
       } finally {
         const b = $("cbpt-join");
-        if (b) b.disabled = false;
+        if (b && !isLowTopup(ST.data)) b.disabled = false;
       }
     };
 
@@ -28713,10 +29015,11 @@ window._arGuard = function(cb) {
     el.outerHTML = custHtml();
     wireCust();
     restoreDraftAndFocus(f);
+    syncPoll();
   }
 
   function custMount(savedFocus) {
-    if (typeof cat === "undefined" || cat !== "real") return;
+    if (typeof cat === "undefined" || cat !== "real") { stopPoll(); return; }
     const grid = $("grid");
     if (!grid) return;
     const f = savedFocus !== undefined ? savedFocus : captureFocus();
@@ -28725,6 +29028,7 @@ window._arGuard = function(cb) {
     grid.insertAdjacentHTML("afterbegin", custHtml());
     wireCust();
     restoreDraftAndFocus(f);
+    syncPoll();
     if (!ST.loading && (!ST.at || Date.now() - ST.at > 60000)) {
       load(false);
     }
@@ -28732,11 +29036,12 @@ window._arGuard = function(cb) {
 
   async function load(force) {
     if (!force && ST.at && (Date.now() - ST.at < 60000) && (ST.data || ST.missing)) {
+      syncPoll();
       return ST.data;
     }
     if (ST.loading) return ST.data;
     ST.loading = true;
-    const prevSig = JSON.stringify([ST.data, ST.missing, ST.err]);
+    const prevSig = stateSig();
     try {
       const { data, error } = await sb.rpc("play_tester_me");
       if (error) {
@@ -28760,7 +29065,8 @@ window._arGuard = function(cb) {
       ST.loading = false;
     }
     // Chỉ vẽ lại khi dữ liệu đổi — lượt tự cập nhật 30 s không làm mất chữ / bàn phím khi khách đang gõ
-    if ($("cbpt-card") && JSON.stringify([ST.data, ST.missing, ST.err]) !== prevSig) reDrawCard();
+    if ($("cbpt-card") && stateSig() !== prevSig) reDrawCard();
+    else syncPoll();
     return ST.data;
   }
 
@@ -28784,13 +29090,15 @@ window._arGuard = function(cb) {
     }
   }
 
-  function buildInviteMsg(gift) {
+  function buildInviteMsg(gift, cfg) {
     const g = gift && typeof gift === "object" ? gift : {};
     const ram = Number(g.ram) || 5;
     const cpu = Number(g.cpu) || 8;
     const days = Number(g.days) || 14;
+    const minTop = Math.max(0, Number(cfg && cfg.min_topup) || 0);
+    const minNote = minTop > 0 ? ` (dành cho tài khoản đã nạp từ ${vnd(minTop)})` : "";
     return [
-      "📢 CloudBlue sắp lên CH Play — cần 20 bạn dùng thử!",
+      `📢 CloudBlue sắp lên CH Play — cần 20 bạn dùng thử!${minNote}`,
       "Bạn dùng điện thoại Android? Giúp shop 2 phút:",
       "1️⃣ Mở https://cloudblue.vn/#thu-chplay , đăng nhập, gửi Gmail bạn dùng trên CH Play",
       "2️⃣ Khi báo « Đã thêm » → bấm Tham gia thử → Cài app",
@@ -28814,7 +29122,7 @@ window._arGuard = function(cb) {
       return;
     }
     if (ADM.missing) {
-      el.innerHTML = head + `<div class="cbpt-warn" style="margin-top:8px">${esc("⚠️ Chưa chạy SQL v113 (cloudblue-v113-nguoi-thu-ch-play.sql) trên Supabase")}</div>`;
+      el.innerHTML = head + `<div class="cbpt-warn" style="margin-top:8px">${esc("⚠️ Chưa chạy SQL v113/v114 (cloudblue-v113-nguoi-thu-ch-play.sql) trên Supabase")}</div>`;
       wireAdm(el);
       return;
     }
@@ -28839,6 +29147,13 @@ window._arGuard = function(cb) {
     const cnt = d.counts || {};
     const rows = Array.isArray(d.rows) ? d.rows : [];
     const reps = Array.isArray(d.reports) ? d.reports : [];
+    const hosts = Array.isArray(d.hosts) ? d.hosts : [];
+    const minCfg = Math.max(0, Number(cfg.min_topup) || 0);
+    const runner = String(cfg.runner || "").trim();
+    const nextRunner = String(cfg.next_runner || "").trim();
+    const handoverAfter = Math.max(0, Math.min(50, Number(cfg.handover_after) || 0));
+    const addedN = Math.max(0, Number(d.added_n) || 0);
+    const eligibleReview = rows.filter(r => r.status === "review" && (minCfg === 0 || (Number(r.topup) || 0) >= minCfg));
     const checkedMs = pr.checked_at ? new Date(pr.checked_at).getTime() : NaN;
     const stale3h = !pr.checked_at || Number.isNaN(checkedMs) || (Date.now() - checkedMs > 3 * 3600 * 1000);
 
@@ -28860,10 +29175,75 @@ window._arGuard = function(cb) {
       `<span>${esc("Tối đa Gmail")}</span>` +
       `<input class="in" id="cbpt-a-cap" type="number" min="1" max="2000" style="width:92px;flex:0 0 auto" value="${esc(Number(cfg.cap) || 100)}">` +
       `</label>` +
+      `<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">` +
+      `<input type="checkbox" id="cbpt-a-approve"${cfg.approve ? " checked" : ""}> <span>${esc("Bắt buộc shop duyệt Gmail")}</span>` +
+      `</label>` +
+      `<label style="display:inline-flex;align-items:center;gap:6px">` +
+      `<span>${esc("Nạp tối thiểu (đ)")}</span>` +
+      `<input class="in" id="cbpt-a-mintop" type="text" inputmode="numeric" style="width:118px;flex:0 0 auto" value="${esc(minCfg ? minCfg.toLocaleString("vi-VN") : "0")}" placeholder="0">` +
+      `</label>` +
+      `<span class="hint">${esc("0 = không yêu cầu")}</span>` +
       `<button class="btn sm" type="button" id="cbpt-a-cfg-save">${esc("Lưu")}</button>` +
       `</div></div>`;
 
+    // Ô 🖥 Máy tự thêm Gmail (#49)
+    html += `<div class="cbpt-box">` +
+      `<div style="font-weight:700;font-size:13px;margin-bottom:6px">${esc("🖥 Máy tự thêm Gmail")}</div>`;
+    if (!hosts.length) {
+      html += `<div class="hint">${esc("Chưa có máy nào báo nhịp")}</div>`;
+    } else {
+      html += `<div class="cbpt-tbl-wrap" style="margin-top:4px"><table class="cbpt-tbl"><thead><tr>` +
+        `<th>${esc("Máy")}</th><th>${esc("Vai trò")}</th><th>${esc("Báo nhịp")}</th>` +
+        `<th>${esc("Đăng nhập Google")}</th><th>${esc("Ghi chú · bản")}</th><th>${esc("Thao tác")}</th>` +
+        `</tr></thead><tbody>` +
+        hosts.map(h => {
+          const hId = String(h.host || "").trim();
+          const hName = String(h.label || hId || "—");
+          let roleTxt = "Dự phòng";
+          let roleStyle = "";
+          if (!runner) {
+            roleTxt = "Máy nào bật cũng chạy";
+          } else if (hId === runner) {
+            roleTxt = "▶ Đang chạy";
+            roleStyle = ' style="color:var(--ok,#22c55e);font-weight:700"';
+          } else if (hId === nextRunner) {
+            roleTxt = "⏭ Sẽ nhận việc";
+            roleStyle = ' style="color:var(--blue,#3b82f6);font-weight:700"';
+          }
+          const ago = fmtAgoMin(h.at);
+          const gTxt = h.ready ? "✓ Đã đăng nhập Google" : "⚠ Chưa đăng nhập Google";
+          const gColor = h.ready ? "var(--ok,#22c55e)" : "#f59e0b";
+          const noteVer = [h.note ? String(h.note) : "", h.ver ? ("v" + String(h.ver).replace(/^v/i, "")) : ""].filter(Boolean).join(" · ");
+          return `<tr>` +
+            `<td><b>${esc(hName)}</b></td>` +
+            `<td${roleStyle}>${esc(roleTxt)}</td>` +
+            `<td${ago.stale ? ' style="color:var(--bad,#ef4444);font-weight:600"' : ""}>${esc(ago.txt)}</td>` +
+            `<td style="color:${gColor}">${esc(gTxt)}</td>` +
+            `<td class="cbpt-em-cell">${esc(noteVer || "—")}</td>` +
+            `<td><div class="cbpt-row">` +
+            `<button class="btn sm" type="button" data-pt-run="${esc(hId)}" data-host="${esc(hId)}" data-hname="${esc(hName)}">${esc("▶ Chạy ở máy này")}</button>` +
+            `<button class="btn sm ghost" type="button" data-pt-next="${esc(hId)}" data-host="${esc(hId)}" data-hname="${esc(hName)}">${esc("⏭ Nhận việc sau khi thử đủ")}</button>` +
+            `</div></td>` +
+            `</tr>`;
+        }).join("") +
+        `</tbody></table></div>`;
+    }
+    if (nextRunner) {
+      const nextObj = hosts.find(x => String(x.host || "") === nextRunner);
+      const nextLabel = (nextObj && nextObj.label) ? String(nextObj.label) : nextRunner;
+      html += `<div class="hint" style="margin-top:8px">${esc(`Sẽ tự chuyển sang ${nextLabel} khi đã thêm đủ ${handoverAfter} Gmail (hiện ${addedN})`)}</div>`;
+    }
+    html += `<div class="cbpt-row" style="margin-top:8px">` +
+      `<label style="display:inline-flex;align-items:center;gap:6px">` +
+      `<span>${esc("Tự bàn giao sau (Gmail)")}</span>` +
+      `<input class="in" id="cbpt-a-handover" type="number" min="0" max="50" style="width:76px;flex:0 0 auto" value="${esc(handoverAfter)}">` +
+      `</label>` +
+      `<button class="btn sm" type="button" id="cbpt-a-ho-save">${esc("Lưu")}</button>` +
+      `<span class="hint">${esc("0–50 · 0 = không tự bàn giao")}</span>` +
+      `</div></div>`;
+
     html += `<div class="cbpt-counts">` +
+      `<span class="cbpt-cnt">${esc("🕐 Chờ duyệt: " + (Number(cnt.review) || 0))}</span>` +
       `<span class="cbpt-cnt">${esc("Chờ thêm: " + (Number(cnt.pending) || 0))}</span>` +
       `<span class="cbpt-cnt">${esc("Đã thêm: " + (Number(cnt.added) || 0))}</span>` +
       `<span class="cbpt-cnt">${esc("Đã tham gia: " + (Number(cnt.joined) || 0))}</span>` +
@@ -28872,6 +29252,7 @@ window._arGuard = function(cb) {
       `</div>`;
 
     html += `<div class="cbpt-row">` +
+      (eligibleReview.length ? `<button class="btn sm" type="button" id="cbpt-a-approve-all">${esc("✅ Duyệt tất cả đủ nạp (" + eligibleReview.length + ")")}</button>` : "") +
       `<button class="btn sm ghost" type="button" id="cbpt-a-cp-gm">${esc("📋 Chép Gmail chờ thêm")}</button>` +
       `<button class="btn sm ghost" type="button" id="cbpt-a-cp-inv">${esc("📋 Chép tin mời khách")}</button>` +
       `</div>` +
@@ -28882,23 +29263,35 @@ window._arGuard = function(cb) {
       html += `<div class="hint">${esc("Chưa có khách nào gửi Gmail.")}</div>`;
     } else {
       html += `<div class="cbpt-tbl-wrap"><table class="cbpt-tbl"><thead><tr>` +
-        `<th>${esc("Gửi lúc")}</th><th>${esc("Khách")}</th><th>${esc("Gmail")}</th>` +
+        `<th>${esc("Gửi lúc")}</th><th>${esc("Khách")}</th><th>${esc("Gmail")}</th><th>${esc("Đã nạp")}</th>` +
         `<th>${esc("Trạng thái")}</th><th>${esc("Đã thêm lúc")}</th><th>${esc("Quà")}</th>` +
         `<th>${esc("Ghi chú máy")}</th><th>${esc("Báo cáo")}</th>` +
         `</tr></thead><tbody>` +
         rows.map(r => {
           const rid = String(r.id);
           const cur = String(r.status || "pending");
+          const topupVal = Math.max(0, Number(r.topup) || 0);
+          let topBadge = "";
+          if (minCfg > 0) {
+            topBadge = topupVal >= minCfg
+              ? ' <span style="color:var(--ok,#22c55e);font-weight:700">✓</span>'
+              : ' <span style="color:#f59e0b;font-weight:700">⚠</span>';
+          }
+          const appBtn = cur === "review"
+            ? `<button class="btn sm" type="button" data-pt-app="${esc(rid)}" data-pt-topup="${esc(topupVal)}">${esc("✅ Duyệt")}</button>`
+            : "";
           return `<tr>` +
             `<td>${esc(fmtShortTime(r.created_at))}</td>` +
             `<td>${esc(r.username || "—")}</td>` +
             `<td class="cbpt-em-cell">${esc(r.gmail || "")}</td>` +
-            `<td><select class="in" data-pt-st="${esc(rid)}">` +
+            `<td style="white-space:nowrap">${esc(vnd(topupVal))}${topBadge}</td>` +
+            `<td><div class="cbpt-row"><select class="in" data-pt-st="${esc(rid)}">` +
+            `<option value="review"${cur === "review" ? " selected" : ""}>${esc("🕐 Chờ duyệt")}</option>` +
             `<option value="pending"${cur === "pending" ? " selected" : ""}>${esc("⏳ Chờ thêm")}</option>` +
             `<option value="added"${cur === "added" ? " selected" : ""}>${esc("✅ Đã thêm")}</option>` +
             `<option value="joined"${cur === "joined" ? " selected" : ""}>${esc("🎉 Đã tham gia")}</option>` +
             `<option value="removed"${cur === "removed" ? " selected" : ""}>${esc("🚫 Bỏ")}</option>` +
-            `</select></td>` +
+            `</select>${appBtn}</div></td>` +
             `<td>${esc(fmtShortTime(r.added_at))}</td>` +
             `<td>${r.has_trial ? "✓" : "—"}</td>` +
             `<td class="cbpt-em-cell">${esc(r.sync_note || "")}</td>` +
@@ -28942,6 +29335,7 @@ window._arGuard = function(cb) {
       `<div style="font-weight:700;font-size:13px">${esc("📘 Cách làm")}</div>` +
       `<ol class="cbpt-steps">` +
       `<li>${esc("Gửi link https://cloudblue.vn/#thu-chplay vào nhóm Zalo / Discord (nút chép tin mời ở trên).")}</li>` +
+      `<li>${esc("Gmail mới vào mục « 🕐 Chờ duyệt » — xem cột « Đã nạp » rồi bấm « ✅ Duyệt » (hoặc « Duyệt tất cả đủ nạp »); không duyệt thì đổi sang « 🚫 Bỏ ». Chỉ Gmail đã duyệt mới được tự thêm vào Play Console. Bỏ tick « Bắt buộc shop duyệt Gmail » để tắt duyệt tay; đổi điều kiện nạp ở ô « Nạp tối thiểu (đ) ».")}</li>` +
       `<li>${esc("Khách đăng nhập web → gửi Gmail. Máy theo dõi của shop (máy tính cài play_track, phải bật) tự thêm Gmail vào danh sách « Khach thu » trên Play Console mỗi 10 phút → trạng thái thành « Đã thêm ».")}</li>` +
       `<li>${esc("Khách bấm Tham gia + Cài app rồi bấm « Tôi đã tham gia ». Cột Quà ✓ = khách đã mở app CH Play và nhận máy thử (chắc chắn đã cài).")}</li>` +
       `<li>${esc("Xem « x/12 người · ngày y/14 »; đủ thì trang /chplay.html báo « Đã đủ điều kiện » → nộp đơn lên chính thức.")}</li>` +
@@ -28963,21 +29357,129 @@ window._arGuard = function(cb) {
       if (cfgBtn.disabled) return;
       const onEl = el.querySelector("#cbpt-a-on");
       const capEl = el.querySelector("#cbpt-a-cap");
+      const appEl = el.querySelector("#cbpt-a-approve");
+      const minEl = el.querySelector("#cbpt-a-mintop");
       const cap = Math.round(Number(capEl ? capEl.value : 100));
       if (!Number.isFinite(cap) || cap < 1 || cap > 2000) {
         toast("Tối đa Gmail phải từ 1 đến 2000.", 1);
         return;
       }
+      const minRaw = String((minEl ? minEl.value : "0") || "").trim().replace(/[.,\s]/g, "");
+      if (!/^\d+$/.test(minRaw)) {
+        toast("Nạp tối thiểu phải là số nguyên từ 0 đến 10.000.000.", 1);
+        return;
+      }
+      const min_topup = Number(minRaw);
+      if (!Number.isSafeInteger(min_topup) || min_topup < 0 || min_topup > 10000000) {
+        toast("Nạp tối thiểu phải từ 0 đến 10.000.000.", 1);
+        return;
+      }
       cfgBtn.disabled = true;
       try {
-        const { data, error } = await sb.rpc("admin_play_tester_cfg", { p_cfg: { on: !!(onEl && onEl.checked), cap } });
+        const { error } = await sb.rpc("admin_play_tester_cfg", {
+          p_cfg: { on: !!(onEl && onEl.checked), cap, approve: !!(appEl && appEl.checked), min_topup }
+        });
         if (error) { toast(errText(error), 1); return; }
-        if (ADM.data) ADM.data.cfg = data || { on: !!(onEl && onEl.checked), cap };
         toast("Đã lưu cấu hình.");
+        await admFetch(el, true);
       } catch (e) {
         toast(errText(e), 1);
       } finally {
-        cfgBtn.disabled = false;
+        if (cfgBtn.isConnected) cfgBtn.disabled = false;
+      }
+    };
+
+    const hoBtn = el.querySelector("#cbpt-a-ho-save");
+    if (hoBtn) hoBtn.onclick = async () => {
+      if (hoBtn.disabled) return;
+      const hoEl = el.querySelector("#cbpt-a-handover");
+      const raw = String((hoEl ? hoEl.value : "0") || "").trim();
+      if (!/^\d+$/.test(raw)) {
+        toast("Số Gmail tự bàn giao phải là số nguyên từ 0 đến 50.", 1);
+        return;
+      }
+      const handover_after = Number(raw);
+      if (!Number.isSafeInteger(handover_after) || handover_after < 0 || handover_after > 50) {
+        toast("Số Gmail tự bàn giao phải từ 0 đến 50.", 1);
+        return;
+      }
+      hoBtn.disabled = true;
+      try {
+        const { error } = await sb.rpc("admin_play_tester_cfg", { p_cfg: { handover_after } });
+        if (error) { toast(errText(error), 1); return; }
+        toast("Đã lưu mốc bàn giao tự động.");
+        await admFetch(el, true);
+      } catch (e) {
+        toast(errText(e), 1);
+      } finally {
+        if (hoBtn.isConnected) hoBtn.disabled = false;
+      }
+    };
+
+    el.querySelectorAll("button[data-pt-run]").forEach(btn => {
+      btn.onclick = async () => {
+        if (btn.disabled) return;
+        const host = String(btn.dataset.host || btn.dataset.ptRun || "").trim();
+        const hname = btn.dataset.hname || host;
+        if (!HOST_RX.test(host)) { toast("Tên máy không hợp lệ.", 1); return; }
+        if (!confirm(`Chuyển việc tự thêm Gmail sang máy « ${hname} » ngay bây giờ?`)) return;
+        btn.disabled = true;
+        try {
+          const { error } = await sb.rpc("admin_play_tester_cfg", { p_cfg: { runner: host, next_runner: "" } });
+          if (error) { toast(errText(error), 1); return; }
+          toast("Đã chuyển máy chạy sang " + hname + ".");
+          await admFetch(el, true);
+        } catch (e) {
+          toast(errText(e), 1);
+        } finally {
+          if (btn.isConnected) btn.disabled = false;
+        }
+      };
+    });
+
+    el.querySelectorAll("button[data-pt-next]").forEach(btn => {
+      btn.onclick = async () => {
+        if (btn.disabled) return;
+        const host = String(btn.dataset.host || btn.dataset.ptNext || "").trim();
+        const hname = btn.dataset.hname || host;
+        if (!HOST_RX.test(host)) { toast("Tên máy không hợp lệ.", 1); return; }
+        btn.disabled = true;
+        try {
+          const { error } = await sb.rpc("admin_play_tester_cfg", { p_cfg: { next_runner: host } });
+          if (error) { toast(errText(error), 1); return; }
+          toast("Đã chọn " + hname + " sẽ nhận việc sau khi thử đủ.");
+          await admFetch(el, true);
+        } catch (e) {
+          toast(errText(e), 1);
+        } finally {
+          if (btn.isConnected) btn.disabled = false;
+        }
+      };
+    });
+
+    const appAllBtn = el.querySelector("#cbpt-a-approve-all");
+    if (appAllBtn) appAllBtn.onclick = async () => {
+      if (appAllBtn.disabled) return;
+      const cfg = (ADM.data && ADM.data.cfg) || {};
+      const minCfg = Math.max(0, Number(cfg.min_topup) || 0);
+      const rows = (ADM.data && Array.isArray(ADM.data.rows)) ? ADM.data.rows : [];
+      const p_ids = rows
+        .filter(r => r.status === "review" && (minCfg === 0 || (Number(r.topup) || 0) >= minCfg))
+        .map(r => Number(r.id))
+        .filter(Number.isFinite);
+      if (!p_ids.length) { toast("Không có Gmail đủ điều kiện để duyệt.", 1); return; }
+      if (!confirm(`Duyệt tất cả ${p_ids.length} Gmail đủ điều kiện nạp?`)) return;
+      appAllBtn.disabled = true;
+      try {
+        const { data, error } = await sb.rpc("admin_play_tester_approve", { p_ids });
+        if (error) { toast(errText(error), 1); return; }
+        const approved = (data && Number(data.approved)) || 0;
+        toast("Đã duyệt " + approved + " Gmail — máy sẽ tự thêm trong ~10 phút");
+        await admFetch(el, true);
+      } catch (e) {
+        toast(errText(e), 1);
+      } finally {
+        if (appAllBtn.isConnected) appAllBtn.disabled = false;
       }
     };
 
@@ -28991,9 +29493,34 @@ window._arGuard = function(cb) {
 
     const cpInv = el.querySelector("#cbpt-a-cp-inv");
     if (cpInv) cpInv.onclick = () => {
-      const msg = buildInviteMsg(ADM.data && ADM.data.gift);
+      const msg = buildInviteMsg(ADM.data && ADM.data.gift, ADM.data && ADM.data.cfg);
       copyWithFallback(el, msg, "Đã chép tin mời khách!");
     };
+
+    el.querySelectorAll("button[data-pt-app]").forEach(btn => {
+      btn.onclick = async () => {
+        if (btn.disabled) return;
+        const id = Number(btn.dataset.ptApp);
+        const topupVal = Math.max(0, Number(btn.dataset.ptTopup) || 0);
+        const cfg = (ADM.data && ADM.data.cfg) || {};
+        const minCfg = Math.max(0, Number(cfg.min_topup) || 0);
+        if (minCfg > 0 && topupVal < minCfg) {
+          if (!confirm(`Khách này mới nạp ${vnd(topupVal)} (chưa đủ ${vnd(minCfg)}). Bạn vẫn muốn duyệt Gmail này?`)) return;
+        }
+        btn.disabled = true;
+        try {
+          const { data, error } = await sb.rpc("admin_play_tester_approve", { p_ids: [id] });
+          if (error) { toast(errText(error), 1); return; }
+          const approved = (data && Number(data.approved)) || 0;
+          toast("Đã duyệt " + approved + " Gmail — máy sẽ tự thêm trong ~10 phút");
+          await admFetch(el, true);
+        } catch (e) {
+          toast(errText(e), 1);
+        } finally {
+          if (btn.isConnected) btn.disabled = false;
+        }
+      };
+    });
 
     el.querySelectorAll("select[data-pt-st]").forEach(sel => {
       sel.onchange = async () => {
@@ -29001,12 +29528,10 @@ window._arGuard = function(cb) {
         const st = sel.value;
         sel.disabled = true;
         try {
-          const { data, error } = await sb.rpc("admin_play_tester_set", { p_id: id, p_status: st });
+          const { error } = await sb.rpc("admin_play_tester_set", { p_id: id, p_status: st });
           if (error) { toast(errText(error), 1); admRender(el); return; }
-          ADM.data = data;
-          ADM.at = Date.now();
           toast("Đã cập nhật trạng thái.");
-          admRender(el);
+          await admFetch(el, true);
         } catch (e) {
           toast(errText(e), 1);
           admRender(el);
@@ -29098,7 +29623,10 @@ window._arGuard = function(cb) {
     renderGrid = function () {
       const f = captureFocus();
       const r = _rg.apply(this, arguments);
-      try { custMount(f); } catch (e) {}
+      try {
+        if (typeof cat !== "undefined" && cat === "real") custMount(f);
+        else stopPoll();
+      } catch (e) {}
       return r;
     };
   }
@@ -29119,29 +29647,37 @@ window._arGuard = function(cb) {
   setTimeout(handleHash, 600);
   window.addEventListener("hashchange", handleHash);
 
+  function onWake() {
+    if (document.hidden || !$("cbpt-card")) { stopPoll(); return; }
+    const d = ST.data;
+    const st = d && d.me && d.me.status;
+    const low = isLowTopup(d);
+    const stale = !ST.at || (Date.now() - ST.at > 300000);
+    if (st === "pending" || st === "review" || low || ST.watchingTopup || stale) {
+      load(true);
+    }
+    syncPoll();
+  }
+  window.addEventListener("focus", onWake);
+  document.addEventListener("visibilitychange", onWake);
+
   try {
     if (typeof sb !== "undefined" && sb && sb.auth && typeof sb.auth.onAuthStateChange === "function") {
       sb.auth.onAuthStateChange(() => {
         ST.at = 0;
         ST.changeEmail = false;
+        ST.watchingTopup = false;
         ADM.at = 0;
         setTimeout(() => { if ($("cbpt-card")) load(true); }, 400);
       });
     }
   } catch (e) {}
 
-  setInterval(() => {
-    if (document.hidden || !$("cbpt-card")) return;
-    const st = ST.data && ST.data.me && ST.data.me.status;
-    const stale = !ST.at || (Date.now() - ST.at > 300000);
-    if (st === "pending" || stale) load(true);
-  }, 30000);
-
   if (typeof cat !== "undefined" && cat === "real") {
     try { custMount(); } catch (e) {}
   }
 
-  window.CBPT = { v: 113, load, admShow };
+  window.CBPT = { v: 114, load, admShow };
 })();
 </script>
 </body>

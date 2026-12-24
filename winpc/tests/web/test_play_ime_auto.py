@@ -58,6 +58,7 @@ SENT = """() => window.__sent.map(([t, b]) => { const d = new TextDecoder();
 ST = """() => { const k = document.getElementById("kb"), h = document.getElementById("kbh"), bc = document.body.classList;
   return { act: document.activeElement && document.activeElement.id, im: k.getAttribute("inputmode"), kbv: bc.contains("kbv"), arm: bc.contains("kbarm"),
     btn: document.getElementById("kb-btn").classList.contains("on"), hint: !h.hidden, hintTxt: h.textContent, imeOn: IME.on, auto: IME.auto, dis: IME.dis,
+    disN: IME.disN, disAt: IME.disAt, disHint: IME.disHint, toast: (document.getElementById("toast-t") || {}).textContent || "",
     vkp: k.virtualKeyboardPolicy || null, row: !document.getElementById("m-kbauto-row").hidden, vk: window.__vk, dlg: !document.getElementById("dlg").hidden,
     w: Math.round(k.getBoundingClientRect().width), op: getComputedStyle(k).opacity, bad: localStorage.getItem("cb_kbarm_bad") }; }"""
 WEL = 0x81
@@ -159,9 +160,28 @@ with sync_playwright() as pw:
     ck("khách tự cụp rồi chạm CHỖ KHÁC (ô cũ vẫn chọn, máy không xin lại) → KHÔNG bật lại", s["im"] == "none" and not s["kbv"] and not s["hint"], s)
     tap(pg, 0.5, 0.31); ime(pg, True, 0x1, "s2"); s = pg.evaluate(ST)
     ck("chạm lại đúng hàng ô chữ → bật lại", s["im"] == "text" and s["kbv"] and s["dis"] is None, s)
+    pg.evaluate("() => { IME.disN = 0; IME.disAt = 0; IME.disHint = false; }")
     pg.evaluate("() => document.getElementById('kb').blur()"); pg.wait_for_timeout(100)
     tap(pg, 0.5, 0.75); ime(pg, True, 0x1, "s3"); s = pg.evaluate(ST)
     ck("khách tự cụp, chạm chỗ khác nhưng máy XIN HIỆN bàn phím lần mới (sq đổi) → bật lại", s["im"] == "text" and s["kbv"], s)
+    # #51 (web-3.86): khách tự cụp 2 lần trong 60 s → thôi tự bật 3 phút kể cả khi sq đổi hay chạm đúng hàng ô chữ
+    pg.evaluate("() => { document.getElementById('toast-t').textContent = ''; }")
+    pg.evaluate("() => document.getElementById('kb').blur()"); pg.wait_for_timeout(100); s = pg.evaluate(ST)
+    ck("#51 iPhone: cụp bàn phím lần 2 trong 60 s → disN == 2", s["dis"] is not None and s["disN"] == 2 and s["disAt"] > 0, s)
+    tap(pg, 0.5, 0.31); ime(pg, True, 0x1, "s3b"); s = pg.evaluate(ST)
+    ck("#51 iPhone: cụp 2 lần → chạm lại đúng hàng ô chữ & đổi sq vẫn KHÔNG bật lại, hiện toast nhắc 1 lần",
+       s["im"] == "none" and not s["kbv"] and s["disHint"] is True and "cụp 2 lần" in s["toast"], s)
+    pg.evaluate("() => { document.getElementById('toast-t').textContent = ''; }")
+    tap(pg, 0.5, 0.31); ime(pg, True, 0x1, "s3c"); s = pg.evaluate(ST)
+    ck("#51 iPhone: chạm tiếp vẫn KHÔNG bật lại và KHÔNG hiện toast lần 2",
+       s["im"] == "none" and not s["kbv"] and s["disHint"] is True and s["toast"] == "", s)
+    pg.evaluate("() => kbShow()"); pg.wait_for_timeout(80); s = pg.evaluate(ST)
+    ck("#51 iPhone: bấm ⌨ thủ công (kbShow) vẫn mở được, KHÔNG xoá disN",
+       s["act"] == "kb" and s["im"] != "none" and s["btn"] and s["dis"] is None and s["disN"] == 2, s)
+    pg.evaluate("([t, o]) => window.__msg(t, o)", [WEL, {"w": 720, "h": 1280, "name": "Máy khác", "android": "15", "ime": 1}]); pg.wait_for_timeout(120); s = pg.evaluate(ST)
+    ck("#51 iPhone: đổi máy (WELCOME mới) đặt lại disN / disAt / disHint",
+       s["disN"] == 0 and s["disAt"] == 0 and s["disHint"] is False, s)
+    pg.evaluate("() => { kbHide(); document.getElementById('kb').setAttribute('inputmode', 'none'); }")
     ime(pg, False, 0, "s3"); pg.evaluate("() => { IME.tapAt = Date.now() - 4000; }"); ime(pg, True, 0x1, "s4"); s = pg.evaluate(ST)
     ck("máy báo ô chữ mà khách không chạm gì trong 3 s → KHÔNG tự bật", s["im"] == "none" and not s["kbv"], s)
     # công tắc ⋯
@@ -227,6 +247,25 @@ with sync_playwright() as pw:
     ck("Android: chạm thanh → ô gõ nhận tiêu điểm, thôi nhắc", s["act"] == "kb" and not s["hint"], s)
     pg.evaluate("() => { window.__sent = []; }"); pg.keyboard.type("ok", delay=20); pg.wait_for_timeout(120)
     ck("Android: gõ → TEXT xuống máy", "".join(x[1] for x in sent(pg, "text")) == "ok", sent(pg))
+    # #51 Android: cụp bàn phím 2 lần qua visualViewport (vuốt / Back) trong 60 s → tạm thôi tự bật 3 phút
+    pg.evaluate("() => { kbHide(); IME.on = false; IME.dis = null; IME.disN = 0; IME.disAt = 0; IME.disHint = false; document.getElementById('toast-t').textContent = ''; }")
+    tap(pg, 0.5, 0.30); ime(pg, True, 0x1, "a51a")
+    pg.set_viewport_size({"width": 390, "height": 480}); pg.wait_for_timeout(220)
+    pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(220)
+    tap(pg, 0.5, 0.30); ime(pg, True, 0x1, "a51b")
+    pg.set_viewport_size({"width": 390, "height": 480}); pg.wait_for_timeout(220)
+    pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(220); s = pg.evaluate(ST)
+    ck("#51 Android: cụp lần 2 (vuốt / Back) → disN == 2", s["dis"] is not None and s["disN"] == 2 and s["disAt"] > 0, s)
+    vk_n = s["vk"]["show"]
+    tap(pg, 0.5, 0.30); ime(pg, True, 0x1, "a51c"); s = pg.evaluate(ST)
+    ck("#51 Android: cụp 2 lần → chạm đúng hàng ô chữ & đổi sq vẫn KHÔNG bật lại, hiện toast nhắc 1 lần",
+       s["im"] == "none" and s["vk"]["show"] == vk_n and s["disHint"] is True and "cụp 2 lần" in s["toast"], s)
+    pg.evaluate("() => kbShow()"); pg.wait_for_timeout(80); s = pg.evaluate(ST)
+    ck("#51 Android: bấm ⌨ thủ công vẫn mở được, KHÔNG xoá disN",
+       s["act"] == "kb" and s["im"] != "none" and s["btn"] and s["disN"] == 2, s)
+    pg.evaluate("([t, o]) => window.__msg(t, o)", [WEL, {"w": 720, "h": 1280, "name": "Máy Android khác", "android": "15", "ime": 1}]); pg.wait_for_timeout(120); s = pg.evaluate(ST)
+    ck("#51 Android: đổi máy đặt lại disN / disAt / disHint",
+       s["disN"] == 0 and s["disAt"] == 0 and s["disHint"] is False, s)
     ck("Android: không lỗi JavaScript", not [e for e in errs if "WebSocket" not in e], errs)
     ctx.close()
 

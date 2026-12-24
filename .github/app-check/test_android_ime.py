@@ -37,7 +37,7 @@ ck("kbPoll dừng khi máy chủ tự báo (imeSrv)", "if (!resumed || id == nul
 ck("listener: onPhoneIme → phoneIme (chỉ máy Android cloud, bỏ qua máy PC & máy thật)", "@Override public void onPhoneIme(JSONObject j) { if (!pc && !real) phoneIme(j); }" in CA)
 ts = CA[CA.find("private void touchedScreen() {"):][:200]
 ck("chạm màn máy → ghi imeTapAt", "imeTapAt = SystemClock.uptimeMillis();" in ts, ts)
-pi = CA[CA.find("private void phoneIme(JSONObject j) {"):][:900]
+pi = CA[CA.find("private void phoneIme(JSONObject j) {"):][:2000]
 ck("phoneIme: chỉ bật theo cú chạm vừa rồi (≤ 3 giây) · đổi kiểu bàn phím theo ô · bật khi chưa hiện",
    "if (!imeSrv || id == null || isFinishing()) return;" in pi and "SystemClock.uptimeMillis() - imeTapAt > 3000" in pi
    and 'sinkType(j.optInt("it", 1));' in pi and "if (!remoteIme || !kbOpen || !imeUp) kbShow(true);" in pi, pi[:600])
@@ -60,5 +60,38 @@ ck("sinkType: số / điện thoại / email / web; còn lại chữ nhiều dò
    and "if (sink == null || sink.getInputType() == t) return;" in st and "im.restartInput(sink)" in st, st[:500])
 ck("ô gõ vô hình mặc định vẫn như cũ (chữ, nhiều dòng, không gợi ý)",
    "sink.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);" in CA)
+
+print("#51 — khách tự cụp bàn phím / tạm thôi tự bật / công tắc phone_autokb")
+ins = CA[CA.find("stage.setOnApplyWindowInsetsListener"):][:900]
+ck("#51 insets: nhận ra khách tự cụp (now - kbHideAt > 800) → kbDis = true, kbDisN, kbOffState()",
+   "if (imeUp && !up && kbOpen)" in ins and "now - kbHideAt > 800" in ins
+   and "kbDis = true;" in ins and "kbDisN = (now - kbDisAt < 60000L) ? kbDisN + 1 : 1;" in ins
+   and "kbOffState();" in ins, ins[:500])
+kbs = CA[CA.find("private void kbShow(boolean on) {"):][:900]
+ck("#51 kbShow(false) ghi kbHideAt và dùng kbOffState()",
+   "if (!on) kbHideAt = SystemClock.uptimeMillis();" in kbs and "kbOffState();" in kbs, kbs[:500])
+ck("#51 phoneIme: có fresh (sq), tạm thôi tự bật khi kbDisN >= 2 trong 180000 ms, công tắc phone_autokb, nhánh else giữ nguyên",
+   'String sq = j.optString("sq", "");' in pi and "boolean fresh = !sq.isEmpty() && !sq.equals(imeSq);" in pi
+   and 'pref.getBoolean("phone_autokb", true)' in pi and "kbDisN >= 2 && now - kbDisAt < 180000L" in pi
+   and "kbDisHinted" in pi and "!fresh && it == kbDisIt && wasOn" in pi
+   and re.search(r"\} else \{\s*remoteIme = false;\s*if \(kbOpen && !kbManual\) kbShow\(false\);\s*\}", pi), pi[:1200])
+ts_full = CA[CA.find("private void touchedScreen() {"):][:900]
+ck("#51 touchedScreen: chặn bật lại khi kbDis hoặc tắt phone_autokb",
+   "!kbDis" in ts_full and 'pref.getBoolean("phone_autokb", true)' in ts_full, ts_full[:500])
+kbm = CA[CA.find("private void kbToggleManual() {"):][:300]
+ck("#51 kbToggleManual: mở tay xoá kbDis (không xoá kbDisN)",
+   "if (open) kbDis = false;" in kbm and "kbDisN" not in kbm, kbm)
+ti = CA[CA.find("private Object[][] toolItems() {"):CA.find("private Object[][] toolExtras() {")]
+pcp, php = (ti.split("} : new Object[][]{", 1) + [""])[:2]
+tsh = CA[CA.find("private boolean toolShown(String k) {"):][:1000]
+tka = CA[CA.find("private void toggleKbAuto() {"):][:700]
+ck('#51 Công cụ điện thoại có công tắc "kbauto" (toggleKbAuto), không có ở PC, ẩn trên máy thật',
+   '"kbauto"' in php and "this::toggleKbAuto" in php and '"kbauto"' not in pcp
+   and '"kbauto".equals(k)' in tsh and 'pref.getBoolean("phone_autokb", true)' in tka
+   and 'pref.edit().putBoolean("phone_autokb", on).apply();' in tka, tka[:400])
+op = CA[CA.find("@Override protected void onPause() {"):][:500]
+ld = CA[CA.find("private void load() {"):][:500]
+ck("#51 onPause & load đặt lại kbDis / kbDisN / kbDisAt / imeSq / kbDisHinted",
+   all(x in op and x in ld for x in ("kbDis = false;", "kbDisN = 0;", "kbDisAt = 0;", 'imeSq = "";', "kbDisHinted = false;")))
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)
