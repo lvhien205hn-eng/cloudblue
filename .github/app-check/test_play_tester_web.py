@@ -73,9 +73,10 @@ ck('Có thẻ <style id="cbpt-css"> với #grid > .cbpt-card{grid-column:1/-1}',
 ck("CSS hỗ trợ màn hẹp 360px (flex-wrap, min-width:0, overflow-wrap:anywhere)",
    "flex-wrap:wrap" in css_blk and "min-width:0" in css_blk and "overflow-wrap:anywhere" in css_blk)
 
-m_js = re.search(r"<script>\s*" + re.escape(MARKER) + r"(.*?)</script>\s*</body>", idx, re.S)
+# Sau khối CBPT chỉ được có thêm khối hướng dẫn trình duyệt trong app (cb-iab) trước </body>
+m_js = re.search(r"<script>\s*" + re.escape(MARKER) + r"(.*?)</script>\s*(?:<script id=\"cb-iab\">.*?</script>\s*)?</body>", idx, re.S)
 js_blk = (MARKER + m_js.group(1)) if m_js else ""
-ck("Tách được thẻ <script> khối CBPT nằm ngay trước </body>", bool(js_blk))
+ck("Tách được thẻ <script> khối CBPT nằm cuối trang (trước </body>, chỉ khối cb-iab được đứng sau)", bool(js_blk))
 
 ck('Khối CBPT có "use strict" và khai báo window.CBPT = { v: 114, load, admShow }',
    '"use strict"' in js_blk and re.search(r"window\.CBPT\s*=\s*\{\s*v:\s*114\s*,\s*load\s*,\s*admShow\s*\}", js_blk) is not None)
