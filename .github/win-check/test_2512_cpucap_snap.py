@@ -31,8 +31,8 @@ print("1. Kiểm tra tĩnh windows/phonectl.py")
 ck("có _cc_snap + CreateToolhelp32Snapshot / Process32FirstW / Process32NextW",
    all(x in PCS for x in ("def _cc_snap(", "CreateToolhelp32Snapshot", "Process32FirstW", "Process32NextW", "class _CC_PE32W(")))
 m_gen = re.search(r"#\s*cb-gen:\s*(\d{8,12})", PCS[:400])
-ck("cb-gen >= 2026122508 và PCTL_SUB nguyên vẹn",
-   m_gen and int(m_gen.group(1)) >= 2026122508 and 'PCTL_SUB = "10/12j"' in PCS, m_gen and m_gen.group(1))
+ck("cb-gen >= 2026122509 và PCTL_SUB nguyên vẹn",
+   m_gen and int(m_gen.group(1)) >= 2026122509 and 'PCTL_SUB = "10/12j"' in PCS, m_gen and m_gen.group(1))
 
 print("2. Giả lập kernel32 có Toolhelp32")
 HOME = tempfile.mkdtemp(prefix="t2512_cpucap_snap_")
@@ -161,6 +161,32 @@ try:
         ck("máy Android 15: gắn đúng tiến trình MuMu có số máy 5 (không gắn cửa sổ MuMuNxDevice)", rp == {"cp_h": [2301]}, rp)
         ck("máy không có máy ảo → nohl + chẩn đoán x= liệt kê tiến trình MuMu lạ",
            r5["n"] == 1 and r5["nohl"] == 1 and r5.get("e1") == "nohl:mumunxdevice.exe;hs=1;ix=1;want=8;x=mumuhelper.exe/mumunewvm.exe", r5)
+        # Máy Android 15 chạy NGAY TRONG MuMuNxDevice (không tiến trình nào khác mang số máy) → trần lên MuMuNxDevice của nó;
+        # máy Android 12 thiếu máy ảo (đang tắt / đang bật) → KHÔNG đụng MuMuNxDevice, vẫn báo nohl
+        procs_nx = [
+            (3101, "MuMuNxDevice.exe", 4),      # cp_j A15 số 4
+            (3201, "MuMuNxDevice.exe", 4),      # cp_k A12 số 6, máy ảo chưa chạy
+            (3301, "MuMuVMMHeadless.exe", 500), # máy khác (số 2)
+            (3401, "MuMuNxSvc.exe", 500),
+        ]
+        CL.clear(); CL.update({3301: "x --comment MuMuPlayer-12.0-2"})
+        MI.clear(); MI.update({4: {"name": "cp_j", "android_version": "15.0"}, 6: {"name": "cp_k", "android_version": "12.0"},
+                               2: {"name": "cp_z", "android_version": "12.0"}})
+        G["load"] = lambda: {"phones": [{"name": n, "cpu": 2} for n in ("cp_j", "cp_k")]}
+        G["_phone_pids"] = lambda: {"cp_j": [3101], "cp_k": [3201]}
+        fk = FakeK(procs_nx); rp = {}
+        G["_cc_apply_vm"], _old_apply = (lambda k, nm, ps, rate, off, old: (rp.__setitem__(nm, ps), {"applied": True, "err": "", "keep": "dup", "mode": "job"})[1]), G["_cc_apply_vm"]
+        try:
+            r6 = G["_cpucap_apply"]()
+        finally:
+            G["_cc_apply_vm"] = _old_apply
+        ck("máy Android 15 không có tiến trình máy ảo riêng → trần lên MuMuNxDevice của chính nó; máy A12 thiếu máy ảo không bị đụng",
+           rp == {"cp_j": [3101]} and r6["n"] == 1 and r6["nohl"] == 1, (rp, r6))
+        G["load"] = lambda: {"phones": [{"name": "cp_j", "cpu": 2}]}
+        G["_phone_pids"] = lambda: {"cp_j": [3101]}
+        fk = FakeK(procs_nx)
+        r7 = G["_cpucap_apply"](dry=True)
+        ck("không còn máy lệch → e1 = a15nx=<số máy Android 15 áp lên MuMuNxDevice>", r7.get("e1") == "a15nx=1" and r7["nohl"] == 0, r7)
         CL.clear(); MI.clear()
 
         # Kernel không có Toolhelp32 (bản giả cũ) → như trước: nohl, e1 nohl:?
