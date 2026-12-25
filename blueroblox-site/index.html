@@ -29680,5 +29680,200 @@ window._arGuard = function(cb) {
   window.CBPT = { v: 114, load, admShow };
 })();
 </script>
+<script id="cb-iab">
+(function () {
+  "use strict";
+  try {
+    var ua = navigator.userAgent || "";
+    if (/BlueRobloxApp\//.test(ua)) return;
+    var IAB_RE = /\bZalo\b|FBAN|FBAV|FB_IAB|FBIOS|Instagram|Messenger|\bLine\/|TikTok|musical_ly|BytedanceWebview|Snapchat/i;
+    if (!IAB_RE.test(ua)) return;
+
+    var appName = "ứng dụng này";
+    if (/\bZalo\b/i.test(ua)) appName = "Zalo";
+    else if (/Messenger/i.test(ua)) appName = "Messenger";
+    else if (/Instagram/i.test(ua)) appName = "Instagram";
+    else if (/FBAN|FBAV|FB_IAB|FBIOS/i.test(ua)) appName = "Facebook";
+    else if (/TikTok|musical_ly|Bytedance/i.test(ua)) appName = "TikTok";
+    else if (/\bLine\//i.test(ua)) appName = "Line";
+
+    var isAndroid = /Android/i.test(ua);
+    var APK_RE = /^\/download\/[^?#]*\.apk$/i;
+
+    function show(apkUrl) {
+      try {
+        if (document.getElementById("cb-iab-dlg")) return;
+        var u;
+        try {
+          u = new URL(apkUrl, location.href);
+        } catch (err) {
+          return;
+        }
+        if (u.origin !== location.origin || !APK_RE.test(u.pathname)) return;
+
+        var ov = document.createElement("div");
+        ov.id = "cb-iab-dlg";
+        ov.setAttribute("role", "dialog");
+        ov.setAttribute("aria-modal", "true");
+        ov.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box";
+
+        var card = document.createElement("div");
+        card.style.cssText = 'max-width:420px;width:100%;background:#fff;color:#0f172a;border-radius:16px;padding:18px;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.35);box-sizing:border-box;text-align:left';
+
+        var title = document.createElement("div");
+        title.style.cssText = "font-weight:700;font-size:17px;line-height:1.35;margin:0 0 8px;color:#0f172a";
+        title.textContent = "📱 " + appName + " không cho tải app ở đây";
+        card.appendChild(title);
+
+        var p = document.createElement("p");
+        p.style.cssText = "margin:0 0 10px;color:#0f172a";
+        p.textContent = "Trình duyệt bên trong " + appName + " chặn tải tệp cài đặt nên báo « Định dạng tập tin không được hỗ trợ ». Bạn mở trang bằng Chrome rồi bấm Tải app lại nhé:";
+        card.appendChild(p);
+
+        var ol = document.createElement("ol");
+        ol.style.cssText = "margin:0 0 10px;padding-left:20px;color:#0f172a";
+        var steps = [
+          "Bấm ⋮ (hoặc ⋯) ở góc trên bên phải → chọn « Mở bằng trình duyệt » / « Mở trong Chrome ».",
+          "Bấm Tải app → mở tệp CloudBlue.apk → cho phép cài → Cài đặt."
+        ];
+        for (var i = 0; i < steps.length; i++) {
+          var li = document.createElement("li");
+          li.style.cssText = "margin:0 0 4px";
+          li.textContent = steps[i];
+          ol.appendChild(li);
+        }
+        card.appendChild(ol);
+
+        var note = document.createElement("p");
+        note.style.cssText = "margin:0 0 14px;color:#475569;font-size:13px;line-height:1.45";
+        note.textContent = "Thử app trên CH Play thì không cần tải tệp này — cài CloudBlue từ CH Play sau khi tham gia thử nghiệm.";
+        card.appendChild(note);
+
+        var acts = document.createElement("div");
+        acts.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;align-items:center";
+
+        if (isAndroid) {
+          var chromeBtn = document.createElement("a");
+          chromeBtn.href = "intent://" + location.host + u.pathname + "#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=" + encodeURIComponent(apkUrl) + ";end";
+          chromeBtn.textContent = "🌐 Mở bằng Chrome";
+          chromeBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border-radius:10px;background:#2563eb;color:#fff;font-weight:600;font-size:14px;text-decoration:none;cursor:pointer;border:0";
+          acts.appendChild(chromeBtn);
+        }
+
+        var copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.textContent = "📋 Chép link tải";
+        copyBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border-radius:10px;background:#f1f5f9;color:#0f172a;font-weight:600;font-size:14px;border:1px solid #cbd5e1;cursor:pointer";
+
+        var manualInput = null;
+        function showManualCopy() {
+          if (!manualInput) {
+            manualInput = document.createElement("input");
+            manualInput.type = "text";
+            manualInput.readOnly = true;
+            manualInput.value = apkUrl;
+            manualInput.setAttribute("aria-label", "Link tải APK");
+            manualInput.style.cssText = "width:100%;margin-top:10px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;color:#0f172a;background:#f8fafc;box-sizing:border-box";
+            card.appendChild(manualInput);
+          }
+          try {
+            manualInput.focus();
+            manualInput.select();
+            if (manualInput.setSelectionRange) manualInput.setSelectionRange(0, apkUrl.length);
+          } catch (err) {}
+        }
+
+        function markCopied() {
+          copyBtn.textContent = "✅ Đã chép — dán vào Chrome";
+        }
+
+        function fallbackCopy() {
+          var ok = false;
+          try {
+            var ta = document.createElement("textarea");
+            ta.value = apkUrl;
+            ta.setAttribute("readonly", "");
+            ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+            card.appendChild(ta);
+            ta.focus();
+            ta.select();
+            try { if (ta.setSelectionRange) ta.setSelectionRange(0, apkUrl.length); } catch (e1) {}
+            ok = !!(document.execCommand && document.execCommand("copy"));
+            if (ta.parentNode) ta.parentNode.removeChild(ta);
+          } catch (err) {
+            ok = false;
+          }
+          if (ok) markCopied();
+          else showManualCopy();
+        }
+
+        copyBtn.addEventListener("click", function () {
+          try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+              navigator.clipboard.writeText(apkUrl).then(markCopied, fallbackCopy);
+            } else {
+              fallbackCopy();
+            }
+          } catch (err) {
+            fallbackCopy();
+          }
+        });
+        acts.appendChild(copyBtn);
+
+        var closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.textContent = "Đóng";
+        closeBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border-radius:10px;background:#fff;color:#475569;font-weight:600;font-size:14px;border:1px solid #cbd5e1;cursor:pointer";
+        acts.appendChild(closeBtn);
+
+        card.appendChild(acts);
+        ov.appendChild(card);
+
+        function onKey(ev) {
+          if (ev && (ev.key === "Escape" || ev.keyCode === 27)) close();
+        }
+        function close() {
+          try { document.removeEventListener("keydown", onKey, true); } catch (err) {}
+          try { if (ov.parentNode) ov.parentNode.removeChild(ov); } catch (err) {}
+        }
+
+        closeBtn.addEventListener("click", close);
+        ov.addEventListener("click", function (ev) {
+          if (ev && ev.target === ov) close();
+        });
+        document.addEventListener("keydown", onKey, true);
+
+        (document.body || document.documentElement).appendChild(ov);
+      } catch (err) {}
+    }
+
+    function onClick(e) {
+      try {
+        var t = e && e.target;
+        if (!t) return;
+        if (!t.closest && t.parentElement) t = t.parentElement;
+        var a = t.closest && t.closest("a[href]");
+        if (!a) return;
+        var raw = a.getAttribute("href");
+        if (!raw) return;
+        var u;
+        try {
+          u = new URL(raw, location.href);
+        } catch (err) {
+          return;
+        }
+        if (u.origin !== location.origin || !APK_RE.test(u.pathname)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation && e.stopImmediatePropagation();
+        show(u.href);
+      } catch (err) {}
+    }
+
+    document.addEventListener("click", onClick, true);
+    window.CBIAB = { v: 1, iab: true, app: appName };
+  } catch (e) {}
+})();
+</script>
 </body>
 </html>
