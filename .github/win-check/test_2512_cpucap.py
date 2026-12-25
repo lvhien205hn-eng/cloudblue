@@ -229,14 +229,14 @@ try:
         # --dry: không gọi API ghi, không tạo CC_F
         r_dry = G["_cpucap_apply"](dry=True)
         ck("--dry: tính đúng 2 máy cp_, KHÔNG gọi API ghi, KHÔNG tạo cpucap.json",
-           r_dry == {"ok": True, "n": 2, "lp": 72, "x": 1.25, "err": 0, "dup": 0}
+           r_dry == {"ok": True, "n": 2, "lp": 72, "x": 1.25, "err": 0, "dup": 0, "pm": 0, "low": 0, "np": 2, "nopid": 0, "nohl": 0}
            and not fk.calls and not os.path.exists(G["CC_F"]), (r_dry, fk.calls))
 
         # Áp thật trên kernel32 giả
         r_on = G["_cpucap_apply"]()
         st_cc = json.load(open(G["CC_F"], encoding="utf-8"))
         ck("áp trần: đúng tên job cbcap_<tên>_<pid nhỏ nhất>, chỉ đụng mumuvmmheadless.exe, duplicate giữ tên, đóng hết handle, lưu cpucap.json",
-           r_on == {"ok": True, "n": 2, "lp": 72, "x": 1.25, "err": 0, "dup": 2}
+           r_on == {"ok": True, "n": 2, "lp": 72, "x": 1.25, "err": 0, "dup": 2, "pm": 0, "low": 0, "np": 2, "nopid": 0, "nohl": 0}
            and set(fk.jobs) == {"cbcap_cp_a_201", "cbcap_cp_b_302"}
            and fk.jobs["cbcap_cp_a_201"] == {"flags": 0x5, "rate": 590, "pids": {201, 205}}
            and fk.jobs["cbcap_cp_b_302"] == {"flags": 0x5, "rate": 278, "pids": {302}}

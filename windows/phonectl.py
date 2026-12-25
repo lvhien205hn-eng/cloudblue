@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122504 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -7935,6 +7935,11 @@ CC_PROC_ACCESS = 0x0100 | 0x0001 | 0x1000      # PROCESS_SET_QUOTA | PROCESS_TER
 CC_DUP_ACCESS = 0x0040                         # PROCESS_DUP_HANDLE
 CC_DUP_SAME = 0x2                              # DUPLICATE_SAME_ACCESS
 CC_ERR_EXISTS = 183                            # ERROR_ALREADY_EXISTS
+CC_ERR_NOTSUP = 50                             # ERROR_NOT_SUPPORTED (Win10 1511: Job lồng nhau không hỗ trợ)
+CC_PRIO_ACCESS = 0x1000 | 0x0200               # PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_INFORMATION
+CC_QUERY_ACCESS = 0x1000                       # PROCESS_QUERY_LIMITED_INFORMATION
+CC_PRIO_BELOW = 0x4000                         # BELOW_NORMAL_PRIORITY_CLASS
+CC_PRIO_NORMAL = 0x20                          # NORMAL_PRIORITY_CLASS
 
 
 class JOBOBJECT_CPU_RATE_CONTROL_INFORMATION(ctypes.Structure):
@@ -7955,7 +7960,7 @@ def _cpucap_rate(paid, total_lp, x=CC_X, add=CC_ADD, mn=CC_MIN):
 
 _CC_K = []
 def _cc_k():
-    """kernel32 RIÊNG cho Job Object (use_last_error + argtypes riêng — không đụng ctypes.windll.kernel32 dùng chung)."""
+    """kernel32 RIÊNG cho Job Object & prio dự phòng (use_last_error + argtypes riêng — không đụng ctypes.windll.kernel32 dùng chung)."""
     if not _CC_K:
         k = ctypes.WinDLL("kernel32", use_last_error=True)
         H, U, B, S = ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_wchar_p
@@ -7969,8 +7974,31 @@ def _cc_k():
         k.GetActiveProcessorCount.argtypes = [ctypes.c_ushort]; k.GetActiveProcessorCount.restype = U
         k.DuplicateHandle.argtypes = [H, H, H, ctypes.POINTER(H), U, B, U]; k.DuplicateHandle.restype = B
         k.GetCurrentProcess.argtypes = []; k.GetCurrentProcess.restype = H
+        k.GetProcessTimes.argtypes = [H] + [ctypes.POINTER(ctypes.c_ulonglong)] * 4; k.GetProcessTimes.restype = B
+        k.GetPriorityClass.argtypes = [H]; k.GetPriorityClass.restype = U
+        k.SetPriorityClass.argtypes = [H, U]; k.SetPriorityClass.restype = B
+        k.QueryFullProcessImageNameW.argtypes = [H, U, S, ctypes.POINTER(U)]; k.QueryFullProcessImageNameW.restype = B
         _CC_K.append(k)
     return _CC_K[0]
+
+
+def _cc_is_headless(k, pid):
+    """Dự phòng khi hl rỗng/thiếu: đọc tên ảnh tiến trình bằng OpenProcess(0x1000) + QueryFullProcessImageNameW."""
+    fn = getattr(k, "QueryFullProcessImageNameW", None)
+    if fn is None: return False
+    hp = k.OpenProcess(CC_QUERY_ACCESS, 0, int(pid))
+    if not hp: return False
+    try:
+        buf = ctypes.create_unicode_buffer(1024)
+        sz = ctypes.c_ulong(len(buf))
+        if fn(hp, 0, buf, ctypes.byref(sz)):
+            p = (buf.value or "").replace("\\", "/")
+            return os.path.basename(p).lower() == "mumuvmmheadless.exe"
+        return False
+    except Exception:
+        return False
+    finally:
+        k.CloseHandle(hp)
 
 
 def _cc_keep_name(k, hjob, pid):
@@ -8014,7 +8042,7 @@ def _cc_already_capped(k, old, nm, ps, rate):
     """Tránh tạo job lồng nhau quá 100 tầng trên Windows khi lượt trước đã đóng handle nhưng máy vẫn giữ nguyên PID + mức trần."""
     if not isinstance(old, dict) or not old.get("on"): return False
     ov = (old.get("vms") or {}).get(nm)
-    if not isinstance(ov, dict) or ov.get("err") or ov.get("rate") != rate or ov.get("pids") != ps:
+    if not isinstance(ov, dict) or ov.get("mode") == "prio" or ov.get("err") or ov.get("rate") != rate or ov.get("pids") != ps:
         return False
     for pid in ps:
         hp = k.OpenProcess(CC_PROC_ACCESS, 0, int(pid))
@@ -8037,10 +8065,104 @@ def _cc_save(d):
         print("không ghi được %s: %r" % (CC_F, e))
 
 
+def _cc_prio_vm(k, nm, ps, cap_cores, off, old_vm, t):
+    """Trần CPU dự phòng cho Win10 1511 (khi Job báo lỗi 50): đo CPU qua GetProcessTimes, vượt cap_cores → hạ BELOW_NORMAL (0x4000);
+       đang bị hạ mà dưới 0,8×cap_cores hoặc off=True → trả lớp gốc (mặc định NORMAL 0x20). Luôn CloseHandle; mọi lỗi chỉ ghi err."""
+    ov = old_vm if isinstance(old_vm, dict) else {}
+    old_cpu = ov.get("cpu") if isinstance(ov.get("cpu"), dict) else {}
+    old_orig = ov.get("orig") if isinstance(ov.get("orig"), dict) else {}
+    was_low = bool(ov.get("low"))
+    errs = []; new_cpu = {}; handles = {}; used = 0.0; valid = False
+    try:
+        for pid in ps:
+            ip = int(pid)
+            hp = k.OpenProcess(CC_PRIO_ACCESS, 0, ip)
+            if not hp:
+                le = ctypes.get_last_error()
+                if le not in (0, 87): errs.append("open_pid_%d:%d" % (ip, le))
+                continue
+            handles[ip] = hp
+        for ip, hp in handles.items():
+            sp = str(ip)
+            ct, et, kt, ut = (ctypes.c_ulonglong(), ctypes.c_ulonglong(),
+                              ctypes.c_ulonglong(), ctypes.c_ulonglong())
+            if k.GetProcessTimes(hp, ctypes.byref(ct), ctypes.byref(et), ctypes.byref(kt), ctypes.byref(ut)):
+                c100 = int(kt.value) + int(ut.value)
+                new_cpu[sp] = [c100, t]
+                prev = old_cpu.get(sp, old_cpu.get(ip))
+                if isinstance(prev, (list, tuple)) and len(prev) >= 2:
+                    try:
+                        dt = float(t) - float(prev[1])
+                        dc = c100 - int(prev[0])
+                    except (TypeError, ValueError):
+                        dt = -1.0; dc = -1
+                    if 20.0 <= dt <= 600.0 and dc >= 0:
+                        used += (dc / 1e7) / dt
+                        valid = True
+            else:
+                errs.append("times_pid_%d:%d" % (ip, ctypes.get_last_error()))
+        new_orig = {}
+        for ip in handles:
+            sp = str(ip)
+            v = old_orig.get(sp, old_orig.get(ip))
+            if isinstance(v, int) and not isinstance(v, bool) and v > 0:
+                new_orig[sp] = v
+        low = bool(new_orig) if handles else False                  # "low" theo orig của ĐÚNG pid đang chạy (máy ảo bật lại → pid mới chưa bị hạ)
+        if off:
+            restore_fail = False
+            if was_low or new_orig:
+                for ip, hp in handles.items():
+                    sp = str(ip)
+                    cls = new_orig.get(sp, CC_PRIO_NORMAL)
+                    if k.SetPriorityClass(hp, cls):
+                        new_orig.pop(sp, None)
+                    else:
+                        restore_fail = True
+                        errs.append("set_prio_%d:%d" % (ip, ctypes.get_last_error()))
+            else:
+                new_orig = {}
+            low = bool(new_orig) or restore_fail
+        elif valid and handles:
+            if used > float(cap_cores):
+                ok_any = False
+                for ip, hp in handles.items():
+                    sp = str(ip)
+                    if sp not in new_orig:
+                        cur = int(k.GetPriorityClass(hp) or 0)
+                        if not cur:
+                            errs.append("get_prio_%d:%d" % (ip, ctypes.get_last_error()))
+                            cur = CC_PRIO_NORMAL
+                        new_orig[sp] = cur
+                    if k.SetPriorityClass(hp, CC_PRIO_BELOW):
+                        ok_any = True
+                    else:
+                        errs.append("set_prio_%d:%d" % (ip, ctypes.get_last_error()))
+                if ok_any: low = True
+            elif (was_low or new_orig) and used < 0.8 * float(cap_cores):
+                restore_fail = False
+                for ip, hp in handles.items():
+                    sp = str(ip)
+                    cls = new_orig.get(sp, CC_PRIO_NORMAL)
+                    if k.SetPriorityClass(hp, cls):
+                        new_orig.pop(sp, None)
+                    else:
+                        restore_fail = True
+                        errs.append("set_prio_%d:%d" % (ip, ctypes.get_last_error()))
+                low = bool(new_orig) or restore_fail
+    except Exception as e:
+        errs.append(repr(e))
+    finally:
+        for hp in handles.values():
+            try: k.CloseHandle(hp)
+            except Exception: pass
+    return {"mode": "prio", "low": bool(low), "used": round(used, 2),
+            "cpu": new_cpu, "orig": new_orig, "err": "; ".join(errs)}
+
+
 def _cc_apply_vm(k, nm, ps, rate, off, old):
-    """Áp hoặc gỡ trần CPU cho 1 máy ảo MuMu (giữ tên Job sống theo tiến trình máy ảo). → {"applied", "err", "keep"}."""
+    """Áp hoặc gỡ trần CPU cho 1 máy ảo MuMu (giữ tên Job sống theo tiến trình máy ảo). Lỗi 50 khi gán → chuyển chế độ prio. → {"applied", "err", "keep", "mode"}."""
     jname = "cbcap_%s_%d" % (nm, ps[0])
-    vm_err = []; applied = False; keep = ""
+    vm_err = []; applied = False; keep = ""; mode = "job"
     try:
         if off:
             hj = k.OpenJobObjectW(CC_JOB_ACCESS, 0, jname)
@@ -8068,12 +8190,15 @@ def _cc_apply_vm(k, nm, ps, rate, off, old):
                     else:
                         for pid in ps:
                             ok_a, le, step = _cc_assign_pid(k, hj, pid)
-                            if not ok_a: vm_err.append("%s_pid_%d:%d" % (step, pid, le))
+                            if not ok_a:
+                                if step == "assign" and le == CC_ERR_NOTSUP:
+                                    mode = "prio"; vm_err.clear(); keep = ""; break
+                                vm_err.append("%s_pid_%d:%d" % (step, pid, le))
                 finally:
                     k.CloseHandle(hj)
-                if not vm_err: applied = True
+                if mode == "job" and not vm_err: applied = True
             elif _cc_already_capped(k, old, nm, ps, rate):
-                return {"applied": True, "err": "", "keep": "skip"}
+                return {"applied": True, "err": "", "keep": "skip", "mode": "job"}
             else:
                 hj = k.CreateJobObjectW(None, jname)
                 le_cr = ctypes.get_last_error()
@@ -8087,18 +8212,24 @@ def _cc_apply_vm(k, nm, ps, rate, off, old):
                         else:
                             for pid in ps:
                                 ok_a, le, step = _cc_assign_pid(k, hj, pid)
-                                if not ok_a: vm_err.append("%s_pid_%d:%d" % (step, pid, le))
-                            if le_cr == CC_ERR_EXISTS:
-                                keep = "open"
-                            else:
-                                ok_k, le_k = _cc_keep_name(k, hj, ps[0])
-                                keep = "dup" if ok_k else "dup_fail:%d" % le_k
+                                if not ok_a:
+                                    if step == "assign" and le == CC_ERR_NOTSUP:
+                                        mode = "prio"; vm_err.clear(); keep = ""; break
+                                    vm_err.append("%s_pid_%d:%d" % (step, pid, le))
+                            if mode == "prio":
+                                _cc_set_rate(k, hj, 0, enable=False)   # pid gán được trước lỗi 50 không bị kẹt trần cứng nửa vời (prio lo)
+                            if mode == "job":
+                                if le_cr == CC_ERR_EXISTS:
+                                    keep = "open"
+                                else:
+                                    ok_k, le_k = _cc_keep_name(k, hj, ps[0])
+                                    keep = "dup" if ok_k else "dup_fail:%d" % le_k
                     finally:
                         k.CloseHandle(hj)
-                    if not vm_err: applied = True
+                    if mode == "job" and not vm_err: applied = True
     except Exception as e:
         vm_err.append(repr(e))
-    return {"applied": applied, "err": "; ".join(vm_err), "keep": keep}
+    return {"applied": applied, "err": "; ".join(vm_err), "keep": keep, "mode": mode}
 
 
 def _cpucap_apply(off=False, dry=False, pids=None):
@@ -8123,43 +8254,90 @@ def _cpucap_apply(off=False, dry=False, pids=None):
         except (TypeError, ValueError): continue
         if cf > 0 and cf < float("inf"): paid_map[nm] = cf
     raw_pids = _phone_pids() if pids is None else pids
-    hl = _img_pids({"mumuvmmheadless.exe"})
+    hl = dict(_img_pids({"mumuvmmheadless.exe"}) or {})
     try: old = json.load(open(CC_F, encoding="utf-8")) or {}
     except Exception: old = {}
+    old_vms = old.get("vms") if isinstance(old.get("vms"), dict) else {}
     t = time.time()
-    vms_out = {}; applied = 0; err_cnt = 0; dup_cnt = 0; e1 = ""
+    np_cnt = len(paid_map); nopid_cnt = 0; nohl_cnt = 0
+    vms_out = {}; applied = 0; err_cnt = 0; dup_cnt = 0; pm_cnt = 0; low_cnt = 0; e1 = ""
     for nm, paid in sorted(paid_map.items()):
-        ps = sorted({int(x) for x in (raw_pids.get(nm) or []) if str(x).strip().isdigit() and int(x) in hl})
-        if not ps: continue
+        raw_ps = sorted({int(x) for x in (raw_pids.get(nm) or []) if str(x).strip().isdigit() and int(x) > 0})
+        if not raw_ps:
+            nopid_cnt += 1
+            continue
+        for pid in raw_ps:
+            if pid not in hl and _cc_is_headless(k, pid):
+                hl[pid] = "MuMuVMMHeadless.exe"
+        ps = [pid for pid in raw_ps if pid in hl]
+        if not ps:
+            nohl_cnt += 1
+            continue
         rate = _cpucap_rate(paid, total_lp, x=CC_X, add=CC_ADD, mn=CC_MIN)
         if rate is None: continue
         cap_cores = round(min(float(total_lp), max(float(CC_MIN), paid * float(CC_X) + float(CC_ADD))), 2)
+        ov = old_vms.get(nm) if isinstance(old_vms.get(nm), dict) else {}
         if dry:
-            vms_out[nm] = {"paid": paid, "cap_cores": cap_cores, "rate": 0 if off else rate, "pids": ps, "err": "", "keep": ""}
+            md = "prio" if ov.get("mode") == "prio" else "job"
+            vms_out[nm] = {"paid": paid, "cap_cores": cap_cores, "rate": 0 if off else rate, "pids": ps, "mode": md, "err": "", "keep": ""}
+            if md == "prio": pm_cnt += 1
             applied += 1
             continue
+        if ov.get("mode") == "prio":
+            pr = _cc_prio_vm(k, nm, ps, cap_cores, off, ov, t)
+            pm_cnt += 1
+            if pr["low"]: low_cnt += 1
+            if pr["err"]:
+                err_cnt += 1
+                if not e1: e1 = str(pr["err"])[:80]
+            else:
+                applied += 1
+            vms_out[nm] = {"paid": paid, "cap_cores": cap_cores, "rate": 0, "pids": ps,
+                           "mode": "prio", "low": pr["low"], "used": pr["used"],
+                           "cpu": pr["cpu"], "orig": pr["orig"], "err": pr["err"], "keep": ""}
+            continue
         r = _cc_apply_vm(k, nm, ps, rate, off, old)
+        if r.get("mode") == "prio":
+            pr = _cc_prio_vm(k, nm, ps, cap_cores, off, ov, t)
+            pm_cnt += 1
+            if pr["low"]: low_cnt += 1
+            if pr["err"]:
+                err_cnt += 1
+                if not e1: e1 = str(pr["err"])[:80]
+            else:
+                applied += 1
+            vms_out[nm] = {"paid": paid, "cap_cores": cap_cores, "rate": 0, "pids": ps,
+                           "mode": "prio", "low": pr["low"], "used": pr["used"],
+                           "cpu": pr["cpu"], "orig": pr["orig"], "err": pr["err"], "keep": ""}
+            continue
         if r["applied"]: applied += 1
         if r["err"]:
             err_cnt += 1
             if not e1: e1 = str(r["err"])[:80]
         if r["keep"] == "dup": dup_cnt += 1
-        vms_out[nm] = {"paid": paid, "cap_cores": cap_cores, "rate": 0 if off else rate, "pids": ps, "err": r["err"], "keep": r["keep"]}
-    if not dry: _cc_save({"t": int(t), "on": not off, "total_lp": total_lp, "x": CC_X, "add": CC_ADD, "min": CC_MIN, "n": applied, "dup": dup_cnt, "vms": vms_out})
-    res = {"ok": True, "n": applied, "lp": total_lp, "x": CC_X, "err": err_cnt, "dup": dup_cnt}
+        vms_out[nm] = {"paid": paid, "cap_cores": cap_cores, "rate": 0 if off else rate, "pids": ps,
+                       "mode": "job", "err": r["err"], "keep": r["keep"]}
+    if not dry:
+        _cc_save({"t": int(t), "on": not off, "total_lp": total_lp, "x": CC_X, "add": CC_ADD, "min": CC_MIN,
+                  "n": applied, "dup": dup_cnt, "pm": pm_cnt, "low": low_cnt,
+                  "np": np_cnt, "nopid": nopid_cnt, "nohl": nohl_cnt, "vms": vms_out})
+    res = {"ok": True, "n": applied, "lp": total_lp, "x": CC_X, "err": err_cnt, "dup": dup_cnt,
+           "pm": pm_cnt, "low": low_cnt, "np": np_cnt, "nopid": nopid_cnt, "nohl": nohl_cnt}
     if e1: res["e1"] = e1
     return res
 
 
 def _cc_cfg(cap):
-    """25/12: 3 số trần CPU gắn CUỐI metrics.cpu_fair.cfg (cloudphoned chuyển nguyên cfg lên web; web chỉ đọc cfg[0..3])
-       → [số máy áp được, số máy lỗi, số máy vừa giữ tên job]; trần tắt / lỗi → [] (web không đổi)."""
+    """25/12: 8 số trần CPU gắn CUỐI metrics.cpu_fair.cfg (cloudphoned chuyển nguyên cfg lên web; web chỉ đọc cfg[0..3])
+       → [n, err, dup, pm, low, np, nopid, nohl] (+ e1 nếu có); trần tắt / lỗi → [] (web không đổi)."""
     if not isinstance(cap, dict) or not cap.get("ok"): return []
-    try: out = [int(cap.get("n") or 0), int(cap.get("err") or 0), int(cap.get("dup") or 0)]
+    try:
+        out = [int(cap.get("n") or 0), int(cap.get("err") or 0), int(cap.get("dup") or 0),
+               int(cap.get("pm") or 0), int(cap.get("low") or 0),
+               int(cap.get("np") or 0), int(cap.get("nopid") or 0), int(cap.get("nohl") or 0)]
     except (TypeError, ValueError): return []
-    if cap.get("e1"): out.append(str(cap["e1"])[:80])                 # lỗi đầu tiên (vd "assign_pid_123:5") để admin xem từ xa
+    if cap.get("e1"): out.append(str(cap["e1"])[:80])
     return out
-
 
 def cmd_cpucap(a):
     res = _cpucap_apply(off=bool(getattr(a, "off", False)), dry=bool(getattr(a, "dry", False)))

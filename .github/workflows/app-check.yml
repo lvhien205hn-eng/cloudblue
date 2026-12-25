@@ -170,6 +170,7 @@ jobs:
           if (Test-Path ..\.github\app-check\test_play_trial_steps_sql.py) { python ..\.github\app-check\test_play_trial_steps_sql.py ..; if ($LASTEXITCODE -ne 0) { exit 1 } }
           if (Test-Path ..\.github\app-check\test_cp_place_sql.py) { python ..\.github\app-check\test_cp_place_sql.py ..; if ($LASTEXITCODE -ne 0) { exit 1 } }
           if (Test-Path ..\.github\app-check\test_play_ban_sql.py) { python ..\.github\app-check\test_play_ban_sql.py ..; if ($LASTEXITCODE -ne 0) { exit 1 } }
+          if (Test-Path ..\.github\app-check\test_cp_place_upd_sql.py) { python ..\.github\app-check\test_cp_place_upd_sql.py ..; if ($LASTEXITCODE -ne 0) { exit 1 } }
           if (Test-Path ..\.github\app-check\test_notify_admin_sig.py) { python ..\.github\app-check\test_notify_admin_sig.py ..; if ($LASTEXITCODE -ne 0) { exit 1 } }
           if (Test-Path ..\.github\app-check\test_pc_fast.py) { python ..\.github\app-check\test_pc_fast.py .; if ($LASTEXITCODE -ne 0) { exit 1 } }
           if (Test-Path ..\.github\app-check\test_pc_offline.py) { python ..\.github\app-check\test_pc_offline.py .; if ($LASTEXITCODE -ne 0) { exit 1 } }
