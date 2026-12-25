@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122503 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122504 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -8127,7 +8127,7 @@ def _cpucap_apply(off=False, dry=False, pids=None):
     try: old = json.load(open(CC_F, encoding="utf-8")) or {}
     except Exception: old = {}
     t = time.time()
-    vms_out = {}; applied = 0; err_cnt = 0; dup_cnt = 0
+    vms_out = {}; applied = 0; err_cnt = 0; dup_cnt = 0; e1 = ""
     for nm, paid in sorted(paid_map.items()):
         ps = sorted({int(x) for x in (raw_pids.get(nm) or []) if str(x).strip().isdigit() and int(x) in hl})
         if not ps: continue
@@ -8140,19 +8140,25 @@ def _cpucap_apply(off=False, dry=False, pids=None):
             continue
         r = _cc_apply_vm(k, nm, ps, rate, off, old)
         if r["applied"]: applied += 1
-        if r["err"]: err_cnt += 1
+        if r["err"]:
+            err_cnt += 1
+            if not e1: e1 = str(r["err"])[:80]
         if r["keep"] == "dup": dup_cnt += 1
         vms_out[nm] = {"paid": paid, "cap_cores": cap_cores, "rate": 0 if off else rate, "pids": ps, "err": r["err"], "keep": r["keep"]}
     if not dry: _cc_save({"t": int(t), "on": not off, "total_lp": total_lp, "x": CC_X, "add": CC_ADD, "min": CC_MIN, "n": applied, "dup": dup_cnt, "vms": vms_out})
-    return {"ok": True, "n": applied, "lp": total_lp, "x": CC_X, "err": err_cnt, "dup": dup_cnt}
+    res = {"ok": True, "n": applied, "lp": total_lp, "x": CC_X, "err": err_cnt, "dup": dup_cnt}
+    if e1: res["e1"] = e1
+    return res
 
 
 def _cc_cfg(cap):
     """25/12: 3 số trần CPU gắn CUỐI metrics.cpu_fair.cfg (cloudphoned chuyển nguyên cfg lên web; web chỉ đọc cfg[0..3])
        → [số máy áp được, số máy lỗi, số máy vừa giữ tên job]; trần tắt / lỗi → [] (web không đổi)."""
     if not isinstance(cap, dict) or not cap.get("ok"): return []
-    try: return [int(cap.get("n") or 0), int(cap.get("err") or 0), int(cap.get("dup") or 0)]
+    try: out = [int(cap.get("n") or 0), int(cap.get("err") or 0), int(cap.get("dup") or 0)]
     except (TypeError, ValueError): return []
+    if cap.get("e1"): out.append(str(cap["e1"])[:80])                 # lỗi đầu tiên (vd "assign_pid_123:5") để admin xem từ xa
+    return out
 
 
 def cmd_cpucap(a):
