@@ -15100,6 +15100,7 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-cpcu
 
 // ---- Admin: cài APK vào nhiều máy khách cùng lúc (qua cpapi trên máy chủ) ----
 const CPAPI = "https://phone.cloudblue.vn/cpapi";
+const CP_DOWN = [502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 530];   // 25/12: máy chủ tắt / đường hầm Cloudflare đứt → báo dễ hiểu
 let apkSrc = "file", apkTgt = "all", apkBusy = false;
 /* NHIỀU SERVER: mỗi máy nằm ở 1 server (phone.…, phone2.…). Server lấy từ link của máy / bảng cloud_nodes. */
 const CP_MAIN = "https://phone.cloudblue.vn";
@@ -15135,9 +15136,23 @@ async function cpapiCall(path, { method = "GET", json, body, headers = {}, base 
     r = await go(tk);
     if (r.status === 401) { const t2 = await cpapiToken(true); if (t2 && t2 !== tk) { tk = t2; r = await go(tk); } }
   }
-  catch (e) { throw new Error("Không kết nối được máy chủ điện thoại (server tắt hoặc chưa cập nhật cpapi.py)."); }
+  catch (e) {
+    const adm = typeof isAdmin === "function" && isAdmin();
+    const err = new Error(adm ? "Không kết nối được máy chủ điện thoại (server tắt hoặc chưa cập nhật cpapi.py)." : L("Không kết nối được máy chủ — kiểm tra mạng rồi thử lại sau ít phút.", "Can't reach the server — check your connection and try again in a few minutes."));
+    err.offline = true; throw err;
+  }
   let j = {}; try { j = await r.json(); } catch (e) {}
-  if (!r.ok) { const err = new Error(j.error || (r.status === 404 ? "Máy chủ chưa có chức năng này — chạy: cloudphone update" : "Lỗi " + r.status)); err.status = r.status; err.data = j; throw err; }
+  if (!r.ok) {
+    let msg, offline = false;
+    if (j.error) msg = j.error;
+    else if (r.status === 404) msg = "Máy chủ chưa có chức năng này — chạy: cloudphone update";
+    else if (CP_DOWN.includes(r.status)) {
+      const adm = typeof isAdmin === "function" && isAdmin();
+      msg = L("Máy chủ chứa máy này đang tạm mất kết nối — shop đã biết và đang xử lý. Máy và dữ liệu của bạn vẫn giữ nguyên, bạn thử lại sau ít phút nhé.", "The server hosting this phone is temporarily offline — we're fixing it. Your phone and data are safe, please try again in a few minutes.") + (adm ? " (mã " + r.status + ")" : "");
+      offline = true;
+    } else msg = "Lỗi " + r.status;
+    const err = new Error(msg); err.status = r.status; err.data = j; if (offline) err.offline = true; throw err;
+  }
   return j;
 }
 function apkSetSeg(box, attr, val) { $(box).querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset[attr] === val)); }
