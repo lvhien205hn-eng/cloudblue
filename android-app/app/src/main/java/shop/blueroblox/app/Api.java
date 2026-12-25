@@ -63,6 +63,14 @@ public final class Api {
     /** 21/11f · settings.data lần đọc gần nhất (rỗng nếu chưa đọc được). */
     public static volatile JSONObject siteData = new JSONObject();
 
+    /** 25/12 · Bản CH Play (đang thử kín): chặn TẠO mã chia sẻ / chuyển nhượng máy (chống lừa đảo). Mở lại khi lên chính thức:
+     *  settings.data.play_share = true (không cần build lại). Chưa đọc được settings → vẫn chặn. Bản web: luôn false (không đổi gì). */
+    public static boolean playNoShare() {
+        if (!PLAY) return false;
+        JSONObject d = siteData;
+        return d == null || !d.optBoolean("play_share", false);
+    }
+
     /** 21/11f · Bảo trì riêng VPS GPU đang bật (admin bật ở web: Cài đặt → Bảo trì) → câu báo cho khách; không bảo trì → "". */
     public static String pcMaintMsg() {
         JSONObject d = siteData;
@@ -1011,6 +1019,8 @@ public final class Api {
                 {"PLAY_TOO_MANY", "Gửi quá nhiều lần — đợi vài phút rồi mở lại app.", "Too many attempts — wait a few minutes and reopen the app."},
                 {"PLAY_API_ERROR", "Đã thanh toán nhưng máy chủ chưa xác nhận được với Google — app tự thử lại, KHÔNG cần mua lại.", "Paid, but the server couldn't confirm with Google yet — the app retries automatically, don't buy again."},
                 {"PLAY_SERVER_ERROR", "Đã thanh toán nhưng máy chủ chưa xác nhận được với Google — app tự thử lại, KHÔNG cần mua lại.", "Paid, but the server couldn't confirm with Google yet — the app retries automatically, don't buy again."},
+                {"PLAY_FREE_NO_SHARE", "Máy dùng thử nhận từ app CH Play không chia sẻ / chuyển nhượng được.", "Trial phones from the Google Play app can't be shared or transferred."},
+                {"PLAY_NO_SHARE", "Bản app CH Play đang thử nghiệm chưa hỗ trợ chia sẻ / chuyển nhượng máy — dùng app tải từ web cloudblue.vn nếu cần.", "Sharing / transferring phones isn't available in the Google Play test app yet."},
                 // 🎡 vòng quay may mắn (SQL v34c)
                 // ⚡ phát mã nhanh tay (SQL v38) — tiếng Việt lấy câu của máy chủ ở trên
                 {"DROP_OUT", "Đã phát hết mã đợt này — chờ đợt sau nhé!", "All codes in this drop are gone — catch the next one!"},

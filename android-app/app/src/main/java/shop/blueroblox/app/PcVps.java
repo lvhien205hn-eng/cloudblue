@@ -398,7 +398,7 @@ final class PcVps {
             re.setOnClickListener(v -> { d[0].dismiss(); reinstall(a, x); });
             c.addView(re, Ui.fill());
         }
-        if (x.optJSONObject("pc") != null && !"exp".equals(state(x)[0])) {
+        if (x.optJSONObject("pc") != null && !"exp".equals(state(x)[0]) && !Api.playNoShare()) {
             Button sh = Ui.button(a, "👥 " + Ui.L("Chia sẻ / chuyển nhượng", "Share / transfer"), Ui.GHOST);
             sh.setOnClickListener(v -> { d[0].dismiss(); JSONObject p0 = x.optJSONObject("pc"); a.openVpsShareSheet(p0.optString("id", ""), x.optString("label", p0.optString("name", "VPS GPU"))); });
             c.addView(sh, Ui.fill());
