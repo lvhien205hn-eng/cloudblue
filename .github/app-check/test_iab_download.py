@@ -79,6 +79,12 @@ for needle in (
     "Chép link tải",
     "Định dạng tập tin không được hỗ trợ",
     "window.CBIAB",
+    "go=thu-chplay",
+    "cb-iab-bar",
+    "App not available",
+    "market://details?id=vn.cloudblue.app",
+    r"apps\/testing",
+    "v: 2",
 ):
     ck(f'Có chuỗi "{needle}"', needle in js_blk)
 
@@ -196,6 +202,196 @@ process.stdout.write(JSON.stringify(out));
        and len(fb.get("clicks") or []) == 1
        and fb["clicks"][0].get("capture") is True,
        fb)
+
+    sim_harness = r"""
+const fs = require("fs");
+const vm = require("vm");
+const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+
+function makeEl(tag) {
+  const el = {
+    tagName: String(tag || "").toUpperCase(),
+    id: "",
+    textContent: "",
+    href: "",
+    type: "",
+    value: "",
+    readOnly: false,
+    style: { cssText: "" },
+    attrs: {},
+    children: [],
+    parentNode: null,
+    listeners: {},
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+    appendChild(child) {
+      child.parentNode = this;
+      this.children.push(child);
+      return child;
+    },
+    removeChild(child) {
+      const i = this.children.indexOf(child);
+      if (i >= 0) this.children.splice(i, 1);
+      child.parentNode = null;
+      return child;
+    },
+    addEventListener(type, fn) {
+      (this.listeners[type] = this.listeners[type] || []).push(fn);
+    },
+    closest(sel) { return this; },
+  };
+  return el;
+}
+
+function runSim(opts) {
+  const body = makeEl("body");
+  const docListeners = [];
+  const winListeners = [];
+  const replaceCalls = [];
+  const byId = (root, id) => {
+    if (root.id === id) return root;
+    for (const c of root.children) {
+      const hit = byId(c, id);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const doc = {
+    body,
+    documentElement: body,
+    createElement: makeEl,
+    getElementById(id) { return byId(body, id); },
+    addEventListener(type, fn, cap) {
+      docListeners.push({ type, fn, capture: cap === true || !!(cap && cap.capture) });
+    },
+    removeEventListener() {},
+  };
+  const loc = Object.assign({
+    href: "https://cloudblue.vn/",
+    origin: "https://cloudblue.vn",
+    host: "cloudblue.vn",
+    pathname: "/",
+    search: "",
+    hash: "",
+  }, opts.location || {});
+  const ctx = {
+    navigator: { userAgent: opts.ua },
+    location: loc,
+    history: {
+      replaceState(st, title, url) {
+        replaceCalls.push(String(url));
+        const hIdx = String(url).indexOf("#");
+        if (hIdx >= 0) loc.hash = String(url).slice(hIdx);
+      },
+    },
+    sessionStorage: {},
+    document: doc,
+    URL,
+    encodeURIComponent,
+    addEventListener(type, fn) { winListeners.push({ type, fn }); },
+    removeEventListener() {},
+  };
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+  vm.runInNewContext(payload.code, ctx);
+  return { ctx, body, docListeners, replaceCalls };
+}
+
+const chromeUa = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.144 Mobile Safari/537.36";
+const zaloUa = "Mozilla/5.0 (Linux; Android 13; SM-A536E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 Zalo android/12100667";
+
+const e1 = runSim({
+  ua: chromeUa,
+  location: { href: "https://cloudblue.vn/?go=thu-chplay", pathname: "/", search: "?go=thu-chplay", hash: "" },
+});
+
+const e2 = runSim({
+  ua: zaloUa,
+  location: { href: "https://cloudblue.vn/#thu-chplay", pathname: "/", search: "", hash: "#thu-chplay" },
+});
+const barEl = e2.body.children.find((c) => c.id === "cb-iab-bar") || null;
+
+const e3 = runSim({
+  ua: zaloUa,
+  location: { href: "https://cloudblue.vn/#thu-chplay", pathname: "/", search: "", hash: "#thu-chplay" },
+});
+const clickHandler = (e3.docListeners.find((x) => x.type === "click") || {}).fn;
+function dispatchFakeLink(href) {
+  let prevented = false;
+  let stopped = false;
+  const fakeA = {
+    closest(sel) { return sel === "a[href]" ? this : null; },
+    getAttribute(k) { return k === "href" ? href : null; },
+  };
+  if (typeof clickHandler === "function") {
+    clickHandler({
+      target: fakeA,
+      preventDefault() { prevented = true; },
+      stopPropagation() { stopped = true; },
+      stopImmediatePropagation() { stopped = true; },
+    });
+  }
+  return { prevented, stopped };
+}
+const clickPlay = dispatchFakeLink("https://play.google.com/apps/testing/vn.cloudblue.app");
+const clickOther = dispatchFakeLink("https://example.com/x");
+
+process.stdout.write(JSON.stringify({
+  e1: {
+    replaceCalls: e1.replaceCalls,
+    clicks: e1.docListeners.filter((x) => x.type === "click").length,
+    cbiab: e1.ctx.window.CBIAB || null,
+  },
+  e2: {
+    hasBar: !!barEl,
+    barId: barEl ? barEl.id : null,
+    cbiab: e2.ctx.window.CBIAB || null,
+  },
+  e3: {
+    hasClick: typeof clickHandler === "function",
+    playPrevented: clickPlay.prevented,
+    otherPrevented: clickOther.prevented,
+  },
+}));
+"""
+    proc_sim = subprocess.run(
+        [node_bin, "-e", sim_harness],
+        input=json.dumps({"code": js_blk}),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    ck("Chạy node mô phỏng e1/e2/e3 không lỗi (exit 0)", proc_sim.returncode == 0, proc_sim.stderr or proc_sim.stdout)
+    sim = {}
+    if proc_sim.returncode == 0:
+        try:
+            sim = json.loads(proc_sim.stdout)
+        except Exception as exc:
+            ck("Đọc JSON kết quả mô phỏng e1/e2/e3", False, exc)
+
+    e1 = sim.get("e1") or {}
+    ck("(e1) Chrome thường + ?go=thu-chplay → gọi history.replaceState kết thúc #thu-chplay, không gắn click",
+       len(e1.get("replaceCalls") or []) == 1
+       and str(e1["replaceCalls"][0]).endswith("#thu-chplay")
+       and e1.get("clicks") == 0
+       and e1.get("cbiab") is None,
+       e1)
+
+    e2 = sim.get("e2") or {}
+    ck("(e2) Zalo + #thu-chplay → tạo #cb-iab-bar gắn vào body và window.CBIAB.v === 2",
+       e2.get("hasBar") is True
+       and e2.get("barId") == "cb-iab-bar"
+       and isinstance(e2.get("cbiab"), dict)
+       and e2["cbiab"].get("v") == 2,
+       e2)
+
+    e3 = sim.get("e3") or {}
+    ck("(e3) Zalo click link CH Play testing → gọi preventDefault; link example.com → không gọi",
+       e3.get("hasClick") is True
+       and e3.get("playPrevented") is True
+       and e3.get("otherPrevented") is False,
+       e3)
 else:
     print("  (bỏ qua kiểm 4 UA bằng node: không thấy node trong PATH)")
 
