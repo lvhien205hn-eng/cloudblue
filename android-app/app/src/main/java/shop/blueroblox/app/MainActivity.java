@@ -1682,7 +1682,8 @@ public class MainActivity extends Activity {
             sh.setEnabled(canShare); sh.setAlpha(canShare ? 1f : .45f);
             Button back = Ui.button(this, "📤 " + Ui.L("Trả máy sớm (app, file của bạn sẽ bị xoá)", "Return early (your apps and files are erased)"), Ui.DANGER);
             c.addView(Ui.muted(this, RealPhone.limitsNote()), Ui.fill());
-            c.addView(sh, Ui.fill()); c.addView(rn, Ui.fill()); c.addView(back, Ui.fill());
+            if (!Api.playNoShare()) c.addView(sh, Ui.fill());
+            c.addView(rn, Ui.fill()); c.addView(back, Ui.fill());
             Dialog d = Ui.sheet(this, p.optString("name"), c);
             sh.setOnClickListener(v -> { d.dismiss(); share(p); });
             rn.setOnClickListener(v -> { d.dismiss(); rename(p); });
@@ -1707,7 +1708,9 @@ public class MainActivity extends Activity {
         fp.setEnabled(canFps); fp.setAlpha(canFps ? 1f : .45f);
         if (Api.SHOP) c.addView(up, Ui.fill());        // nâng cấp (trả bằng số dư)
         c.addView(fp, Ui.fill());
-        c.addView(sw, Ui.fill()); c.addView(sh, Ui.fill()); c.addView(rn, Ui.fill()); c.addView(del, Ui.fill());
+        c.addView(sw, Ui.fill());
+        if (!Api.playNoShare()) c.addView(sh, Ui.fill());
+        c.addView(rn, Ui.fill()); c.addView(del, Ui.fill());
         Dialog d = Ui.sheet(this, p.optString("name"), c);
         fp.setOnClickListener(v -> { d.dismiss(); changeFps(p); });
         sw.setOnClickListener(v -> { d.dismiss(); SwitchAndroid.open(this, p, price, status, isAdmin(), () -> { phonesSig = null; refresh(); h.postDelayed(this::refresh, 5000); }); });
@@ -1919,6 +1922,7 @@ public class MainActivity extends Activity {
     }
 
     void share(JSONObject p) {
+        if (Api.playNoShare()) { Ui.toast(this, Api.friendly(new Exception("PLAY_NO_SHARE"))); return; }   // 25/12: bản CH Play thử kín — chặn chia sẻ / chuyển nhượng
         LinearLayout c = Ui.col(this, 12);
         c.addView(Ui.h2(this, Ui.L("Chia sẻ dùng chung", "Share access")));
         c.addView(Ui.muted(this, Ui.L("Người nhập mã được điều khiển máy như bạn (không gia hạn, huỷ hay chia sẻ tiếp được). Mỗi mã cho 1 người, thu hồi lúc nào cũng được.",
@@ -4477,6 +4481,7 @@ public class MainActivity extends Activity {
 
     /** 01/12 · 👥 Chia sẻ / chuyển nhượng VPS GPU & VPS Ảo hoá (SQL v74: pc_share_list / create / stop / revoke). */
     void openVpsShareSheet(final String pcId, final String vpsName) {
+        if (Api.playNoShare()) { Ui.toast(this, Api.friendly(new Exception("PLAY_NO_SHARE"))); return; }   // 25/12: bản CH Play thử kín — chặn chia sẻ / chuyển nhượng
         if (pcId == null || pcId.isEmpty()) { Ui.toast(this, Ui.L("Máy chưa sẵn sàng để chia sẻ.", "Machine not ready.")); return; }
         LinearLayout body = Ui.col(this, 10);
         body.addView(Ui.text(this, Ui.L("Chia sẻ dùng chung (tối đa 5 người)", "Share access (up to 5 people)"), 14, Ui.FG, true));
