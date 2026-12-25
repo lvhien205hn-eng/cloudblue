@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122506 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -7978,8 +7978,41 @@ def _cc_k():
         k.GetPriorityClass.argtypes = [H]; k.GetPriorityClass.restype = U
         k.SetPriorityClass.argtypes = [H, U]; k.SetPriorityClass.restype = B
         k.QueryFullProcessImageNameW.argtypes = [H, U, S, ctypes.POINTER(U)]; k.QueryFullProcessImageNameW.restype = B
+        k.CreateToolhelp32Snapshot.argtypes = [U, U]; k.CreateToolhelp32Snapshot.restype = H
+        k.Process32FirstW.argtypes = [H, ctypes.c_void_p]; k.Process32FirstW.restype = B
+        k.Process32NextW.argtypes = [H, ctypes.c_void_p]; k.Process32NextW.restype = B
         _CC_K.append(k)
     return _CC_K[0]
+
+
+class _CC_PE32W(ctypes.Structure):
+    _fields_ = [("dwSize", ctypes.c_ulong), ("cntUsage", ctypes.c_ulong), ("th32ProcessID", ctypes.c_ulong),
+                ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", ctypes.c_ulong), ("cntThreads", ctypes.c_ulong),
+                ("th32ParentProcessID", ctypes.c_ulong), ("pcPriClassBase", ctypes.c_long), ("dwFlags", ctypes.c_ulong),
+                ("szExeFile", ctypes.c_wchar * 260)]
+
+
+def _cc_snap(k):
+    """{pid: (tên exe chữ thường, pid cha)} mọi tiến trình — Toolhelp32 ngay trong tiến trình (không gọi tasklist / PowerShell).
+       Dùng khi máy ảo có pid mà không pid nào là MuMuVMMHeadless (máy chủ tasklist hỏng / MuMu chỉ báo pid vỏ). Lỗi → {}."""
+    out = {}
+    fs, f1, fn = (getattr(k, x, None) for x in ("CreateToolhelp32Snapshot", "Process32FirstW", "Process32NextW"))
+    if fs is None or f1 is None or fn is None: return out
+    try: h = fs(0x2, 0)                                                 # TH32CS_SNAPPROCESS
+    except Exception: return out
+    if not h or h == ctypes.c_void_p(-1).value: return out
+    try:
+        e = _CC_PE32W(); e.dwSize = ctypes.sizeof(_CC_PE32W)
+        ok = f1(h, ctypes.byref(e)); guard = 0
+        while ok and guard < 100000:
+            out[int(e.th32ProcessID)] = ((e.szExeFile or "").lower(), int(e.th32ParentProcessID))
+            ok = fn(h, ctypes.byref(e)); guard += 1
+    except Exception:
+        pass
+    finally:
+        try: k.CloseHandle(h)
+        except Exception: pass
+    return out
 
 
 def _cc_is_headless(k, pid):
@@ -8261,6 +8294,7 @@ def _cpucap_apply(off=False, dry=False, pids=None):
     t = time.time()
     np_cnt = len(paid_map); nopid_cnt = 0; nohl_cnt = 0
     vms_out = {}; applied = 0; err_cnt = 0; dup_cnt = 0; pm_cnt = 0; low_cnt = 0; e1 = ""
+    snap = None; taken = set(); nohl_e = ""                       # Toolhelp32 chỉ chụp khi cần · pid đã gắn máy · tên tiến trình máy không khớp
     for nm, paid in sorted(paid_map.items()):
         raw_ps = sorted({int(x) for x in (raw_pids.get(nm) or []) if str(x).strip().isdigit() and int(x) > 0})
         if not raw_ps:
@@ -8271,8 +8305,23 @@ def _cpucap_apply(off=False, dry=False, pids=None):
                 hl[pid] = "MuMuVMMHeadless.exe"
         ps = [pid for pid in raw_ps if pid in hl]
         if not ps:
+            # 25/12: máy chủ chỉ thấy pid vỏ (vd MuMuNxDevice) / tasklist thiếu → tìm MuMuVMMHeadless bằng Toolhelp32: chính pid đó,
+            # hoặc tiến trình CON / CHÁU của pid máy (MuMu chạy vỏ → máy ảo thật). Mỗi pid chỉ gắn cho 1 máy.
+            if snap is None: snap = _cc_snap(k)
+            hs = {p for p, (ex, _pp) in snap.items() if ex == "mumuvmmheadless.exe"}
+            for p in hs: hl.setdefault(p, "MuMuVMMHeadless.exe")
+            ps = [pid for pid in raw_ps if pid in hl]
+            if not ps:
+                kid = {p for p in hs if snap[p][1] in raw_ps and p not in taken}
+                kid |= {p for p in hs if snap[p][1] in kid and p not in taken}
+                ps = sorted(kid)
+        if not ps:
             nohl_cnt += 1
+            if not nohl_e:
+                if snap is None: snap = _cc_snap(k)
+                nohl_e = "nohl:" + ",".join((snap.get(p) or ("?", 0))[0] for p in raw_ps[:3])
             continue
+        taken.update(ps)
         rate = _cpucap_rate(paid, total_lp, x=CC_X, add=CC_ADD, mn=CC_MIN)
         if rate is None: continue
         cap_cores = round(min(float(total_lp), max(float(CC_MIN), paid * float(CC_X) + float(CC_ADD))), 2)
@@ -8323,6 +8372,7 @@ def _cpucap_apply(off=False, dry=False, pids=None):
                   "np": np_cnt, "nopid": nopid_cnt, "nohl": nohl_cnt, "vms": vms_out})
     res = {"ok": True, "n": applied, "lp": total_lp, "x": CC_X, "err": err_cnt, "dup": dup_cnt,
            "pm": pm_cnt, "low": low_cnt, "np": np_cnt, "nopid": nopid_cnt, "nohl": nohl_cnt}
+    if not e1 and nohl_e: e1 = nohl_e[:80]                           # không lỗi nào khác → báo tên tiến trình của máy không tìm ra máy ảo
     if e1: res["e1"] = e1
     return res
 
