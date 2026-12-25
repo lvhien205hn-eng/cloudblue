@@ -31,8 +31,8 @@ print("1. Kiểm tra tĩnh windows/phonectl.py")
 ck("có _cc_snap + CreateToolhelp32Snapshot / Process32FirstW / Process32NextW",
    all(x in PCS for x in ("def _cc_snap(", "CreateToolhelp32Snapshot", "Process32FirstW", "Process32NextW", "class _CC_PE32W(")))
 m_gen = re.search(r"#\s*cb-gen:\s*(\d{8,12})", PCS[:400])
-ck("cb-gen >= 2026122507 và PCTL_SUB nguyên vẹn",
-   m_gen and int(m_gen.group(1)) >= 2026122507 and 'PCTL_SUB = "10/12j"' in PCS, m_gen and m_gen.group(1))
+ck("cb-gen >= 2026122508 và PCTL_SUB nguyên vẹn",
+   m_gen and int(m_gen.group(1)) >= 2026122508 and 'PCTL_SUB = "10/12j"' in PCS, m_gen and m_gen.group(1))
 
 print("2. Giả lập kernel32 có Toolhelp32")
 HOME = tempfile.mkdtemp(prefix="t2512_cpucap_snap_")
@@ -136,6 +136,31 @@ try:
         ck("_cc_ix_of đọc đủ kiểu dòng lệnh",
            G["_cc_ix_of"]("x --comment MuMuPlayer-12.0-12 --y") == 12 and G["_cc_ix_of"]('x --comment "MuMuPlayer-12.0-0"') == 0
            and G["_cc_ix_of"]("") == -1 and G["_cc_ix_of"]("MuMuVMMHeadless.exe --startvm abc") == -1)
+        # Máy Android 15: không có MuMuVMMHeadless, máy ảo là tiến trình MuMu khác tên → ghép theo số máy; tiến trình cửa sổ /
+        # dịch vụ (CC_NOT_VM) không bao giờ bị gắn; MuMu lạ không có số máy chỉ hiện ở chẩn đoán x=
+        procs15 = [
+            (2101, "MuMuNxDevice.exe", 4),                      # cửa sổ máy số 5 (A15)
+            (2201, "MuMuVMMHeadless.exe", 500),                 # máy số 3 (A12)
+            (2301, "MuMuNewVM.exe", 500),                       # máy ảo A15 số 5 (tên giả định)
+            (2302, "MuMuNxDevice.exe", 500),                    # cửa sổ khác có số 5 trong dòng lệnh → KHÔNG gắn
+            (2401, "MuMuHelper.exe", 500),                      # MuMu lạ, không số máy
+            (2501, "MuMuNxDevice.exe", 4),                      # cửa sổ máy số 8 — không có máy ảo
+        ]
+        CL.clear(); CL.update({2201: "x --comment MuMuPlayer-12.0-3", 2301: "x --comment MuMuPlayer-12.0-5 --a15",
+                               2302: "x --comment MuMuPlayer-12.0-5"})
+        MI.clear(); MI.update({3: {"name": "cp_e"}, 5: {"name": "cp_h"}, 8: {"name": "cp_i"}})
+        G["load"] = lambda: {"phones": [{"name": n, "cpu": 2} for n in ("cp_h", "cp_i")]}
+        G["_phone_pids"] = lambda: {"cp_h": [2101], "cp_i": [2501]}
+        fk = FakeK(procs15)
+        rp = {}
+        G["_cc_apply_vm"], _old_apply = (lambda k, nm, ps, rate, off, old: (rp.__setitem__(nm, ps), {"applied": True, "err": "", "keep": "dup", "mode": "job"})[1]), G["_cc_apply_vm"]
+        try:
+            r5 = G["_cpucap_apply"]()
+        finally:
+            G["_cc_apply_vm"] = _old_apply
+        ck("máy Android 15: gắn đúng tiến trình MuMu có số máy 5 (không gắn cửa sổ MuMuNxDevice)", rp == {"cp_h": [2301]}, rp)
+        ck("máy không có máy ảo → nohl + chẩn đoán x= liệt kê tiến trình MuMu lạ",
+           r5["n"] == 1 and r5["nohl"] == 1 and r5.get("e1") == "nohl:mumunxdevice.exe;hs=1;ix=1;want=8;x=mumuhelper.exe/mumunewvm.exe", r5)
         CL.clear(); MI.clear()
 
         # Kernel không có Toolhelp32 (bản giả cũ) → như trước: nohl, e1 nohl:?

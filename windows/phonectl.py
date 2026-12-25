@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122507 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122508 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -8015,6 +8015,12 @@ def _cc_snap(k):
     return out
 
 
+# 25/12: tiến trình MuMu KHÔNG phải máy ảo (cửa sổ / dịch vụ / quản lý) — máy Android 15 không chạy bằng MuMuVMMHeadless nên
+# tìm máy ảo trong mọi tiến trình mumu*/nemu* còn lại có SỐ MÁY trong dòng lệnh.
+CC_NOT_VM = {"mumunxdevice.exe", "mumuplayer.exe", "mumumanager.exe", "mumuvmmsvc.exe", "mumumultiplayer.exe",
+             "mumuplayerservice.exe", "mumunxmain.exe", "mumuupdate.exe", "mumuupdater.exe", "mumurouter.exe"}
+
+
 class _CC_USTR(ctypes.Structure):
     _fields_ = [("Length", ctypes.c_ushort), ("MaximumLength", ctypes.c_ushort), ("Buffer", ctypes.c_void_p)]
 
@@ -8331,7 +8337,7 @@ def _cpucap_apply(off=False, dry=False, pids=None):
     t = time.time()
     np_cnt = len(paid_map); nopid_cnt = 0; nohl_cnt = 0
     vms_out = {}; applied = 0; err_cnt = 0; dup_cnt = 0; pm_cnt = 0; low_cnt = 0; e1 = ""
-    snap = None; taken = set(); nohl_e = ""; ix_map = None; hl_ix = {}                       # Toolhelp32 chỉ chụp khi cần · pid đã gắn máy · tên tiến trình máy không khớp
+    snap = None; taken = set(); nohl_e = ""; ix_map = None; hl_ix = {}; ot_ix = {}; ot_ex = []                       # Toolhelp32 chỉ chụp khi cần · pid đã gắn máy · tên tiến trình máy không khớp
     for nm, paid in sorted(paid_map.items()):
         raw_ps = sorted({int(x) for x in (raw_pids.get(nm) or []) if str(x).strip().isdigit() and int(x) > 0})
         if not raw_ps:
@@ -8352,16 +8358,25 @@ def _cpucap_apply(off=False, dry=False, pids=None):
                 kid = {p for p in hs if snap[p][1] in raw_ps and p not in taken}
                 kid |= {p for p in hs if snap[p][1] in kid and p not in taken}
                 ps = sorted(kid)
-            if not ps and hs:
+            if not ps and snap:
                 # 25/12: MuMu chỉ báo pid cửa sổ (MuMuNxDevice) và máy ảo không phải tiến trình con → ghép theo SỐ MÁY trong
-                # dòng lệnh MuMuVMMHeadless (đọc bằng ntdll, không WMI) với số máy MuMu báo cho tên máy này.
+                # dòng lệnh (đọc bằng ntdll, không WMI) với số máy MuMu báo cho tên máy này: MuMuVMMHeadless trước,
+                # rồi tới tiến trình mumu*/nemu* khác (máy Android 15 không chạy bằng MuMuVMMHeadless).
                 if ix_map is None:
                     ix_map = {}
                     try: ix_map = {str(v.get("name")): int(i) for i, v in _mumu_info(fresh=False).items() if v.get("name")}
                     except Exception: ix_map = {}
                     hl_ix = {p: _cc_ix_of(_cc_cmdline(k, p)) for p in sorted(hs)}
+                    oth = sorted(p for p, (ex, _pp) in snap.items() if ex.startswith(("mumu", "nemu")) and ex not in CC_NOT_VM
+                                 and ex != "mumuvmmheadless.exe")
+                    ot_ix = {p: _cc_ix_of(_cc_cmdline(k, p)) for p in oth[:64]}
+                    ot_ex = sorted({snap[p][0] for p in oth})[:3]
                 want = ix_map.get(nm, -1)
-                if want >= 0: ps = sorted(p for p, ix in hl_ix.items() if ix == want and p not in taken)
+                if want >= 0:
+                    ps = sorted(p for p, ix in hl_ix.items() if ix == want and p not in taken)
+                    if not ps:
+                        ps = sorted(p for p, ix in ot_ix.items() if ix == want and p not in taken)
+                        for p in ps: hl.setdefault(p, snap[p][0])
         if not ps:
             nohl_cnt += 1
             if not nohl_e:
@@ -8369,6 +8384,7 @@ def _cpucap_apply(off=False, dry=False, pids=None):
                 nohl_e = "nohl:" + ",".join((snap.get(p) or ("?", 0))[0] for p in raw_ps[:3])
                 if ix_map is not None:                                     # máy ảo có / không đọc được số máy, MuMu có báo số máy không
                     nohl_e += ";hs=%d;ix=%d;want=%d" % (len(hl_ix), sum(1 for v in hl_ix.values() if v >= 0), ix_map.get(nm, -1))
+                    if ot_ex: nohl_e += ";x=" + "/".join(ot_ex)                 # tên tiến trình MuMu lạ (để thêm vào cách tìm)
             continue
         taken.update(ps)
         rate = _cpucap_rate(paid, total_lp, x=CC_X, add=CC_ADD, mn=CC_MIN)
