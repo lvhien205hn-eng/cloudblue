@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""25/12 · Trần CPU: tìm tiến trình máy ảo bằng Toolhelp32 khi MuMu chỉ báo pid vỏ / tasklist thiếu.
+  1. Tĩnh: _cc_snap, Toolhelp32, cb-gen >= 2026122506, PCTL_SUB nguyên vẹn.
+  2. Giả lập: pid vỏ MuMuNxDevice → gắn MuMuVMMHeadless CON / CHÁU theo pid cha; pid headless có trong snapshot mà tasklist thiếu;
+     1 pid chỉ gắn 1 máy; máy không tìm ra → nohl + e1 "nohl:<tên exe>"; kernel không có Toolhelp32 → như cũ.
+  3. Thật (Windows): _cc_snap thấy chính tiến trình này + tiến trình con với đúng pid cha.
+"""
+import contextlib, ctypes, io, json, os, re, runpy, shutil, subprocess, sys, tempfile
+
+if hasattr(sys.stdout, "reconfigure"):
+    try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception: pass
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+PHC = os.path.join(ROOT, "windows", "phonectl.py")
+PCS = open(PHC, encoding="utf-8").read()
+OK = [0, 0]
+
+
+def ck(name, cond, extra=""):
+    OK[1] += 1
+    if cond:
+        OK[0] += 1
+        print("  ✓", name, flush=True)
+    else:
+        print("  ✗", name, "→", str(extra)[:1200], flush=True)
+
+
+print("1. Kiểm tra tĩnh windows/phonectl.py")
+ck("có _cc_snap + CreateToolhelp32Snapshot / Process32FirstW / Process32NextW",
+   all(x in PCS for x in ("def _cc_snap(", "CreateToolhelp32Snapshot", "Process32FirstW", "Process32NextW", "class _CC_PE32W(")))
+m_gen = re.search(r"#\s*cb-gen:\s*(\d{8,12})", PCS[:400])
+ck("cb-gen >= 2026122506 và PCTL_SUB nguyên vẹn",
+   m_gen and int(m_gen.group(1)) >= 2026122506 and 'PCTL_SUB = "10/12j"' in PCS, m_gen and m_gen.group(1))
+
+print("2. Giả lập kernel32 có Toolhelp32")
+HOME = tempfile.mkdtemp(prefix="t2512_cpucap_snap_")
+try:
+    os.makedirs(os.path.join(HOME, "redroid"), exist_ok=True)
+    with open(os.path.join(HOME, "cloudphone.conf"), "w", encoding="utf-8") as f:
+        f.write("EMU=mumu\nNODE_ID=win-test\n")
+    old_bh = os.environ.get("BLUE_HOME")
+    os.environ["BLUE_HOME"] = HOME
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            g = runpy.run_path(PHC, run_name="t2512_cpucap_snap")
+    finally:
+        if old_bh is None: os.environ.pop("BLUE_HOME", None)
+        else: os.environ["BLUE_HOME"] = old_bh
+    G = g["_cpucap_apply"].__globals__
+    keep = {k: G[k] for k in ("_WIN", "EMU", "_cc_k", "load", "_phone_pids", "_img_pids")}
+
+    class FakeK:
+        """Chỉ những hàm _cpucap_apply(dry=True) + _cc_snap + _cc_is_headless dùng."""
+        def __init__(self, procs, toolhelp=True):
+            self.procs = procs            # [(pid, exe, ppid)]
+            self.closed = 0; self.snaps = 0
+            if toolhelp:
+                self.CreateToolhelp32Snapshot = self._snap
+                self.Process32FirstW = self._first
+                self.Process32NextW = self._next
+        def GetActiveProcessorCount(self, g): return 72
+        def OpenProcess(self, access, inh, pid): return 0          # QueryFullProcessImageNameW không mở được → phải nhờ Toolhelp32
+        def QueryFullProcessImageNameW(self, *a): return 0
+        def CloseHandle(self, h): self.closed += 1; return 1
+        def _snap(self, flags, pid):
+            self.snaps += 1; self._i = 0; return 4242
+        def _fill(self, ref):
+            e = ref._obj
+            if self._i >= len(self.procs): return 0
+            pid, exe, pp = self.procs[self._i]; self._i += 1
+            e.th32ProcessID = pid; e.th32ParentProcessID = pp; e.szExeFile = exe
+            return 1
+        def _first(self, h, ref): return self._fill(ref)
+        def _next(self, h, ref): return self._fill(ref)
+
+    procs = [
+        (801, "MuMuNxDevice.exe", 4),        # vỏ máy cp_a (MuMu chỉ báo pid này)
+        (802, "MuMuVMMHeadless.exe", 801),   # con
+        (803, "MuMuVMMHeadless.exe", 802),   # cháu
+        (901, "MuMuNxDevice.exe", 4),        # vỏ máy cp_b — không có máy ảo con
+        (1001, "MuMuVMMHeadless.exe", 7),    # cp_c: chính pid headless nhưng tasklist thiếu
+        (1101, "MuMuNxDevice.exe", 4),       # cp_d: vỏ trỏ tới pid 1001 đã gắn cho cp_c? (không phải con) → nohl
+    ]
+    try:
+        G["_WIN"] = True; G["EMU"] = "mumu"
+        G["load"] = lambda: {"phones": [{"name": n, "cpu": 2} for n in ("cp_a", "cp_b", "cp_c", "cp_d")]}
+        G["_phone_pids"] = lambda: {"cp_a": [801], "cp_b": [901], "cp_c": [1001], "cp_d": [1101]}
+        G["_img_pids"] = lambda imgs: {}                    # tasklist hỏng / thiếu
+        fk = FakeK(procs); G["_cc_k"] = lambda: fk
+        r = G["_cpucap_apply"](dry=True)
+        ck("cp_a gắn MuMuVMMHeadless con + cháu theo pid cha, cp_c tìm được qua Toolhelp32 → n=2",
+           r["ok"] and r["n"] == 2 and r["np"] == 4 and r["nopid"] == 0 and r["nohl"] == 2, r)
+        ck("máy không tìm ra → e1 = nohl:<tên exe chữ thường>", r.get("e1") == "nohl:mumunxdevice.exe", r.get("e1"))
+        ck("Toolhelp32 chỉ chụp 1 lần / lượt và đóng handle", fk.snaps == 1 and fk.closed >= 1, (fk.snaps, fk.closed))
+        cfg = G["_cc_cfg"](r)
+        ck("_cc_cfg: 8 số + e1 ở cuối", cfg[:8] == [2, 0, 0, 0, 0, 4, 0, 2] and cfg[8] == "nohl:mumunxdevice.exe", cfg)
+
+        # 1 pid chỉ gắn 1 máy: 2 máy cùng chỉ báo vỏ 801 → máy thứ 2 không lấy lại 802/803
+        G["load"] = lambda: {"phones": [{"name": "cp_a", "cpu": 2}, {"name": "cp_a2", "cpu": 2}]}
+        G["_phone_pids"] = lambda: {"cp_a": [801], "cp_a2": [801]}
+        fk = FakeK(procs)
+        r2 = G["_cpucap_apply"](dry=True)
+        ck("pid máy ảo đã gắn cho máy trước không gắn lại cho máy sau", r2["n"] == 1 and r2["nohl"] == 1, r2)
+
+        # Kernel không có Toolhelp32 (bản giả cũ) → như trước: nohl, e1 nohl:?
+        G["load"] = lambda: {"phones": [{"name": "cp_a", "cpu": 2}]}
+        G["_phone_pids"] = lambda: {"cp_a": [801]}
+        fk = FakeK(procs, toolhelp=False)
+        r3 = G["_cpucap_apply"](dry=True)
+        ck("không có Toolhelp32 → không lỗi, nohl=1, e1 nohl:?", r3["ok"] and r3["n"] == 0 and r3["nohl"] == 1 and r3.get("e1") == "nohl:?", r3)
+
+        # Đã có lỗi thật → e1 giữ lỗi thật (nohl không đè)
+        ck("e1 chỉ báo nohl khi không có lỗi khác", "if not e1 and nohl_e: e1 = nohl_e" in PCS)
+    finally:
+        G.update(keep)
+
+    if os.name == "nt":
+        print("3. Chạy thật Toolhelp32 trên Windows")
+        k = G["_cc_k"]()
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        try:
+            snap = G["_cc_snap"](k)
+            me = snap.get(os.getpid())
+            ck("thấy chính tiến trình này (python*.exe) với đúng pid cha",
+               me is not None and me[0].startswith("python") and me[0].endswith(".exe") and me[1] == os.getppid(), (me, os.getppid()))
+            ck("thấy tiến trình con với pid cha = tiến trình này", (snap.get(child.pid) or ("", 0))[1] == os.getpid(), snap.get(child.pid))
+            ck("snapshot có nhiều tiến trình (> 10)", len(snap) > 10, len(snap))
+        finally:
+            child.kill(); child.wait(timeout=5)
+    else:
+        print("3. Bỏ qua test thật (không phải Windows)")
+finally:
+    shutil.rmtree(HOME, ignore_errors=True)
+
+print(f"\n{OK[0]}/{OK[1]} đạt")
+sys.exit(0 if OK[0] == OK[1] else 1)
