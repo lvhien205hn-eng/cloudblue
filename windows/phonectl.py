@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122502 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122503 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -8147,6 +8147,14 @@ def _cpucap_apply(off=False, dry=False, pids=None):
     return {"ok": True, "n": applied, "lp": total_lp, "x": CC_X, "err": err_cnt, "dup": dup_cnt}
 
 
+def _cc_cfg(cap):
+    """25/12: 3 số trần CPU gắn CUỐI metrics.cpu_fair.cfg (cloudphoned chuyển nguyên cfg lên web; web chỉ đọc cfg[0..3])
+       → [số máy áp được, số máy lỗi, số máy vừa giữ tên job]; trần tắt / lỗi → [] (web không đổi)."""
+    if not isinstance(cap, dict) or not cap.get("ok"): return []
+    try: return [int(cap.get("n") or 0), int(cap.get("err") or 0), int(cap.get("dup") or 0)]
+    except (TypeError, ValueError): return []
+
+
 def cmd_cpucap(a):
     res = _cpucap_apply(off=bool(getattr(a, "off", False)), dry=bool(getattr(a, "dry", False)))
     print("CPUCAP " + json.dumps(res, ensure_ascii=False))
@@ -8378,7 +8386,7 @@ def cmd_cpufair(a):
            "unk": sum(1 for v in vms.values() if v["g"] is None), "diff": info.get("diff"), "need": info.get("need"), "why": info.get("why", ""),
            "moved": moved, "pinned": sum(1 for e in new.values() if e.get("pin") is not None and e.get("pin") != e.get("home")),
            "deny": sum(1 for e in new.values() if float(e.get("deny") or 0) > t), "rep": rep,
-           "cfg": [CF_MIN, CF_DIFF, CF_MAX, int(CF_COOL_S)], "cap": cap}
+           "cfg": [CF_MIN, CF_DIFF, CF_MAX, int(CF_COOL_S)] + _cc_cfg(cap), "cap": cap}
     if not a.dry: _cf_save({"t": t, "phones": new, "res": res, "ema": {} if moved else {"t": t, "g": raw_g}})   # vừa dời → lần sau đo mới hẳn
     for x in acts: print("CPUFAIR_ACT " + x)
     out(res)
