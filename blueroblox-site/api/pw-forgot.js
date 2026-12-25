@@ -4,6 +4,7 @@
 // Luôn trả về giống nhau → không ai dò được email nào có tài khoản. Dùng biến Vercel sẵn có:
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 const SB = process.env.SUPABASE_URL, KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const { clientIp } = require("./_lib");                 // 26/12 (#69): IP thật của khách sau Cloudflare (trước đây ra IP Cloudflare → "mỗi mạng 5 lần/giờ" chặn chung cả nước)
 const esc = s => String(s == null ? "" : s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 
 function readBody(req) {
@@ -17,7 +18,7 @@ module.exports = async (req, res) => {
   const b = await readBody(req);
   const email = String((b && b.email) || "").trim().slice(0, 200);
   if (!email || !SB || !KEY) return res.status(200).json({ ok: true });
-  const ip = String(req.headers["x-real-ip"] || String(req.headers["x-forwarded-for"] || "").split(",")[0] || "").trim().slice(0, 64);
+  const ip = String(clientIp(req) === "unknown" ? "" : clientIp(req)).slice(0, 64);
   const tg = !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID);
   let r = null;
   try {

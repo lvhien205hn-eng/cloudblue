@@ -12,11 +12,26 @@ async function sb(path, opt = {}) {
 const rpc = (fn, args) => sb(`/rest/v1/rpc/${fn}`, { method: "POST", body: JSON.stringify(args) });
 const userOf = async id => (await sb(`/rest/v1/profiles?select=username,email&id=eq.${encodeURIComponent(id)}`))[0] || {};
 
-// IP thật của khách (Vercel đặt trong x-forwarded-for / x-real-ip)
+// IP thật của khách. 26/12 (#69): web đi qua Cloudflare (từ 17/12) nên Vercel chỉ thấy IP máy Cloudflare trong x-forwarded-for / x-real-ip
+// → mọi bộ đếm chống spam theo IP bị gộp chung (cả nước chung vài IP Cloudflare: kẻ spam làm khách thật bị chặn, còn hạn mức thì vô dụng).
+// Chỉ tin cf-connecting-ip khi kết nối tới Vercel ĐÚNG là từ dải IP của Cloudflare (gọi thẳng Vercel thì không giả được IP qua header này).
+const { BlockList, isIP } = require("net");
+const CF_NETS = new BlockList();
+for (const c of ["173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20",
+                 "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22"])
+  CF_NETS.addSubnet(c.split("/")[0], +c.split("/")[1], "ipv4");
+for (const c of ["2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32"])
+  CF_NETS.addSubnet(c.split("/")[0], +c.split("/")[1], "ipv6");
+function isCloudflare(ip) {
+  const v = isIP(ip = String(ip || "").replace(/^::ffff:/i, ""));
+  try { return v ? CF_NETS.check(ip, v === 6 ? "ipv6" : "ipv4") : false; } catch (e) { return false; }
+}
 function clientIp(req) {
   const h = req.headers || {};
-  const xff = String(h["x-forwarded-for"] || "").split(",")[0].trim();
-  return xff || h["x-real-ip"] || h["cf-connecting-ip"] || "unknown";
+  const peer = String(h["x-real-ip"] || String(h["x-forwarded-for"] || "").split(",")[0] || "").trim();
+  const cf = String(h["cf-connecting-ip"] || "").trim();
+  if (cf && isIP(cf) && isCloudflare(peer)) return cf;
+  return peer || "unknown";
 }
 // Giới hạn tần suất theo IP: trả về true nếu ĐƯỢC phép, false nếu vượt hạn mức.
 // Lỗi kết nối DB → không chặn (tránh tự khoá web khi DB chập chờn).
