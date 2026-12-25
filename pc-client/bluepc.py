@@ -416,6 +416,7 @@ def http(method, url, body=None, headers=None, timeout=25):
 
 
 SAID = {}                                              # câu máy chủ vừa trả → mã lỗi của câu đó (để biết lỗi thuộc ô mã giảm giá)
+CP_DOWN = (502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 530)   # 25/12: máy chủ tắt / đường hầm Cloudflare đứt
 def err_text(code, raw):
     try:
         j = json.loads(raw.decode("utf-8") or "{}")
@@ -428,7 +429,7 @@ def err_text(code, raw):
         if len(SAID) > 200: SAID.clear()
         SAID[sm.group(1).strip()] = sm.group(2); return sm.group(1).strip()
     best = max((k for k in ERRORS if k in (m or "")), key=len, default=None)       # mã DÀI NHẤT khớp (PROMO_TOO_MANY thắng TOO_MANY)
-    return ERRORS[best] if best else (m or f"Lỗi {code}")
+    return ERRORS[best] if best else (m or (L("Máy chủ chứa máy này đang tạm mất kết nối — shop đã biết và đang xử lý. Máy và dữ liệu của bạn vẫn giữ nguyên, bạn thử lại sau ít phút nhé.", "The server hosting this phone is temporarily offline — we're fixing it. Your phone and data are safe, please try again in a few minutes.") if code in CP_DOWN else f"Lỗi {code}"))
 
 
 def code_text(c):

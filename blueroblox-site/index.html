@@ -15138,7 +15138,7 @@ async function cpapiCall(path, { method = "GET", json, body, headers = {}, base 
   }
   catch (e) {
     const adm = typeof isAdmin === "function" && isAdmin();
-    const err = new Error(adm ? "Không kết nối được máy chủ điện thoại (server tắt hoặc chưa cập nhật cpapi.py)." : L("Không kết nối được máy chủ — kiểm tra mạng rồi thử lại sau ít phút.", "Can't reach the server — check your connection and try again in a few minutes."));
+    const err = new Error(adm ? "Không kết nối được máy chủ điện thoại (server tắt hoặc chưa cập nhật cpapi.py)." : L("Chưa kết nối được máy chủ chứa máy này — máy chủ có thể đang tạm mất kết nối (shop đã được báo) hoặc mạng của bạn chập chờn. Máy và dữ liệu vẫn giữ nguyên, bạn thử lại sau ít phút nhé.", "Can't reach the server hosting this phone — it may be temporarily offline (we've been notified) or your connection is unstable. Your phone and data are safe, please try again in a few minutes."));
     err.offline = true; throw err;
   }
   let j = {}; try { j = await r.json(); } catch (e) {}
