@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122508 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122509 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -8337,7 +8337,7 @@ def _cpucap_apply(off=False, dry=False, pids=None):
     t = time.time()
     np_cnt = len(paid_map); nopid_cnt = 0; nohl_cnt = 0
     vms_out = {}; applied = 0; err_cnt = 0; dup_cnt = 0; pm_cnt = 0; low_cnt = 0; e1 = ""
-    snap = None; taken = set(); nohl_e = ""; ix_map = None; hl_ix = {}; ot_ix = {}; ot_ex = []                       # Toolhelp32 chỉ chụp khi cần · pid đã gắn máy · tên tiến trình máy không khớp
+    snap = None; taken = set(); nohl_e = ""; ix_map = None; hl_ix = {}; ot_ix = {}; ot_ex = []; a15 = set(); nx_cnt = 0                       # Toolhelp32 chỉ chụp khi cần · pid đã gắn máy · tên tiến trình máy không khớp
     for nm, paid in sorted(paid_map.items()):
         raw_ps = sorted({int(x) for x in (raw_pids.get(nm) or []) if str(x).strip().isdigit() and int(x) > 0})
         if not raw_ps:
@@ -8364,7 +8364,10 @@ def _cpucap_apply(off=False, dry=False, pids=None):
                 # rồi tới tiến trình mumu*/nemu* khác (máy Android 15 không chạy bằng MuMuVMMHeadless).
                 if ix_map is None:
                     ix_map = {}
-                    try: ix_map = {str(v.get("name")): int(i) for i, v in _mumu_info(fresh=False).items() if v.get("name")}
+                    try:
+                        mi = _mumu_info(fresh=False)
+                        ix_map = {str(v.get("name")): int(i) for i, v in mi.items() if v.get("name")}
+                        a15 = {str(v.get("name")) for v in mi.values() if v.get("name") and _mumu_major(v) == "15"}
                     except Exception: ix_map = {}
                     hl_ix = {p: _cc_ix_of(_cc_cmdline(k, p)) for p in sorted(hs)}
                     oth = sorted(p for p, (ex, _pp) in snap.items() if ex.startswith(("mumu", "nemu")) and ex not in CC_NOT_VM
@@ -8377,6 +8380,11 @@ def _cpucap_apply(off=False, dry=False, pids=None):
                     if not ps:
                         ps = sorted(p for p, ix in ot_ix.items() if ix == want and p not in taken)
                         for p in ps: hl.setdefault(p, snap[p][0])
+                if not ps and nm in a15:
+                    # máy Android 15: MuMu chạy máy ảo NGAY TRONG MuMuNxDevice (không có MuMuVMMHeadless, không tiến trình nào
+                    # khác mang số máy — đo trên máy chủ thật 25/12) → trần đặt lên chính MuMuNxDevice của máy (trần ≥ 2 nhân).
+                    ps = sorted(p for p in raw_ps if (snap.get(p) or ("", 0))[0] == "mumunxdevice.exe" and p not in taken)
+                    if ps: nx_cnt += 1
         if not ps:
             nohl_cnt += 1
             if not nohl_e:
@@ -8437,6 +8445,7 @@ def _cpucap_apply(off=False, dry=False, pids=None):
                   "np": np_cnt, "nopid": nopid_cnt, "nohl": nohl_cnt, "vms": vms_out})
     res = {"ok": True, "n": applied, "lp": total_lp, "x": CC_X, "err": err_cnt, "dup": dup_cnt,
            "pm": pm_cnt, "low": low_cnt, "np": np_cnt, "nopid": nopid_cnt, "nohl": nohl_cnt}
+    if not e1 and not nohl_e and nx_cnt: nohl_e = "a15nx=%d" % nx_cnt     # số máy Android 15 áp trần lên MuMuNxDevice
     if not e1 and nohl_e: e1 = nohl_e[:80]                           # không lỗi nào khác → báo tên tiến trình của máy không tìm ra máy ảo
     if e1: res["e1"] = e1
     return res
