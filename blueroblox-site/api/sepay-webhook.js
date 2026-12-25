@@ -6,12 +6,13 @@
 const SB = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const headers = { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
+const { same } = require("./_lib");                     // 26/12 (#69): so khoá không lộ thời gian
 
 module.exports = async (req, res) => {
   if (req.method !== "POST") return res.status(405).json({ success: false });
 
   // SePay gửi: Authorization: Apikey <khoá bạn đặt>
-  if (!process.env.SEPAY_API_KEY || req.headers.authorization !== `Apikey ${process.env.SEPAY_API_KEY}`) {
+  if (!process.env.SEPAY_API_KEY || !same(req.headers.authorization, `Apikey ${process.env.SEPAY_API_KEY}`)) {
     return res.status(401).json({ success: false });
   }
 

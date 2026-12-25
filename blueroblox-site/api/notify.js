@@ -1,12 +1,12 @@
 // Supabase gọi vào đây mỗi khi có đơn mới, đơn được giao, hoặc nạp tiền thành công.
 // Cài trong Supabase › Database › Webhooks (xem HUONG-DAN.md, bước 9).
 // URL: https://cloudblue.vn/api/notify   Header: x-webhook-secret = NOTIFY_SECRET
-const { userOf, esc, vnd, body, tg, mail } = require("./_lib");
+const { userOf, esc, vnd, body, tg, mail, same } = require("./_lib");
 const SITE = process.env.SITE_URL || "https://cloudblue.vn";
 
 module.exports = async (req, res) => {
   if (req.method !== "POST") return res.status(405).end();
-  if (!process.env.NOTIFY_SECRET || req.headers["x-webhook-secret"] !== process.env.NOTIFY_SECRET) return res.status(401).json({ ok: false });
+  if (!process.env.NOTIFY_SECRET || !same(req.headers["x-webhook-secret"], process.env.NOTIFY_SECRET)) return res.status(401).json({ ok: false });   // 26/12 (#69)
 
   const { type, table, record: r, old_record: o } = body(req);
   try {
