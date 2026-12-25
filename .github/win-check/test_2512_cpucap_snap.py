@@ -31,8 +31,8 @@ print("1. Kiểm tra tĩnh windows/phonectl.py")
 ck("có _cc_snap + CreateToolhelp32Snapshot / Process32FirstW / Process32NextW",
    all(x in PCS for x in ("def _cc_snap(", "CreateToolhelp32Snapshot", "Process32FirstW", "Process32NextW", "class _CC_PE32W(")))
 m_gen = re.search(r"#\s*cb-gen:\s*(\d{8,12})", PCS[:400])
-ck("cb-gen >= 2026122509 và PCTL_SUB nguyên vẹn",
-   m_gen and int(m_gen.group(1)) >= 2026122509 and 'PCTL_SUB = "10/12j"' in PCS, m_gen and m_gen.group(1))
+ck("cb-gen >= 2026122510 và PCTL_SUB nguyên vẹn",
+   m_gen and int(m_gen.group(1)) >= 2026122510 and 'PCTL_SUB = "10/12j"' in PCS, m_gen and m_gen.group(1))
 
 print("2. Giả lập kernel32 có Toolhelp32")
 HOME = tempfile.mkdtemp(prefix="t2512_cpucap_snap_")
@@ -90,7 +90,11 @@ try:
         G["load"] = lambda: {"phones": [{"name": n, "cpu": 2} for n in ("cp_a", "cp_b", "cp_c", "cp_d")]}
         G["_phone_pids"] = lambda: {"cp_a": [801], "cp_b": [901], "cp_c": [1001], "cp_d": [1101]}
         G["_img_pids"] = lambda imgs: {}                    # tasklist hỏng / thiếu
-        G["_mumu_info"] = lambda fresh=True: MI
+        CLI = [0]
+        def _no_cli(fresh=True):
+            CLI[0] += 1; return {}
+        G["_mumu_info"] = _no_cli                            # trần CPU KHÔNG được gọi mumu-cli — chỉ đọc bộ đệm
+        G["_MUMU_INFO"].clear(); G["_MUMU_INFO"].update(t=__import__("time").time(), v=MI)
         G["_cc_cmdline"] = lambda k, pid: CL.get(pid, "")
         fk = FakeK(procs); G["_cc_k"] = lambda: fk
         r = G["_cpucap_apply"](dry=True)
@@ -187,6 +191,14 @@ try:
         fk = FakeK(procs_nx)
         r7 = G["_cpucap_apply"](dry=True)
         ck("không còn máy lệch → e1 = a15nx=<số máy Android 15 áp lên MuMuNxDevice>", r7.get("e1") == "a15nx=1" and r7["nohl"] == 0, r7)
+        ck("trần CPU không gọi mumu-cli lần 2 trong lượt (chỉ đọc bộ đệm _MUMU_INFO)", CLI[0] == 0, CLI[0])
+        G["_MUMU_INFO"].update(t=0, v={"4": {"name": "cp_j", "android_version": "15.0"}})
+        G["load"] = lambda: {"phones": [{"name": "cp_j", "cpu": 2}]}
+        G["_phone_pids"] = lambda: {"cp_j": [3101]}
+        fk = FakeK(procs_nx)
+        r8 = G["_cpucap_apply"](dry=True)
+        ck("bộ đệm MuMu quá 15 phút → không ghép theo số máy, không gọi mumu-cli, báo nohl", r8["nohl"] == 1 and CLI[0] == 0, (r8, CLI[0]))
+        G["_MUMU_INFO"].update(t=0, v={})
         CL.clear(); MI.clear()
 
         # Kernel không có Toolhelp32 (bản giả cũ) → như trước: nohl, e1 nohl:?

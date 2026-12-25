@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122509 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122510 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -8365,7 +8365,9 @@ def _cpucap_apply(off=False, dry=False, pids=None):
                 if ix_map is None:
                     ix_map = {}
                     try:
-                        mi = _mumu_info(fresh=False)
+                        # KHÔNG gọi mumu-cli lần 2 trong lượt (MuMu chậm → cpufair quá 180 giây, web mất số liệu): dùng kết quả
+                        # _phone_pids vừa đọc (bộ đệm _MUMU_INFO ≤ 15 phút); không có thì thôi ghép theo số máy.
+                        mi = _MUMU_INFO["v"] if time.time() - float(_MUMU_INFO.get("t") or 0) < 900 else {}
                         ix_map = {str(v.get("name")): int(i) for i, v in mi.items() if v.get("name")}
                         a15 = {str(v.get("name")) for v in mi.values() if v.get("name") and _mumu_major(v) == "15"}
                     except Exception: ix_map = {}
