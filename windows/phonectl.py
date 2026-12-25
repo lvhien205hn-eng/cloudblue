@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122506 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122507 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -8015,6 +8015,43 @@ def _cc_snap(k):
     return out
 
 
+class _CC_USTR(ctypes.Structure):
+    _fields_ = [("Length", ctypes.c_ushort), ("MaximumLength", ctypes.c_ushort), ("Buffer", ctypes.c_void_p)]
+
+
+_CC_NT = []
+def _cc_cmdline(k, pid):
+    """Dòng lệnh 1 tiến trình — NtQueryInformationProcess(ProcessCommandLineInformation = 60, Windows 8.1+), không cần WMI /
+       PowerShell (máy chủ WMI hỏng thì _hl_info rỗng). ntdll RIÊNG (argtypes riêng). Lỗi → ""."""
+    try:
+        if not _CC_NT:
+            f = ctypes.WinDLL("ntdll").NtQueryInformationProcess
+            f.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong)]
+            f.restype = ctypes.c_long
+            _CC_NT.append(f)
+        f = _CC_NT[0]
+    except Exception:
+        return ""
+    hp = k.OpenProcess(CC_QUERY_ACCESS, 0, int(pid))
+    if not hp: return ""
+    try:
+        buf = ctypes.create_string_buffer(65536); rl = ctypes.c_ulong(0)
+        if f(hp, 60, buf, len(buf), ctypes.byref(rl)) != 0: return ""
+        us = _CC_USTR.from_buffer(buf)
+        if not us.Buffer or not us.Length: return ""
+        return ctypes.wstring_at(us.Buffer, us.Length // 2)
+    except Exception:
+        return ""
+    finally:
+        k.CloseHandle(hp)
+
+
+def _cc_ix_of(cl):
+    """Số máy MuMu trong dòng lệnh MuMuVMMHeadless (--comment MuMuPlayer-12.0-<số>) — cùng mẫu _hl_info. Không có → -1."""
+    m = re.search(r"--comment\s+\"?[^\s\"]*?-(\d+)\"?(?:\s|$)", cl or "") or re.search(r"MuMuPlayer[^\s\"\\]*?-(\d+)(?![\d.])", cl or "")
+    return int(m.group(1)) if m else -1
+
+
 def _cc_is_headless(k, pid):
     """Dự phòng khi hl rỗng/thiếu: đọc tên ảnh tiến trình bằng OpenProcess(0x1000) + QueryFullProcessImageNameW."""
     fn = getattr(k, "QueryFullProcessImageNameW", None)
@@ -8294,7 +8331,7 @@ def _cpucap_apply(off=False, dry=False, pids=None):
     t = time.time()
     np_cnt = len(paid_map); nopid_cnt = 0; nohl_cnt = 0
     vms_out = {}; applied = 0; err_cnt = 0; dup_cnt = 0; pm_cnt = 0; low_cnt = 0; e1 = ""
-    snap = None; taken = set(); nohl_e = ""                       # Toolhelp32 chỉ chụp khi cần · pid đã gắn máy · tên tiến trình máy không khớp
+    snap = None; taken = set(); nohl_e = ""; ix_map = None; hl_ix = {}                       # Toolhelp32 chỉ chụp khi cần · pid đã gắn máy · tên tiến trình máy không khớp
     for nm, paid in sorted(paid_map.items()):
         raw_ps = sorted({int(x) for x in (raw_pids.get(nm) or []) if str(x).strip().isdigit() and int(x) > 0})
         if not raw_ps:
@@ -8315,11 +8352,23 @@ def _cpucap_apply(off=False, dry=False, pids=None):
                 kid = {p for p in hs if snap[p][1] in raw_ps and p not in taken}
                 kid |= {p for p in hs if snap[p][1] in kid and p not in taken}
                 ps = sorted(kid)
+            if not ps and hs:
+                # 25/12: MuMu chỉ báo pid cửa sổ (MuMuNxDevice) và máy ảo không phải tiến trình con → ghép theo SỐ MÁY trong
+                # dòng lệnh MuMuVMMHeadless (đọc bằng ntdll, không WMI) với số máy MuMu báo cho tên máy này.
+                if ix_map is None:
+                    ix_map = {}
+                    try: ix_map = {str(v.get("name")): int(i) for i, v in _mumu_info(fresh=False).items() if v.get("name")}
+                    except Exception: ix_map = {}
+                    hl_ix = {p: _cc_ix_of(_cc_cmdline(k, p)) for p in sorted(hs)}
+                want = ix_map.get(nm, -1)
+                if want >= 0: ps = sorted(p for p, ix in hl_ix.items() if ix == want and p not in taken)
         if not ps:
             nohl_cnt += 1
             if not nohl_e:
                 if snap is None: snap = _cc_snap(k)
                 nohl_e = "nohl:" + ",".join((snap.get(p) or ("?", 0))[0] for p in raw_ps[:3])
+                if ix_map is not None:                                     # máy ảo có / không đọc được số máy, MuMu có báo số máy không
+                    nohl_e += ";hs=%d;ix=%d;want=%d" % (len(hl_ix), sum(1 for v in hl_ix.values() if v >= 0), ix_map.get(nm, -1))
             continue
         taken.update(ps)
         rate = _cpucap_rate(paid, total_lp, x=CC_X, add=CC_ADD, mn=CC_MIN)

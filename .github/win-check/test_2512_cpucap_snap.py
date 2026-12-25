@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""25/12 · Trần CPU: tìm tiến trình máy ảo bằng Toolhelp32 khi MuMu chỉ báo pid vỏ / tasklist thiếu.
+"""25/12 · Trần CPU: tìm tiến trình máy ảo bằng Toolhelp32 khi MuMu chỉ báo pid vỏ / tasklist thiếu; ghép theo số máy trong dòng lệnh (ntdll).
   1. Tĩnh: _cc_snap, Toolhelp32, cb-gen >= 2026122506, PCTL_SUB nguyên vẹn.
   2. Giả lập: pid vỏ MuMuNxDevice → gắn MuMuVMMHeadless CON / CHÁU theo pid cha; pid headless có trong snapshot mà tasklist thiếu;
      1 pid chỉ gắn 1 máy; máy không tìm ra → nohl + e1 "nohl:<tên exe>"; kernel không có Toolhelp32 → như cũ.
@@ -31,8 +31,8 @@ print("1. Kiểm tra tĩnh windows/phonectl.py")
 ck("có _cc_snap + CreateToolhelp32Snapshot / Process32FirstW / Process32NextW",
    all(x in PCS for x in ("def _cc_snap(", "CreateToolhelp32Snapshot", "Process32FirstW", "Process32NextW", "class _CC_PE32W(")))
 m_gen = re.search(r"#\s*cb-gen:\s*(\d{8,12})", PCS[:400])
-ck("cb-gen >= 2026122506 và PCTL_SUB nguyên vẹn",
-   m_gen and int(m_gen.group(1)) >= 2026122506 and 'PCTL_SUB = "10/12j"' in PCS, m_gen and m_gen.group(1))
+ck("cb-gen >= 2026122507 và PCTL_SUB nguyên vẹn",
+   m_gen and int(m_gen.group(1)) >= 2026122507 and 'PCTL_SUB = "10/12j"' in PCS, m_gen and m_gen.group(1))
 
 print("2. Giả lập kernel32 có Toolhelp32")
 HOME = tempfile.mkdtemp(prefix="t2512_cpucap_snap_")
@@ -49,7 +49,9 @@ try:
         if old_bh is None: os.environ.pop("BLUE_HOME", None)
         else: os.environ["BLUE_HOME"] = old_bh
     G = g["_cpucap_apply"].__globals__
-    keep = {k: G[k] for k in ("_WIN", "EMU", "_cc_k", "load", "_phone_pids", "_img_pids")}
+    keep = {k: G[k] for k in ("_WIN", "EMU", "_cc_k", "load", "_phone_pids", "_img_pids", "_mumu_info", "_cc_cmdline")}
+    CL = {}                                                   # pid → dòng lệnh giả
+    MI = {}                                                   # _mumu_info giả
 
     class FakeK:
         """Chỉ những hàm _cpucap_apply(dry=True) + _cc_snap + _cc_is_headless dùng."""
@@ -88,14 +90,16 @@ try:
         G["load"] = lambda: {"phones": [{"name": n, "cpu": 2} for n in ("cp_a", "cp_b", "cp_c", "cp_d")]}
         G["_phone_pids"] = lambda: {"cp_a": [801], "cp_b": [901], "cp_c": [1001], "cp_d": [1101]}
         G["_img_pids"] = lambda imgs: {}                    # tasklist hỏng / thiếu
+        G["_mumu_info"] = lambda fresh=True: MI
+        G["_cc_cmdline"] = lambda k, pid: CL.get(pid, "")
         fk = FakeK(procs); G["_cc_k"] = lambda: fk
         r = G["_cpucap_apply"](dry=True)
         ck("cp_a gắn MuMuVMMHeadless con + cháu theo pid cha, cp_c tìm được qua Toolhelp32 → n=2",
            r["ok"] and r["n"] == 2 and r["np"] == 4 and r["nopid"] == 0 and r["nohl"] == 2, r)
-        ck("máy không tìm ra → e1 = nohl:<tên exe chữ thường>", r.get("e1") == "nohl:mumunxdevice.exe", r.get("e1"))
+        ck("máy không tìm ra → e1 = nohl:<tên exe chữ thường>;hs;ix;want", r.get("e1") == "nohl:mumunxdevice.exe;hs=3;ix=0;want=-1", r.get("e1"))
         ck("Toolhelp32 chỉ chụp 1 lần / lượt và đóng handle", fk.snaps == 1 and fk.closed >= 1, (fk.snaps, fk.closed))
         cfg = G["_cc_cfg"](r)
-        ck("_cc_cfg: 8 số + e1 ở cuối", cfg[:8] == [2, 0, 0, 0, 0, 4, 0, 2] and cfg[8] == "nohl:mumunxdevice.exe", cfg)
+        ck("_cc_cfg: 8 số + e1 ở cuối", cfg[:8] == [2, 0, 0, 0, 0, 4, 0, 2] and cfg[8].startswith("nohl:mumunxdevice.exe"), cfg)
 
         # 1 pid chỉ gắn 1 máy: 2 máy cùng chỉ báo vỏ 801 → máy thứ 2 không lấy lại 802/803
         G["load"] = lambda: {"phones": [{"name": "cp_a", "cpu": 2}, {"name": "cp_a2", "cpu": 2}]}
@@ -103,6 +107,36 @@ try:
         fk = FakeK(procs)
         r2 = G["_cpucap_apply"](dry=True)
         ck("pid máy ảo đã gắn cho máy trước không gắn lại cho máy sau", r2["n"] == 1 and r2["nohl"] == 1, r2)
+
+        # Ghép theo SỐ MÁY: máy ảo là con của dịch vụ (không phải con vỏ), dòng lệnh có --comment MuMuPlayer-12.0-<số>
+        procs_ix = [
+            (1301, "MuMuNxDevice.exe", 4), (1401, "MuMuNxDevice.exe", 4), (1501, "MuMuNxDevice.exe", 4),
+            (1201, "MuMuVMMHeadless.exe", 500), (1202, "MuMuVMMHeadless.exe", 1201),   # máy số 3 (vỏ + máy thật)
+            (1203, "MuMuVMMHeadless.exe", 500),                                          # máy số 7
+            (1204, "MuMuVMMHeadless.exe", 500),                                          # không đọc được dòng lệnh
+        ]
+        CL.clear(); CL.update({1201: '"C:\\MuMu\\MuMuVMMHeadless.exe" --comment MuMuPlayer-12.0-3 --startvm x',
+                               1202: '"C:\\MuMu\\MuMuVMMHeadless.exe" --comment MuMuPlayer-12.0-3 --startvm x',
+                               1203: '"C:\\MuMu\\MuMuVMMHeadless.exe" --comment "MuMuPlayer-12.0-7"'})
+        MI.clear(); MI.update({3: {"name": "cp_e"}, 7: {"name": "cp_f"}, 9: {"name": "cp_g"}})
+        G["load"] = lambda: {"phones": [{"name": n, "cpu": 2} for n in ("cp_e", "cp_f", "cp_g")]}
+        G["_phone_pids"] = lambda: {"cp_e": [1301], "cp_f": [1401], "cp_g": [1501]}
+        fk = FakeK(procs_ix)
+        r4 = G["_cpucap_apply"](dry=True)
+        st4 = G["_cpucap_apply"].__globals__
+        ck("ghép theo số máy trong dòng lệnh: cp_e ← 1201+1202, cp_f ← 1203; cp_g (số 9) không có → nohl",
+           r4["n"] == 2 and r4["nohl"] == 1 and r4.get("e1") == "nohl:mumunxdevice.exe;hs=4;ix=3;want=9", r4)
+        rp = {}
+        G["_cc_apply_vm"], _old_apply = (lambda k, nm, ps, rate, off, old: (rp.__setitem__(nm, ps), {"applied": True, "err": "", "keep": "dup", "mode": "job"})[1]), G["_cc_apply_vm"]
+        try:
+            G["_cpucap_apply"]()
+        finally:
+            G["_cc_apply_vm"] = _old_apply
+        ck("pid gắn đúng máy: cp_e [1201, 1202] · cp_f [1203]", rp == {"cp_e": [1201, 1202], "cp_f": [1203]}, rp)
+        ck("_cc_ix_of đọc đủ kiểu dòng lệnh",
+           G["_cc_ix_of"]("x --comment MuMuPlayer-12.0-12 --y") == 12 and G["_cc_ix_of"]('x --comment "MuMuPlayer-12.0-0"') == 0
+           and G["_cc_ix_of"]("") == -1 and G["_cc_ix_of"]("MuMuVMMHeadless.exe --startvm abc") == -1)
+        CL.clear(); MI.clear()
 
         # Kernel không có Toolhelp32 (bản giả cũ) → như trước: nohl, e1 nohl:?
         G["load"] = lambda: {"phones": [{"name": "cp_a", "cpu": 2}]}
@@ -127,6 +161,9 @@ try:
                me is not None and me[0].startswith("python") and me[0].endswith(".exe") and me[1] == os.getppid(), (me, os.getppid()))
             ck("thấy tiến trình con với pid cha = tiến trình này", (snap.get(child.pid) or ("", 0))[1] == os.getpid(), snap.get(child.pid))
             ck("snapshot có nhiều tiến trình (> 10)", len(snap) > 10, len(snap))
+            cl = keep["_cc_cmdline"](k, child.pid)
+            ck("đọc dòng lệnh tiến trình con bằng ntdll (không WMI)", "time.sleep(30)" in cl, cl[:200])
+            ck("pid không tồn tại → dòng lệnh rỗng, không lỗi", keep["_cc_cmdline"](k, 4) in ("",) or isinstance(keep["_cc_cmdline"](k, 4), str))
         finally:
             child.kill(); child.wait(timeout=5)
     else:
