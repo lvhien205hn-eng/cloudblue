@@ -28546,7 +28546,7 @@ window._arGuard = function(cb) {
   const EMAIL_RX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
   const HOST_RX = /^[a-z0-9-]{1,32}$/;
   const ERR_CODES = [
-    "PT_EMAIL_TAKEN", "PT_BAD_EMAIL", "PT_NOT_ADDED", "PT_LOW_TOPUP", "PT_REMOVED",
+    "PT_EMAIL_TAKEN", "PT_BAD_EMAIL", "PT_NOT_ADDED", "PT_LOW_TOPUP", "PT_REMOVED", "PT_BANNED",
     "FORBIDDEN", "PT_FULL", "PT_SLOW", "PT_NONE", "PT_OFF", "PT_BAD", "AUTH"
   ];
   const ST = { data: null, at: 0, loading: false, missing: false, err: "", changeEmail: false, watchingTopup: false };
@@ -28586,6 +28586,7 @@ window._arGuard = function(cb) {
       PT_NONE: L("Bạn chưa gửi Gmail.", "You have not submitted a Gmail yet."),
       PT_NOT_ADDED: L("Shop chưa thêm Gmail của bạn — đợi « Đã thêm » rồi bấm lại.", "Your Gmail is not added yet — wait for “Added” and try again."),
       PT_REMOVED: L("Gmail đã bị bỏ — gửi Gmail khác.", "This Gmail was removed — please submit another Gmail."),
+      PT_BANNED: L("Tài khoản này không được tham gia thử CH Play.", "This account cannot join the CH Play test."),
       PT_BAD: L("Nội dung chưa hợp lệ (3–1000 ký tự).", "Invalid content (3–1000 characters)."),
       FORBIDDEN: L("Cần đăng nhập admin (kèm mã 2 bước).", "Admin login (with 2FA) required.")
     };

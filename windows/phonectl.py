@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122304 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122502 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -7526,6 +7526,7 @@ def _cf(k, d):
 IDLE_MIN = _cf("IDLE_STOP_MIN", 30)          # phút ĐỨNG YÊN liền ngay trước lúc cho ngủ · 0 = tắt tính năng
 IDLE_H = _cf("IDLE_STOP_H", 18)              # 18/11a: GIỜ liền không ai mở máy + không thấy máy có việc mới cho ngủ · 0 = tắt tính năng
 IDLE_GAP_S = 7200                             # idle.json không được ghi quá 2 giờ (máy chủ tắt / nhận đơn dừng) → mốc cũ không còn chắc, tính lại
+IDLE_HOLE_S = _cf("IDLE_HOLE_S", 1800)        # khoảng trống không đo được (máy chủ / dịch vụ tắt) > 30 phút → bù vào mốc use tránh xoá oan
 IDLE_CPU = _cf("IDLE_CPU_PCT", 10)           # CPU trong máy (cộng mọi nhân) từ mức này = máy đang làm gì đó → không cho ngủ
 IDLE_SKIP = {x for x in re.split(r"[\s,;]+", CONF.get("IDLE_SKIP", "")) if x}     # tên máy KHÔNG BAO GIỜ cho ngủ: cp_abc,cp_def
 IDLE_IGNORE = {x for x in re.split(r"[\s,;]+", CONF.get("IDLE_IGNORE", "")) if x}    # gói (hiện trên màn / chạy nền) KHÔNG tính là máy đang làm việc
@@ -7919,6 +7920,237 @@ CF_MAX = max(1, int(_cfn("CPU_FAIR_MAX", 2)))  # tối đa số máy dời mỗi
 CF_COOL_S = _cfn("CPU_FAIR_COOL_S", 900)       # máy vừa dời → chừng này giây không dời nữa
 CF_DENY_S = 6 * 3600; CF_SAMPLE_S = 3.0
 
+# 25/12 · #66 · 🛡️ TRẦN CPU CỨNG TỪNG MÁY ẢO (Windows Job Object): máy ảo khách (MuMuVMMHeadless) không được ăn CPU máy chủ quá
+# số nhân đã thuê (công thức max(CPU_CAP_MIN, paid * CPU_CAP_X + CPU_CAP_ADD) / tổng_luồng). Tắt: CPU_CAP=0 hoặc cpucap --off.
+CC_F = os.path.join(HOME, "redroid", "cpucap.json")
+CC_ON = _cfn("CPU_CAP", 1) > 0
+CC_X = max(1.0, min(4.0, _cfn("CPU_CAP_X", 1.25)))
+CC_ADD = max(0.0, min(8.0, _cfn("CPU_CAP_ADD", 0.5)))
+CC_MIN = max(1.0, min(32.0, _cfn("CPU_CAP_MIN", 2)))
+CC_INFO_CLASS = 15                             # JobObjectCpuRateControlInformation
+CC_FLAG_ENABLE = 0x1                           # JOB_OBJECT_CPU_RATE_CONTROL_ENABLE
+CC_FLAG_HARD_CAP = 0x4                         # JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP
+CC_JOB_ACCESS = 0x1F001F                       # JOB_OBJECT_ALL_ACCESS
+CC_PROC_ACCESS = 0x0100 | 0x0001 | 0x1000      # PROCESS_SET_QUOTA | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION
+CC_DUP_ACCESS = 0x0040                         # PROCESS_DUP_HANDLE
+CC_DUP_SAME = 0x2                              # DUPLICATE_SAME_ACCESS
+CC_ERR_EXISTS = 183                            # ERROR_ALREADY_EXISTS
+
+
+class JOBOBJECT_CPU_RATE_CONTROL_INFORMATION(ctypes.Structure):
+    _fields_ = [("ControlFlags", ctypes.c_ulong), ("CpuRate", ctypes.c_ulong)]
+
+
+def _cpucap_rate(paid, total_lp, x=CC_X, add=CC_ADD, mn=CC_MIN):
+    """Tính CpuRate (1..10000) cho Windows Job Object từ số nhân thuê và tổng luồng máy chủ. Không hợp lệ → None."""
+    if isinstance(paid, bool) or isinstance(total_lp, bool): return None
+    try:
+        p = float(paid); lp = float(total_lp)
+    except (TypeError, ValueError):
+        return None
+    if not (p > 0 and p < float("inf") and lp > 0 and lp < float("inf")): return None
+    cap = max(float(mn), p * float(x) + float(add))
+    return max(1, min(10000, int(round(cap / lp * 10000.0))))
+
+
+_CC_K = []
+def _cc_k():
+    """kernel32 RIÊNG cho Job Object (use_last_error + argtypes riêng — không đụng ctypes.windll.kernel32 dùng chung)."""
+    if not _CC_K:
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        H, U, B, S = ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_wchar_p
+        k.CreateJobObjectW.argtypes = [H, S]; k.CreateJobObjectW.restype = H
+        k.OpenJobObjectW.argtypes = [U, B, S]; k.OpenJobObjectW.restype = H
+        k.SetInformationJobObject.argtypes = [H, B, H, U]; k.SetInformationJobObject.restype = B
+        k.AssignProcessToJobObject.argtypes = [H, H]; k.AssignProcessToJobObject.restype = B
+        k.IsProcessInJob.argtypes = [H, H, ctypes.POINTER(B)]; k.IsProcessInJob.restype = B
+        k.OpenProcess.argtypes = [U, B, U]; k.OpenProcess.restype = H
+        k.CloseHandle.argtypes = [H]; k.CloseHandle.restype = B
+        k.GetActiveProcessorCount.argtypes = [ctypes.c_ushort]; k.GetActiveProcessorCount.restype = U
+        k.DuplicateHandle.argtypes = [H, H, H, ctypes.POINTER(H), U, B, U]; k.DuplicateHandle.restype = B
+        k.GetCurrentProcess.argtypes = []; k.GetCurrentProcess.restype = H
+        _CC_K.append(k)
+    return _CC_K[0]
+
+
+def _cc_keep_name(k, hjob, pid):
+    """Nhân bản handle Job Object sang tiến trình máy ảo để tên Job tồn tại suốt vòng đời máy ảo (KHÔNG đóng handle đích). → (ok, last_err)."""
+    hp = k.OpenProcess(CC_DUP_ACCESS, 0, int(pid))
+    if not hp: return False, ctypes.get_last_error()
+    try:
+        out = ctypes.c_void_p(0)
+        if k.DuplicateHandle(k.GetCurrentProcess(), hjob, hp, ctypes.byref(out), 0, 0, CC_DUP_SAME):
+            return True, 0
+        return False, ctypes.get_last_error()
+    finally:
+        k.CloseHandle(hp)
+
+
+def _cc_set_rate(k, hjob, rate, enable=True):
+    """Đặt (enable=True) hoặc gỡ (enable=False → ControlFlags=0) trần CPU cứng trên Job Object. → (ok, last_err)."""
+    flags = (CC_FLAG_ENABLE | CC_FLAG_HARD_CAP) if enable else 0
+    info = JOBOBJECT_CPU_RATE_CONTROL_INFORMATION(flags, int(rate) if enable else 0)
+    if k.SetInformationJobObject(hjob, CC_INFO_CLASS, ctypes.byref(info), ctypes.sizeof(info)):
+        return True, 0
+    return False, ctypes.get_last_error()
+
+
+def _cc_assign_pid(k, hjob, pid):
+    """Gắn 1 tiến trình vào Job Object (nếu đã ở trong job đó thì bỏ qua). Không bao giờ huỷ tiến trình. → (ok, last_err, step)."""
+    hp = k.OpenProcess(CC_PROC_ACCESS, 0, int(pid))
+    if not hp: return False, ctypes.get_last_error(), "open"
+    try:
+        in_job = ctypes.c_int(0)
+        if k.IsProcessInJob(hp, hjob, ctypes.byref(in_job)) and in_job.value:
+            return True, 0, "skip"
+        if k.AssignProcessToJobObject(hjob, hp):
+            return True, 0, "assign"
+        return False, ctypes.get_last_error(), "assign"
+    finally:
+        k.CloseHandle(hp)
+
+
+def _cc_already_capped(k, old, nm, ps, rate):
+    """Tránh tạo job lồng nhau quá 100 tầng trên Windows khi lượt trước đã đóng handle nhưng máy vẫn giữ nguyên PID + mức trần."""
+    if not isinstance(old, dict) or not old.get("on"): return False
+    ov = (old.get("vms") or {}).get(nm)
+    if not isinstance(ov, dict) or ov.get("err") or ov.get("rate") != rate or ov.get("pids") != ps:
+        return False
+    for pid in ps:
+        hp = k.OpenProcess(CC_PROC_ACCESS, 0, int(pid))
+        if not hp: return False
+        try:
+            in_job = ctypes.c_int(0)
+            if not (k.IsProcessInJob(hp, None, ctypes.byref(in_job)) and in_job.value):
+                return False
+        finally:
+            k.CloseHandle(hp)
+    return True
+
+
+def _cc_save(d):
+    try:
+        os.makedirs(os.path.dirname(CC_F), exist_ok=True)
+        with open(CC_F + ".tmp", "w", encoding="utf-8") as f: json.dump(d, f)
+        os.replace(CC_F + ".tmp", CC_F)
+    except Exception as e:
+        print("không ghi được %s: %r" % (CC_F, e))
+
+
+def _cc_apply_vm(k, nm, ps, rate, off, old):
+    """Áp hoặc gỡ trần CPU cho 1 máy ảo MuMu (giữ tên Job sống theo tiến trình máy ảo). → {"applied", "err", "keep"}."""
+    jname = "cbcap_%s_%d" % (nm, ps[0])
+    vm_err = []; applied = False; keep = ""
+    try:
+        if off:
+            hj = k.OpenJobObjectW(CC_JOB_ACCESS, 0, jname)
+            if hj:
+                keep = "open"
+                try:
+                    ok_r, le = _cc_set_rate(k, hj, 0, enable=False)
+                    if ok_r: applied = True
+                    else: vm_err.append("clear_rate:%d" % le)
+                finally:
+                    k.CloseHandle(hj)
+            else:
+                le = ctypes.get_last_error()
+                if le == 2: keep = "gone"
+                elif le != 0: vm_err.append("open_job:%d" % le)
+                else: keep = "gone"
+        else:
+            hj = k.OpenJobObjectW(CC_JOB_ACCESS, 0, jname)
+            if hj:
+                keep = "open"
+                try:
+                    ok_r, le = _cc_set_rate(k, hj, rate, enable=True)
+                    if not ok_r:
+                        vm_err.append("set_rate:%d" % le)
+                    else:
+                        for pid in ps:
+                            ok_a, le, step = _cc_assign_pid(k, hj, pid)
+                            if not ok_a: vm_err.append("%s_pid_%d:%d" % (step, pid, le))
+                finally:
+                    k.CloseHandle(hj)
+                if not vm_err: applied = True
+            elif _cc_already_capped(k, old, nm, ps, rate):
+                return {"applied": True, "err": "", "keep": "skip"}
+            else:
+                hj = k.CreateJobObjectW(None, jname)
+                le_cr = ctypes.get_last_error()
+                if not hj:
+                    vm_err.append("create_job:%d" % le_cr)
+                else:
+                    try:
+                        ok_r, le = _cc_set_rate(k, hj, rate, enable=True)
+                        if not ok_r:
+                            vm_err.append("set_rate:%d" % le)
+                        else:
+                            for pid in ps:
+                                ok_a, le, step = _cc_assign_pid(k, hj, pid)
+                                if not ok_a: vm_err.append("%s_pid_%d:%d" % (step, pid, le))
+                            if le_cr == CC_ERR_EXISTS:
+                                keep = "open"
+                            else:
+                                ok_k, le_k = _cc_keep_name(k, hj, ps[0])
+                                keep = "dup" if ok_k else "dup_fail:%d" % le_k
+                    finally:
+                        k.CloseHandle(hj)
+                    if not vm_err: applied = True
+    except Exception as e:
+        vm_err.append(repr(e))
+    return {"applied": applied, "err": "; ".join(vm_err), "keep": keep}
+
+
+def _cpucap_apply(off=False, dry=False, pids=None):
+    """Áp (off=False) hoặc gỡ (off=True) trần CPU cứng cho từng máy ảo MuMu (chỉ tiến trình mumuvmmheadless.exe)."""
+    if not _WIN: return {"ok": False, "why": "khong phai Windows"}
+    if EMU != "mumu": return {"ok": False, "why": "khong phai MuMu"}
+    try:
+        k = _cc_k()
+        total_lp = int(k.GetActiveProcessorCount(0xFFFF) or 0)
+    except Exception as e:
+        return {"ok": False, "why": "kernel32:%r" % (e,)}
+    if total_lp <= 0:
+        return {"ok": False, "why": "khong doc duoc so luong CPU"}
+    st = load()
+    paid_map = {}
+    for p in (st.get("phones") or []):
+        nm = str(p.get("name") or "")
+        if not nm.startswith("cp_"): continue
+        c = p.get("cpu")
+        if isinstance(c, bool): continue
+        try: cf = float(c)
+        except (TypeError, ValueError): continue
+        if cf > 0 and cf < float("inf"): paid_map[nm] = cf
+    raw_pids = _phone_pids() if pids is None else pids
+    hl = _img_pids({"mumuvmmheadless.exe"})
+    try: old = json.load(open(CC_F, encoding="utf-8")) or {}
+    except Exception: old = {}
+    t = time.time()
+    vms_out = {}; applied = 0; err_cnt = 0; dup_cnt = 0
+    for nm, paid in sorted(paid_map.items()):
+        ps = sorted({int(x) for x in (raw_pids.get(nm) or []) if str(x).strip().isdigit() and int(x) in hl})
+        if not ps: continue
+        rate = _cpucap_rate(paid, total_lp, x=CC_X, add=CC_ADD, mn=CC_MIN)
+        if rate is None: continue
+        cap_cores = round(min(float(total_lp), max(float(CC_MIN), paid * float(CC_X) + float(CC_ADD))), 2)
+        if dry:
+            vms_out[nm] = {"paid": paid, "cap_cores": cap_cores, "rate": 0 if off else rate, "pids": ps, "err": "", "keep": ""}
+            applied += 1
+            continue
+        r = _cc_apply_vm(k, nm, ps, rate, off, old)
+        if r["applied"]: applied += 1
+        if r["err"]: err_cnt += 1
+        if r["keep"] == "dup": dup_cnt += 1
+        vms_out[nm] = {"paid": paid, "cap_cores": cap_cores, "rate": 0 if off else rate, "pids": ps, "err": r["err"], "keep": r["keep"]}
+    if not dry: _cc_save({"t": int(t), "on": not off, "total_lp": total_lp, "x": CC_X, "add": CC_ADD, "min": CC_MIN, "n": applied, "dup": dup_cnt, "vms": vms_out})
+    return {"ok": True, "n": applied, "lp": total_lp, "x": CC_X, "err": err_cnt, "dup": dup_cnt}
+
+
+def cmd_cpucap(a):
+    res = _cpucap_apply(off=bool(getattr(a, "off", False)), dry=bool(getattr(a, "dry", False)))
+    print("CPUCAP " + json.dumps(res, ensure_ascii=False))
+
 
 def cpufair_plan(grp, vms, old, t):
     """Chọn máy dời sang nhóm CPU nào (hàm thuần — bộ thử gọi thẳng).
@@ -8052,8 +8284,16 @@ def _cf_save(d):
 
 def cmd_cpufair(a):
     out = lambda d: print("CPUFAIR " + json.dumps(d, ensure_ascii=False))
-    if not CF_ON and not a.reset: return out({"ok": False, "why": "off"})
     if not _WIN: return out({"ok": False, "why": "khong phai Windows"})
+    raw_pids = None; cap = None
+    try:
+        if EMU == "mumu": raw_pids = _phone_pids()
+        cap = _cpucap_apply(off=(a.reset or not CC_ON), dry=getattr(a, "dry", False), pids=raw_pids)
+        print("CPUCAP " + json.dumps(cap, ensure_ascii=False))
+    except Exception as e:
+        cap = {"ok": False, "why": repr(e)}
+        print("CPUCAP " + json.dumps(cap, ensure_ascii=False))
+    if not CF_ON and not a.reset: return out({"ok": False, "why": "off"})
     t = time.time()
     try: old = json.load(open(CF_F, encoding="utf-8")) or {}
     except Exception: old = {}
@@ -8062,7 +8302,7 @@ def cmd_cpufair(a):
     except Exception: ng = 1
     if ng < 2 and not a.reset: return out({"ok": False, "why": "1 nhom CPU"})
     st = load(); mine = {p["name"] for p in st["phones"] if str(p.get("name", "")).startswith("cp_")}
-    pids = {nm: sorted(set(int(x) for x in ps)) for nm, ps in _phone_pids().items() if nm in mine and ps}
+    pids = {nm: sorted(set(int(x) for x in ps)) for nm, ps in (raw_pids if raw_pids is not None else _phone_pids()).items() if nm in mine and ps}
     allp = {p for ps in pids.values() for p in ps}
     th = _cf_threads(allp)
     tids = lambda nm: [x for p in pids.get(nm, []) for x in th.get(p, [])]
@@ -8075,9 +8315,10 @@ def cmd_cpufair(a):
             if not a.dry:
                 ok, den, bad = _cf_move(tids(nm), int(o["home"])); n += 1
                 acts.append("%s: trả về nhóm CPU %d (%d luồng)" % (nm, int(o["home"]) + 1, ok))
-        if not a.dry: _cf_save({"t": t, "phones": {}, "res": {"ok": True, "reset": n, "t": int(t)}})
+        r_rst = {"ok": True, "reset": n, "t": int(t), "cap": cap}
+        if not a.dry: _cf_save({"t": t, "phones": {}, "res": r_rst})
         for x in acts: print("CPUFAIR_ACT " + x)
-        return out({"ok": True, "reset": n, "t": int(t)})
+        return out(r_rst)
     g0 = _cpu_groups(); p0 = _cf_ptimes(allp); w0 = time.time()
     time.sleep(CF_SAMPLE_S)
     g1 = _cpu_groups(); p1 = _cf_ptimes(allp); dt = max(0.5, time.time() - w0)
@@ -8137,7 +8378,7 @@ def cmd_cpufair(a):
            "unk": sum(1 for v in vms.values() if v["g"] is None), "diff": info.get("diff"), "need": info.get("need"), "why": info.get("why", ""),
            "moved": moved, "pinned": sum(1 for e in new.values() if e.get("pin") is not None and e.get("pin") != e.get("home")),
            "deny": sum(1 for e in new.values() if float(e.get("deny") or 0) > t), "rep": rep,
-           "cfg": [CF_MIN, CF_DIFF, CF_MAX, int(CF_COOL_S)]}
+           "cfg": [CF_MIN, CF_DIFF, CF_MAX, int(CF_COOL_S)], "cap": cap}
     if not a.dry: _cf_save({"t": t, "phones": new, "res": res, "ema": {} if moved else {"t": t, "g": raw_g}})   # vừa dời → lần sau đo mới hẳn
     for x in acts: print("CPUFAIR_ACT " + x)
     out(res)
@@ -8157,7 +8398,12 @@ def cmd_idle(a):
     fresh, seen = _viewers()
     if not fresh and not a.dry:
         print("IDLE_SKIP phát hình (bluestream) bản biết đánh thức máy chưa chạy → không cho máy nào ngủ"); return
-    st = load(); v = vms_sure(); t = time.time(); old = _idle_load(keep_use=True); new = {}
+    st = load(); v = vms_sure(); t = time.time()
+    try: gap = max(0.0, t - os.path.getmtime(IDLE_F))
+    except OSError: gap = 0.0
+    hole_s = globals().get("IDLE_HOLE_S", 1800.0)
+    shift = gap if gap > hole_s else 0.0
+    old = _idle_load(keep_use=True); new = {}
     if not v:                                              # giả lập đang bận / lỗi → KHÔNG coi là "mọi máy đã tắt" (sẽ xoá hết mốc 18 giờ)
         print(f"IDLE_SKIP không đọc được danh sách máy của {EMU_NAME} (đang bận) → lượt này không đo, giữ nguyên mốc"); return
     if old is None:
@@ -8175,16 +8421,25 @@ def cmd_idle(a):
                 if 0 < x <= t: return x
             except (TypeError, ValueError): pass
         return t
+    def adj_use(u, port):
+        u = min(t, u + shift)
+        if port is not None:
+            try: sv = float(seen.get(str(port)) or 0)
+            except (TypeError, ValueError): sv = 0.0
+            if 0 < sv <= t + 60: u = max(u, min(sv, t))
+        return u
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=8) as ex: res = list(ex.map(probe, cands))
     n_idle = n_slept = 0; talk = a.dry or a.verbose
+    if talk and shift > 0:
+        print(f"  bỏ qua {shift / 3600:.1f} giờ không đo được")
     for p, (kind, why, ago, up) in zip(cands, res):
         nm = p["name"]; e = old.get(nm); e = e if isinstance(e, dict) else {}
         if kind == "busy":                                 # CHẮC CHẮN máy đang có việc → bỏ mốc: 18 giờ sẽ tính từ LƯỢT ĐO ĐẦU TIÊN thấy máy
             new[nm] = {"busy": t, "use": t, "k": "busy"}   # hết việc (việc có thể còn chạy tới sát lượt đó — không tính từ lượt này)
             if talk: print(f"  {nm}: không rảnh — {why}")
             continue
-        use = mark(e, "use", "act", "since")               # 10/12c: lần cuối máy được dùng — KHÔNG lùi theo lúc Android bật (máy chủ khởi động lại
+        use = adj_use(mark(e, "use", "act", "since"), p.get("port"))    # 10/12c: lần cuối máy được dùng — KHÔNG lùi theo lúc Android bật (máy chủ khởi động lại
                                                            # tự bật máy ≠ khách dùng); bản cũ chưa có "use" → lấy mốc "không có việc" cũ
         act = mark(e, "act", "since")                      # bản trước 18/11a chỉ ghi "since" (máy đứng yên từ lúc đó) → lấy làm mốc
         if up is not None and up >= 0: act = max(act, min(t, t - up))      # máy vừa bật / khởi động lại → 18 giờ tính từ lúc Android chạy
@@ -8208,9 +8463,10 @@ def cmd_idle(a):
         ok, how = _sleep_one(p, f"{hrs:g} giờ không ai mở máy, không có việc · {why}", view_s=max(120.0, need))
         print(("NGU " if ok else "NGU_LOI ") + f"{nm}: {how}", flush=True)
         if ok: n_slept += 1; new.pop(nm, None)
-    names = {p["name"] for p in st["phones"]}
+    pmap = {p["name"]: p for p in st["phones"]}
     for nm, e in old.items():                              # 10/12c: máy lượt này không đo (đang tắt / bật lại / tạm dừng) → giữ mốc "use"
-        if nm in names and nm not in new and isinstance(e, dict) and e.get("use"): new[nm] = {"use": e["use"]}
+        if nm in pmap and nm not in new and isinstance(e, dict) and e.get("use"):
+            new[nm] = {"use": adj_use(mark(e, "use"), pmap[nm].get("port"))}
     if not a.dry:
         new["_ngu"] = 0 if nosleep else 1
         if not _idle_save(new):
@@ -9422,6 +9678,7 @@ def main():
     he = s.add_parser("heal"); he.add_argument("--orphans", action="store_true"); he.set_defaults(f=cmd_heal)
     gf = s.add_parser("gpufair"); gf.add_argument("--dry", action="store_true"); gf.set_defaults(f=cmd_gpufair)      # 27/11a: chia đều card đồ hoạ
     cf = s.add_parser("cpufair"); cf.add_argument("--dry", action="store_true"); cf.add_argument("--reset", action="store_true"); cf.set_defaults(f=cmd_cpufair)   # 06/12d: cân CPU giữa 2 CPU
+    cc = s.add_parser("cpucap"); cc.add_argument("--off", action="store_true"); cc.add_argument("--dry", action="store_true"); cc.set_defaults(f=cmd_cpucap)          # 25/12: #66 trần CPU cứng máy ảo MuMu
     il = s.add_parser("idle"); il.add_argument("--min", type=float, default=None); il.add_argument("--dry", action="store_true")
     il.add_argument("--gio", type=float, default=None)          # 18/11a: số giờ không ai mở máy + không có việc (mặc định IDLE_STOP_H = 18)
     il.add_argument("--khong-ngu", action="store_true")         # 10/12c: tắt ngủ đông — chỉ đo + ghi mốc "use", không cho máy nào ngủ
