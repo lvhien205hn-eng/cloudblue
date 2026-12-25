@@ -29684,6 +29684,10 @@ window._arGuard = function(cb) {
 (function () {
   "use strict";
   try {
+    if (/[?&]go=thu-chplay(?:&|$)/.test(location.search || "")) {
+      try { history.replaceState(null, "", (location.pathname || "/") + "#thu-chplay"); } catch (e) { location.hash = "thu-chplay"; }
+    }
+
     var ua = navigator.userAgent || "";
     if (/BlueRobloxApp\//.test(ua)) return;
     var IAB_RE = /\bZalo\b|FBAN|FBAV|FB_IAB|FBIOS|Instagram|Messenger|\bLine\/|TikTok|musical_ly|BytedanceWebview|Snapchat/i;
@@ -29699,17 +29703,84 @@ window._arGuard = function(cb) {
 
     var isAndroid = /Android/i.test(ua);
     var APK_RE = /^\/download\/[^?#]*\.apk$/i;
+    var PLAY_TEST_RE = /^\/apps\/testing\/vn\.cloudblue\.app\/?$/;
 
-    function show(apkUrl) {
+    function isPlayTestUrl(u) {
+      return u.hostname === "play.google.com" && PLAY_TEST_RE.test(u.pathname);
+    }
+
+    function isPlayStoreUrl(u) {
+      return u.hostname === "play.google.com" && u.pathname === "/store/apps/details" && u.searchParams.get("id") === "vn.cloudblue.app";
+    }
+
+    function syncBar() {
+      try {
+        var existing = document.getElementById("cb-iab-bar");
+        var dismissed = false;
+        try { dismissed = sessionStorage.cb_iab_bar === "0"; } catch (err) {}
+        if (location.hash !== "#thu-chplay" || dismissed) {
+          if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+          return;
+        }
+        if (existing) return;
+
+        var bar = document.createElement("div");
+        bar.id = "cb-iab-bar";
+        bar.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:2147482999;background:#1d4ed8;color:#fff;font:14px/1.4 system-ui,sans-serif;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center;flex-wrap:wrap";
+
+        var msg = document.createElement("span");
+        msg.style.cssText = "flex:1 1 220px";
+        msg.textContent = "📱 Bạn đang mở trong " + appName + ". Mở bằng Chrome để đăng nhập và tham gia CH Play (Gmail chỉ nhận ở Chrome).";
+        bar.appendChild(msg);
+
+        if (isAndroid) {
+          var goBtn = document.createElement("a");
+          goBtn.href = "intent://" + location.host + "/?go=thu-chplay#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=" + encodeURIComponent(location.origin + "/?go=thu-chplay") + ";end";
+          goBtn.textContent = "🌐 Mở bằng Chrome";
+          goBtn.style.cssText = "display:inline-flex;align-items:center;padding:6px 10px;border-radius:8px;background:#fff;color:#1d4ed8;font-weight:600;text-decoration:none;white-space:nowrap";
+          bar.appendChild(goBtn);
+        } else {
+          var hint = document.createElement("span");
+          hint.style.cssText = "font-weight:600;white-space:nowrap";
+          hint.textContent = "Bấm ⋯ → « Mở bằng trình duyệt »";
+          bar.appendChild(hint);
+        }
+
+        var xBtn = document.createElement("button");
+        xBtn.type = "button";
+        xBtn.setAttribute("aria-label", "Đóng");
+        xBtn.textContent = "✕";
+        xBtn.style.cssText = "background:transparent;border:0;color:#fff;font-size:16px;line-height:1;padding:4px 6px;cursor:pointer;margin-left:auto";
+        xBtn.addEventListener("click", function () {
+          try { sessionStorage.cb_iab_bar = "0"; } catch (err) {}
+          try { if (bar.parentNode) bar.parentNode.removeChild(bar); } catch (err) {}
+        });
+        bar.appendChild(xBtn);
+
+        (document.body || document.documentElement).appendChild(bar);
+      } catch (err) {}
+    }
+
+    function show(kind, targetUrl) {
       try {
         if (document.getElementById("cb-iab-dlg")) return;
         var u;
         try {
-          u = new URL(apkUrl, location.href);
+          u = new URL(targetUrl, location.href);
         } catch (err) {
           return;
         }
-        if (u.origin !== location.origin || !APK_RE.test(u.pathname)) return;
+        var isStore = false;
+        if (kind === "apk") {
+          if (u.origin !== location.origin || !APK_RE.test(u.pathname)) return;
+        } else if (kind === "play") {
+          var isTest = isPlayTestUrl(u);
+          isStore = isPlayStoreUrl(u);
+          if (!isTest && !isStore) return;
+        } else {
+          return;
+        }
+        var copyUrl = u.href;
 
         var ov = document.createElement("div");
         ov.id = "cb-iab-dlg";
@@ -29722,47 +29793,73 @@ window._arGuard = function(cb) {
 
         var title = document.createElement("div");
         title.style.cssText = "font-weight:700;font-size:17px;line-height:1.35;margin:0 0 8px;color:#0f172a";
-        title.textContent = "📱 " + appName + " không cho tải app ở đây";
-        card.appendChild(title);
 
         var p = document.createElement("p");
         p.style.cssText = "margin:0 0 10px;color:#0f172a";
-        p.textContent = "Trình duyệt bên trong " + appName + " chặn tải tệp cài đặt nên báo « Định dạng tập tin không được hỗ trợ ». Bạn mở trang bằng Chrome rồi bấm Tải app lại nhé:";
-        card.appendChild(p);
-
-        var ol = document.createElement("ol");
-        ol.style.cssText = "margin:0 0 10px;padding-left:20px;color:#0f172a";
-        var steps = [
-          "Bấm ⋮ (hoặc ⋯) ở góc trên bên phải → chọn « Mở bằng trình duyệt » / « Mở trong Chrome ».",
-          "Bấm Tải app → mở tệp CloudBlue.apk → cho phép cài → Cài đặt."
-        ];
-        for (var i = 0; i < steps.length; i++) {
-          var li = document.createElement("li");
-          li.style.cssText = "margin:0 0 4px";
-          li.textContent = steps[i];
-          ol.appendChild(li);
-        }
-        card.appendChild(ol);
 
         var note = document.createElement("p");
         note.style.cssText = "margin:0 0 14px;color:#475569;font-size:13px;line-height:1.45";
-        note.textContent = "Thử app trên CH Play thì không cần tải tệp này — cài CloudBlue từ CH Play sau khi tham gia thử nghiệm.";
-        card.appendChild(note);
+
+        if (kind === "apk") {
+          title.textContent = "📱 " + appName + " không cho tải app ở đây";
+          card.appendChild(title);
+
+          p.textContent = "Trình duyệt bên trong " + appName + " chặn tải tệp cài đặt nên báo « Định dạng tập tin không được hỗ trợ ». Bạn mở trang bằng Chrome rồi bấm Tải app lại nhé:";
+          card.appendChild(p);
+
+          var ol = document.createElement("ol");
+          ol.style.cssText = "margin:0 0 10px;padding-left:20px;color:#0f172a";
+          var steps = [
+            "Bấm ⋮ (hoặc ⋯) ở góc trên bên phải → chọn « Mở bằng trình duyệt » / « Mở trong Chrome ».",
+            "Bấm Tải app → mở tệp CloudBlue.apk → cho phép cài → Cài đặt."
+          ];
+          for (var i = 0; i < steps.length; i++) {
+            var li = document.createElement("li");
+            li.style.cssText = "margin:0 0 4px";
+            li.textContent = steps[i];
+            ol.appendChild(li);
+          }
+          card.appendChild(ol);
+
+          note.textContent = "Thử app trên CH Play thì không cần tải tệp này — cài CloudBlue từ CH Play sau khi tham gia thử nghiệm.";
+          card.appendChild(note);
+        } else {
+          title.textContent = "📱 Mở link CH Play bằng Chrome";
+          card.appendChild(title);
+
+          p.textContent = "Trình duyệt trong " + appName + " không có Gmail của bạn nên Google báo « App not available ». Mở bằng Chrome (đúng Gmail đã gửi cho shop) rồi bấm « Trở thành người thử nghiệm ».";
+          card.appendChild(p);
+
+          note.textContent = "Mở bằng Chrome vẫn báo « App not available » = Gmail chưa được shop thêm: vào cloudblue.vn/#thu-chplay gửi Gmail, chờ « ✅ Đã thêm ».";
+          card.appendChild(note);
+        }
 
         var acts = document.createElement("div");
         acts.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;align-items:center";
 
         if (isAndroid) {
           var chromeBtn = document.createElement("a");
-          chromeBtn.href = "intent://" + location.host + u.pathname + "#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=" + encodeURIComponent(apkUrl) + ";end";
+          if (kind === "apk") {
+            chromeBtn.href = "intent://" + location.host + u.pathname + "#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=" + encodeURIComponent(copyUrl) + ";end";
+          } else {
+            chromeBtn.href = "intent://play.google.com" + u.pathname + u.search + "#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=" + encodeURIComponent(copyUrl) + ";end";
+          }
           chromeBtn.textContent = "🌐 Mở bằng Chrome";
           chromeBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border-radius:10px;background:#2563eb;color:#fff;font-weight:600;font-size:14px;text-decoration:none;cursor:pointer;border:0";
           acts.appendChild(chromeBtn);
+
+          if (kind === "play" && isStore) {
+            var playBtn = document.createElement("a");
+            playBtn.href = "market://details?id=vn.cloudblue.app";
+            playBtn.textContent = "▶ Mở CH Play";
+            playBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border-radius:10px;background:#16a34a;color:#fff;font-weight:600;font-size:14px;text-decoration:none;cursor:pointer;border:0";
+            acts.appendChild(playBtn);
+          }
         }
 
         var copyBtn = document.createElement("button");
         copyBtn.type = "button";
-        copyBtn.textContent = "📋 Chép link tải";
+        copyBtn.textContent = kind === "apk" ? "📋 Chép link tải" : "📋 Chép link";
         copyBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border-radius:10px;background:#f1f5f9;color:#0f172a;font-weight:600;font-size:14px;border:1px solid #cbd5e1;cursor:pointer";
 
         var manualInput = null;
@@ -29771,15 +29868,15 @@ window._arGuard = function(cb) {
             manualInput = document.createElement("input");
             manualInput.type = "text";
             manualInput.readOnly = true;
-            manualInput.value = apkUrl;
-            manualInput.setAttribute("aria-label", "Link tải APK");
+            manualInput.value = copyUrl;
+            manualInput.setAttribute("aria-label", kind === "apk" ? "Link tải APK" : "Link CH Play");
             manualInput.style.cssText = "width:100%;margin-top:10px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;color:#0f172a;background:#f8fafc;box-sizing:border-box";
             card.appendChild(manualInput);
           }
           try {
             manualInput.focus();
             manualInput.select();
-            if (manualInput.setSelectionRange) manualInput.setSelectionRange(0, apkUrl.length);
+            if (manualInput.setSelectionRange) manualInput.setSelectionRange(0, copyUrl.length);
           } catch (err) {}
         }
 
@@ -29791,13 +29888,13 @@ window._arGuard = function(cb) {
           var ok = false;
           try {
             var ta = document.createElement("textarea");
-            ta.value = apkUrl;
+            ta.value = copyUrl;
             ta.setAttribute("readonly", "");
             ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
             card.appendChild(ta);
             ta.focus();
             ta.select();
-            try { if (ta.setSelectionRange) ta.setSelectionRange(0, apkUrl.length); } catch (e1) {}
+            try { if (ta.setSelectionRange) ta.setSelectionRange(0, copyUrl.length); } catch (e1) {}
             ok = !!(document.execCommand && document.execCommand("copy"));
             if (ta.parentNode) ta.parentNode.removeChild(ta);
           } catch (err) {
@@ -29810,7 +29907,7 @@ window._arGuard = function(cb) {
         copyBtn.addEventListener("click", function () {
           try {
             if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-              navigator.clipboard.writeText(apkUrl).then(markCopied, fallbackCopy);
+              navigator.clipboard.writeText(copyUrl).then(markCopied, fallbackCopy);
             } else {
               fallbackCopy();
             }
@@ -29862,16 +29959,28 @@ window._arGuard = function(cb) {
         } catch (err) {
           return;
         }
-        if (u.origin !== location.origin || !APK_RE.test(u.pathname)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation && e.stopImmediatePropagation();
-        show(u.href);
+        if (u.origin === location.origin && APK_RE.test(u.pathname)) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation && e.stopImmediatePropagation();
+          show("apk", u.href);
+          return;
+        }
+        if (isPlayTestUrl(u) || isPlayStoreUrl(u)) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation && e.stopImmediatePropagation();
+          show("play", u.href);
+        }
       } catch (err) {}
     }
 
     document.addEventListener("click", onClick, true);
-    window.CBIAB = { v: 1, iab: true, app: appName };
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("hashchange", syncBar);
+    }
+    syncBar();
+    window.CBIAB = { v: 2, iab: true, app: appName };
   } catch (e) {}
 })();
 </script>
