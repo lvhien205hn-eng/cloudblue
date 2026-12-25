@@ -274,10 +274,10 @@ async function runErr(fn) {
        f)
 
     gg = res.get("g_guest") or {}
-    ck("(g1) fetch ném lỗi, khách → không chứa 'cpapi.py', offline=true",
+    ck("(g1) fetch ném lỗi, khách → có 'tạm mất kết nối', không chứa 'cpapi.py', offline=true",
        gg.get("threw") is True
+       and "tạm mất kết nối" in str(gg.get("message") or "")
        and "cpapi.py" not in str(gg.get("message") or "")
-       and "Không kết nối được máy chủ" in str(gg.get("message") or "")
        and gg.get("offline") is True,
        gg)
 
