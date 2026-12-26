@@ -4644,6 +4644,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <label class="full">⏳ Tự tắt sau ngày (để trống = chạy tới khi bạn tắt)<input id="tet-until" type="date"></label>
         <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-petals" checked><i></i></span><span><b>🌸 Hoa mai / đào rơi</b><small>Hoa mai vàng, cánh đào hồng và đôi khi bao lì xì nhỏ rơi nhẹ, không che chữ / nút. Tắt hiệu ứng ở máy khách sẽ tự dừng.</small></span></label>
         <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-fx" checked><i></i></span><span><b>🎆 Pháo hoa &amp; thiệp chúc Tết</b><small>Pháo hoa bắn từ các góc trên toàn trang + trong khung logo, lời chào đầu phiên và thiệp chúc + pháo hoa khi khách mua hàng hoặc nạp tiền.</small></span></label>
+        <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-logo" checked><i></i></span><span><b>🧧 Đổi luôn logo sang logo Tết (web + app Android + app PC)</b><small>Chỉ có tác dụng khi công tắc Tết ở trên đang bật; tắt là logo về như cũ. Web: biểu tượng tab + biểu tượng "Thêm vào màn hình chính". App Android (bản mới): biểu tượng app đổi lúc khách thoát app. App PC (bản mới): logo cửa sổ + thanh tác vụ. Tết và Noel cùng bật thì logo Tết được ưu tiên. App chỉ đổi logo, không có trang trí.</small></span></label>
         <div class="hint full">Còn 2 mẫu: <b>T03 · Tết Dương lịch</b> (dịp 1/1/2027) và <b>T01 · Tết Âm lịch</b> (Tết Đinh Mùi, mùng 1 = 6/2/2027). Khi Tết đang bật, giao diện Noel tự ẩn (Tết ưu tiên). Bấm <b>👁 Xem thử</b> để mở tab mới chỉ máy bạn thấy.</div>
         <div class="hint full" id="tet-state"></div>
         <div class="acts full"><button class="btn" type="button" id="tet-save">💾 Lưu</button><button class="btn ghost" type="button" id="tet-try">👁 Xem thử (tab mới)</button><button class="btn ghost" type="button" id="tet-prev" title="Mẫu trước">◀</button><button class="btn ghost" type="button" id="tet-next" title="Mẫu sau">▶</button><span class="hint" id="tet-msg"></span></div>
@@ -8817,17 +8818,26 @@ function snowTick(now) {
   if (!document.hidden) SNOW.raf = requestAnimationFrame(snowTick);
 }
 function snowVis() { if (SNOW.cv && !document.hidden && !SNOW.raf) { SNOW.t = performance.now(); SNOW.raf = requestAnimationFrame(snowTick); } }
-/* 🎄 Logo Noel cho web (07/12): biểu tượng tab + biểu tượng "Thêm vào màn hình chính" đổi sang logo Noel khi bật (ô "Đổi luôn logo app"). */
+/* 🧧 #79 (26/12): logo Tết cho web — bật khi giao diện Tết đang hiện (TET.key) và ô "Đổi luôn logo sang logo Tết" không tắt; xem thử ?tet_try= luôn thấy. TET khai báo bằng const ở dưới → bọc try (giống tetOnSafe). */
+function tetLogoOn() { try { return !ADMIN_PAGE && !!TET.key && (TET.preview ? true : SITE.tet_logo !== false); } catch (e) { return false; } }
+/* 🎄 Logo Noel cho web (07/12): biểu tượng tab + biểu tượng "Thêm vào màn hình chính" đổi sang logo Tết (ưu tiên) hoặc logo Noel khi bật. */
 function noelFavicon() {
-  const on = !!NOEL.key && !ADMIN_PAGE && (NOEL.preview ? true : SITE.xmas_logo !== false);
-  let ic = document.getElementById("noel-favicon"); const at = document.querySelector('link[rel="apple-touch-icon"]');
+  const tet = tetLogoOn();
+  const on = !tet && !!NOEL.key && !ADMIN_PAGE && (NOEL.preview ? true : SITE.xmas_logo !== false);
+  let tv = ""; try { if (TET_VER) tv = "?v=" + TET_VER; } catch (e) {}
+  let ic = document.getElementById("noel-favicon"), tic = document.getElementById("tet-favicon");
+  const at = document.querySelector('link[rel="apple-touch-icon"]');
   if (at && !at.dataset.orig) at.dataset.orig = at.getAttribute("href") || "";
   if (on) {
     if (!ic) { ic = document.createElement("link"); ic.id = "noel-favicon"; ic.rel = "icon"; ic.type = "image/png"; ic.sizes = "192x192"; ic.href = "/noel/logo-noel-192.png"; document.head.appendChild(ic); }
-    if (at) at.setAttribute("href", "/noel/logo-noel-180.png");
-  } else {
-    if (ic) ic.remove();
-    if (at && at.dataset.orig) at.setAttribute("href", at.dataset.orig);
+  } else if (ic) ic.remove();
+  if (tet) {
+    if (!tic) { tic = document.createElement("link"); tic.id = "tet-favicon"; tic.rel = "icon"; tic.type = "image/png"; tic.sizes = "192x192"; tic.href = "/tet/logo-tet-192.png" + tv; document.head.appendChild(tic); }
+  } else if (tic) tic.remove();
+  if (at) {
+    if (tet) at.setAttribute("href", "/tet/logo-tet-180.png" + tv);
+    else if (on) at.setAttribute("href", "/noel/logo-noel-180.png");
+    else if (at.dataset.orig) at.setAttribute("href", at.dataset.orig);
   }
 }
 function snowSync() {
@@ -9296,11 +9306,11 @@ function tetFxSync() {
 
 async function tetApply() {
   const want = tetWanted();
-  if (want === TET.key) { tetCalm(); petalSync(); tetFxSync(); return; }
+  if (want === TET.key) { tetCalm(); petalSync(); tetFxSync(); try { noelFavicon(); } catch (e) {} return; }
   if (TET.busy) { clearTimeout(TET.t); TET.t = setTimeout(tetApply, 300); return; }
   tetStrip(); if (TET.css) { TET.css.remove(); TET.css = null; }
   TET.key = null; tetCalm();
-  if (!want) { petalSync(); return; }
+  if (!want) { petalSync(); try { noelFavicon(); } catch (e) {} return; }
   TET.busy = true;
   try {
     const [cssT, jsT] = await Promise.all(["css", "js"].map(x => fetch("/tet/" + want + "." + x + "?v=" + TET_VER).then(r => r.ok ? r.text() : Promise.reject(r.status))));
@@ -9325,7 +9335,7 @@ async function tetApply() {
       });
     }
   } catch (e) { console.warn("tet load", e); }
-  finally { TET.busy = false; }
+  finally { TET.busy = false; try { noelFavicon(); } catch (e) {} }
 }
 { const _rsT = renderSite; renderSite = function () { const r = _rsT.apply(this, arguments); try { tetApply(); tetBar(); noelApply(); lixiInit(); } catch (e) {} return r; }; }
 { const _ruT = renderUser; renderUser = function () { const r = _ruT.apply(this, arguments); try { lixiInit(true); } catch (e) {} return r; }; }
@@ -9348,10 +9358,11 @@ async function tetFill() {
   on.checked = !!SITE.tet_on;
   $("tet-petals").checked = SITE.tet_petals !== false;
   $("tet-fx").checked = SITE.tet_fx !== false;
+  $("tet-logo") && ($("tet-logo").checked = SITE.tet_logo !== false);
   $("tet-until").value = /^\d{4}-\d{2}-\d{2}$/.test(SITE.tet_until || "") ? SITE.tet_until : "";
   const live = tetLive(), nm = k => ((sel.querySelector(`option[value="${k}"]`) || {}).textContent || k);
   $("tet-state").textContent = live
-    ? "🟢 Khách đang thấy: " + nm(live) + (SITE.tet_petals !== false ? " · hoa rơi" : "") + (SITE.tet_fx !== false ? " · pháo hoa & thiệp chúc" : "") + "."
+    ? "🟢 Khách đang thấy: " + nm(live) + (SITE.tet_petals !== false ? " · hoa rơi" : "") + (SITE.tet_fx !== false ? " · pháo hoa & thiệp chúc" : "") + (SITE.tet_logo !== false ? " · logo app Tết" : "") + "."
     : (!SITE.tet_on ? "⚪ Đang TẮT — khách thấy web bình thường."
       : (!tetOk(SITE.tet_theme) ? "⚪ Mẫu đã lưu không còn nữa — chọn 1 trong 2 mẫu rồi bấm 💾 Lưu (khách chưa thấy gì)."
         : "⚪ Đã bật nhưng quá ngày tự tắt — khách không thấy."));
@@ -9362,7 +9373,7 @@ $("tet-save") && ($("tet-save").onclick = async () => {
   if (u && !/^\d{4}-\d{2}-\d{2}$/.test(u)) return toast("Ngày tự tắt không hợp lệ.", 1);
   const lbl = (sel.options[sel.selectedIndex] && sel.options[sel.selectedIndex].textContent) || k;
   if (on && !confirm("Bật giao diện Tết « " + lbl + " » cho TẤT CẢ khách?")) return;
-  await saveSettings({ tet_on: on, tet_theme: tetOk(k) ? k : "", tet_until: u || "", tet_petals: $("tet-petals").checked, tet_fx: $("tet-fx").checked }, $("tet-save"), on ? "🧧 Đã bật giao diện Tết cho mọi khách." : "Đã lưu — giao diện Tết đang TẮT.");
+  await saveSettings({ tet_on: on, tet_theme: tetOk(k) ? k : "", tet_until: u || "", tet_petals: $("tet-petals").checked, tet_fx: $("tet-fx").checked, tet_logo: $("tet-logo") ? $("tet-logo").checked : true }, $("tet-save"), on ? "🧧 Đã bật giao diện Tết cho mọi khách." : "Đã lưu — giao diện Tết đang TẮT.");
   tetFill();
 });
 $("tet-try") && ($("tet-try").onclick = () => { const k = $("tet-theme").value; if (!tetOk(k)) return toast("Chọn 1 mẫu Tết.", 1); window.open("/?tet_try=" + encodeURIComponent(k) + "&petals=" + ($("tet-petals").checked ? 1 : 0), "cb_tet_try"); });

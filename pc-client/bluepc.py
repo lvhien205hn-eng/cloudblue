@@ -11633,13 +11633,13 @@ def apply_remote_rtc(pc_json):
     return want
 
 
-# 07/12 · 🎄 Logo Noel đi theo công tắc Noel của web (⚙️ Cài đặt › 🎄 Noel: settings.data xmas_on · xmas_until · xmas_logo).
+# 07/12 · 🎄 + 26/12 · 🧧 Logo Noel / Tết đi theo công tắc trên web (settings.data xmas_* và tet_*; Tết ưu tiên hơn Noel).
 #   Chỉ đổi logo cửa sổ + thanh tác vụ (file .exe / lối tắt giữ logo thường). Nhớ trạng thái lần trước trong prefs để mở app không bị nháy logo.
-NOEL_ICON = {"on": bool(prefs().get("noel_ico")), "t": 0.0}
+NOEL_ICON = {"on": bool(prefs().get("noel_ico")), "tet": bool(prefs().get("tet_ico")), "t": 0.0}
 
 
 def noel_logo_on(d):
-    """d = {"on","until","logo"} (chữ, lấy bằng ->>). Bật khi công tắc Noel bật, chưa quá ngày tự tắt (hết ngày đó giờ VN) và admin không tắt riêng phần logo."""
+    """d = {"on","until","logo"} (chữ, lấy bằng ->>). Bật khi công tắc bật, chưa quá ngày tự tắt (hết ngày đó giờ VN) và admin không tắt riêng phần logo."""
     if not isinstance(d, dict) or str(d.get("on") or "").strip().lower() != "true": return False
     if str(d.get("logo") or "").strip().lower() == "false": return False
     u = str(d.get("until") or "").strip()
@@ -11652,26 +11652,38 @@ def noel_logo_on(d):
 
 
 def noel_fetch(timeout=8):
-    """Đọc công tắc Noel (khoá công khai, chỉ 3 ô). Lỗi mạng → giữ trạng thái cũ."""
+    """Đọc công tắc Noel + Tết (khoá công khai, 6 ô). Lỗi mạng → giữ trạng thái cũ."""
     try:
-        sel = urllib.parse.quote("on:data->>xmas_on,until:data->>xmas_until,logo:data->>xmas_logo", safe=":,")
+        sel = urllib.parse.quote("on:data->>xmas_on,until:data->>xmas_until,logo:data->>xmas_logo,ton:data->>tet_on,tuntil:data->>tet_until,tlogo:data->>tet_logo", safe=":,")
         code, raw = http("GET", SB + "/rest/v1/settings?id=eq.1&select=" + sel, headers={"apikey": KEY}, timeout=timeout)
         rows = json.loads(raw.decode("utf-8") or "[]") if code == 200 else None
         if isinstance(rows, list) and rows and isinstance(rows[0], dict):
-            on = noel_logo_on(rows[0]); NOEL_ICON["t"] = time.time()
+            r = rows[0]
+            on = noel_logo_on(r)
+            tet = noel_logo_on({"on": r.get("ton"), "until": r.get("tuntil"), "logo": r.get("tlogo")})
+            NOEL_ICON["t"] = time.time()
+            chg = {}
             if on != NOEL_ICON["on"]:
                 NOEL_ICON["on"] = on
-                try: prefs({"noel_ico": on})
+                chg["noel_ico"] = on
+            if tet != NOEL_ICON.get("tet"):
+                NOEL_ICON["tet"] = tet
+                chg["tet_ico"] = tet
+            if chg:
+                try: prefs(chg)
                 except Exception: pass
     except Exception as e: log("noel:", e)
     return NOEL_ICON["on"]
 
 
 def app_icon_path():
-    """icon_noel.png khi Noel đang bật (có file), còn lại icon.png."""
+    """icon_tet.png khi Tết đang bật (ưu tiên hơn Noel), rồi icon_noel.png khi Noel đang bật (có file), còn lại icon.png."""
     base = getattr(sys, "_MEIPASS", HERE)
-    p = os.path.join(base, "icon_noel.png")
-    return p if NOEL_ICON["on"] and os.path.isfile(p) else os.path.join(base, "icon.png")
+    pt = os.path.join(base, "icon_tet.png")
+    if NOEL_ICON.get("tet") and os.path.isfile(pt): return pt
+    pn = os.path.join(base, "icon_noel.png")
+    if NOEL_ICON["on"] and os.path.isfile(pn): return pn
+    return os.path.join(base, "icon.png")
 
 
 def fetch_update_info(force=False, timeout=8, with_min=True):
@@ -15123,10 +15135,10 @@ class Launcher:
         self.root.bind_all("<MouseWheel>", self._wheel)
         self.root.after(40, self._pump)
         try:
-            ico = app_icon_path()                                  # 07/12: logo Noel khi web bật công tắc Noel (nhớ từ lần trước)
+            ico = app_icon_path()                                  # 07/12 + 26/12: logo Tết / Noel theo công tắc trên web (nhớ từ lần trước)
             if os.path.isfile(ico): self.root.iconphoto(True, tk.PhotoImage(file=ico))
         except Exception: pass
-        self._noel_ico = NOEL_ICON["on"]
+        self._noel_ico = app_icon_path()
         threading.Thread(target=lambda: (noel_fetch(), self._q.put(self._noel_icon_sync)), daemon=True).start()
         self.f_h1 = (FONT, 18, "bold"); self.f_h2 = (FONT, 12, "bold"); self.f_t = (FONT, 10); self.f_s = (FONT, 9)
         try: self.tk = tk = Skin(tk, self.root)                     # 17/11c: từ đây mọi cửa sổ dựng bằng widget đã "mặc áo" (bo góc, nút viên thuốc…)
@@ -15304,11 +15316,13 @@ class Launcher:
         self._q.put(fn)
 
     def _noel_icon_sync(self):
-        """07/12: công tắc Noel đổi → đổi logo cửa sổ ngay (luồng giao diện). Kiểm lại mỗi 30 phút."""
+        """07/12 + 26/12: công tắc Noel / Tết đổi → đổi logo cửa sổ ngay (luồng giao diện). Kiểm lại mỗi 30 phút."""
         try:
-            if NOEL_ICON["on"] != self._noel_ico:
-                self._noel_ico = NOEL_ICON["on"]
-                self.root.iconphoto(True, __import__("tkinter").PhotoImage(file=app_icon_path()))
+            p = app_icon_path()
+            if p != self._noel_ico:
+                self._noel_ico = p
+                if os.path.isfile(p):
+                    self.root.iconphoto(True, __import__("tkinter").PhotoImage(file=p))
         except Exception as e: log("noel icon:", e)
         try: self.root.after(30 * 60 * 1000, lambda: threading.Thread(target=lambda: (noel_fetch(), self._q.put(self._noel_icon_sync)), daemon=True).start())
         except Exception: pass
