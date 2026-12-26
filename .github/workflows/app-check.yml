@@ -155,6 +155,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_play_icon.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_tet_logo_pc.py ..
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_play_track.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_play_tester_sql.py ..

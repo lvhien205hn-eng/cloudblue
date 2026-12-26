@@ -5,6 +5,7 @@
 import importlib.util
 import os
 import re
+import struct
 import sys
 
 try:
@@ -70,11 +71,15 @@ web_xml = strip_xml_comments(rd(WEB_MF))
 noel_src = rd(NOEL_JAVA)
 wf_chk = rd(WF_CHK)
 
-# 1. Play manifest gỡ alias Noel .HomeNoel
-print("1. Bản CH Play gỡ biểu tượng Noel .HomeNoel")
+# 1. Play manifest gỡ alias Noel .HomeNoel và Tết .HomeTet
+print("1. Bản CH Play gỡ biểu tượng Noel .HomeNoel và Tết .HomeTet")
 check(
     "play manifest gỡ activity-alias .HomeNoel bằng tools:node=\"remove\"",
     has_tag_attrs(play_xml, "activity-alias", {"android:name": ".HomeNoel", "tools:node": "remove"}),
+)
+check(
+    "play manifest gỡ activity-alias .HomeTet bằng tools:node=\"remove\"",
+    has_tag_attrs(play_xml, "activity-alias", {"android:name": ".HomeTet", "tools:node": "remove"}),
 )
 
 # 2. Play manifest vẫn gỡ đủ các thành phần & quyền không dành cho CH Play
@@ -137,15 +142,59 @@ check(
         },
     ),
 )
+check(
+    'main manifest khai activity-alias .HomeTet (enabled="false", targetActivity=".LoginScreen", icon/roundIcon Tết)',
+    has_tag_attrs(
+        main_xml,
+        "activity-alias",
+        {
+            "android:name": ".HomeTet",
+            "android:enabled": "false",
+            "android:targetActivity": ".LoginScreen",
+            "android:icon": "@mipmap/ic_launcher_tet",
+            "android:roundIcon": "@mipmap/ic_launcher_tet_round",
+        },
+    ),
+)
 
-# 6. Web manifest không đụng HomeNoel
+# 6. Web manifest không đụng HomeNoel / HomeTet
 check(
     "web manifest không chứa chuỗi HomeNoel",
     bool(web_xml) and "HomeNoel" not in web_xml,
 )
+check(
+    "web manifest không chứa chuỗi HomeTet",
+    bool(web_xml) and "HomeTet" not in web_xml,
+)
 
-# 7. NoelIcon.apply bọc try/catch trước khi gọi get/setComponentEnabledSetting
-print("5. NoelIcon.java nuốt êm lỗi khi thiếu alias .HomeNoel")
+# 6b. Đủ 10 tệp PNG logo Tết (ic_launcher_tet & ic_launcher_tet_round) ở 5 mật độ đúng kích thước IHDR
+print("4b. Ảnh logo Tết Android (10 tệp mipmap, đúng kích thước IHDR)")
+TET_SIZES = [
+    ("mdpi", 48),
+    ("hdpi", 72),
+    ("xhdpi", 96),
+    ("xxhdpi", 144),
+    ("xxxhdpi", 192),
+]
+RES_DIR = os.path.join(ROOT, "android-app", "app", "src", "main", "res")
+for dens, want_px in TET_SIZES:
+    for fname in ("ic_launcher_tet.png", "ic_launcher_tet_round.png"):
+        p = os.path.join(RES_DIR, f"mipmap-{dens}", fname)
+        ok = False
+        detail = "thiếu tệp"
+        if os.path.isfile(p):
+            with open(p, "rb") as fh:
+                hdr = fh.read(24)
+            if len(hdr) >= 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
+                w, h = struct.unpack(">II", hdr[16:24])
+                ok = (w == want_px and h == want_px)
+                detail = f"{w}x{h} (cần {want_px}x{want_px})"
+            else:
+                detail = "không phải PNG/IHDR hợp lệ"
+        check(f"mipmap-{dens}/{fname} kích thước {want_px}x{want_px}", ok, detail)
+
+# 7. NoelIcon.apply bọc try/catch trước khi gọi get/setComponentEnabledSetting và hỗ trợ công tắc Tết
+print("5. NoelIcon.java hỗ trợ công tắc Tết và nuốt êm lỗi khi thiếu alias .HomeNoel / .HomeTet")
 sig = "static void apply(Context c)"
 sig_idx = noel_src.find(sig)
 apply_body = noel_src[sig_idx:] if sig_idx >= 0 else ""
@@ -163,6 +212,8 @@ check(
     and pos_catch > pos_set,
     f"sig={sig_idx}, try={pos_try}, get={pos_get}, set={pos_set}, catch={pos_catch}",
 )
+for tok in ("tet_on", "tet_until", "tet_logo", ".HomeTet"):
+    check(f'NoelIcon.java có chuỗi "{tok}"', tok in noel_src)
 
 # 8. play_scope.py phân loại đúng phạm vi build CH Play
 print("6. Phạm vi build CH Play (play_scope.py) và workflow kiểm thử")

@@ -3,7 +3,7 @@
      • 2 quyền cài app (app trên CH Play chỉ được cập nhật qua CH Play, không tự tải / cài APK)
      • bộ nhận kết quả cài APK của trình tự cập nhật bản web
      • biểu tượng "Clone 1–4" (chỉ dùng khi app được cài bên TRONG máy đám mây để mở bản clone)
-     • biểu tượng Noel .HomeNoel — bản CH Play luôn giữ 1 biểu tượng chuẩn giống trang CH Play; đổi alias lúc app đang mở làm Android đóng app (24/12) -->
+     • biểu tượng Noel .HomeNoel và Tết .HomeTet — bản CH Play luôn giữ 1 biểu tượng chuẩn giống trang CH Play; đổi alias lúc app đang mở làm Android đóng app (24/12, 26/12) -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
@@ -18,5 +18,6 @@
         <activity-alias android:name=".Clone3" tools:node="remove" />
         <activity-alias android:name=".Clone4" tools:node="remove" />
         <activity-alias android:name=".HomeNoel" tools:node="remove" />
+        <activity-alias android:name=".HomeTet" tools:node="remove" />
     </application>
 </manifest>
