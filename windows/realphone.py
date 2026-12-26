@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122301
+# cb-gen: 2026122601
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -1336,9 +1336,12 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #   · 23/12r1 · #19 KHOÁ TRANG CÀI ĐẶT LÀM MẤT KẾT NỐI: tắt điểm vào Ethernet / USB trong Cài đặt, canh logcat SettingsActivity đóng
 #     ngay Cài đặt khi khách mở trang Ethernet / USB / Tuỳ chọn nhà phát triển / Đặt lại (+ thông báo CloudBlue), và tự bật lại
 #     Ethernet khi bị tắt (eth_disabled=0 → nháy eth0 → khởi động lại nếu mở OEM, giãn 6 giờ). REAL_PAGE_LOCK=0 để tắt; /data/adb/cb_pages_off để tạm mở.
+#   · 26/12r1 · #71 PIN LUÔN ĐẦY: bo trong Box không có pin, ăn điện thẳng → Android vẫn tưởng đang xả (AC false, % tụt dần, cảnh báo pin yếu,
+#     0 % là tự tắt máy). cbguard ghim BatteryService: ac 1 · status 5 (đầy, không hiện thông báo sạc) · level 100 · temp 30 °C (dumpsys battery set,
+#     không đụng phần cứng), canh lại mỗi 30 giây và sau mỗi lần khởi động. REAL_BAT_FULL: 0 tắt (trả số thật) · 1 chỉ bo không pin (mặc định) · 2 mọi máy.
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "23.12r1"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "26.12r1"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
@@ -1349,6 +1352,7 @@ GUARD_VER = "23.12r1"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả 
                        # 15.12f: #190 — dọn /data/local/tmp/cb-su-* & scrcpy rác, sạch install_non_market_apps/package_verifier Android 10+, thêm TrickyStore + keybox.xml, sửa _remove_accounts_ui ưu tiên email trước 'google' (tránh bấm nhầm Autofill trên AOSP 12L) + stayon true cho LAN
                        # 21.12r9 · #52 #53: bo không pin (battery/temp <= -100) → trần mặc định NOBAT_PCT (60%), tự học hạ 5% (tối thiểu 45%) khi sụt áp SP* và hồi sau 3 ngày ổn định; giữ trần CPU liên tục 0,5s không nâng lên
                        # 23.12r1 · #19: khoá trang Cài đặt làm mất kết nối (tắt điểm vào Ethernet/USB + canh logcat SettingsActivity đóng Cài đặt cho Ethernet/USB/Development/Reset + thông báo CloudBlue + keep_net tự bật lại eth_disabled=0 / nháy eth0 / khởi động lại khi OEM mở)
+                       # 26.12r1 · #71: pin luôn đầy cho bo không pin (keep_bat: dumpsys battery set ac 1 / status 5 / level 100 / temp 300, mốc /data/adb/cbguard.bat; BAT=0 hoặc gỡ cbguard → dumpsys battery reset)
 REAL_GAME_STAB_VER = "15.12f"
 ANTICHEAT_SDCARD_JUNK = (
     "TWRP", "OrangeFox", "Fox", "PBRP", "SHRP", "Magisk",
@@ -1873,6 +1877,10 @@ PERF_PCT = 85              # cloudphoned đặt theo REAL_PERF_PCT (50–100; 10
 NOBAT_PCT = 60             # cloudphoned đặt theo REAL_NOBAT_PCT (45–100) cho bo không pin
 NOBAT_MIN = 45             # trần thấp nhất khi tự học hạ áp bo không pin
 NOBAT_STEP = 5             # mỗi lần sụt áp SP* hạ 5% / sau 3 ngày ổn định hồi 5%
+BAT_FULL = 1               # 26/12r1 · #71: cloudphoned / real_daemon đặt theo REAL_BAT_FULL — 0 tắt · 1 ghim pin 100% cho bo không pin · 2 ghim mọi máy thật
+GUARD_BAT = "/data/adb/cbguard.bat"   # mốc « cbguard đang ghim pin » (để BAT=0 / gỡ cbguard biết mà trả lại số thật)
+BAT_PIN_CMD = ("dumpsys battery set ac 1; dumpsys battery set status 5; "
+               "dumpsys battery set level 100; dumpsys battery set temp 300")
 
 _GUARD_SH = """#!/system/bin/sh
 # cbguard __VER__ (CloudBlue) - may that cho thue: TAT NGUON -> KHOI DONG LAI; giu Go loi USB + tu noi lai USB; CPU/GPU toi da __PCT__%
@@ -1880,6 +1888,7 @@ PCT=__PCT__
 NBP=__NBP__
 RB=__RB__
 PG=__PG__
+BAT=__BAT__
 R=${CBG_ROOT:-}
 PF=$R/data/adb/cbguard.pid
 WF=$R/data/adb/cbguard.wpid
@@ -1890,6 +1899,7 @@ LPF=$R/data/adb/cbguard.lpid
 PQ=$R/data/adb/cbguard.pq
 NK=$R/data/adb/cbguard.net
 NRB=$R/data/adb/cbguard.netrb
+BTF=$R/data/adb/cbguard.bat
 PGA='com.android.settings/.Settings$EthernetSettingsActivity com.android.settings/.Settings$UsbDetailsActivity'
 E=$PCT
 lg() { [ -f $LG ] && [ $(wc -c < $LG) -gt 65536 ] && : > $LG; echo "$(date '+%d/%m %H:%M:%S') $*" >> $LG; }
@@ -2095,6 +2105,47 @@ cold_cap() {
   [ -n "$CCL" ] || { CCL=1; lg "pin bao ${bt} (so gia, bo khong co pin) -> go ghim CPU $cm -> $cx"; }
 }
 CCL=
+nobat() {
+  # 26.12r1 (#71): cung quy tac voi eff_pct - "khong co man hinh" (lcdtype=-1/0) hoac cam bien pin <= -10 do (so gia)
+  kt=; kc=
+  read kc < $R/proc/cmdline 2>/dev/null
+  case " $kc " in *lcdtype=-*|*"lcdtype=0 "*|*"lcdtype=0x0 "*) return 0 ;; esac
+  read kt < $R/sys/class/power_supply/battery/temp 2>/dev/null
+  [ -n "$kt" ] && [ "$kt" -le -100 ] 2>/dev/null
+}
+KBL=
+keep_bat() {
+  # 26.12r1 (#71): bo Box an dien thang, khong co pin -> Android tuong dang xa pin (AC false, % tut dan, canh bao pin yeu, 0% la tu tat may).
+  # Ghim BatteryService: dang cam sac (ac 1) + day (status 5: khong hien thong bao "dang sac") + 100% + 30 do. Chi la so bao cho Android,
+  # khong dung phan cung. Dat lai sau moi lan khoi dong (Android quen khi khoi dong lai). BAT=0 (hoac bo co pin khi BAT=1) -> tra so that.
+  command -v dumpsys >/dev/null 2>&1 || return 0
+  [ "$(getprop sys.boot_completed)" = 1 ] || return 0
+  kw=0
+  case "$BAT" in 2) kw=1 ;; 1) nobat && kw=1 ;; esac
+  if [ "$kw" != 1 ]; then
+    if [ -f "$BTF" ]; then
+      dumpsys battery reset >/dev/null 2>&1
+      rm -f "$BTF"; KBL=
+      lg "pin: bo ghim, tra ve so that (BAT=$BAT)"
+    fi
+    return 0
+  fi
+  kv=$(dumpsys battery 2>/dev/null)
+  case "$kv" in *"level: "*) ;; *) return 0 ;; esac
+  kl=${kv#*level: }; kl=${kl%%[!0-9]*}
+  ks=${kv#*status: }; ks=${ks%%[!0-9]*}
+  case "$kv" in *"AC powered: true"*) ka=1 ;; *) ka=0 ;; esac
+  if [ "$ka" = 1 ] && [ "$ks" = 5 ] && [ "$kl" = 100 ]; then
+    [ -f "$BTF" ] || : > "$BTF"
+    return 0
+  fi
+  dumpsys battery set ac 1 >/dev/null 2>&1
+  dumpsys battery set status 5 >/dev/null 2>&1
+  dumpsys battery set level 100 >/dev/null 2>&1
+  dumpsys battery set temp 300 >/dev/null 2>&1
+  : > "$BTF"
+  if [ -z "$KBL" ]; then KBL=1; lg "bo khong pin: pin bao ${kl:-?}% -> ghim 100% (day, cam sac)"; fi
+}
 keep_adb() {
   case "$(getprop sys.usb.config)" in *adb*) return 0 ;; esac
   [ "$(settings get global development_settings_enabled)" = "1" ] || settings put global development_settings_enabled 1
@@ -2268,12 +2319,13 @@ keep_game_stab() {
 [ -z "$CBG_ONCE" ] && start_watch
 [ -z "$CBG_ONCE" ] && start_pages
 eff_pct
-lg "chay ban __VER__ (PCT=$PCT NBP=$NBP E=$E RB=$RB PG=$PG canh=$WATCH trang=$PAGES ngu=$ZF)"
+lg "chay ban __VER__ (PCT=$PCT NBP=$NBP E=$E RB=$RB PG=$PG BAT=$BAT canh=$WATCH trang=$PAGES ngu=$ZF)"
 n=0
 while true; do
   if [ "$WATCH" != 1 ]; then sd "$(getprop sys.shutdown.requested)" || { [ -n "$CBG_ONCE" ] || sleep 5; }; fi
   if [ $((n % 60)) -eq 0 ]; then
     cap; keep_adb; keep_lan_adb; usb_fix; keep_net
+    keep_bat
     if [ "$WATCH" = 1 ]; then
       w=$(cat $WF 2>/dev/null)
       if [ -z "$w" ] || ! grep -q cbguard /proc/$w/cmdline 2>/dev/null; then lg "tien trinh canh tat nguon da dung -> chay lai"; start_watch; fi
@@ -2397,7 +2449,18 @@ def game_anticheat_hardening_cmds(sdk: int = 0, rooted: bool = False) -> list:
     return cmds
 
 
-def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None, page_lock=None) -> str:
+def _bat_mode(bat_full=None) -> int:
+    """26/12r1 · #71: chế độ ghim pin 0 / 1 / 2 (None = theo BAT_FULL; True = 1, False = 0)."""
+    v = BAT_FULL if bat_full is None else bat_full
+    if isinstance(v, bool):
+        return 1 if v else 0
+    try:
+        return max(0, min(2, int(v)))
+    except (TypeError, ValueError):
+        return 1
+
+
+def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None, page_lock=None, bat_full=None) -> str:
     """Hàm thuần: nội dung cbguard.sh. S10 (root qua recovery) khởi động lại vào recovery để giữ Magisk."""
     try:
         pct = int(perf_pct)
@@ -2419,7 +2482,27 @@ def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None, page_lock=N
         .replace("__RB__", rb)
         .replace("__PG__", str(pg))
         .replace("__PGMSG__", pgmsg)
+        .replace("__BAT__", str(_bat_mode(bat_full)))
     )
+
+
+def battery_pin_plan(dump_out: str, nobat_hint: bool = False) -> dict:
+    """26/12r1 · #71 · Hàm thuần: đọc `dumpsys battery` → có cần ghim pin 100 % không.
+    {'level': int|None, 'nobat': bool, 'pinned': bool, 'cmd': str} — nobat = nhiệt độ pin ≤ -10 °C (số giả của bo không pin) hoặc nobat_hint;
+    pinned = AC powered true + status 5 + level 100; cmd = BAT_PIN_CMD khi có mức pin, là bo không pin và chưa ghim (ngược lại '')."""
+    s = dump_out if isinstance(dump_out, str) else ("" if dump_out is None else str(dump_out))
+    s = s.replace("\r\n", "\n").replace("\r", "\n")
+
+    def num(key):
+        m = re.search(r"^[ \t]*" + key + r":[ \t]*(-?\d+)[ \t]*$", s, re.M)
+        return int(m.group(1)) if m else None
+
+    level, status, temp = num("level"), num("status"), num("temperature")
+    ac = re.search(r"^[ \t]*AC powered:[ \t]*(true|false)[ \t]*$", s, re.M | re.I)
+    pinned = bool(ac and ac.group(1).lower() == "true") and status == 5 and level == 100
+    nobat = bool(nobat_hint) or (temp is not None and temp <= -100)
+    cmd = BAT_PIN_CMD if (level is not None and nobat and not pinned) else ""
+    return {"level": level, "nobat": nobat, "pinned": pinned, "cmd": cmd}
 
 
 _INTEGRITY_PROPS_SH = r"""#!/system/bin/sh
@@ -3421,19 +3504,23 @@ def magisk_apk_fetch(dirs, get=None, log=None) -> str:
 
 
 def parse_guard_status(out: str) -> dict:
-    """Hàm thuần: kết quả lệnh kiểm cbguard → {'alive': bool, 'ver': str, 'pct': int, 'nb': int, 'pg': int}."""
+    """Hàm thuần: kết quả lệnh kiểm cbguard → {'alive': bool, 'ver': str, 'pct': int, 'nb': int, 'pg': int} (+ 'bat': int khi script có dòng BAT=, từ 26.12r1)."""
     s = out or ""
     m = re.search(r"cbguard ([0-9][0-9A-Za-z.]*)", s)
     p = re.search(r"^PCT=(\d+)\s*$", s, re.M)
     nb = re.search(r"^NBP=(\d+)\s*$", s, re.M)
     pg = re.search(r"^PG=(\d+)\s*$", s, re.M)
-    return {
+    bt = re.search(r"^BAT=(\d+)\s*$", s, re.M)
+    st = {
         "alive": "GUARD_OK" in s,
         "ver": m.group(1) if m else "",
         "pct": int(p.group(1)) if p else 0,
         "nb": int(nb.group(1)) if nb else 0,
         "pg": int(pg.group(1)) if pg else -1,
     }
+    if bt:
+        st["bat"] = int(bt.group(1))   # bản trước 26.12r1 không có dòng này — đã khác GUARD_VER nên vẫn được cài lại
+    return st
 
 
 def parse_power_state(out: str) -> dict:
@@ -4457,7 +4544,7 @@ class Dev:
             f"su -c 'p=$(cat {GUARD_PID} 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && echo GUARD_OK; "
             f"head -n 2 {GUARD_DEV} 2>/dev/null | grep -o \"cbguard [0-9][0-9A-Za-z.]*\"; "
             f"grep -m1 \"^PCT=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^NBP=\" {GUARD_DEV} 2>/dev/null; "
-            f"grep -m1 \"^PG=\" {GUARD_DEV} 2>/dev/null; echo GUARD_ST'",
+            f"grep -m1 \"^PG=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^BAT=\" {GUARD_DEV} 2>/dev/null; echo GUARD_ST'",
             timeout=15,
         )
         return parse_guard_status(out)
@@ -4474,10 +4561,10 @@ class Dev:
         )
         return parse_power_state(out)
 
-    def install_guard(self, perf_pct=None, model: str = "", nobat_pct=None, page_lock=None) -> bool:
+    def install_guard(self, perf_pct=None, model: str = "", nobat_pct=None, page_lock=None, bat_full=None) -> bool:
         """05/12 · Cài / cập nhật cbguard vào Magisk service.d rồi chạy ngay (tách khỏi phiên adb). Đã đúng bản + đang chạy → bỏ qua.
         22/12: kèm cbkeep (canh app đang mở) — vòng canh 10 phút của cloudphoned / real_daemon tự cài lại nếu chết / khác bản."""
-        ok = self._install_guard(perf_pct, model, nobat_pct, page_lock)
+        ok = self._install_guard(perf_pct, model, nobat_pct, page_lock, bat_full)
         if ok:
             try:
                 self.install_keep()
@@ -4485,7 +4572,7 @@ class Dev:
                 self.log(f"[realphone] cài cbkeep: {e}")
         return ok
 
-    def _install_guard(self, perf_pct=None, model: str = "", nobat_pct=None, page_lock=None) -> bool:
+    def _install_guard(self, perf_pct=None, model: str = "", nobat_pct=None, page_lock=None, bat_full=None) -> bool:
         if not GUARD_ON or not self.has_root():
             return False
         try:
@@ -4497,11 +4584,13 @@ class Dev:
         except (TypeError, ValueError):
             want_nb = 60
         want_pg = 1 if (PAGE_LOCK if page_lock is None else bool(page_lock)) else 0
+        want_bat = _bat_mode(bat_full)
         st = self.guard_status()
-        if st["alive"] and st["ver"] == GUARD_VER and st["pct"] == want_pct and st["nb"] == want_nb and st.get("pg") == want_pg:
+        if (st["alive"] and st["ver"] == GUARD_VER and st["pct"] == want_pct and st["nb"] == want_nb and st.get("pg") == want_pg
+                and st.get("bat", want_bat) == want_bat):
             return True
         model = model or self._resolve_model(self.model)
-        body = guard_script(want_pct, model, want_nb, want_pg)
+        body = guard_script(want_pct, model, want_nb, want_pg, want_bat)
         b64 = base64.b64encode(body.encode("utf-8")).decode("ascii")
         _, out = self._sh(
             f"su -c 'mkdir -p /data/adb/service.d && echo {b64} | base64 -d > {GUARD_DEV}.new && chmod 755 {GUARD_DEV}.new "
@@ -4849,13 +4938,15 @@ class Dev:
         except Exception as e:
             self.log(f"[realphone] gỡ cbkeep: {e}")
         # tắt cbguard trước, rồi chạy 1 vòng bản 100% + PG=0 (CBG_ONCE) để trả CPU / GPU về xung gốc và mở lại mục Cài đặt — không thì máy kẹt tới lần khởi động lại sau
-        b64 = base64.b64encode(guard_script(100, "", page_lock=False).encode("utf-8")).decode("ascii")
+        # 26/12r1 · #71: vòng đó chạy BAT=0 → đang ghim pin (có mốc cbguard.bat) thì dumpsys battery reset, trả lại số pin thật
+        b64 = base64.b64encode(guard_script(100, "", page_lock=False, bat_full=0).encode("utf-8")).decode("ascii")
         tmp = "/data/local/tmp/cbg-uncap.sh"
         _, out = self._sh(
             f"su -c 'for f in {GUARD_PID} {GUARD_WPID} {GUARD_LPID}; do p=$(cat $f 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && kill $p; done; "
             f"pkill -f \"SettingsActivity:[D]\" 2>/dev/null; "
             f"echo {b64} | base64 -d > {tmp} && CBG_ONCE=1 sh {tmp} </dev/null >/dev/null 2>&1; "
-            f"rm -f {tmp} {GUARD_PID} {GUARD_WPID} {GUARD_LPID} /data/adb/cbguard.fifo /data/adb/cbguard.pq /data/adb/cbguard.net /data/adb/cbguard.netrb {GUARD_DEV}; echo GR_OK'",
+            f"[ -f {GUARD_BAT} ] && dumpsys battery reset >/dev/null 2>&1; "
+            f"rm -f {tmp} {GUARD_PID} {GUARD_WPID} {GUARD_LPID} {GUARD_BAT} /data/adb/cbguard.fifo /data/adb/cbguard.pq /data/adb/cbguard.net /data/adb/cbguard.netrb {GUARD_DEV}; echo GR_OK'",
             timeout=30,
         )
         self._sh("su -c 'pm set-user-restriction no_factory_reset 0'", timeout=20)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122601 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3558,7 +3558,7 @@ REAL_SEC_SCAN_S = max(30.0, _f("REAL_SEC_SCAN_S", 120))
 REAL_GSF_GAP_S = 6 * 3600
 REAL_GFIX_STAGES_S = (120, 3600, 21600)
 REAL_GSFREG_POLL_S = 300
-_real = {"t": 0.0, "devs": {}, "bat": {}, "said": {}, "off": 0.0, "seen": {}, "seen_t": 0.0, "box_by_sr": {}, "box_metrics": {}, "box_auto_prev": None, "box_lock": threading.Lock(), "kick": threading.Event(), "topo_busy": False, "topo_t": 0.0, "topo_boot": False}
+_real = {"t": 0.0, "devs": {}, "bat": {}, "said": {}, "off": 0.0, "seen": {}, "seen_t": 0.0, "box_by_sr": {}, "box_metrics": {}, "box_auto_prev": None, "box_lock": threading.Lock(), "kick": threading.Event(), "topo_busy": False, "topo_t": 0.0, "topo_boot": False, "bat_pin_warn": {}}
 _real_st_cache = {"t": 0.0, "data": {}}
 try:
     for _rbd in (os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "realphone")):
@@ -3899,6 +3899,73 @@ def _usb_topo_refresh(serials):
     return True
 
 
+def real_bat_pin(sr, out, devs):
+    """26/12r1 · #71: bo Box không pin → ghim pin 100 %; trả mức pin để báo web, None = giữ số vừa đọc."""
+    try:
+        if REAL_BAT_FULL <= 0:
+            return None
+        rp = globals().get("realphone")
+        plan_fn = getattr(rp, "battery_pin_plan", None) if rp is not None else None
+        if not callable(plan_fn):
+            return None
+        if (_rl.get("busy") or {}).get(sr) or _real_ext_busy(sr):
+            return None
+        dev = None
+        for d in (devs or {}).values():
+            if isinstance(d, dict) and d.get("serial") == sr:
+                dev = d
+                break
+        if dev and dev.get("status") == "off":
+            return None
+        nobat_hint = REAL_BAT_FULL >= 2
+        if not nobat_hint:
+            pm = (_rl.get("power_mem") or {}).get(sr)
+            if isinstance(pm, dict) and pm.get("nobat"):
+                nobat_hint = True
+        if not nobat_hint and dev:
+            inf = dev.get("info")
+            if isinstance(inf, str):
+                try:
+                    inf = json.loads(inf)
+                except Exception:
+                    inf = None
+            if isinstance(inf, dict):
+                pw = inf.get("power")
+                if isinstance(pw, dict) and pw.get("nobat"):
+                    nobat_hint = True
+        plan = plan_fn(out or "", nobat_hint)
+        if not isinstance(plan, dict):
+            return None
+        cmd = str(plan.get("cmd") or "").strip()
+        if not cmd:
+            return plan.get("level") if plan.get("pinned") else None
+        real_adb(sr, "shell", cmd, timeout=15)
+        _, out2, _ = real_adb(sr, "shell", "dumpsys battery", timeout=10)
+        plan2 = plan_fn(out2 or "", nobat_hint)
+        if isinstance(plan2, dict) and plan2.get("pinned"):
+            lvl = plan.get("level")
+            lvl_s = str(lvl) if lvl is not None else "?"
+            print(f"[máy thật] 🔋 {real_short(sr)}: bo không pin báo {lvl_s} % (không cắm sạc) → ghim 100 % (đầy)")
+            return 100
+        w = _real.setdefault("bat_pin_warn", {})
+        now_t = time.time()
+        if now_t - float(w.get(sr) or 0) >= 3600:
+            w[sr] = now_t
+            lvl2 = plan2.get("level") if isinstance(plan2, dict) else "?"
+            print(f"[máy thật] ⚠ {real_short(sr)}: chưa ghim được pin 100 % (đọc lại mức {lvl2})")
+        return None
+    except Exception as e:
+        try:
+            w = _real.setdefault("bat_pin_warn", {})
+            now_t = time.time()
+            if now_t - float(w.get(sr) or 0) >= 3600:
+                w[sr] = now_t
+                print(f"[máy thật] ⚠ {real_short(sr)}: lỗi ghim pin 100 % ({str(e)[:120]})")
+        except Exception:
+            pass
+        return None
+
+
 def real_tick():
     """30 giây / lần (luồng riêng): quét Box P30 LAN (nếu bật) + báo máy thật đang cắm + cập nhật lần thấy / pin máy trong kho · máy đang thuê mất kết nối → báo admin."""
     if not REAL_ON or time.time() < _real["off"]: return
@@ -3934,7 +4001,11 @@ def real_tick():
         if not b or time.time() - b[1] > 300:
             _, out, _ = real_adb(sr, "shell", "dumpsys battery", timeout=10)
             m = re.search(r"level:\s*(\d+)", out)
-            _real["bat"][sr] = (int(m.group(1)) if m else None, time.time())
+            bat_v = int(m.group(1)) if m else None
+            pinned_v = real_bat_pin(sr, out, devs)
+            if pinned_v is not None:
+                bat_v = pinned_v
+            _real["bat"][sr] = (bat_v, time.time())
     bat = lambda sr: (_real["bat"].get(sr) or (None, 0))[0]
     if _rlm is not None and hasattr(_rlm, "resolve_box_slots"):
         try:
@@ -4444,6 +4515,7 @@ REAL_WEB = REAL_AUTO and _f("REAL_WEB", 1) > 0              # 21/12r8 · #48 #49
 REAL_PERF_PCT = int(max(50, min(100, _f("REAL_PERF_PCT", 85))))
 REAL_NOBAT_PCT = int(max(45, min(100, _f("REAL_NOBAT_PCT", 60))))   # 21/12r9 · #52 #53: trần CPU/GPU cho bo không pin trong Box (tránh sụt áp khi chạy nặng)
 REAL_PAGE_LOCK = _f("REAL_PAGE_LOCK", 1) > 0                        # 23/12r1 · #19: khoá trang Cài đặt làm mất kết nối (Ethernet/USB/Dev/Reset). REAL_PAGE_LOCK=0 để tắt
+REAL_BAT_FULL = int(max(0, min(2, _f("REAL_BAT_FULL", 1))))         # 26/12r1 · #71: ghim pin 100 % / đầy cho bo Box không pin (tránh tụt pin / kẹt chờ pin). REAL_BAT_FULL=0 tắt, =2 ghim mọi máy
 # 05/12d · 05/12c: máy thật im tuyệt đối (tắt loa + tắt rung + chặn PLAY_AUDIO đồng hồ, định kỳ 180 giây cho MỌI máy trong kho đang cắm; REAL_MUTE=0 để tắt)
 REAL_MUTE = REAL_ON and _f("REAL_MUTE", 1) > 0
 REAL_MUTE_EVERY = 180                                            # 3 phút / lần (05/12d: giảm từ 240 xuống 180 giây)
@@ -4452,7 +4524,7 @@ REAL_BLOCK_RENTED_S = max(REAL_MUTE_RENTED_EVERY, int(_f("REAL_BLOCK_RENTED_S", 
 REAL_KEEP_FIX_VER = "17.12r2"
 REAL_KEEP_SYNC_S = max(600.0, _f("REAL_KEEP_SYNC_S", 600))   # 17/12r2 · #210: máy chưa thuê gộp app cài sẵn vào baseline ≥ 10 phút/lần
 if realphone is not None:
-    realphone.GUARD_ON = REAL_GUARD; realphone.PERF_PCT = REAL_PERF_PCT; realphone.NOBAT_PCT = REAL_NOBAT_PCT; realphone.PAGE_LOCK = REAL_PAGE_LOCK; realphone.MUTE_ON = REAL_MUTE
+    realphone.GUARD_ON = REAL_GUARD; realphone.PERF_PCT = REAL_PERF_PCT; realphone.NOBAT_PCT = REAL_NOBAT_PCT; realphone.PAGE_LOCK = REAL_PAGE_LOCK; realphone.BAT_FULL = REAL_BAT_FULL; realphone.MUTE_ON = REAL_MUTE
 AUTO_ROOT = REAL_AUTO and _f("AUTO_ROOT", 1) > 0
 REAL_HOME_LOCK = REAL_AUTO and _f("REAL_HOME_LOCK", 1) > 0          # 08/12: khoá màn chính CloudBlue (tắt màn chính gốc) · REAL_HOME_LOCK=0 tắt
 REAL_HOME_LOCK_S = max(30.0, _f("REAL_HOME_LOCK_S", 60))
@@ -7829,6 +7901,7 @@ if __name__ == "__main__":
               + (" · tự động: thêm kho / chuẩn bị / ngủ đông / xoá sạch mềm + tự kiểm" if REAL_AUTO else " · tự động: TẮT")
               + (" · REAL_AUTO_READY=1 (tự đẩy Sẵn sàng)" if REAL_AUTO_READY else " · REAL_AUTO_READY=0 (chờ admin duyệt)")
               + (f" · chống phá máy (cbguard): BẬT — tắt nguồn → khởi động lại, CPU/GPU ≤ {REAL_PERF_PCT}%" + (" · khoá trang Cài đặt: BẬT" if REAL_PAGE_LOCK else " · khoá trang Cài đặt: TẮT (REAL_PAGE_LOCK=0)") if REAL_GUARD else " · cbguard: TẮT")
+              + (" · ghim pin 100%: BẬT (mọi máy, REAL_BAT_FULL=2)" if REAL_BAT_FULL >= 2 else (" · ghim pin 100%: BẬT (bo không pin)" if REAL_BAT_FULL == 1 else " · ghim pin 100%: TẮT (REAL_BAT_FULL=0)"))
               + (" · khoá âm thanh máy thật: BẬT (REAL_MUTE=1, loa + rung = 0)" if REAL_MUTE else " · khoá âm thanh máy thật: TẮT (REAL_MUTE=0)"))
         print(real_root_banner())
     alive_mark(start=True)                                     # 28/11f: máy chủ vừa tắt bao lâu → không tính vào thời gian máy khách không dùng

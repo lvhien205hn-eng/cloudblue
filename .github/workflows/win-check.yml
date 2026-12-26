@@ -304,6 +304,10 @@ jobs:
         run: python3 .github/win-check/test_2312c_device.py
       - name: "23/12r1 — #19 Máy thật: khoá trang Cài đặt làm mất kết nối (cbguard 23.12r1 · REAL_PAGE_LOCK · keep_net)"
         run: python3 .github/win-check/test_2312r1_khoatrang.py
+      - name: "26/12r1 — #71 Máy thật: pin luôn đầy 100 % cho bo Box không pin (cbguard 26.12r1 · BAT_FULL · battery_pin_plan)"
+        run: python3 .github/win-check/test_2612r1_pin_day.py
+      - name: "26/12r1 — #71 Máy thật: real_daemon tự ghim pin 100 % · REAL_BAT_FULL · sua-may-that 26/12r1"
+        run: python3 .github/win-check/test_2612r1_pin_daemon.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod
