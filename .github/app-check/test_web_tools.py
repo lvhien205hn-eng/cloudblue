@@ -45,7 +45,8 @@ ck("máy PC (VPS GPU) ẩn công cụ chỉ dành cho Android", "body.pcm #menu 
 ck("máy thật ẩn Đổi Android (Clone tab mở cho máy thật từ web-3.70)", 'body.realm #menu [data-a="android"]{display:none!important}' in html
    or 'body.realm #menu [data-a="android"], body.realm #menu [data-a="clone"]{display:none!important}' in html)
 ck("Đổi Android / máy chủ → /#cpswitch=<máy> · trang chính mở Máy của tôi + hộp đổi (chỉ chủ máy)",
-   'location.href = "/#cpswitch=" + encodeURIComponent(P.id)' in html and "function cpSwitchFromPlay()" in idx
+   ('location.href = "/#cpswitch=" + encodeURIComponent(P.id)' in html or 'goOut("/#cpswitch=" + encodeURIComponent(P.id))' in html)   # 26/12 v122: play.html chuyển trang qua goOut()
+   and "function cpSwitchFromPlay()" in idx
    and "if (myCloud.some(p => p.id === id)) cpSwitch(id)" in idx and "^#cpswitch=([0-9a-f-]{36})$" in idx)
 ck("Tải lại hình = nối lại phiên (retryNow)", 'case "reload":' in sws and "return retryNow();" in sws)
 ck("hộp công cụ đóng được khi bấm ra ngoài",
