@@ -276,7 +276,7 @@ class FakePhone:
         if "GUARD_ST" in c:
             if not self.rooted:
                 return 1, "sh: su: not found"
-            return 0, ("GUARD_OK\n" if self.guard else "") + f"cbguard {rp.GUARD_VER}\nPCT={self.guard_pct}\nNBP={rp.NOBAT_PCT}\nPG={1 if rp.PAGE_LOCK else 0}\nGUARD_ST"
+            return 0, ("GUARD_OK\n" if self.guard else "") + f"cbguard {rp.GUARD_VER}\nPCT={self.guard_pct}\nNBP={rp.NOBAT_PCT}\nPG={1 if rp.PAGE_LOCK else 0}\nBAT={rp.BAT_FULL}\nGUARD_ST"
         if "GW_OK" in c:
             m = re.search(r"echo ([A-Za-z0-9+/=]+) \| base64 -d", c)
             body = base64.b64decode(m.group(1)).decode() if m else ""
@@ -1442,6 +1442,29 @@ class TestGuard(unittest.TestCase):
         self.assertIn("settings put global adb_enabled 1", s9)
         self.assertEqual(rp.parse_guard_status("GUARD_OK\ncbguard 05.12a\nPCT=85\nGUARD_ST"), {"alive": True, "ver": "05.12a", "pct": 85, "nb": 0, "pg": -1})   # bản cũ chưa có NBP / PG → 0 / -1 (sẽ cài lại)
         self.assertFalse(rp.parse_guard_status("cbguard 05.12a\nGUARD_ST")["alive"])
+        self.assertEqual(rp.parse_guard_status("GUARD_OK\ncbguard 26.12r1\nPCT=85\nNBP=60\nPG=1\nBAT=1\nGUARD_ST")["bat"], 1)   # 26/12r1 · #71
+
+    def test_battery_pin_plan(self):
+        """26/12r1 · #71 · bo Box không pin (nhiệt độ pin -20 °C giả) → ghim pin 100 %; bo có pin thật thì để yên."""
+        raw = "Current Battery Service state:\n  AC powered: false\n  status: 3\n  present: true\n  level: 35\n  scale: 100\n  temperature: -200\n"
+        p = rp.battery_pin_plan(raw)
+        self.assertEqual((p["level"], p["nobat"], p["pinned"], p["cmd"]), (35, True, False, rp.BAT_PIN_CMD))
+        pinned = raw.replace("AC powered: false", "AC powered: true").replace("status: 3", "status: 5").replace("level: 35", "level: 100").replace("-200", "300")
+        self.assertEqual(rp.battery_pin_plan(pinned)["cmd"], "")
+        self.assertTrue(rp.battery_pin_plan(pinned.replace("\n", "\r\n"))["pinned"])
+        self.assertEqual(rp.battery_pin_plan(raw.replace("-200", "310"))["cmd"], "")
+        self.assertEqual(rp.battery_pin_plan(raw.replace("-200", "310"), True)["cmd"], rp.BAT_PIN_CMD)
+        self.assertEqual(rp.battery_pin_plan(None)["cmd"], "")
+
+    def test_guard_bat_mode(self):
+        """26/12r1 · #71 · cbguard có BAT= theo REAL_BAT_FULL (0/1/2), keep_bat chạy trong vòng 30 giây, gỡ cbguard trả lại số pin thật."""
+        s = rp.guard_script(85, "SM-G965F")
+        self.assertIn(f"\nBAT={rp.BAT_FULL}\n", s)
+        self.assertIn("    cap; keep_adb; keep_lan_adb; usb_fix; keep_net\n    keep_bat\n", s)
+        self.assertIn("dumpsys battery set status 5", s)
+        self.assertNotIn("__BAT__", s)
+        self.assertIn("\nBAT=0\n", rp.guard_script(85, "SM-G965F", bat_full=0))
+        self.assertIn("\nBAT=2\n", rp.guard_script(85, "SM-G965F", bat_full=5))
 
     def test_prep_installs_guard_when_missing(self):
         phone = FakePhone(model="SM-G973F", rooted=True)
@@ -1553,7 +1576,7 @@ class TestGuard(unittest.TestCase):
     @unittest.skipUnless(shutil.which("sh"), "cần sh để chạy thử script")
     def test_guard_usb_reconnect(self):
         """06/12a + 14/12d · máy chủ sập / khởi động lại → cbguard tự rút-cắm mềm USB (nhưng bỏ qua khi Box P30 chạy OTG/LAN)."""
-        self.assertIn(rp.GUARD_VER, ("14.12d", "14.12e", "14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "19.12r5", "19.12r7", "21.12r9", "21.12r10", "23.12r1"))
+        self.assertIn(rp.GUARD_VER, ("14.12d", "14.12e", "14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "19.12r5", "19.12r7", "21.12r9", "21.12r10", "23.12r1", "26.12r1"))
         self.assertIn("usb_fix", rp.guard_script(85, "SM-G973F"))
         self.assertIn("keep_lan_adb", rp.guard_script(85, "SM-G973F"))
 

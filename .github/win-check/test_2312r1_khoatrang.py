@@ -93,7 +93,7 @@ print("1. Hằng số & guard_script (23.12r1)")
 RP_SRC = rd("windows", "realphone.py")
 gen_rp = int(re.search(r"cb-gen:\s*(\d+)", RP_SRC).group(1))
 ck("1a. Hằng số GUARD_VER/GUARD_LPID/PAGE_LOCK/PAGE_LOCK_MSG & cb-gen >= 2026122301",
-   rp.GUARD_VER == "23.12r1"
+   rp.GUARD_VER == "26.12r1"
    and rp.GUARD_LPID == "/data/adb/cbguard.lpid"
    and rp.PAGE_LOCK is True
    and rp.PAGE_LOCK_MSG == "Mục này đã khoá để máy không bị mất kết nối. (Locked to keep this phone connected.)"
@@ -619,9 +619,9 @@ spec = importlib.util.spec_from_file_location("sua_may_that_2312r1", os.path.joi
 sua = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sua)
 ck("6b. sua-may-that.py VER == '23/12r1', cb-gen >= 2026122301, FILES đòi GUARD_VER = '23.12r1', có dòng nhật ký 23/12r1",
-   sua.VER in ("23/12r1", "23/12r2")
+   sua.VER in ("23/12r1", "23/12r2", "26/12r1")
    and sua.gen_of(SUA_SRC.encode()) >= 2026122301
-   and ("windows/realphone.py", "realphone.py", 'GUARD_VER = "23.12r1"', "cloudphoned") in sua.FILES
+   and ("windows/realphone.py", "realphone.py", 'GUARD_VER = "26.12r1"', "cloudphoned") in sua.FILES
    and "#        23/12r1 — " in SUA_SRC,
    (sua.VER, sua.gen_of(SUA_SRC.encode())))
 
