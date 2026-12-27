@@ -713,6 +713,44 @@ def main():
         ck("Ca 8: không lỗi JS", not errs8, errs8)
         ctx8.close()
 
+        # ---------------- Ca 9 (27/12r1b): bảng Kiểm box tự vẽ lại khi số liệu sống đổi + bo 🔌 không tính là lỗi
+        print("10. Ca 9: Kiểm box tự vẽ lại theo vòng hỏi 10 s (không bấm gì) + tóm tắt dự phòng không đếm bo 🔌 là lỗi")
+        ctx9, page9, st9, errs9 = open_real_box(br, html, boxes_cfg, devs_b1, auto_rdy0)
+        h0 = (inspect_box_ui(page9)["cards"] or [{}, {}])[1].get("header", "")
+        st9["auto"] = json.loads(json.dumps(auto_c1))
+        page9.wait_for_timeout(11000)          # chờ đúng vòng hỏi setInterval 10 s, KHÔNG bấm tab
+        h1 = (inspect_box_ui(page9)["cards"] or [{}, {}])[1].get("header", "")
+        ck("Ca 9a: Box 2 đổi 'đang mở LAN 10/17…' → 'đã mở LAN xong' ngay sau vòng hỏi, không cần tải lại trang",
+           "đang mở LAN 10/17" in h0 and "đã mở LAN xong" in h1, (h0, h1))
+        n_draw = page9.evaluate("""() => { window.__drawN = 0; const p = document.getElementById('rl-box-panel'); if (p) new MutationObserver(() => { window.__drawN++; }).observe(p, { childList: true }); return 1; }""")
+        page9.wait_for_timeout(10500)          # số liệu y nguyên → không vẽ lại thừa
+        n_draw = page9.evaluate("() => window.__drawN")
+        ck("Ca 9b: Số liệu không đổi thì KHÔNG vẽ lại bảng (tránh nháy / mất chỗ đang xem)", n_draw == 0, n_draw)
+        ck("Ca 9: không lỗi JS", not errs9, errs9)
+        ctx9.close()
+
+        # Ca 9c: máy chủ cũ (không có boxes) + kết quả Quét lại có 17 bo usb_only → tóm tắt không ghi 'Thiếu/lỗi 20/20'
+        chk_usb = {
+            "ok": True, "summary": "Quét xong", "phantom": [],
+            "boxes": [
+                {"id": "box2", "name": "Box 2", "items": [
+                    {"slot": i, "serial": f"FAKEUSB2SR{i:02d}", "label": f"UsbBox2 #{i:02d}", "slot_state": "usb_only", "src": "ip"}
+                    for i in range(1, 18)
+                ]},
+            ],
+        }
+        auto_old = {"mode": "mixed", "usb_n": 17, "lan_n": 20, "armed_n": 17, "want_n": 17,
+                    "ready_to_switch": False, "missing": [], "age": 2}
+        ctx9c, page9c, st9c, errs9c = open_real_box(br, html, boxes_cfg, devs_b1, auto_old, chk_payload=chk_usb)
+        page9c.click('#rl-box-panel [data-boxscan]')
+        page9c.wait_for_timeout(900)
+        cards9c = inspect_box_ui(page9c)["cards"]
+        h9c = cards9c[1]["header"] if len(cards9c) >= 2 else ""
+        ck("Ca 9c: Tóm tắt dự phòng Box 2 ghi '🔌 17 bo đang cắm qua USB (chưa có mạng)' + 'Thiếu/lỗi 3/20' (chỉ 3 khe trống), không còn 'Thiếu/lỗi 20/20'",
+           "🔌 17 bo đang cắm qua USB (chưa có mạng)" in h9c and "Thiếu/lỗi 3/20" in h9c and "20/20" not in h9c, h9c)
+        ck("Ca 9c: không lỗi JS", not errs9c, errs9c)
+        ctx9c.close()
+
         br.close()
 
     print(f"\nTổng kết #86 web: {OK}/{OK + FAIL} đạt" + ("" if not FAIL else f" ({FAIL} lỗi)"))
