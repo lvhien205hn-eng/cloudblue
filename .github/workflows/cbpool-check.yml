@@ -67,11 +67,12 @@ jobs:
         if: always()
         run: |
           set -o pipefail
-          python3 proxmox/tests/test_cbhost.py > /tmp/h.txt 2>&1; h=$?
-          sudo python3 cbproxy/test_cbproxy.py ./cbproxy-ci > /tmp/x.txt 2>&1; x=$?
-          python3 cbproxy/test_proxy_server.py > /tmp/s.txt 2>&1; s=$?
+          h=0; python3 proxmox/tests/test_cbhost.py > /tmp/h.txt 2>&1 || h=$?
+          x=0; sudo python3 cbproxy/test_cbproxy.py ./cbproxy-ci > /tmp/x.txt 2>&1 || x=$?
+          s=0; python3 cbproxy/test_proxy_server.py > /tmp/s.txt 2>&1 || s=$?
           { echo "### cbhost: $(tail -1 /tmp/h.txt) · cbproxy: $(tail -1 /tmp/x.txt) · phonectl proxy: $(tail -1 /tmp/s.txt)"; echo '```'; grep "✗" /tmp/h.txt /tmp/x.txt /tmp/s.txt | head -20 || true; echo '```'; } >> $GITHUB_STEP_SUMMARY
           grep -A3 "✗" /tmp/h.txt /tmp/x.txt /tmp/s.txt | head -60 || true
+          for f in h x s; do echo "--- /tmp/$f.txt (cuối)"; tail -15 /tmp/$f.txt; done
           exit $((h | x | s))
       - name: Lưu bản dựng
         if: always()
