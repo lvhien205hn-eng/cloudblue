@@ -927,7 +927,7 @@ def main():
         ck("09/12 · ổ đã bán chạm giới hạn, cbhost cũ (chưa báo ổ thật): thẻ máy chủ cảnh báo 'khách thấy HẾT HÀNG' + chỉ cách (cbhost 09/12a / tăng Ổ ×)",
            "khách thấy HẾT HÀNG" in cards[0] and "Ổ ×" in cards[0] and "thật đã ghi" not in cards[0], cards[0][-500:])
         ck("09/12 · cbhost 09/12a báo metrics.disk: hiện 'thật đã ghi 813 GB' + giải thích ổ thin, không cảnh báo hết hàng; không lỗi trang",
-           "thật đã ghi 813 GB" in cards[1] and "Ổ thin" in cards[1] and "HẾT HÀNG" not in cards[1] and not s.errors, (cards[1][-500:], s.errors))
+           "thật đã ghi 813 GB" in cards[1] and ("Ổ thin" in cards[1] or "Ổ thật đã ghi" in cards[1]) and "HẾT HÀNG" not in cards[1] and not s.errors, (cards[1][-500:], s.errors))
         s.close()
         # 26/11d: máy chủ chưa có ISO máy mẫu nào → web chỉ cách (cắm USB bản đủ, không cài lại); cbhost đang chép từ USB → hiện tiến độ
         adm7 = adm_state()

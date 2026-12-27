@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Proxmox GIẢ cho thử cbhost: đóng vai lệnh `qm` và `pvesh` (tên lệnh = argv[1]), trạng thái ở file JSON $FAKE_PVE_STATE.
    Chỉ làm đủ những gì cbhost gọi: /cluster/resources, /nodes/<node>/storage, agent/file-write, qm config|clone|set|resize|start|stop|
-   shutdown|reset|destroy|guest cmd ping. Ghi lại mọi lệnh vào "log" (để thử kiểm tra cbhost gọi gì)."""
+   shutdown|reset|destroy|guest cmd ping|fstrim, /storage (27/12a: ổ lvmthin giả cho đo cơ cấu ổ). Ghi lại mọi lệnh vào "log" (để thử kiểm tra cbhost gọi gì)."""
 import fcntl, json, os, re, socket, sys
 
 ST = os.environ["FAKE_PVE_STATE"]
@@ -34,11 +34,14 @@ def main():
         if a[:2] == ["get", "/cluster/resources"]:
             out = json.dumps([{"type": "qemu", "node": node, "vmid": int(k), "name": v["name"], "status": v["status"], "template": 1 if v.get("template") else 0}
                               for k, v in vms.items()] + [{"type": "qemu", "node": "khac", "vmid": 999, "name": "may-node-khac", "status": "running", "template": 0}])
+        elif a[:2] == ["get", "/storage"]:                              # 27/12a · cấu hình các ổ (loại ổ, VG, thin pool)
+            out = json.dumps(d.get("storage_defs", [{"storage": "local-lvm", "type": "lvmthin", "vgname": "pve", "thinpool": "data", "content": "images,rootdir"},
+                                                    {"storage": "local", "type": "dir", "path": "/var/lib/vz", "content": "iso,vztmpl,backup"}]))
         elif a[:2] == ["get", "/storage/local"]:
             out = json.dumps({"storage": "local", "content": d.get("local_content", "iso,vztmpl,backup")})
         elif a[:1] == ["get"] and re.fullmatch(r"/nodes/[^/]+/storage", a[1]):
             sts = [{"storage": "local-lvm", "active": 1, "content": "images,rootdir", "total": 1000 * 1073741824, "used": 120 * 1073741824},
-                   {"storage": "local", "active": 1, "content": "iso,vztmpl,backup", "total": 100 * 1073741824}]
+                   {"storage": "local", "active": 1, "content": "iso,vztmpl,backup", "total": 100 * 1073741824, "avail": 60 * 1073741824}]
             if opt(a, "--content"): sts = [x for x in sts if opt(a, "--content") in x["content"]]
             out = json.dumps(sts)
         elif a[:1] == ["get"] and re.fullmatch(r"/nodes/[^/]+/storage/[^/]+/content", a[1]):
@@ -75,6 +78,11 @@ def main():
                     out = json.dumps({"exitcode": 0, "exited": 1, "out-data": "%d\r\n" % vv.get("part_gb", 19)})
                 else: out = json.dumps({"exitcode": 1, "exited": 1, "err-data": "lenh la"})
             else: vv.setdefault("execs", []).append(ex)
+        elif cmd == "guest" and len(a) >= 4 and a[1] == "cmd" and a[3] == "fstrim":     # 27/12a · qm guest cmd <vmid> fstrim
+            vv = vms.get(a[2])
+            if not vv or vv["status"] != "running": rc, out = 2, "VM not running"
+            elif d.get("fstrim_fail") or vv.get("ga", 0) < d.get("guest_after", 1): rc, out = 2, "QEMU guest agent is not running"
+            else: vv["trims"] = vv.get("trims", 0) + 1; out = json.dumps({"paths": [{"path": "C:\\", "trimmed": 1073741824}]})
         elif cmd == "guest":                                        # qm guest cmd <vmid> ping
             vv = vms.get(a[2]) if len(a) >= 4 and a[1] == "cmd" and a[3] == "ping" else None
             if not vv or vv["status"] != "running": rc, out = 2, "VM not running"
@@ -87,7 +95,8 @@ def main():
                 hw = dict(v.get("cfg") or {})
                 if not ("--current" in a and opt(a, "--current") == "1"): hw.update(v.get("pending") or {})      # mặc định qm config hiện cả phần đổi còn chờ
                 out = "\n".join(["name: " + v["name"]] + ["%s: %s" % (k, hw[k]) for k in ("cores", "memory") if hw.get(k) is not None]
-                                  + ["%s: local-lvm:vm-%s-disk-%d,size=%dG" % (k, vid, i, g) for i, (k, g) in enumerate(sorted(v["disks"].items()))]
+                                  + ["%s: local-lvm:%svm-%s-disk-%d,size=%dG" % (k, ("base-%s-disk-%d/" % (v["from"], i)) if v.get("full") == "0" else "", vid, i, g)
+                                     for i, (k, g) in enumerate(sorted(v["disks"].items()))]
                                   + ["%s: %s,media=cdrom" % (k, x) for k, x in sorted((v.get("cdrom") or {}).items())]
                                   + ["boot: order=" + ";".join(sorted(v["disks"]))] + (["template: 1"] if v.get("template") else []))
         elif cmd == "create":
@@ -131,7 +140,9 @@ def main():
         elif cmd == "reset":
             v["resets"] = v.get("resets", 0) + 1; v["ga"] = 0
         elif cmd == "destroy":
+            kids = [k for k, x in vms.items() if x.get("full") == "0" and x.get("from") == vid] if v.get("template") else []
             if v["status"] == "running": rc, out = 2, "VM %s is running - destroy failed" % vid      # như Proxmox thật (27/11c)
+            elif kids: rc, out = 2, "base volume 'base-%s-disk-0' is still in use by linked cloned" % vid   # 27/12a · như Proxmox thật
             else: vms.pop(vid)
         else:
             rc, out = 2, "qm giả: không hỗ trợ " + " ".join(a)

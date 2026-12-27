@@ -130,6 +130,24 @@ Máy mẫu tự làm: driver VirtIO (ổ đĩa, mạng, cổng QEMU agent — **
 Máy mẫu không bao giờ tự lên web (chưa có mã đăng ký). Mỗi VPS nhân ra nhận 1 vé đăng ký riêng → tự hiện trong "VPS ảo hoá của bạn" của đúng khách.
 Thử: ⚙ Cài đặt › **Tạo VPS cho 1 tài khoản** (không trừ tiền) → cho chính bạn → vào ▶ Điều khiển xem có lên màn hình không.
 
+**Windows Server 2019 / 2022 (27/12)** — ISO gốc lấy từ trang Microsoft (bản dùng thử Evaluation, chính chủ), ghép bằng lệnh bước **a** như các bản khác (tự chọn *Standard có giao diện*, virtio-win 0.1.271) → `CloudBlue-MayMau-win2019.iso` / `CloudBlue-MayMau-win2022.iso`. Đưa lên máy chủ, chọn 1 trong 2 cách:
+- **Download from URL** (không phải tải về máy tính): Proxmox › local › ISO Images › **Download from URL** → dán link file ISO → *Query URL* → (tuỳ chọn) *Hash algorithm* SHA-256 + mã kiểm → **Download**. Giữ đúng tên `CloudBlue-MayMau-<bản>.iso`.
+- **Upload**: file ISO có sẵn trên máy tính cùng mạng với máy chủ → local › ISO Images › **Upload**.
+
+Rồi **🧰 Dựng / sửa máy mẫu** như trên. Máy mẫu xong mới bật bản Windows đó ở 🪟 Bản Windows (bật trước thì khách mua sẽ báo « máy chủ thiếu máy mẫu »).
+
+### Ổ máy chủ (ổ thin) — cbhost 27/12a
+
+- **VPS mới nhân bản LIÊN KẾT** từ máy mẫu: chỉ tốn phần khách ghi thêm (trước đây nhân bản đầy đủ ~12 GB/VPS ngay từ đầu). Ổ không hỗ trợ thì tự nhân bản đầy đủ. Muốn luôn đầy đủ: `"full_clone": true` trong `/etc/cloudblue/cbhost.conf`. VPS cũ giữ nguyên.
+- Máy mẫu còn VPS liên kết thì **không xoá được** (Proxmox chặn): lúc 💾 Lưu bản mới, bản dự phòng cũ hơn còn VPS dùng sẽ được đổi tên `<tên>-cu<số>`; hết VPS dùng thì cbhost tự xoá (30 phút / lần). Bản dự phòng đúng tên `<tên>-cu` luôn giữ.
+- **TRIM**: Windows / Linux trong VPS xoá file thì ổ thin chưa nhận lại chỗ — cbhost nhờ QEMU agent chạy TRIM (Windows: *Optimize Drives / defrag /L*, Linux: *fstrim*) từng VPS một, mỗi máy 24 giờ / lần, lúc **02:00–05:00 giờ VN** (ổ thật ≥ 82 % thì chạy cả ban ngày). Lượt đầu sau khi cập nhật chạy luôn.
+- **Đọc thẻ máy chủ ở admin**:
+  - *Ổ đã hứa cho khách X / tối đa Y GB*: tổng dung lượng ổ đã bán theo gói; web cho hứa tối đa ổ thật × 3 (khách hiếm khi dùng hết).
+  - *💾 Ổ thật đã ghi U / T GB (P %) … còn R GB*: web **ngừng bán VPS mới khi ổ thật chạm 85 %** — R là phần còn bán được. Vàng khi còn < 40 GB, đỏ khi < 15 GB hoặc ≥ 85 % (khách thấy HẾT HÀNG); ≥ 92 % là nguy hiểm: ổ thin đầy 100 % thì VPS treo.
+  - Dòng cơ cấu: máy mẫu (và bản dự phòng/cũ `-cu`), VPS (số máy, số máy nhân bản liên kết), máy mẫu đang dựng, **ổ mồ côi** (ổ không thuộc máy ảo nào — xoá ở Proxmox › local-lvm › VM Disks nếu chắc chắn không dùng), siêu dữ liệu ổ thin, chỗ trống ổ ISO.
+  - *🧹 Dọn ổ (TRIM) gần nhất*: số máy đã TRIM và số GB ổ thật nhận lại.
+- Ổ sắp đầy: xoá VPS đã hết hạn (Quản trị › VPS), xoá bản dự phòng `<tên>-cu` không cần, hoặc lắp thêm ổ SSD rồi thêm vào Proxmox làm ổ LVM-Thin.
+
 ## 6. Nhập giá + bật bán
 
 - **💲 Gói & giá**: 8 cấu hình có sẵn (1-1 … 8-16, 20 GB) **chưa có giá** → bấm ✏️ Sửa từng gói nhập giá theo số ngày (mức 30 ngày = giá / tháng). Gói chưa có giá thì khách không thấy. Thêm / tắt gói tuỳ ý.
