@@ -3,6 +3,7 @@
 #   - bộ thử Go trong không gian mạng riêng (CÓ IPv6: mỗi ô 1 IPv6, đổi IP, đổi dải)
 #   - thử THẬT: cầu vmbr0 + macvlan + pppd ↔ pppoe-server (nhiều phiên, mỗi phiên 1 IPv4), IPv6 qua NDP thật trên veth
 #   - cbproxy: dựng đúng md5 ghim trong windows/phonectl.py + bộ thử iptables thật (đọc SNI / Host)
+#   - cbhost 28/12b: VPS cùng máy chủ nối proxy qua IP công khai — luật nftables thật trong netns (có / không br_netfilter)
 name: Check cbpool (proxy nhiều IP)
 on:
   push:
@@ -57,6 +58,11 @@ jobs:
           ls /usr/lib/pppd/*/ | head
       - name: Thử thật cbpool — vmbr0 + PPPoE nhiều phiên + IPv6 qua NDP
         run: sudo python3 .github/cbpool-check/test_pool_net.py ./cbpool-ci | tee -a $GITHUB_STEP_SUMMARY; exit ${PIPESTATUS[0]}
+      - name: Thử thật cbhost 28/12b — VPS cùng máy chủ dùng proxy (bắt trên cầu, không vòng modem)
+        if: always()
+        run: |
+          command -v nft >/dev/null || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nftables
+          sudo python3 .github/cbpool-check/test_vps_hairpin.py | tee -a $GITHUB_STEP_SUMMARY; exit ${PIPESTATUS[0]}
       - name: cbhost (kho proxy) + cbproxy (iptables thật) + phonectl
         if: always()
         run: |
