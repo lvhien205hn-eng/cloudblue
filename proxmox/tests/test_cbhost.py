@@ -1133,7 +1133,7 @@ clock[0] += 1000; care.dk2_t = 0; care.step()
 pve_set(lambda d: d["vms"].update({"100031": dict(d["vms"]["100031"], status="stopped")}))
 w19.vps = []; h19.care = care; h19.poll_once()
 m19 = last_poll(w19)["p_metrics"]
-ck("gói số đo gửi web có dk2 + trim (thẻ máy chủ ở admin đọc)", m19.get("dk2") == mix and m19.get("trim") == h19.st["_trim_last"] and m19.get("ver") == "27/12a", (m19.get("dk2"), m19.get("trim")))
+ck("gói số đo gửi web có dk2 + trim (thẻ máy chủ ở admin đọc)", m19.get("dk2") == mix and m19.get("trim") == h19.st["_trim_last"] and m19.get("ver") == cb.CBHOST_VER, (m19.get("dk2"), m19.get("trim"), m19.get("ver")))
 open(fake_lvs, "w").write("#!/bin/sh\necho 'lvs: lỗi' 1>&2\nexit 5\n")
 ck("lvs lỗi → không báo dk2 (không làm hỏng gói số đo)", h19.pve.disk_mix(h19.pve.vms(), 100000) is None)
 ZF = os.path.join(tmp, "zfs.txt")
@@ -1145,6 +1145,161 @@ ck("dk2 (zfspool): dùng 'used' của zfs (bản sao đã là phần riêng — 
 pve_set(lambda d: d.update(storage_defs=[{"storage": "local-lvm", "type": "dir", "path": "/var/lib/vz", "content": "images,rootdir"}]))
 ck("ổ loại khác (thư mục) → không báo dk2", h19.pve.disk_mix(h19.pve.vms(), 100000) is None)
 pve_set(lambda d: d.pop("storage_defs", None))
+
+print("20. 27/12b · UPnP: máy chủ tự mở cổng proxy trên modem")
+import http.server, xml.etree.ElementTree as _ET
+_gw20 = cb.default_gw; _loc20 = cb.UPNP_LOC
+cb.default_gw = lambda: "192.168.77.1"
+modem = {"ext": "203.0.113.50", "map": {}, "perm_only": False, "conflict": False, "cmds": []}
+
+
+class _FakeModem(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+
+    def _send(self, code, body):
+        b = body.encode("utf-8")
+        self.send_response(code); self.send_header("Content-Type", 'text/xml; charset="utf-8"'); self.send_header("Content-Length", str(len(b)))
+        self.end_headers(); self.wfile.write(b)
+
+    def _err(self, code, desc):
+        self._send(500, '<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault>'
+                        '<faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns="urn:schemas-upnp-org:control-1-0">'
+                        '<errorCode>%d</errorCode><errorDescription>%s</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>' % (code, desc))
+
+    def _ok(self, st, act, inner=""):
+        self._send(200, '<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">'
+                        '<s:Body><u:%sResponse xmlns:u="%s">%s</u:%sResponse></s:Body></s:Envelope>' % (act, st, inner, act))
+
+    def do_GET(self):
+        if self.path == "/desc.xml":
+            self._send(200, '<?xml version="1.0"?><root xmlns="urn:schemas-upnp-org:device-1-0"><device><modelName>TestIGD-2712\t\n</modelName>'
+                            '<deviceList><device><serviceList><service>'
+                            '<serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType>'
+                            '<controlURL>/ctl</controlURL></service></serviceList></device></deviceList></device></root>')
+        else:
+            self._send(404, "<err/>")
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(n).decode("utf-8", "replace")
+        sa = (self.headers.get("SOAPAction") or "").strip('"')
+        st, act = sa.split("#", 1) if "#" in sa else ("urn:schemas-upnp-org:service:WANIPConnection:1", sa)
+        args = {}
+        try:
+            root = _ET.fromstring(raw); xml_ok = True
+            for el in root.iter():
+                if len(el) == 0: args[el.tag.rsplit("}", 1)[-1]] = (el.text or "").strip()
+        except Exception:
+            xml_ok = False
+        modem["cmds"].append({"act": act, "st": st, "args": args, "raw": raw, "xml_ok": xml_ok})
+        if act == "GetExternalIPAddress":
+            return self._ok(st, act, "<NewExternalIPAddress>%s</NewExternalIPAddress>" % modem["ext"])
+        if act == "GetSpecificPortMappingEntry":
+            ep = args.get("NewExternalPort", "")
+            m = modem["map"].get(ep)
+            if not m: return self._err(714, "NoSuchEntryInArray")
+            return self._ok(st, act, "<NewInternalPort>%s</NewInternalPort><NewInternalClient>%s</NewInternalClient>"
+                                     "<NewEnabled>1</NewEnabled><NewPortMappingDescription>%s</NewPortMappingDescription>"
+                                     "<NewLeaseDuration>%s</NewLeaseDuration>" % (m["port"], m["client"], m.get("desc", ""), m.get("lease", "0")))
+        if act == "AddPortMapping":
+            if modem["perm_only"] and args.get("NewLeaseDuration") != "0":
+                return self._err(725, "OnlyPermanentLeasesSupported")
+            if modem["conflict"]:
+                return self._err(718, "ConflictInMappingEntry")
+            ep = args.get("NewExternalPort", "")
+            modem["map"][ep] = {"client": args.get("NewInternalClient", ""), "port": args.get("NewInternalPort", ""),
+                                "desc": args.get("NewPortMappingDescription", ""), "lease": args.get("NewLeaseDuration", "")}
+            return self._ok(st, act)
+        if act == "DeletePortMapping":
+            modem["map"].pop(args.get("NewExternalPort", ""), None)
+            return self._ok(st, act)
+        return self._ok(st, act, "<Echo>ok</Echo>")
+
+
+srv20 = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _FakeModem)
+port20 = srv20.server_address[1]
+threading.Thread(target=srv20.serve_forever, daemon=True).start()
+try:
+    open(os.environ["CBHOST_CONF"], "w").write(json.dumps({"storage": "local-lvm", "vps_iso": False}))
+    ck("cấu hình: mặc định bật upnp; \"upnp\": false → tắt",
+       cb.conf()["upnp"] is True and (open(os.environ["CBHOST_CONF"], "w").write(json.dumps({"upnp": False})) and cb.conf()["upnp"] is False))
+    open(os.environ["CBHOST_CONF"], "w").write(json.dumps({"storage": "local-lvm", "vps_iso": False}))
+    cb.UPNP_LOC = "http://127.0.0.1:%d/desc.xml" % port20
+    w20 = FakeWeb(); w20.status = "ready"; h20 = cb.Host(web=w20); h20.hello_ok = True; h20.status = "ready"
+    h20.c["pool"] = True; h20.c["upnp"] = True
+    h20.px_last = {"ok": True, "host": "192.168.77.10", "port": 8899, "pub4": "203.0.113.50"}
+    clk20 = [1798350000.0]
+    u20 = cb.Upnp(h20, now=lambda: clk20[0])
+    # (a) mở cổng thành công
+    u20.step()
+    adds = [c for c in modem["cmds"] if c["act"] == "AddPortMapping"]
+    ck("(a) mở cổng thành công: state ok, đúng cổng / IP trong / mô tả / hạn 3600 / tên modem sạch / gói ≤ 400 byte",
+       u20.state.get("ok") is True and u20.state.get("port") == 8899 and u20.state.get("to") == "192.168.77.10:8899"
+       and u20.state.get("ext") == "203.0.113.50" and u20.state.get("dev") == "TestIGD-2712"
+       and u20.state.get("cgn") is False and u20.state.get("nat2") is False and u20.state.get("lease") == 3600
+       and len(adds) == 1 and adds[-1]["xml_ok"] and adds[-1]["args"].get("NewPortMappingDescription") == cb.UPNP_DESC
+       and modem["map"].get("8899", {}).get("client") == "192.168.77.10" and len(json.dumps(u20.state)) <= 400, (u20.state, adds))
+    # (b) chưa tới 20 phút không gửi lại; quá 20 phút làm mới
+    clk20[0] += 600; u20.step()
+    n_mid = len([c for c in modem["cmds"] if c["act"] == "AddPortMapping"])
+    clk20[0] += 700; u20.step()
+    n_after = len([c for c in modem["cmds"] if c["act"] == "AddPortMapping"])
+    ck("(b) chưa tới 20 phút không gửi AddPortMapping lại; quá 20 phút tự làm mới", n_mid == 1 and n_after == 2, (n_mid, n_after))
+    # (c) modem chỉ nhận hạn 0 (725 OnlyPermanentLeasesSupported) → tự gửi lại với 0
+    modem["perm_only"] = True; clk20[0] += 1300; u20.step()
+    adds_c = [c for c in modem["cmds"] if c["act"] == "AddPortMapping"]
+    ck("(c) modem lỗi 725 (chỉ nhận hạn 0) → tự gửi lại hạn 0, ok",
+       u20.state.get("ok") is True and u20.state.get("lease") == 0 and adds_c[-2]["args"].get("NewLeaseDuration") == "3600"
+       and adds_c[-1]["args"].get("NewLeaseDuration") == "0", (u20.state, [x["args"].get("NewLeaseDuration") for x in adds_c[-2:]]))
+    modem["perm_only"] = False
+    # (d) cổng đang của máy khác → KHÔNG ghi đè, ok False, lỗi có chữ « máy khác »
+    modem["map"]["8899"] = {"client": "192.168.77.22", "port": "8899", "desc": "khac", "lease": "0"}
+    n_add_d = len([c for c in modem["cmds"] if c["act"] == "AddPortMapping"])
+    clk20[0] += 1300; u20.step()
+    ck("(d) cổng đang chuyển về máy khác → KHÔNG ghi đè, ok False, lỗi nêu rõ « máy khác »",
+       u20.state.get("ok") is False and "máy khác" in (u20.state.get("err") or "") and "192.168.77.22" in (u20.state.get("err") or "")
+       and len([c for c in modem["cmds"] if c["act"] == "AddPortMapping"]) == n_add_d and modem["map"]["8899"]["client"] == "192.168.77.22"
+       and len(json.dumps(u20.state)) <= 400 and all(len(v) <= 160 for v in u20.state.values() if isinstance(v, str)), u20.state)
+    # (e) CGNAT (100.64.x) → cgn True; IP công khai khác pub4 → nat2 True
+    modem["map"].clear(); modem["ext"] = "100.64.12.34"; clk20[0] += 700; u20.step()
+    st_cgn = dict(u20.state)
+    modem["ext"] = "198.51.100.9"; clk20[0] += 1300; u20.step()
+    st_nat2 = dict(u20.state)
+    ck("(e) IP ngoài 100.64.x → cgn True · IP công khai khác pub4 → nat2 True",
+       st_cgn.get("ok") is True and st_cgn.get("cgn") is True and st_cgn.get("nat2") is False
+       and st_nat2.get("ok") is True and st_nat2.get("cgn") is False and st_nat2.get("nat2") is True, (st_cgn, st_nat2))
+    # (f) upnp: false → gửi DeletePortMapping, state rỗng
+    modem["ext"] = "203.0.113.50"; h20.c["upnp"] = False; u20.step()
+    dels = [c for c in modem["cmds"] if c["act"] == "DeletePortMapping"]
+    ck("(f) upnp: false → gửi DeletePortMapping, gỡ ánh xạ, state rỗng",
+       len(dels) >= 1 and dels[-1]["args"].get("NewExternalPort") == "8899" and "8899" not in modem["map"] and u20.state == {} and u20.mapped is None, (dels, u20.state))
+    # (g) không có modem (LOC trỏ cổng đóng) → ok False, có err, next_t = now + 600
+    s_closed = socket.socket(); s_closed.bind(("127.0.0.1", 0)); closed_port = s_closed.getsockname()[1]; s_closed.close()
+    h20.c["upnp"] = True; u20.svc = None; cb.UPNP_LOC = "http://127.0.0.1:%d/desc.xml" % closed_port
+    t_g = clk20[0] + 10; clk20[0] = t_g; u20.step()
+    ck("(g) không thấy modem → ok False, có err, next_t = now + 600",
+       u20.state.get("ok") is False and bool(u20.state.get("err")) and u20.next_t == t_g + 600, (u20.state, u20.next_t, t_g))
+    # (h) poll_once gửi web có metrics.px.upnp (và vòng cắt > 12 KB không bỏ px.upnp)
+    cb.UPNP_LOC = "http://127.0.0.1:%d/desc.xml" % port20
+    u20.svc = None; u20.next_t = 0; clk20[0] += 700; u20.step()
+    h20.upnp = u20
+    h20.pool.step = lambda act=True: {"ok": True, "host": "192.168.77.10", "port": 8899, "pub4": "203.0.113.50",
+                                      "s": [["p%03d" % i, "Pw" + "x" * 38, "1:2:3:4", "203.0.113.50", 0, "R" + "y" * 39] for i in range(180)]}
+    h20.poll_once()
+    m20 = last_poll(w20)["p_metrics"]
+    ck("(h) poll_once gửi web có metrics.px.upnp và không bị cắt khi gói > 12 KB",
+       isinstance((m20.get("px") or {}).get("upnp"), dict) and m20["px"]["upnp"].get("ok") is True and m20["px"]["upnp"].get("port") == 8899
+       and len(json.dumps(m20)) <= 12000 and m20["px"].get("cut") == 1, (m20.get("px", {}).get("upnp"), len(json.dumps(m20))))
+    # (i) upnp_soap với tên / giá trị chứa <&> vẫn ra XML hợp lệ
+    ok_i, _ = cb.upnp_soap("http://127.0.0.1:%d/ctl" % port20, "urn:schemas-upnp-org:service:WANIPConnection:1",
+                           "TestEsc", [("NewPortMappingDescription", 'A <B> & "C"'), ("ten<&>la", "x<1>&2>0")])
+    last_i = modem["cmds"][-1]
+    ck("(i) upnp_soap với tên / giá trị chứa <&> vẫn tạo XML hợp lệ và giữ đúng nội dung",
+       ok_i is True and last_i["xml_ok"] is True and last_i["args"].get("NewPortMappingDescription") == 'A <B> & "C"'
+       and "x<1>&2>0" in last_i["args"].values(), last_i)
+finally:
+    srv20.shutdown(); srv20.server_close()
+    cb.UPNP_LOC = _loc20; cb.default_gw = _gw20
 
 print("\n%d/%d đạt" % (OK[0], OK[1]))
 sys.exit(0 if OK[0] == OK[1] else 1)
