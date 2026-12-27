@@ -237,7 +237,7 @@ func (p *Pool) socks5(c net.Conn, br *bufio.Reader, pub bool) {
 	}
 	c.Write(rep)
 	c.SetDeadline(time.Time{})
-	if s.cu != nil && p.blkOn() {
+	if s.cu != nil && peekPorts[port] && p.blkOn() {
 		if h := peekHost(c, br, 3*time.Second); h != "" {
 			orig := normHost(host)
 			if h != orig || net.ParseIP(orig) != nil {
@@ -357,7 +357,7 @@ func (p *Pool) httpProxy(c net.Conn, br *bufio.Reader, pub bool) {
 		defer up.Close()
 		io.WriteString(c, "HTTP/1.1 200 Connection established\r\n\r\n")
 		c.SetDeadline(time.Time{})
-		if s.cu != nil && p.blkOn() {
+		if s.cu != nil && peekPorts[port] && p.blkOn() {
 			if h := peekHost(c, br, 3*time.Second); h != "" {
 				orig := normHost(host)
 				if h != orig || net.ParseIP(orig) != nil {

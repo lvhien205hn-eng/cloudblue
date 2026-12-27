@@ -53,7 +53,11 @@ type abuseRec struct {
 	D    string `json:"d"`
 	Why  string `json:"why"`
 	Lock bool   `json:"lock"`
+	sent bool   // đã báo khoá cho cbhost (khỏi báo lại mỗi phút)
 }
+
+// peekPorts: chỉ đọc trước SNI / Host ở cổng web — giao thức máy chủ nói trước (FTP, IMAP…) khỏi chờ 3 giây.
+var peekPorts = map[int]bool{80: true, 443: true, 8080: true, 8443: true}
 
 var (
 	nowFn      = time.Now

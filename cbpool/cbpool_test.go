@@ -1112,6 +1112,8 @@ func TestCustBlockAndLock(t *testing.T) {
 
 	tgt := whoServer(t, "127.0.0.1:8087")
 	defer tgt.Close()
+	peekPorts[8087] = true // cổng thử đóng vai cổng web (chỉ cổng web mới đọc trước SNI)
+	defer delete(peekPorts, 8087)
 	hold := holdServer(t, "127.0.0.1:8088")
 	defer hold.Close()
 
@@ -1227,9 +1229,8 @@ func TestCustBlockAndLock(t *testing.T) {
 		Abuse map[string]abuseRec `json:"abuse"`
 	}
 	json.Unmarshal(cr2, &cs2)
-	ab2 := cs2.Abuse["pxblk00001"]
-	if !ab2.Lock || ab2.N != 0 || ab2.D != ab1.D {
-		t.Fatalf("ctl cust lần 2 phải đặt n=0, giữ lock và d: %+v", ab2)
+	if ab2, ok := cs2.Abuse["pxblk00001"]; ok {
+		t.Fatalf("ctl cust lần 2: không có lần mới + khoá đã báo → không báo lại: %+v", ab2)
 	}
 
 	// loadUsers bỏ khách → xoá khỏi locked & abuse; ghi lại khách → dùng được ngay
@@ -1365,7 +1366,10 @@ func TestCustRotateAuto(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if ip2 == ip1 || !strings.HasPrefix(ip2, "2001:db8:1:") {
+	p.mu.RLock()
+	pf := p.prefix
+	p.mu.RUnlock()
+	if ip2 == ip1 || pf == nil || !pf.Contains(net.ParseIP(ip2)) {
 		t.Fatalf("auto RI=5 không tự đổi IP: cũ %s, mới %s", ip1, ip2)
 	}
 	t.Logf("✓ auto RI=5: custLoop tự đổi IP %s → %s", ip1, ip2)
@@ -1383,7 +1387,7 @@ func TestCustRotateConn(t *testing.T) {
 	defer func() { nowFn = oldNow }()
 
 	p, px, ctl := setupPool(t, map[string]interface{}{"users_file": uf})
-	// Máy đích ngoài dải 2001:db8:1::/64 để không dính isSelf
+	// Máy đích ngoài dải của pool (2001:db8:1 hoặc :2 tuỳ thứ tự bài thử) để không dính isSelf
 	lo, err := net.InterfaceByName("lo")
 	if err != nil {
 		t.Fatal(err)
@@ -1411,7 +1415,10 @@ func TestCustRotateConn(t *testing.T) {
 	}
 	who2 := readAll(c2)
 
-	if who1 == who2 || !strings.HasPrefix(who1, "2001:db8:1:") || !strings.HasPrefix(who2, "2001:db8:1:") {
+	p.mu.RLock()
+	pf := p.prefix
+	p.mu.RUnlock()
+	if who1 == who2 || pf == nil || !pf.Contains(net.ParseIP(strings.TrimSpace(who1))) || !pf.Contains(net.ParseIP(strings.TrimSpace(who2))) {
 		t.Fatalf("chế độ conn phải ra 2 IPv6 khác nhau cùng dải: %q vs %q", who1, who2)
 	}
 

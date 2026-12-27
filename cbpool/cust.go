@@ -633,7 +633,10 @@ func (p *Pool) custStat() map[string]interface{} {
 		}
 	}
 	for u, ab := range p.abuse {
-		abuse[u] = *ab
+		if ab.N > 0 || (ab.Lock && !ab.sent) { // chỉ báo lần mới / khoá mới
+			abuse[u] = abuseRec{N: ab.N, D: ab.D, Why: ab.Why, Lock: ab.Lock}
+			ab.sent = ab.sent || ab.Lock
+		}
 		ab.N = 0
 	}
 	tmp6Cnt := len(p.tmp6)

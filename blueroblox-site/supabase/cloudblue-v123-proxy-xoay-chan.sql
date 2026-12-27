@@ -88,6 +88,7 @@ begin
         ab_dom := left(regexp_replace(lower(coalesce(ab_v->>'d', '')), '[^a-z0-9.-]', '', 'g'), 120);
         ab_why := case coalesce(ab_v->>'why', '') when 'gambling' then 'cờ bạc' when 'scam' then 'lừa đảo' else 'bị cấm' end;
         ab_lock := (jsonb_typeof(ab_v->'lock') = 'boolean' and (ab_v->>'lock')::boolean);
+        continue when ab_hits = 0 and not ab_lock;                                   -- không có lần mới → không đổi mốc abuse_at
         update px_proxies
            set abuse_hits = abuse_hits + ab_hits,
                abuse_last = case when ab_dom <> '' then ab_dom else abuse_last end,
