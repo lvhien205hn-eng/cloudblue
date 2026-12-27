@@ -397,7 +397,7 @@ def test_t7_calib_validate_and_endpoints():
 
 # ---------------------------------------------------------------- T8
 def test_t8_markers_versions_and_ui():
-    assert reallan.REALLAN_VER == "17/12r14", f"REALLAN_VER sai: {reallan.REALLAN_VER!r}"
+    assert reallan.REALLAN_VER in ("17/12r14", "27/12r1"), f"REALLAN_VER sai: {reallan.REALLAN_VER!r}"
     assert _gen_of(REALLAN_SRC) >= 2026121714, f"reallan.py cb-gen sai: {_gen_of(REALLAN_SRC)}"
     assert _gen_of(REALTOOLS_SRC) >= 2026121714, f"realtools.py cb-gen sai: {_gen_of(REALTOOLS_SRC)}"
     assert _gen_of(DAEMON_SRC) >= 2026121714, f"real_daemon.py cb-gen sai: {_gen_of(DAEMON_SRC)}"
@@ -405,11 +405,14 @@ def test_t8_markers_versions_and_ui():
     assert _gen_of(SUA_SRC) >= 2026121714, f"sua-may-that.py cb-gen sai: {_gen_of(SUA_SRC)}"
 
     sua = _load_mod("sua_may_that_r14", SUA_P)
-    assert sua.VER in ("17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1", "21/12r2", "21/12r3", "21/12r4", "21/12r5", "21/12r6", "21/12r7", "21/12r8", "21/12r9", "21/12r10", "22/12r1", "22/12r2", "22/12r3", "22/12r4", "22/12r5", "22/12r6", "22/12r7", "22/12r8", "22/12r9", "23/12r1", "23/12r2", "26/12r1"), f"sua-may-that.py VER sai: {sua.VER!r}"
+    assert sua.VER in ("17/12r14", "17/12r15", "17/12r16", "19/12r1", "19/12r2", "19/12r3", "19/12r4", "19/12r5", "19/12r7", "19/12r8", "19/12r9", "20/12r1", "20/12r2", "20/12r3", "20/12r4", "20/12r5", "20/12r6", "20/12r7", "21/12r1", "21/12r2", "21/12r3", "21/12r4", "21/12r5", "21/12r6", "21/12r7", "21/12r8", "21/12r9", "21/12r10", "22/12r1", "22/12r2", "22/12r3", "22/12r4", "22/12r5", "22/12r6", "22/12r7", "22/12r8", "22/12r9", "23/12r1", "23/12r2", "26/12r1", "27/12r1"), f"sua-may-that.py VER sai: {sua.VER!r}"
     assert "def real_box_calib(" in sua.MUST.get("cpapi.py", ())
     assert "def real_box_locate(" in sua.MUST.get("cpapi.py", ())
     assert "def real_locate_run(" in sua.MUST.get("realtools.py", ())
-    assert """("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r14"', "cloudphoned")""" in SUA_SRC
+    assert (
+        """("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r14"', "cloudphoned")""" in SUA_SRC
+        or """("windows/reallan.py", "reallan.py", 'REALLAN_VER = "27/12r1"', "cloudphoned")""" in SUA_SRC
+    )
 
     miss = []
     for gp, local, mark, _svc in sua.FILES:

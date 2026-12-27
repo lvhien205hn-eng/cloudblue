@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122601 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122701 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3751,7 +3751,242 @@ def _box_arm_cap(seen):
     return 24 if usb_n >= 3 else 4
 
 
-def _box_auto_state(seen, devs, box_by_sr, tt, rented_srs, lan_known, now_t):
+def _box_auto_boxes(seen, box_by_sr, tt, rented_srs, lan_known, now_t, boxes_cfg=None, label_by_sr=None):
+    """27/12r1 · #86 · Hàm thuần tổng hợp trạng thái từng box (USB/LAN/mở LAN/khe sống). Không bao giờ ném lỗi."""
+    try:
+        seen_map = seen if isinstance(seen, dict) else {}
+        by_sr = box_by_sr if isinstance(box_by_sr, dict) else {}
+        tt_map = tt if isinstance(tt, dict) else {}
+        labels = label_by_sr if isinstance(label_by_sr, dict) else {}
+        try:
+            rented = set(rented_srs or ())
+        except Exception:
+            rented = set()
+        try:
+            lan_ok = set(lan_known or ())
+        except Exception:
+            lan_ok = set()
+        try:
+            now_f = float(now_t or 0)
+        except (TypeError, ValueError):
+            now_f = 0.0
+
+        order = []
+        meta = {}
+        if isinstance(boxes_cfg, (list, tuple)):
+            for i, raw in enumerate(boxes_cfg):
+                try:
+                    if not isinstance(raw, dict):
+                        continue
+                    bid = str(raw.get("id") or "").strip() or f"box{i + 1}"
+                    if bid in meta:
+                        continue
+                    bname = str(raw.get("name") or "").strip() or bid
+                    raw_sn = raw.get("slots")
+                    if raw_sn is None or raw_sn == "" or isinstance(raw_sn, bool):
+                        sn = 20
+                    else:
+                        try:
+                            sn = max(1, min(100, int(raw_sn)))
+                        except (TypeError, ValueError):
+                            sn = 20
+                    order.append(bid)
+                    meta[bid] = {"name": bname, "slots_n": sn, "from_cfg": True}
+                except Exception:
+                    continue
+
+        by_box = {}
+        for sr, info in by_sr.items():
+            try:
+                sr_s = str(sr).strip() if sr is not None else ""
+                if not sr_s or not isinstance(info, dict):
+                    continue
+                bid = str(info.get("box") or "").strip()
+                if not bid:
+                    continue
+                slot_i = 0
+                raw_sl = info.get("slot")
+                if raw_sl is not None and not isinstance(raw_sl, bool):
+                    try:
+                        slot_i = int(raw_sl)
+                    except (TypeError, ValueError):
+                        slot_i = 0
+                if bid not in meta:
+                    order.append(bid)
+                    meta[bid] = {"name": bid, "slots_n": max(20, slot_i), "from_cfg": False}
+                elif not meta[bid]["from_cfg"] and slot_i > meta[bid]["slots_n"]:
+                    meta[bid]["slots_n"] = slot_i
+                by_box.setdefault(bid, []).append((sr_s, info, slot_i))
+            except Exception:
+                continue
+
+        out = []
+        for bid in order:
+            try:
+                m = meta[bid]
+                usb_n = 0
+                lan_n = 0
+                off_n = 0
+                want_n = 0
+                armed_n = 0
+                need = []
+                slots = {}
+                for sr_s, info, slot_i in by_box.get(bid, ()):
+                    try:
+                        sv = seen_map.get(sr_s)
+                        is_dev = isinstance(sv, dict) and sv.get("state") == "device"
+                        if is_dev:
+                            raw_via = str(sv.get("via") or "")
+                            if raw_via == "usb":
+                                via = "usb"
+                            elif "lan" in raw_via:
+                                via = "lan"
+                            else:
+                                via = ""
+                        else:
+                            via = ""
+                        if not is_dev:
+                            off_n += 1
+                        elif via == "usb":
+                            usb_n += 1
+                            if not (sr_s in rented and sr_s not in lan_ok):
+                                want_n += 1
+                                rec = tt_map.get(sr_s)
+                                try:
+                                    rec_t = float(rec.get("t") or 0) if isinstance(rec, dict) else 0.0
+                                except (TypeError, ValueError):
+                                    rec_t = 0.0
+                                done = bool(isinstance(rec, dict) and rec.get("ok") and (now_f - rec_t) < 1800)
+                                if done:
+                                    armed_n += 1
+                                else:
+                                    need.append(str(labels.get(sr_s) or "").strip() or sr_s[-6:])
+                        elif via == "lan":
+                            lan_n += 1
+                        if slot_i >= 1:
+                            slots[str(slot_i)] = {
+                                "sr": sr_s,
+                                "label": str(labels.get(sr_s) or ""),
+                                "st": str(info.get("slot_state") or "missing"),
+                                "via": via,
+                            }
+                    except Exception:
+                        continue
+                if usb_n > 0 and lan_n == 0:
+                    bmode = "usb"
+                elif lan_n > 0 and usb_n == 0:
+                    bmode = "lan"
+                elif usb_n > 0 and lan_n > 0:
+                    bmode = "mixed"
+                else:
+                    bmode = "none"
+                out.append({
+                    "id": bid,
+                    "name": m["name"],
+                    "slots_n": m["slots_n"],
+                    "usb_n": usb_n,
+                    "lan_n": lan_n,
+                    "off_n": off_n,
+                    "want_n": want_n,
+                    "armed_n": armed_n,
+                    "need": need,
+                    "mode": bmode,
+                    "ready_to_switch": bool(bmode == "usb" and usb_n >= 3 and want_n > 0 and not need),
+                    "slots": slots,
+                })
+            except Exception:
+                continue
+
+        # 27/12r1 · #86: nhóm « Box mới » cho bo cắm vào chưa thuộc box nào
+        un = sorted(
+            sr for sr, v in seen_map.items()
+            if sr and isinstance(v, dict)
+            and v.get("state") in ("device", "unauthorized")
+            and sr not in by_sr
+            and not re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}", str(sr))
+        )
+        if un:
+            usb_n = 0
+            lan_n = 0
+            want_n = 0
+            armed_n = 0
+            need = []
+            slots = {}
+            for idx, sr_s in enumerate(un, 1):
+                try:
+                    sv = seen_map.get(sr_s)
+                    raw_st = str(sv.get("state") or "") if isinstance(sv, dict) else ""
+                    is_dev = raw_st == "device"
+                    if is_dev:
+                        raw_via = str(sv.get("via") or "")
+                        if raw_via == "usb":
+                            via = "usb"
+                        elif "lan" in raw_via:
+                            via = "lan"
+                        else:
+                            via = ""
+                    else:
+                        via = ""
+                    if is_dev and via == "usb":
+                        usb_n += 1
+                        if not (sr_s in rented and sr_s not in lan_ok):
+                            want_n += 1
+                            rec = tt_map.get(sr_s)
+                            try:
+                                rec_t = float(rec.get("t") or 0) if isinstance(rec, dict) else 0.0
+                            except (TypeError, ValueError):
+                                rec_t = 0.0
+                            done = bool(isinstance(rec, dict) and rec.get("ok") and (now_f - rec_t) < 1800)
+                            if done:
+                                armed_n += 1
+                            else:
+                                need.append(str(labels.get(sr_s) or "").strip() or sr_s[-6:])
+                    elif is_dev and via == "lan":
+                        lan_n += 1
+                    if raw_st == "unauthorized":
+                        slot_st = "unauthorized"
+                    elif via == "lan":
+                        slot_st = "ok"
+                    else:
+                        slot_st = "usb_only"
+                    slots[str(idx)] = {
+                        "sr": sr_s,
+                        "label": str(labels.get(sr_s) or ""),
+                        "st": slot_st,
+                        "via": via,
+                    }
+                except Exception:
+                    continue
+            if usb_n > 0 and lan_n == 0:
+                bmode = "usb"
+            elif lan_n > 0 and usb_n == 0:
+                bmode = "lan"
+            elif usb_n > 0 and lan_n > 0:
+                bmode = "mixed"
+            else:
+                bmode = "none"
+            out.append({
+                "id": "_new",
+                "name": "Box mới",
+                "auto": True,
+                "slots_n": max(20, len(un)),
+                "members_hint": un,
+                "usb_n": usb_n,
+                "lan_n": lan_n,
+                "off_n": 0,
+                "want_n": want_n,
+                "armed_n": armed_n,
+                "need": need,
+                "mode": bmode,
+                "ready_to_switch": bool(bmode == "usb" and usb_n >= 3 and want_n > 0 and not need),
+                "slots": slots,
+            })
+        return out
+    except Exception:
+        return []
+
+
+def _box_auto_state(seen, devs, box_by_sr, tt, rented_srs, lan_known, now_t, boxes_cfg=None):
     """17/12r9 · Hàm thuần tổng hợp trạng thái tự sửa box (USB/LAN/mở LAN/khe thiếu)."""
     dev_list = list(devs.values()) if isinstance(devs, dict) else list(devs or ())
     label_by_sr = {}
@@ -3821,6 +4056,8 @@ def _box_auto_state(seen, devs, box_by_sr, tt, rented_srs, lan_known, now_t):
         "t": now_t,
         "fast": True,
         "ver": "17/12r11",
+        "bver": "27/12r1",
+        "boxes": _box_auto_boxes(seen, box_by_sr, tt, rented_srs, lan_known, now_t, boxes_cfg, label_by_sr) if "_box_auto_boxes" in globals() else [],
     }
 
 
@@ -4138,6 +4375,11 @@ def _box_auto_report(seen, devs):
                     }
                 except Exception:
                     _ba_lan_known = set()
+            _cfg_here = []
+            try:
+                _cfg_here = [b for b in real_boxes_cfg() if isinstance(b, dict) and (not b.get("node") or str(b.get("node")) == str(NODE_ID))]
+            except Exception:
+                _cfg_here = []
             _box_by_sr = _real.get("box_by_sr") or {}
             _ba_st = _box_auto_state(
                 seen,
@@ -4147,6 +4389,7 @@ def _box_auto_report(seen, devs):
                 _ba_rented,
                 _ba_lan_known,
                 _ba_now,
+                boxes_cfg=_cfg_here,
             )
             _ba_path = os.path.join(HOME, "logs", "real-box-auto.json")
             os.makedirs(os.path.dirname(_ba_path), exist_ok=True)
@@ -4173,6 +4416,28 @@ def _box_auto_report(seen, devs):
                     f"giờ bấm ĐÚP thật nhanh nút nguồn trên box (2 lần liền) để box về LAN. "
                     f"KHÔNG bấm 1 lần, KHÔNG giữ lâu."
                 )
+            _bprev_old = _prev.get("bprev") if isinstance(_prev.get("bprev"), dict) else {}
+            _bprev_new = {}
+            for _bx in (_ba_st.get("boxes") or ()):
+                if not isinstance(_bx, dict) or not _bx.get("id"):
+                    continue
+                _bid = str(_bx["id"])
+                _bm = _bx.get("mode") or "none"
+                _br = bool(_bx.get("ready_to_switch"))
+                _bprev_new[_bid] = {"mode": _bm, "ready": _br}
+                if _ba_st["mode"] != "usb":
+                    _bp = _bprev_old.get(_bid) if isinstance(_bprev_old.get(_bid), dict) else {}
+                    if _bm == "usb" and _bp.get("mode") != "usb" and int(_bx.get("usb_n") or 0) >= 3 and real_said("boxusb:" + _bid, every=600):
+                        notify(
+                            f"🔌 <b>{NODE_ID}</b> · <b>{_bx['name']}</b>: thấy {_bx['usb_n']} bo cắm qua USB (chưa có mạng) — "
+                            f"đang mở LAN cho từng bo (10–20 giây). Chưa cần bấm gì, chờ tin ✅."
+                        )
+                    if _br and not _bp.get("ready") and real_said("boxready:" + _bid, every=300):
+                        notify(
+                            f"✅ <b>{NODE_ID}</b> · <b>{_bx['name']}</b>: đã mở LAN xong {_bx['armed_n']}/{_bx['want_n']} bo — "
+                            f"cắm dây LAN vào {_bx['name']} rồi bấm ĐÚP thật nhanh nút nguồn của {_bx['name']} (2 lần liền, không giữ) để box về LAN. "
+                            f"Bo chưa có mạng đang tạm ngừng bán, có mạng là tự mở bán lại."
+                        )
             if _on_lan and not _ba_st["missing"] and _told:
                 notify(f"✅ <b>{NODE_ID}</b>: Box chạy LAN đủ máy ({_ba_st['lan_n']} máy).")
                 _told = False
@@ -4209,6 +4474,7 @@ def _box_auto_report(seen, devs):
                 "missing": _ba_st["missing"],
                 "miss_since": _miss_since,
                 "told": _told,
+                "bprev": _bprev_new,
             }
         except Exception:
             pass
@@ -4506,6 +4772,24 @@ except Exception as _e:
 REAL_AUTO = REAL_ON and realphone is not None and _f("REAL_AUTO", 1) > 0
 REAL_AUTO_ADD = _f("REAL_AUTO_ADD", 1) > 0
 REAL_AUTO_READY = REAL_AUTO and _f("REAL_AUTO_READY", 1) > 0     # 14/12m · #170: máy mới (new) chuẩn bị + tự kiểm đạt → mặc định tự chuyển ✅ Sẵn sàng (đặt REAL_AUTO_READY=0 để tắt)
+REAL_NET_HOLD = _f("REAL_NET_HOLD", 1) > 0                        # 27/12r1 · #86: bo ✅ Sẵn sàng mà ở USB không có mạng → tạm 🛠 Bảo trì (không bán), có mạng lại tự ✅ (REAL_NET_HOLD=0 để tắt)
+NET_HOLD_MARK = "🔌 Chưa có mạng"
+NET_HOLD_NOTE = "🔌 Chưa có mạng (Box đang ở chế độ USB) — tạm ngừng bán, có mạng là tự mở bán lại"
+
+
+def real_net_hold_plan(status, phone_id, note, net_via, via, streak, ended_at="", wiped_ended_at="", wipe_ok=False):
+    """27/12r1 · #86 · Trả "hold" (ready → maint, ngừng bán) / "release" (maint do mạng → ready) / "" (không làm gì)."""
+    has_net = str(net_via or "").strip() not in ("", "none")
+    if status == "maint" and not phone_id and str(note or "").startswith(NET_HOLD_MARK) and has_net:
+        return "release"
+    try:
+        st_n = int(streak or 0)
+    except (TypeError, ValueError):
+        st_n = 0
+    if (status == "ready" and not phone_id and str(via or "") == "usb" and not has_net and st_n >= 2
+            and (not ended_at or (str(ended_at) == str(wiped_ended_at or "") and bool(wipe_ok)))):
+        return "hold"
+    return ""
 # 05/12 15:01: cbguard trên điện thoại — khách TẮT NGUỒN → tự khởi động lại · CPU/GPU tối đa REAL_PERF_PCT % (mặc định 85, khách không ép xung được) ·
 # khách tắt Gỡ lỗi USB → tự bật lại · chặn khôi phục cài đặt gốc. REAL_GUARD=0 tắt. Máy ở trạng thái 🚫 Tắt → gỡ cbguard (admin tắt hẳn được).
 REAL_GUARD = REAL_AUTO and _f("REAL_GUARD", 1) > 0
@@ -5542,6 +5826,23 @@ def _real_publish_check(d, sr):
     except Exception:
         if isinstance(_prev_info_obj.get("stock_fw"), dict):
             info["stock_fw"] = dict(_prev_info_obj["stock_fw"])
+    # 27/12r1 · #86: ngừng bán / mở bán lại theo mạng (đặt TRƯỚC chỗ bỏ qua ghi trùng để lần kiểm nào cũng xét)
+    if REAL_NET_HOLD:
+        try:
+            _nn = _rl.setdefault("nonet_n", {})
+            _nn[sr] = (_nn.get(sr, 0) + 1) if (adb_via == "usb" and info.get("net_via") == "none") else 0
+            _act = real_net_hold_plan(d.get("status"), d.get("phone_id"), d.get("note"), info.get("net_via"), adb_via, _nn[sr],
+                                      d.get("ended_at") or "", b.get("wiped_ended_at") or "", bool(b.get("wipe_ok")))
+            if _act == "hold":
+                _real_set(d["id"], {"status": "maint", "note": NET_HOLD_NOTE}, "&status=eq.ready&phone_id=is.null")
+                print(f"[máy thật] 🔌 {sr}: chưa có mạng (USB) → tạm ngừng bán")
+                real_devs(force=True)
+            elif _act == "release":
+                _real_set(d["id"], {"status": "ready", "note": None}, "&status=eq.maint&phone_id=is.null")
+                print(f"[máy thật] 🌐 {sr}: đã có mạng ({info.get('net_via')}) → mở bán lại")
+                real_devs(force=True)
+        except Exception as e:
+            print(f"[máy thật] lỗi xét ngừng bán theo mạng {sr}: {e!r}")
     key = json.dumps(info, ensure_ascii=False, sort_keys=True)
     last = _rl.setdefault("chk_last", {}).get(sr)
     if last and last[0] == key and time.time() - last[1] < 1800:
@@ -6435,9 +6736,13 @@ def real_do_prep(d, sr):
             if it not in issues:
                 issues.append(it)
         if not issues and v.get("ok"):
-            _real_set(d["id"], {"status": "ready", "note": None}, "&status=eq.new&phone_id=is.null")
-            print(f"[máy thật] ✅ {lb}: tự kiểm đạt → Sẵn sàng")
-            notify(f"✅ Máy thật <b>{lb}</b> ({NODE_ID}) tự kiểm đạt → Sẵn sàng")
+            if REAL_NET_HOLD and (_rl.get("nonet_n") or {}).get(sr, 0) >= 1:
+                _real_set(d["id"], {"status": "maint", "note": NET_HOLD_NOTE}, "&status=eq.new&phone_id=is.null")
+                print(f"[máy thật] 🔌 {lb}: tự kiểm đạt nhưng chưa có mạng → chờ mạng rồi tự mở bán")
+            else:
+                _real_set(d["id"], {"status": "ready", "note": None}, "&status=eq.new&phone_id=is.null")
+                print(f"[máy thật] ✅ {lb}: tự kiểm đạt → Sẵn sàng")
+                notify(f"✅ Máy thật <b>{lb}</b> ({NODE_ID}) tự kiểm đạt → Sẵn sàng")
         else:
             note = ("⚠ Tự kiểm chưa đạt: " + "; ".join(issues or ["không rõ lý do"]))[:400]
             _real_set(d["id"], {"note": note}, "&status=eq.new&phone_id=is.null")
@@ -7068,6 +7373,12 @@ def real_auto_tick(seen, devs):
                 dv = real_devobj(sr); dv.remove_guard()
                 if REAL_HOME_LOCK and hasattr(dv, "unlock_home"): dv.unlock_home()   # 08/12: máy 🚫 Tắt hẳn → trả lại màn chính gốc
             real_job(sr, "guard_off", _off); continue
+        # 27/12r1 · #86: bo MỚI cắm (chưa đăng info lần nào từ lúc dịch vụ chạy) → đăng « còn thiếu gì » + box / khe / mạng NGAY
+        #   (trước: việc chk đứng cuối chuỗi → bo mới cắm 15–20 phút vẫn chưa hiện ở Kiểm box). Máy đang thuê giữ nhịp cũ (không thêm ADB lúc chơi game).
+        if (realphone and hasattr(realphone, "device_checklist") and _rl.get("rooting") != sr
+                and not (st == "rented" or d.get("phone_id")) and sr not in _rl.setdefault("chk_t", {})):
+            _rl["chk_t"][sr] = time.time()
+            real_job(sr, "chk", lambda d=d, sr=sr: _real_publish_check(d, sr)); continue
         # 05/12d: máy thật im tuyệt đối (loa + rung + PLAY_AUDIO đồng hồ) cho MỌI máy trong kho đang cắm
         # (new / ready / rented / maint / off), mỗi REAL_MUTE_EVERY (180 giây; máy ĐANG THUÊ giãn REAL_MUTE_RENTED_EVERY=900s + chế độ nhẹ).
         # Nghiệm thu: đặt TRƯỚC khối root toàn máy — khối đó `continue` mỗi vòng 30 giây với máy thuê có cờ nên khối im loa đặt sau sẽ không bao giờ tới.
