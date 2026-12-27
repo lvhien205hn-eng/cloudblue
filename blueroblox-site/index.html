@@ -25880,6 +25880,26 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     }
     return picked;
   }
+  /* 27/12r1c: khe thiếu trên LAN tính theo TỪNG box khi máy chủ có r.boxes. r.missing cũ gộp cả máy chủ nên bo của box
+     đang USB bị tô nhầm sang box LAN cùng số khe (dễ bấm ĐÚP nhầm box đang có khách). Chỉ box đang chạy LAN (lan/mixed) mới tính. */
+  function rlLiveMissText(r) {
+    const tail = "(2 lần liền, không giữ; cáp USB box phải cắm vào máy chủ) → chờ ✅ → bấm ĐÚP nhanh lần nữa.";
+    const bxs = A(r && r.boxes).filter(b => b && typeof b === "object" && b.id && b.id !== "_new");
+    if (!bxs.length) {
+      const slots = A(r && r.missing).map(x => x && x.slot).filter(x => x != null && x !== "").join(", ");
+      return slots ? `⚠️ Khe ${esc(slots)} không thấy trên LAN → bấm ĐÚP thật nhanh nút nguồn trên box ${tail}` : "";
+    }
+    const out = [];
+    for (const b of bxs) {
+      if (b.mode !== "lan" && b.mode !== "mixed") continue;
+      const sl = (b.slots && typeof b.slots === "object") ? b.slots : {};
+      const miss = Object.keys(sl).filter(k => sl[k] && sl[k].st === "missing").map(k => N(k)).filter(k => k >= 1).sort((x, y) => x - y);
+      if (!miss.length) continue;
+      const nm = esc(String(b.name || b.id));
+      out.push(`⚠️ ${nm}: khe ${miss.join(", ")} không thấy trên LAN → bấm ĐÚP thật nhanh nút nguồn của ${nm} ${tail}`);
+    }
+    return out.join(" ");
+  }
   function rlAutoBannerDraw() {
     const el = $i("rl-box-auto-banner");
     if (!el) return;
@@ -25910,9 +25930,9 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           return `<div class="rl-auto-bar warn" data-noi18n><span>${hostTag} · <b>${esc(name)}</b>: 🔌 Thấy ${N(b.usb_n)} bo cắm qua USB (chưa có mạng) — đang tự mở LAN ${N(b.armed_n)}/${N(b.want_n)} bo (thường 10–20 giây)… chưa cần bấm gì.${stale}</span></div>`;
         });
         if (N(r.lan_n) > 0) {
-          if (A(r.missing).length) {
-            const slots = A(r.missing).map(x => x && x.slot).filter(x => x != null && x !== "").join(", ");
-            bars.push(`<div class="rl-auto-bar bad" data-noi18n><span>${hostTag}: ⚠️ Khe ${esc(slots)} không thấy trên LAN → bấm ĐÚP thật nhanh nút nguồn trên box (2 lần liền, không giữ; cáp USB box phải cắm vào máy chủ) → chờ ✅ → bấm ĐÚP nhanh lần nữa.${stale}</span></div>`);
+          const missTxt = rlLiveMissText(r);
+          if (missTxt) {
+            bars.push(`<div class="rl-auto-bar bad" data-noi18n><span>${hostTag}: ${missTxt}${stale}</span></div>`);
           } else {
             bars.push(`<div class="rl-auto-bar ok" data-noi18n><span>${hostTag}: ✅ Các box khác chạy LAN ${N(r.lan_n)} máy.${stale}</span></div>`);
           }
@@ -25926,9 +25946,9 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         return `<div class="rl-auto-bar warn" data-noi18n><span>${hostTag}: 🔌 Box đang ở chế độ USB — đang tự mở LAN ${N(r.armed_n)}/${N(r.want_n)} máy (thường 10–20 giây)… ĐỪNG bấm OTG.${stale}</span></div>`;
       }
       const onLan = r.mode === "lan" || (r.mode === "mixed" && N(r.usb_n) < 3);
-      if (onLan && A(r.missing).length) {
-        const slots = A(r.missing).map(x => x.slot).join(", ");
-        return `<div class="rl-auto-bar bad" data-noi18n><span>${hostTag}: ⚠️ Khe ${esc(slots)} không thấy trên LAN → bấm ĐÚP thật nhanh nút nguồn trên box (2 lần liền, không giữ; cáp USB box phải cắm vào máy chủ) → chờ ✅ → bấm ĐÚP nhanh lần nữa.${stale}</span></div>`;
+      const onLanMiss = onLan ? rlLiveMissText(r) : "";
+      if (onLanMiss) {
+        return `<div class="rl-auto-bar bad" data-noi18n><span>${hostTag}: ${onLanMiss}${stale}</span></div>`;
       }
       if (onLan) {
         return `<div class="rl-auto-bar ok"><span>${hostTag}: ✅ Box chạy LAN đủ ${N(r.lan_n)} máy.${stale}</span></div>`;
@@ -27386,7 +27406,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           const liveOk = !!(live && !live.note && !(N(live.age) > 120));
           const liveBox = liveOk ? (A(live.boxes).find(x => x && x.id === bx.id) || null) : null;
           const liveSlots = (liveBox && liveBox.slots && typeof liveBox.slots === "object") ? liveBox.slots : null;
-          const liveMiss = liveOk ? new Set(A(live.missing).map(x => String(x && x.slot))) : null;
+          const liveMiss = (liveOk && !A(live.boxes).length) ? new Set(A(live.missing).map(x => String(x && x.slot))) : null;      /* 27/12r1c: máy chủ mới đã có trạng thái từng khe theo box → không áp danh sách thiếu chung cả máy chủ */
           const isEmptyBox = !!(
             liveBox
             && liveBox.mode === "none"

@@ -400,6 +400,8 @@ def main():
         # Sub-case: LAN có khe thiếu song song với Box 2 đang USB
         auto_c1_miss = json.loads(json.dumps(auto_c1))
         auto_c1_miss["missing"] = [{"slot": 4}, {"slot": 9}]
+        auto_c1_miss["boxes"][0]["slots"]["4"]["st"] = "missing"
+        auto_c1_miss["boxes"][0]["slots"]["9"]["st"] = "missing"
         st1["auto"] = auto_c1_miss
         page.evaluate("""() => {
           const b = document.querySelector('#adm-tabs button[data-tab="real"]');
@@ -410,11 +412,12 @@ def main():
         ctx.close()
         ctx_m, page_m, _, errs_m = open_real_box(br, html, boxes_cfg, devs_b1, auto_c1_miss)
         ui1m = inspect_box_ui(page_m)
-        ck("Ca 1e: Box 2 USB + phần LAN có khe thiếu [4, 9] → thanh thứ 2 báo '⚠️ Khe 4, 9 không thấy trên LAN'",
+        ck("Ca 1e: Box 2 USB + Box 3 (LAN) thiếu khe 4, 9 → thanh thứ 2 báo '⚠️ Box 3: khe 4, 9 không thấy trên LAN … nút nguồn của Box 3'",
            len(ui1m["bars"]) == 2
            and "Box 2" in ui1m["bars"][0]["text"]
            and "bad" in ui1m["bars"][1]["cls"]
-           and "⚠️ Khe 4, 9 không thấy trên LAN" in ui1m["bars"][1]["text"],
+           and "⚠️ Box 3: khe 4, 9 không thấy trên LAN" in ui1m["bars"][1]["text"]
+           and "nút nguồn của Box 3" in ui1m["bars"][1]["text"],
            ui1m["bars"])
         ck("Ca 1: không lỗi JS", not errs1 and not errs_m, (errs1, errs_m))
         ctx_m.close()
@@ -750,6 +753,32 @@ def main():
            "🔌 17 bo đang cắm qua USB (chưa có mạng)" in h9c and "Thiếu/lỗi 3/20" in h9c and "20/20" not in h9c, h9c)
         ck("Ca 9c: không lỗi JS", not errs9c, errs9c)
         ctx9c.close()
+
+        # ---------------- Ca 10 (27/12r1c): danh sách thiếu chung cả máy chủ KHÔNG được tô sang box LAN khác
+        print("11. Ca 10: bo tắt/chưa cho phép gỡ lỗi của Box 2 (USB) ở khe 18 không làm Box 3 (LAN) báo thiếu khe 18")
+        auto_p = json.loads(json.dumps(auto_c1))
+        auto_p["missing"] = [{"slot": 18, "label": "FAKEOFF18"}]
+        auto_p["boxes"][1]["off_n"] = 1
+        auto_p["boxes"][1]["slots"]["18"] = {"sr": "FAKEOFF18", "label": "", "st": "missing", "via": ""}
+        ctx10, page10, st10, errs10 = open_real_box(br, html, boxes_cfg, devs_b1, auto_p)
+        ui10 = inspect_box_ui(page10)
+        bars10 = [b["text"] for b in ui10["bars"]]
+        h10 = ui10["cards"][0]["header"] if ui10["cards"] else ""
+        ck("Ca 10a: Banner vẫn '✅ Các box khác chạy LAN 20 máy', KHÔNG có 'Khe 18 không thấy trên LAN'",
+           len(bars10) == 2 and "✅ Các box khác chạy LAN 20 máy" in bars10[1] and "18" not in bars10[1], bars10)
+        ck("Ca 10b: Kiểm box › Box 3 vẫn '✅ Đủ 20/20 khe' (không bị tô thiếu khe 18)", "✅ Đủ 20/20 khe" in h10, h10)
+        ck("Ca 10: không lỗi JS", not errs10, errs10)
+        ctx10.close()
+
+        # Ca 10c: máy chủ cũ (không có boxes) chạy LAN, thiếu khe 3 → giữ câu cũ '⚠️ Khe 3 không thấy trên LAN'
+        auto_old_lan = {"mode": "lan", "usb_n": 0, "lan_n": 19, "armed_n": 0, "want_n": 0,
+                        "ready_to_switch": False, "missing": [{"slot": 3}], "age": 2}
+        ctx10c, page10c, _, errs10c = open_real_box(br, html, boxes_cfg, devs_b1, auto_old_lan)
+        bars10c = [b["text"] for b in inspect_box_ui(page10c)["bars"]]
+        ck("Ca 10c: Máy chủ cũ thiếu khe 3 → '⚠️ Khe 3 không thấy trên LAN → bấm ĐÚP thật nhanh nút nguồn trên box'",
+           any("⚠️ Khe 3 không thấy trên LAN → bấm ĐÚP thật nhanh nút nguồn trên box" in t for t in bars10c), bars10c)
+        ck("Ca 10c: không lỗi JS", not errs10c, errs10c)
+        ctx10c.close()
 
         br.close()
 
