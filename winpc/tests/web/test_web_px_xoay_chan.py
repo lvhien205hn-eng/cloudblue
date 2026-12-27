@@ -261,6 +261,9 @@ def main():
            and "Giữ IP" in v6_dlg and "Tự đổi IP mỗi" in v6_dlg
            and "Mỗi kết nối 1 IP mới" in v6_dlg and "tool chạy nhiều luồng" in v6_dlg
            and "Rửa IP" in v6_dlg, (v6_radios, v6_dlg))
+        lay = s.js("() => [...document.querySelectorAll('#pxdlg .pxrt-opt, #pxdlg .pxrt-cl')].map(l => { const i = l.querySelector(':scope > input').getBoundingClientRect(); const t = l.querySelector(':scope > span').getBoundingClientRect(); return { w: Math.round(i.width), left: i.right <= t.left + 1, row: i.top < t.bottom && i.bottom > t.top }; })")
+        ck("hộp thoại xoay IP: nút chọn / ô tích nằm CẠNH chữ (không bị .dlg label kéo thành dòng riêng, không giãn hết ngang)",
+           len(lay) == 4 and all(x["w"] <= 30 and x["left"] and x["row"] for x in lay), lay)
 
         # Chọn auto + 15 phút + tắt Rửa IP → Lưu → gọi px_my_rot đúng tham số
         s.page.fill("#pxrt-min", "15")
