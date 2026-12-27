@@ -55,6 +55,11 @@ def conn(ns, host, port):
     return sh("python3 %s %s %d" % (CLI, host, port), ns=ns, check=False, timeout=20).stdout.strip()
 
 
+def blocked(r):
+    """Bị cách ly chặn: hết giờ chờ, hoặc « No route to host » (VPS hỏi ARP máy chủ không ai trả lời — ARP cũng bị chặn)."""
+    return r == "TIMEOUT" or r.startswith("ERR [Errno 113]")
+
+
 def syn_count():
     out = sh("nft list chain ip rec pre", ns="hp_modem", check=False).stdout
     m = re.search(r"packets (\d+)", out)
@@ -170,8 +175,8 @@ def run_mode(label, brnf):
     ok("[%s] (a) VPS card có tường lửa Proxmox (fwbr → fwpr) → cũng tới cbpool, nguồn 198.18.x" % label, want_net.match(a2), a2)
     ok("[%s] (a) modem KHÔNG thấy gói SYN nào tới cổng %d (không vòng modem)" % (label, EXT), s0 >= 0 and s1 == s0, "%d → %d" % (s0, s1))
     b1 = conn("hp_vps1", HOST, 22); b2 = conn("hp_vps1", HOST, POOL); b3 = conn("hp_vps2", HOST, POOL)
-    ok("[%s] (b) VPS → IP nội bộ máy chủ :22 vẫn bị cách ly chặn" % label, b1 == "TIMEOUT", b1)
-    ok("[%s] (b) VPS → IP nội bộ máy chủ :%d (nối thẳng, không qua IP công khai) vẫn bị chặn" % (label, POOL), b2 == "TIMEOUT" and b3 == "TIMEOUT", "%s · %s" % (b2, b3))
+    ok("[%s] (b) VPS → IP nội bộ máy chủ :22 vẫn bị cách ly chặn" % label, blocked(b1), b1)
+    ok("[%s] (b) VPS → IP nội bộ máy chủ :%d (nối thẳng, không qua IP công khai) vẫn bị chặn" % (label, POOL), blocked(b2) and blocked(b3), "%s · %s" % (b2, b3))
     nb = sh("ip -4 neigh show", ns="hp_host", check=False).stdout
     ok("[%s] (e) máy chủ không có MAC nào của VPS trong bảng ARP (trả lời qua « cổng » giả, cầu đổi MAC)" % label,
        not any(re.search(r"^192\.168\.77\.10[01] .*lladdr", ln) for ln in nb.splitlines()), nb.strip().replace("\n", " | ")[:300])
@@ -182,7 +187,7 @@ def run_mode(label, brnf):
     ok("[%s] (d) gỡ luật → không còn bắt trên cầu: gói đi ra modem (modem thấy SYN, modem không mở cổng → từ chối)" % label,
        not d1.startswith("OK POOL") and d2 > d0, "%s · SYN %d → %d" % (d1, d0, d2))
     e1 = conn("hp_vps1", HOST, POOL)
-    ok("[%s] (d) gỡ luật VPS → proxy nhưng cách ly vẫn chặn VPS → IP nội bộ :%d" % (label, POOL), e1 == "TIMEOUT", e1)
+    ok("[%s] (d) gỡ luật VPS → proxy nhưng cách ly vẫn chặn VPS → IP nội bộ :%d" % (label, POOL), blocked(e1), e1)
 
 
 def main():

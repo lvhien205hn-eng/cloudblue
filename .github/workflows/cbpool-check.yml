@@ -71,6 +71,7 @@ jobs:
           sudo python3 cbproxy/test_cbproxy.py ./cbproxy-ci > /tmp/x.txt 2>&1; x=$?
           python3 cbproxy/test_proxy_server.py > /tmp/s.txt 2>&1; s=$?
           { echo "### cbhost: $(tail -1 /tmp/h.txt) · cbproxy: $(tail -1 /tmp/x.txt) · phonectl proxy: $(tail -1 /tmp/s.txt)"; echo '```'; grep "✗" /tmp/h.txt /tmp/x.txt /tmp/s.txt | head -20 || true; echo '```'; } >> $GITHUB_STEP_SUMMARY
+          grep -A3 "✗" /tmp/h.txt /tmp/x.txt /tmp/s.txt | head -60 || true
           exit $((h | x | s))
       - name: Lưu bản dựng
         if: always()
