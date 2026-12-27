@@ -891,7 +891,7 @@ def item_ok(it):
 
 
 # ---------------------------------------------------------------- 27/11e · KHO PROXY NHIỀU IP (cbpool) — xem phần đầu file
-POOL_FILE = ("cbpool-x86_64", "e250a05b91935c343a4104a131a06fe0")                   # md5 ghim: file lạ / sai bản không bao giờ chạy
+POOL_FILE = ("cbpool-x86_64", "d98ba10e8b161a437c2cbe883d9b6bd2")                   # md5 ghim: file lạ / sai bản không bao giờ chạy
 POOL_RAW = os.environ.get("CBHOST_POOL_RAW") or "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/proxmox/"
 POOL_BIN = os.environ.get("CBHOST_POOL_BIN") or "/usr/local/bin/cbpool"
 POOL_CONF_F = os.environ.get("CBHOST_POOL_CONF") or "/etc/cloudblue/cbpool.json"

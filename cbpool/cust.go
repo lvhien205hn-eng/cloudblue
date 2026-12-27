@@ -35,24 +35,28 @@ import (
 )
 
 type custUser struct {
-	U string `json:"u"`           // tên đăng nhập (web sinh: px + 10 chữ)
-	P string `json:"p"`           // mật khẩu
-	K string `json:"k"`           // "v6" | "v4"
-	N string `json:"n"`           // ô: "s007" (v6) · "3" (v4: số phiên PPPoE)
-	X int64  `json:"x"`           // hết hạn (unix giây)
-	R string `json:"r,omitempty"` // khoá đổi IP (chỉ proxy riêng)
-	S int    `json:"s"`           // share: tối đa bao nhiêu khách cùng ô
-	B int    `json:"b,omitempty"` // tốc độ riêng (kbps, 0 = theo "bw")
+	U  string `json:"u"`            // tên đăng nhập (web sinh: px + 10 chữ)
+	P  string `json:"p"`            // mật khẩu
+	K  string `json:"k"`            // "v6" | "v4"
+	N  string `json:"n"`            // ô: "s007" (v6) · "3" (v4: số phiên PPPoE)
+	X  int64  `json:"x"`            // hết hạn (unix giây)
+	R  string `json:"r,omitempty"`  // khoá đổi IP (chỉ proxy riêng)
+	S  int    `json:"s"`            // share: tối đa bao nhiêu khách cùng ô
+	B  int    `json:"b,omitempty"`  // tốc độ riêng (kbps, 0 = theo "bw")
+	RM string `json:"rm,omitempty"` // 28.12a · "keep" | "auto" | "conn"
+	RI int    `json:"ri,omitempty"` // 28.12a · chu kỳ tự xoay (phút, 5..1440)
+	RC bool   `json:"rc,omitempty"` // 28.12a · rửa IP qua DNSBL
 }
 
 type usersFile struct {
 	V     int        `json:"v"`
 	T     int64      `json:"t"`
-	Bw    int        `json:"bw"`    // kbps mỗi khách (0 = 20000, <0 = không giới hạn)
-	Fb4   bool       `json:"fb4"`   // khách IPv6: đích chỉ có IPv4 → đi IPv4 chung của máy
-	Sale4 bool       `json:"sale4"` // mọi phiên PPPoE để bán (ô nội bộ đi IPv4 chung)
-	MaxC  int        `json:"maxc"`  // kết nối cùng lúc tối đa mỗi khách (0 = 64)
-	Self  []string   `json:"self"`  // IP công khai của nhà (cấm làm đích)
+	Bw    int        `json:"bw"`            // kbps mỗi khách (0 = 20000, <0 = không giới hạn)
+	Fb4   bool       `json:"fb4"`           // khách IPv6: đích chỉ có IPv4 → đi IPv4 chung của máy
+	Sale4 bool       `json:"sale4"`         // mọi phiên PPPoE để bán (ô nội bộ đi IPv4 chung)
+	MaxC  int        `json:"maxc"`          // kết nối cùng lúc tối đa mỗi khách (0 = 64)
+	Self  []string   `json:"self"`          // IP công khai của nhà (cấm làm đích)
+	Blk   *blkConf   `json:"blk,omitempty"` // 28.12a · cấu hình chặn trang cấm + khoá khách
 	Users []custUser `json:"users"`
 }
 
@@ -126,7 +130,9 @@ func (p *Pool) loadUsers() (map[string]interface{}, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	now := time.Now().Unix()
+	nowT := nowFn()
+	now := nowT.Unix()
+	p.blkCfg.Store(compileBlkConf(uf.Blk))
 	bw := uf.Bw
 	if bw == 0 {
 		bw = 20000
@@ -156,6 +162,23 @@ func (p *Pool) loadUsers() (map[string]interface{}, error) {
 		}
 		if u.S < 1 {
 			u.S = 1
+		}
+		if u.S != 1 {
+			u.RM, u.RI, u.RC = "keep", 0, false
+		} else {
+			switch u.RM {
+			case "auto":
+				if u.RI < 5 || u.RI > 1440 {
+					u.RM, u.RI = "keep", 0
+				}
+			case "conn":
+				if u.K != "v6" {
+					u.RM = "keep"
+				}
+				u.RI = 0
+			default:
+				u.RM, u.RI = "keep", 0
+			}
 		}
 		cu := &custRT{custUser: u, sess: -1}
 		switch u.K {
@@ -207,10 +230,40 @@ func (p *Pool) loadUsers() (map[string]interface{}, error) {
 		if len(u.R) >= 16 && u.S == 1 {
 			rot[u.R] = rt
 		}
+		if u.RM == "auto" {
+			if p.rotAt == nil {
+				p.rotAt = map[string]time.Time{}
+			}
+			if _, ok := p.rotAt[u.U]; !ok {
+				p.rotAt[u.U] = nowT
+			}
+		} else if p.rotAt != nil {
+			delete(p.rotAt, u.U)
+		}
 	}
 	if uf.Sale4 {
 		for k := 0; k < 64; k++ {
 			reserved[k] = true
+		}
+	}
+	for u := range p.locked {
+		if cust[u] == nil {
+			delete(p.locked, u)
+		}
+	}
+	for u := range p.abuse {
+		if cust[u] == nil {
+			delete(p.abuse, u)
+		}
+	}
+	for u := range p.hitTimes {
+		if cust[u] == nil {
+			delete(p.hitTimes, u)
+		}
+	}
+	for u := range p.rotAt {
+		if cust[u] == nil {
+			delete(p.rotAt, u)
 		}
 	}
 	p.cust, p.custRot, p.sale = cust, rot, sale
@@ -255,8 +308,11 @@ func (p *Pool) custLoop() {
 			return
 		case <-time.After(custTick):
 		}
-		now := time.Now().Unix()
+		nowT := nowFn()
+		now := nowT.Unix()
 		var gone []*slotRT
+		var autoRot []*slotRT
+		checkBlk := false
 		p.mu.Lock()
 		for name, rt := range p.cust {
 			if rt.cu.X <= now {
@@ -265,12 +321,56 @@ func (p *Pool) custLoop() {
 				if rt.cu.R != "" {
 					delete(p.custRot, rt.cu.R)
 				}
+				delete(p.rotAt, name)
+				continue
 			}
+			if rt.cu.S == 1 && rt.cu.RM == "auto" && rt.cu.RI >= 5 && rt.cu.RI <= 1440 && !p.isLockedLocked(name) {
+				if p.rotAt == nil {
+					p.rotAt = map[string]time.Time{}
+				}
+				last, ok := p.rotAt[name]
+				if !ok {
+					p.rotAt[name] = nowT
+				} else if nowT.Sub(last) >= time.Duration(rt.cu.RI)*time.Minute && !p.rotBusy[name] {
+					if p.rotBusy == nil {
+						p.rotBusy = map[string]bool{}
+					}
+					p.rotBusy[name] = true
+					autoRot = append(autoRot, rt)
+				}
+			}
+		}
+		if nowT.Sub(p.blkCheckAt) >= 60*time.Second {
+			p.blkCheckAt = nowT
+			checkBlk = true
 		}
 		p.mu.Unlock()
 		for _, rt := range gone {
 			n := rt.cu.closeAll()
 			logf("khách %s hết hạn → cắt %d kết nối", rt.cu.U, n)
+		}
+		for _, rt := range autoRot {
+			go func(rt *slotRT) {
+				u := rt.cu.U
+				defer func() {
+					p.mu.Lock()
+					if p.rotAt == nil {
+						p.rotAt = map[string]time.Time{}
+					}
+					p.rotAt[u] = nowFn()
+					delete(p.rotBusy, u)
+					p.mu.Unlock()
+				}()
+				r, err := p.custRotate(rt, false)
+				if err != nil {
+					logf("tự xoay IP khách %s lỗi: %v", u, err)
+				} else {
+					logf("tự xoay IP khách %s → %v", u, r["ip"])
+				}
+			}(rt)
+		}
+		if checkBlk {
+			p.loadBlock(false)
 		}
 		p.mu.RLock()
 		due := time.Since(p.pub4At) > 30*time.Minute
@@ -425,7 +525,14 @@ func (p *Pool) custIP(rt *slotRT) string {
 	return ""
 }
 
-func (p *Pool) custRotate(rt *slotRT) (map[string]interface{}, error) {
+func (p *Pool) custRotateOnce(cu *custRT) (net.IP, error) {
+	if cu.K == "v4" {
+		return p.ppp.redial(cu.sess, 40*time.Second)
+	}
+	return p.rotateV6Core(cu.unit)
+}
+
+func (p *Pool) custRotate(rt *slotRT, forceClean bool) (map[string]interface{}, error) {
 	cu := rt.cu
 	p.mu.RLock()
 	sharers := 0
@@ -443,36 +550,69 @@ func (p *Pool) custRotate(rt *slotRT) (map[string]interface{}, error) {
 		if p.rot4 == nil {
 			p.rot4 = map[int]time.Time{}
 		}
-		if w := 10*time.Second - time.Since(p.rot4[cu.sess]); w > 0 {
+		if w := 10*time.Second - nowFn().Sub(p.rot4[cu.sess]); w > 0 {
 			p.mu.Unlock()
 			return nil, fmt.Errorf("đổi IP quá nhanh, đợi %d giây", int(w.Seconds())+1)
 		}
-		p.rot4[cu.sess] = time.Now()
+		p.rot4[cu.sess] = nowFn()
 		p.mu.Unlock()
-		ip, err := p.ppp.redial(cu.sess, 40*time.Second)
+	} else {
+		p.mu.Lock()
+		if cu.unit == nil || p.prefix == nil {
+			p.mu.Unlock()
+			return nil, errors.New("ô này chưa có IPv6")
+		}
+		if w := 10*time.Second - nowFn().Sub(cu.unit.lastRot); w > 0 {
+			p.mu.Unlock()
+			return nil, fmt.Errorf("đổi IP quá nhanh, đợi %d giây", int(w.Seconds())+1)
+		}
+		cu.unit.lastRot = nowFn()
+		p.mu.Unlock()
+	}
+	clean := cu.RC || forceClean
+	if !clean {
+		ip, err := p.custRotateOnce(cu)
 		if err != nil {
 			return nil, err
 		}
 		return map[string]interface{}{"ip": ip.String()}, nil
 	}
-	p.mu.RLock()
-	nopf := p.prefix == nil
-	p.mu.RUnlock()
-	if cu.unit == nil || nopf {
-		return nil, errors.New("ô này chưa có IPv6")
+	maxTries := 5
+	if cu.K == "v4" {
+		maxTries = 3
 	}
-	r, err := p.rotate(cu.unit, "v6")
-	if err != nil {
-		return nil, err
+	var lastIP net.IP
+	var lastLists []string
+	tries := 0
+	for tries < maxTries {
+		tries++
+		ip, err := p.custRotateOnce(cu)
+		if err != nil {
+			if lastIP == nil {
+				return nil, err
+			}
+			break
+		}
+		lastIP = ip
+		lists, _ := p.ipListed(ip)
+		if len(lists) == 0 {
+			return map[string]interface{}{"ip": ip.String(), "tries": tries, "clean": true, "lists": []string{}}, nil
+		}
+		lastLists = lists
 	}
-	return map[string]interface{}{"ip": r["ip6"]}, nil
+	if lastLists == nil {
+		lastLists = []string{}
+	}
+	return map[string]interface{}{"ip": lastIP.String(), "tries": tries, "clean": false, "lists": lastLists}, nil
 }
 
-// custStat: cho cbhost báo web — IP đang ra của từng ô bán + số dùng từng khách.
+// custStat: cho cbhost báo web — IP đang ra của từng ô bán + số dùng từng khách + vi phạm + chặn + xoay.
 func (p *Pool) custStat() map[string]interface{} {
 	units := map[string]string{}
 	var users []map[string]interface{}
-	p.mu.RLock()
+	abuse := map[string]abuseRec{}
+	autoCnt, connCnt := 0, 0
+	p.mu.Lock()
 	for id, s := range p.sale {
 		if s.ip6 != nil {
 			units[id] = s.ip6.String()
@@ -486,15 +626,38 @@ func (p *Pool) custStat() map[string]interface{} {
 	var rows []row
 	for _, rt := range p.cust {
 		rows = append(rows, row{rt.cu.U, atomic.LoadInt32(&rt.conns), atomic.LoadInt64(&rt.up), atomic.LoadInt64(&rt.down)})
+		if rt.cu.RM == "auto" {
+			autoCnt++
+		} else if rt.cu.RM == "conn" {
+			connCnt++
+		}
 	}
-	p.mu.RUnlock()
+	for u, ab := range p.abuse {
+		abuse[u] = *ab
+		ab.N = 0
+	}
+	tmp6Cnt := len(p.tmp6)
+	p.mu.Unlock()
 	for k, ip := range p.ppp.sessIPs() {
 		units[strconv.Itoa(k)] = ip
 	}
 	for _, r := range rows {
 		users = append(users, map[string]interface{}{"u": r.u, "c": r.conns, "up": r.up, "down": r.down})
 	}
-	return map[string]interface{}{"ok": true, "units": units, "users": users, "pk": p.pubKey}
+	cfg := p.getBlkCfg()
+	bn, bt := 0, int64(0)
+	if bl := p.blkList.Load(); bl != nil {
+		bn, bt = bl.n, bl.mtime
+	}
+	return map[string]interface{}{
+		"ok":    true,
+		"units": units,
+		"users": users,
+		"pk":    p.pubKey,
+		"abuse": abuse,
+		"blk":   map[string]interface{}{"on": cfg.on, "n": bn, "t": bt},
+		"rot":   map[string]interface{}{"auto": autoCnt, "conn": connCnt, "tmp6": tmp6Cnt},
+	}
 }
 
 // ---------------------------------------------------------------- khoá P-256 của máy + nhận tài khoản PPPoE đã mã hoá

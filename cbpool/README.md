@@ -49,8 +49,27 @@ không". Tắt: `"ppp": {"probe": false}`. Dò lại ngay: `cbpool ppp-test` (ho
   (ECDH P-256 → HKDF-SHA256, muối = khoá tạm, info `cbpool-ppp-v1` → AES-256-GCM) → cbhost đưa chuỗi qua stdin cho `cbpool ppp-import`.
 
 Cấu hình `/etc/cloudblue/cbpool.json` (cbhost chỉ ghi lần đầu): `listen`, `iface6`, `slots`, `bw_kbps`, `max_conns`, `block_ports`,
-`fallback4`, `allow_from`, `ppp: {iface, sessions, mtu, probe}`, `users_file`, `log_file` (`"-"` = tắt nhật ký khách). Sửa xong: `systemctl restart cloudblue-pool` (hoặc `cbpool reload`).
+`fallback4`, `allow_from`, `ppp: {iface, sessions, mtu, probe}`, `users_file`, `log_file` (`"-"` = tắt nhật ký khách),
+`block_file`, `dnsbl4`, `dnsbl6`. Sửa xong: `systemctl restart cloudblue-pool` (hoặc `cbpool reload`).
 Tắt hẳn: `"pool": false` trong `/etc/cloudblue/cbhost.conf`.
+
+## Xoay IP, rửa IP và chặn trang cấm (28.12a)
+
+Chỉ áp cho tài khoản khách (`s.cu != nil`); các ô nội bộ `p01…` giữ nguyên.
+
+- **Ba chế độ xoay IP** (khách riêng `s=1`, trường `rm`, `ri`, `rc` trong `cbpool-users.json`):
+  - `keep`: giữ IP cố định cho tới khi gọi `/rotate?key=`.
+  - `auto`: tự xoay IP sau mỗi `ri` phút (`5..1440`, mặc định ngoài khoảng coi như `keep`), chạy trong `custLoop`.
+  - `conn` (chỉ IPv6): mỗi kết nối TCP6 gắn 1 IPv6 tạm mới trong cùng dải `/64` (`IFA_F_NODAD`), đóng kết nối hẹn gỡ sau 30 s (`v6sync` dọn; tối đa 2048 địa chỉ tạm, quá ngưỡng hoặc lỗi thì dùng địa chỉ ô bán). Đích chỉ có IPv4 đi IPv4 chung như cũ.
+- **Rửa IP qua DNSBL**:
+  - Khi bật `rc: true` hoặc gọi `/rotate?key=K&clean=1`, sau khi đổi IP sẽ hỏi song song các vùng DNSBL (`dnsbl4`: `zen.spamhaus.org`, `b.barracudacentral.org`, `bl.spamcop.net`, `dnsbl.dronebl.org`; `dnsbl6`: `zen.spamhaus.org`, `dnsbl.dronebl.org`; truyền `[]` để tắt). Riêng `zen.spamhaus.org` chỉ coi `127.0.0.2..9` là bẩn (`127.0.0.10/11` là PBL dân cư, bỏ qua; `127.255.255.x` là unknown).
+  - Còn bẩn thì đổi tiếp ngay (v6 tối đa 5 lượt, v4 tối đa 3 lượt), trả `{"ok":true,"ip":…,"tries":n,"clean":bool,"lists":[…]}`.
+  - API mới `/check?key=K` (khách riêng): trả `{"ok":true,"ip":…,"clean":bool,"lists":[…],"unknown":n}`.
+- **Chặn trang cờ bạc / lừa đảo & khoá khách**:
+  - File danh sách `block_file` (mặc định `/etc/cloudblue/cbpool-block.txt`, mỗi dòng `g <domain>` hoặc `s <domain>`, bỏ `#`, tối đa 2.000.000 dòng). Nạp lúc khởi động, mỗi 60 s nếu đổi mtime, và qua lệnh điều khiển `cbpool block` (`{"cmd":"block"}` → `{"ok":true,"n":…,"t":…}`).
+  - Kết hợp cấu hình `blk` trong `cbpool-users.json` (`on`, `lock` 0..100, `d` tên miền cấm, `w` từ khoá, `a` cho phép — thắng mọi luật) và luật cài sẵn (từ khoá, mẫu số+bet/win/club/vip, thương hiệu).
+  - Kiểm tra trước khi dial (SOCKS5 tên miền, HTTP CONNECT / `http://`) và đọc trước TLS SNI / HTTP Host (`peekHost`) ngay sau khi mở tunnel (kể cả khi nối bằng IP trần).
+  - Vào trang cấm ghi nhật ký `blocked:<cat>:<hit>`; đạt `lock` lần / 1 giờ → khoá proxy 24 giờ, cắt mọi kết nối đang chạy, từ chối đăng nhập (không tính `pubFail`) và trả HTTP `403` cho `/ip`, `/rotate`, `/check`. Lệnh `ctl cust` trả thêm `abuse` (đọc xong đặt lại `n=0`), `blk`, `rot`.
 
 ## Mở cổng tự động (cbhost 27/12b, UPnP)
 

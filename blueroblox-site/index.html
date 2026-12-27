@@ -23262,7 +23262,23 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
 .px-card .px-line{all:unset;display:block;cursor:pointer;border-radius:9px}
 .px-card .px-line code{display:block;font-size:12.5px;line-height:1.45;word-break:break-all;padding:6px 8px;border-radius:9px;box-shadow:0 0 0 1px var(--line2)}
 .px-card .px-line:hover code,.px-card .px-line:focus-visible code{box-shadow:0 0 0 1px var(--sky)}
+.px-card .px-line.locked{cursor:default;opacity:.65}
 .px-card .px-rot{width:100%;justify-content:center}
+.px-card .px-rotrow{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:12.5px}
+.px-card .px-rotacts{display:flex;gap:6px;flex-wrap:wrap}
+.px-card .px-rotacts .px-rot{flex:1 1 130px;width:auto}
+.px-card .px-shnote{font-size:12px;line-height:1.4}
+.px-card .px-lockmsg{font-size:12.5px;line-height:1.45}
+.pxrt-opts{display:grid;gap:8px;margin:8px 0}
+.pxrt-opt{display:flex;gap:8px;align-items:flex-start;padding:10px;border-radius:10px;box-shadow:0 0 0 1px var(--line2);cursor:pointer;font-size:13.5px}
+.pxrt-opt:has(input:checked){box-shadow:0 0 0 1.5px var(--sky);background:var(--soft,rgba(143,208,255,.08))}
+.pxrt-opt input[type="radio"]{margin-top:3px}
+.pxrt-opt small{display:block;margin-top:2px}
+.pxrt-min{width:78px;display:inline-block;padding:3px 6px;margin:0 4px}
+.pxrt-cl{display:flex;gap:8px;align-items:flex-start;margin:8px 0;font-size:13px;line-height:1.45}
+.pxa-ta{width:100%;min-height:92px;resize:vertical;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.pxa-blklock{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
+.pxa-blklock .in{width:80px;padding:5px 6px}
 .m3-row.px .vms-adm{display:block;font-size:12.5px;font-weight:700;margin:2px 0}
 .pxa-mmsg{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px}
 .pxa-mmsg .in{flex:1 1 280px}
@@ -23333,11 +23349,18 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     BAD_ENC: ["Chuỗi mã hoá không hợp lệ — tải lại trang rồi nhập lại.", "Invalid encrypted data — reload and retry."], NO_USER: ["Không thấy tài khoản (gõ tên đăng nhập hoặc email).", "No such account."],
     UNIT_TAKEN: ["Ô của proxy này đã có người khác dùng — không khôi phục được.", "That slot is taken."], BAD_DAYS: ["Số ngày không hợp lệ.", "Invalid days."],
     INSUFFICIENT_BALANCE: ["Số dư không đủ — nạp thêm tiền rồi mua lại.", "Not enough balance — top up first."],
-    MAINT: ["Proxy đang bảo trì — tạm chưa mua mới được, bạn quay lại sau nhé. Proxy đang dùng vẫn chạy + gia hạn bình thường.", "Proxies are under maintenance — new orders are paused; your proxies keep working and can be renewed."]
+    MAINT: ["Proxy đang bảo trì — tạm chưa mua mới được, bạn quay lại sau nhé. Proxy đang dùng vẫn chạy + gia hạn bình thường.", "Proxies are under maintenance — new orders are paused; your proxies keep working and can be renewed."],
+    LOCKED: ["Proxy này đã bị khoá do vi phạm — liên hệ hỗ trợ nếu bị nhầm.", "This proxy is locked due to a violation — contact support if this was a mistake."],
+    SHARED: ["Proxy dùng chung không đổi cách xoay IP được — mua proxy riêng để xoay IP.", "Shared proxies cannot change IP rotation — buy a private proxy."],
+    BAD_MIN: ["Số phút tự đổi IP phải từ 5 đến 1440.", "Auto-rotate interval must be between 5 and 1440 minutes."],
+    BAD_MODE: ["Chế độ xoay IP không hợp lệ (chế độ mỗi kết nối 1 IP mới chỉ dùng cho IPv6).", "Invalid rotation mode (per-connection IP is only available for IPv6)."],
+    BAD_DOMAIN: ["Tên miền không hợp lệ — mỗi dòng 1 tên miền (vd: example.com), tối đa 2000 dòng.", "Invalid domain — one domain per line (e.g. example.com), max 2000 lines."],
+    BAD_WORD: ["Từ khoá không hợp lệ — chỉ chữ thường, số, dấu gạch ngang (3–30 ký tự), tối đa 200 dòng.", "Invalid keyword — lowercase letters, digits, hyphen (3–30 chars), max 200 lines."]
   };
   const em = e => { const m = String((e && (e.message || e.error_description)) || e || ""); for (const k in ERR) if (m.includes(k)) return L(ERR[k][0], ERR[k][1]);
     try { return errMsg(e); } catch (x) { return m || L("Lỗi không rõ.", "Unknown error."); } };
-  const PX = window.PXSHOP = { info: null, infoAt: 0, mine: null, mineAt: 0, adm: null, admAt: 0, uid: undefined, b: null, miss: false };
+  const maskEm = e => { const s = S(e, 80).trim(), i = s.indexOf("@"); if (i < 1) return s; return s.slice(0, Math.min(2, i)) + "***" + s.slice(i); };
+  const PX = window.PXSHOP = { info: null, infoAt: 0, mine: null, mineAt: 0, adm: null, admAt: 0, abuse: null, abMiss: false, rotMiss: false, uid: undefined, b: null, miss: false };
   const rpc = (fn, args) => sb.rpc(fn, args || {});
   const copy = (txt, msg) => { try { navigator.clipboard.writeText(txt).then(() => toast(msg || L("Đã chép.", "Copied.")), () => toast(L("Không chép được — bôi đen rồi chép tay.", "Copy failed."))); }
     catch (e) { toast(L("Không chép được — bôi đen rồi chép tay.", "Copy failed.")); } };
@@ -23422,6 +23445,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       <div class="acts"><button class="btn ghost" type="button" data-pxx="1">${L("Huỷ", "Cancel")}</button><button class="btn" type="button" id="pxb-pay">💳 ${L("Thanh toán", "Pay")}</button></div>
       <div class="pxb-note">✅ ${esc(L("Mua xong có tài khoản ngay ở mục “Proxy của bạn”, dùng được sau khoảng 1 phút. Hết chỗ thì không trừ tiền. IPv6 chỉ vào được web / app có IPv6 (Google, YouTube, Facebook, TikTok…).",
         "Your accounts appear under “Your proxies” right away and work within about a minute. No stock → no charge. IPv6 only reaches IPv6 sites (Google, YouTube, Facebook, TikTok…)."))}
+        <br>⛔ ${esc(L("Cấm dùng cho cờ bạc, lừa đảo — hệ thống tự chặn ngay và khoá proxy nếu cố tình. Proxy riêng có xoay IP (giữ IP / tự đổi theo phút / mỗi kết nối 1 IPv6) + rửa IP.",
+          "Gambling and scam sites are prohibited — blocked immediately and locked on repeated violations. Private proxies support IP rotation (keep / auto by minutes / new IPv6 per connection) + IP cleaning."))}
         ${S(O(PX.info).note, 500) ? `<br>📝 ${esc(S(O(PX.info).note, 500))}` : ""}</div>`);
     buyPaint();
   }
@@ -23488,39 +23513,95 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <button class="m3m-tg" type="button" id="px-mine-tg" aria-expanded="true">${L("Ẩn ▴", "Hide ▴")}</button></div>`;
       after.after(s);
       $i("px-mine-new").onclick = () => { if (rowOn()) info().then(buyOpen); else location.hash = "#shop"; };
-      $i("px-mine-all").onclick = () => { const it = A(O(PX.mine).items).filter(x => !x.expired); if (it.length) copy(it.map(lineOf).join("\n"), L(`Đã chép ${it.length} proxy.`, `Copied ${it.length} proxies.`)); };
+      $i("px-mine-all").onclick = () => { const it = A(O(PX.mine).items).filter(x => !x.expired && !x.locked); if (it.length) copy(it.map(lineOf).join("\n"), L(`Đã chép ${it.length} proxy.`, `Copied ${it.length} proxies.`)); };
       $i("px-mine-tg").onclick = () => { try { localStorage.setItem(PX_MIN, pxMin() ? "0" : "1"); } catch (e) {} pxTg(); };
     } else if (after && after.nextElementSibling !== s) after.after(s);
     return s;
   }
-  function card(x) {                                                   // thẻ gọn: dòng proxy (bấm là chép) · IP ra · hạn · Chép / Kiểm tra / Gia hạn · link đổi IP (proxy riêng)
-    const id = N(x.id), ms = T(x.until) === null ? null : T(x.until) - Date.now(), soon = !x.expired && ms !== null && ms < 864e5, ip = S(x.ip, 64);
-    const pill = x.expired ? `<span class="pill bad">⛔ ${L("Hết hạn", "Expired")}</span>` : x.online === false ? `<span class="pill">⏳ ${L("Máy chủ đang kết nối lại", "Host reconnecting")}</span>` : `<span class="pill ok">● ${L("Đang chạy", "Active")}</span>`;
+  const pxHasV65 = x => !PX.rotMiss && (typeof x.rot_mode === "string" || "locked" in x || N(O(PX.mine).v) >= 65);
+  function rotLabel(x) {
+    const m = S(x.rot_mode, 16) || "keep", mn = N(x.rot_min) || 30, cl = x.rot_clean !== false;
+    const base = m === "auto" ? L(`Tự đổi mỗi ${mn} phút`, `Auto every ${mn}m`)
+      : m === "conn" ? L("Mỗi kết nối 1 IP mới", "New IP per connection")
+      : L("Giữ IP", "Keep IP");
+    return base + (cl ? " · 🧼 " + L("Rửa IP", "Clean IP") : "");
+  }
+  function card(x) {                                                   // thẻ gọn: dòng proxy (bấm là chép) · IP ra · hạn · xoay IP · Chép / Kiểm tra / Gia hạn · link đổi IP (proxy riêng)
+    const id = N(x.id), locked = x.locked === true, ms = T(x.until) === null ? null : T(x.until) - Date.now(), soon = !locked && !x.expired && ms !== null && ms < 864e5, ip = S(x.ip, 64);
+    const pill = locked ? `<span class="pill bad">🔒 ${L("Đã khoá — vi phạm", "Locked — violation")}</span>`
+      : x.expired ? `<span class="pill bad">⛔ ${L("Hết hạn", "Expired")}</span>`
+      : x.online === false ? `<span class="pill">⏳ ${L("Máy chủ đang kết nối lại", "Host reconnecting")}</span>`
+      : `<span class="pill ok">● ${L("Đang chạy", "Active")}</span>`;
     const renew = cls => `<button class="btn ${cls} sm" type="button" data-pxrenew="${id}"${Object.keys(O(x.prices)).length ? "" : " disabled"}>⏱ ${L("Gia hạn", "Renew")}</button>`;
-    return `<div class="m3m-card px-card${x.expired ? "" : " run"}${soon || x.expired ? " soon" : ""}" data-px="${id}">
+    const v65 = pxHasV65(x), rotUrl = !locked && !x.expired ? S(x.rot, 300) : "", chkUrl = !locked && !x.expired ? S(x.chk, 300) : "";
+    const rotRow = !locked && !x.expired && v65 && N(x.share) === 1
+      ? `<div class="px-rotrow"><span>🔁 ${L("Xoay IP", "Rotate IP")}: <b>${esc(rotLabel(x))}</b></span><button class="btn ghost sm" type="button" data-pxrotcfg="${id}">⚙️ ${L("Đổi cách xoay", "Change")}</button></div>`
+      : !locked && v65 && N(x.share) > 1
+      ? `<div class="hint px-shnote">ℹ️ ${esc(L("Proxy dùng chung không đổi IP được — mua proxy riêng để xoay IP", "Shared proxies cannot rotate IP — buy a private proxy to rotate IP"))}</div>`
+      : "";
+    const rotBtns = rotUrl || chkUrl
+      ? `<div class="px-rotacts">${rotUrl ? `<button class="btn ghost sm px-rot" type="button" data-pxrot="${id}" title="${esc(L("Mở link này (trình duyệt / phần mềm) là đổi sang IP mới", "Open this link to get a new IP"))}">🔄 ${L("Chép link đổi IP", "Copy rotate link")}</button>` : ""}${chkUrl ? `<button class="btn ghost sm px-rot" type="button" data-pxchk2="${id}" title="${esc(L("Mở link là biết IP đang dùng có nằm trong danh sách đen không", "Open this link to see if your current IP is on a blacklist"))}">🧼 ${L("Kiểm IP sạch", "Check IP clean")}</button>` : ""}</div>`
+      : "";
+    return `<div class="m3m-card px-card${locked || x.expired ? "" : " run"}${soon || x.expired || locked ? " soon" : ""}" data-px="${id}">
       <div class="m3m-top">${pill}<span class="pill">${esc(KN(x.kind))} · ${esc(SN(x.share))}</span></div>
       <b class="m3m-nm">${esc(S(x.label, 40) || "Proxy #" + id)}<button type="button" class="m3m-ren" data-pxlabel="${id}" title="${esc(L("Đặt tên", "Rename"))}" aria-label="${esc(L("Đặt tên", "Rename"))}">✏️</button></b>
-      <button type="button" class="px-line" data-pxcp="${id}" title="${esc(L("Bấm để chép — dán vào phần mềm / trình duyệt / app, chọn SOCKS5 hoặc HTTP đều được", "Tap to copy — works as SOCKS5 or HTTP"))}"><code>${esc(lineOf(x))}</code></button>
+      ${locked ? `<div class="px-line locked"><code>${esc(lineOf(x))}</code></div>`
+        : `<button type="button" class="px-line" data-pxcp="${id}" title="${esc(L("Bấm để chép — dán vào phần mềm / trình duyệt / app, chọn SOCKS5 hoặc HTTP đều được", "Tap to copy — works as SOCKS5 or HTTP"))}"><code>${esc(lineOf(x))}</code></button>`}
       <small class="m3m-spec">${esc((ip ? L("IP ra: ", "Exit IP: ") + ip : L("IP ra: đang cập nhật…", "Exit IP: updating…")) + " · SOCKS5 · HTTP")}</small>
-      ${x.expired ? `<div class="pcs-st bad">${esc(L(`Gia hạn trước ${dt(x.delete_at)} để giữ IP + tài khoản.`, `Renew before ${dt(x.delete_at)} to keep this IP.`))}</div>`
+      ${locked ? `<div class="pcs-st bad px-lockmsg">${S(x.lock_reason, 200) ? `<b>${esc(S(x.lock_reason, 200))}</b><br>` : ""}${esc(L("Proxy bị khoá do truy cập trang cờ bạc / lừa đảo. Liên hệ hỗ trợ nếu bị nhầm.", "This proxy is locked for accessing gambling / scam sites. Contact support if this was a mistake."))}</div>`
+        : x.expired ? `<div class="pcs-st bad">${esc(L(`Gia hạn trước ${dt(x.delete_at)} để giữ IP + tài khoản.`, `Renew before ${dt(x.delete_at)} to keep this IP.`))}</div>`
         : ms !== null ? `<div class="m3m-exp${soon ? " warn" : ""}">${L("Còn", "")} <b data-cd="${esc(S(x.until, 40))}">${typeof cdText === "function" ? cdText(x.until) : dt(x.until)}</b>${L("", " left")}</div>` : ""}
-      <div class="m3m-acts">${x.expired ? renew("")
-        : `<button class="btn sm" type="button" data-pxcp="${id}">📋 ${L("Chép", "Copy")}</button><button class="btn ghost sm" type="button" data-pxchk="${id}">🔎 ${L("Kiểm tra", "Check")}</button>${renew("ghost")}`}</div>
-      ${!x.expired && S(x.rot, 300) ? `<button class="btn ghost sm px-rot" type="button" data-pxrot="${id}" title="${esc(L("Mở link này (trình duyệt / phần mềm) là đổi sang IP mới", "Open this link to get a new IP"))}">🔄 ${L("Chép link đổi IP", "Copy rotate link")}</button>` : ""}</div>`;
+      ${rotRow}
+      ${locked ? "" : `<div class="m3m-acts">${x.expired ? renew("")
+        : `<button class="btn sm" type="button" data-pxcp="${id}">📋 ${L("Chép", "Copy")}</button><button class="btn ghost sm" type="button" data-pxchk="${id}">🔎 ${L("Kiểm tra", "Check")}</button>${renew("ghost")}`}</div>`}
+      ${rotBtns}</div>`;
   }
   function mineRender() {
     const s = mineBox(); if (!s) return;
     const M = O(PX.mine), it = A(M.items);
     s.hidden = !me() || !it.length;
-    const run = it.filter(x => !x.expired).length, exp = it.length - run, soon = it.filter(x => !x.expired && T(x.until) !== null && T(x.until) - Date.now() < 864e5).length;
+    const run = it.filter(x => !x.expired && !x.locked).length, lck = it.filter(x => x.locked).length, exp = it.filter(x => !x.locked && x.expired).length;
+    const soon = it.filter(x => !x.expired && !x.locked && T(x.until) !== null && T(x.until) - Date.now() < 864e5).length;
     const n = $i("px-mine-n");
     if (n) n.textContent = !it.length ? "" : L(`${it.length} proxy · ${run} đang chạy`, `${it.length} prox${it.length > 1 ? "ies" : "y"} · ${run} active`)
-      + (soon ? L(` · ${soon} sắp hết hạn`, ` · ${soon} expiring`) : "") + (exp ? L(` · ${exp} hết hạn`, ` · ${exp} expired`) : "");
+      + (soon ? L(` · ${soon} sắp hết hạn`, ` · ${soon} expiring`) : "") + (exp ? L(` · ${exp} hết hạn`, ` · ${exp} expired`) : "") + (lck ? L(` · ${lck} đã khoá`, ` · ${lck} locked`) : "");
     const l = $i("px-mine-list"); if (l) l.innerHTML = it.map(card).join("");
     const mt = $i("px-mine-mt");
     if (mt) { const on = M.maint === true && !isAdm(), msg = S(M.maint_msg, 200).trim(); mt.hidden = !on;
       mt.innerHTML = on ? "🛠️ " + esc((msg ? msg + " — " : "") + L("Proxy đang bảo trì: tạm chưa mua mới được. Proxy của bạn vẫn chạy + gia hạn bình thường.", "Under maintenance: new orders are paused; your proxies keep working and can be renewed.")) : ""; }
     pxTg(); navPx();
+  }
+  function rotOpen(id) {
+    const x = A(O(PX.mine).items).find(v => N(v.id) === N(id)); if (!x || x.locked || x.expired || N(x.share) !== 1) return;
+    const mode = S(x.rot_mode, 16) || "keep", mn = N(x.rot_min) >= 5 && N(x.rot_min) <= 1440 ? N(x.rot_min) : 30, clean = x.rot_clean !== false;
+    PX.rt = { id: N(x.id), kind: S(x.kind, 8) };
+    dlg(`<h3>🔁 ${L("Đổi cách xoay IP", "IP rotation settings")} — ${esc(S(x.label, 40) || "Proxy #" + N(x.id))}</h3>
+      <div class="hint">${esc(KN(x.kind) + " · " + SN(x.share))}</div>
+      <div class="pxrt-opts" id="pxrt-opts">
+        <label class="pxrt-opt"><input type="radio" name="pxrt-m" value="keep"${mode === "keep" ? " checked" : ""}><span><b>${L("Giữ IP — chỉ đổi khi bạn mở link đổi IP", "Keep IP — only change when you open the rotate link")}</b></span></label>
+        <label class="pxrt-opt"><input type="radio" name="pxrt-m" value="auto"${mode === "auto" ? " checked" : ""}><span><b>${L("Tự đổi IP mỗi", "Auto rotate IP every")} <input class="in pxrt-min" id="pxrt-min" type="number" min="5" max="1440" value="${mn}" inputmode="numeric"> ${L("phút", "minutes")}</b></span></label>
+        ${x.kind === "v6" ? `<label class="pxrt-opt"><input type="radio" name="pxrt-m" value="conn"${mode === "conn" ? " checked" : ""}><span><b>${L("Mỗi kết nối 1 IP mới", "New IP per connection")}</b><small class="hint">${L("IPv6 đổi liên tục, hợp tool chạy nhiều luồng", "IPv6 rotates continuously, great for multi-threaded tools")}</small></span></label>` : ""}
+      </div>
+      <label class="chk pxrt-cl"><input type="checkbox" id="pxrt-clean"${clean ? " checked" : ""}><span>🧼 ${L("Rửa IP: đổi xong tự kiểm danh sách đen (spam / lạm dụng), IP bẩn thì tự đổi tiếp", "Clean IP: auto-check blacklist (spam / abuse) after rotating, keep rotating if dirty")}</span></label>
+      <div class="err" id="pxd-err"></div>
+      <div class="acts"><button class="btn ghost" type="button" data-pxx="1">${L("Huỷ", "Cancel")}</button><button class="btn" type="button" id="pxrt-go">💾 ${L("Lưu", "Save")}</button></div>`);
+  }
+  async function rotGo(btn) {
+    const r = PX.rt; if (!r) return; dErr("");
+    const sel = document.querySelector('#pxdlg input[name="pxrt-m"]:checked');
+    const mode = sel ? sel.value : "keep";
+    const mnRaw = ($i("pxrt-min") || {}).value, mn = Math.round(N(mnRaw));
+    if (mode === "auto" && (!String(mnRaw || "").trim() || !Number.isFinite(mn) || mn < 5 || mn > 1440)) return dErr(L(ERR.BAD_MIN[0], ERR.BAD_MIN[1]));
+    const clean = !!($i("pxrt-clean") || {}).checked;
+    btn.disabled = true;
+    try {
+      const { error } = await rpc("px_my_rot", { p_id: r.id, p_mode: mode, p_min: mode === "auto" ? mn : null, p_clean: clean });
+      if (error) {
+        if (missing(error) || /404/.test(String(error.status || error.code || ""))) { PX.rotMiss = true; closeDlg(); mineRender(); return; }
+        throw error;
+      }
+      closeDlg(); toast(L("✅ Đã lưu cách xoay IP.", "✅ Rotation settings saved.")); mine(true);
+    } catch (e) { dErr(em(e)); btn.disabled = false; }
   }
   function navPx() {                                                  // menu bên: "Proxy của tôi" → kéo tới khung Proxy của bạn (chưa có thì mở hộp mua)
     const a = $i("nav-px"), b = $i("px-nav-badge"); if (!a) return;
@@ -23531,7 +23612,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       if (rowOn()) info().then(buyOpen); }); }
   }
   function renewOpen(id) {
-    const x = A(O(PX.mine).items).find(v => N(v.id) === N(id)); if (!x) return;
+    const x = A(O(PX.mine).items).find(v => N(v.id) === N(id)); if (!x || x.locked) return;
     const ds = Object.keys(O(x.prices)).map(Number).filter(d => d >= 1).sort((a, b) => a - b); if (!ds.length) return;
     PX.r = { id: N(x.id), d: ds.includes(30) ? 30 : ds[ds.length - 1] };
     dlg(`<h3>⏱ ${L("Gia hạn", "Renew")} ${esc(S(x.label, 40) || "Proxy #" + N(x.id))}</h3>
@@ -23699,9 +23780,17 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   async function admLoad(force) {
     if (!isAdm()) return;
     if (!force && PX.adm && Date.now() - PX.admAt < 10000) return admRender();
-    try { const { data, error } = await rpc("px_admin_state"); PX.admAt = Date.now();
-      if (error) { PX.miss = missing(error); PX.admErr = PX.miss ? "" : em(error); } else { PX.miss = false; PX.admErr = ""; PX.adm = O(data); } }
-    catch (e) { PX.admErr = em(e); }
+    try {
+      const [stRes, abRes] = await Promise.all([
+        Promise.resolve(rpc("px_admin_state")),
+        Promise.resolve(rpc("px_admin_abuse")).catch(e => ({ data: null, error: e }))
+      ]);
+      PX.admAt = Date.now();
+      if (stRes.error) { PX.miss = missing(stRes.error); PX.admErr = PX.miss ? "" : em(stRes.error); } else { PX.miss = false; PX.admErr = ""; PX.adm = O(stRes.data); }
+      if (!abRes || abRes.error || !abRes.data || typeof abRes.data !== "object" || !("block" in abRes.data)) {
+        PX.abuse = null; PX.abMiss = true;
+      } else { PX.abuse = O(abRes.data); PX.abMiss = false; }
+    } catch (e) { PX.admErr = em(e); }
     admRender();
   }
   const daysList = pr => [...new Set(["v6", "v4"].flatMap(k => Object.values(O(O(pr)[k])).flatMap(o => Object.keys(O(o)).map(Number))))].filter(d => d >= 1).sort((a, b) => a - b);
@@ -23761,7 +23850,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const d = O(PX.adm), s = O(d.settings), hs = A(d.hosts), ps = A(d.proxies), st = O(d.stock);
     if (!PX.adm) { box.innerHTML = PX.admErr ? `<div class="note">⚠️ ${esc(PX.admErr)}</div>` : `<div class="hint">${L("Đang tải…", "Loading…")}</div>`; return; }
     const typing = !!(document.activeElement && document.activeElement.id === "pxa-mmsg");
-    if ((box.dataset.dirty === "1" || typing) && box.querySelector("#pxa-set")) { if (!typing) paintTop(); paintHosts(); paintList(); return; }       // đang sửa ô → chỉ vẽ lại phần số liệu       // đang sửa ô → không vẽ lại phần cài đặt / giá
+    const blkTyping = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest("#pxa-blk"));
+    if ((box.dataset.dirty === "1" || box.dataset.bdirty === "1" || typing || blkTyping) && box.querySelector("#pxa-set")) { if (!typing) paintTop(); paintHosts(); paintList(); paintBlock(); paintAbuse(); return; }       // đang sửa ô → chỉ vẽ lại phần số liệu
     const ds = daysList(s.prices).length ? daysList(s.prices) : [1, 7, 30];
     const priceRow = (k, sh) => `<tr><td><b>${KN(k)}</b> · ${esc(SN(sh))}</td>${ds.map(dd => `<td><input class="in" type="number" min="0" step="1000" inputmode="numeric" data-pxpr="${k}|${sh}|${dd}" value="${N(O(O(O(s.prices)[k])[String(sh)])[String(dd)]) || ""}" placeholder="—"></td>`).join("")}<td class="hint">${N(O(st[k])[String(sh)])}</td></tr>`;
     box.innerHTML = `<div class="pxa">
@@ -23784,6 +23874,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <div class="pxa-tbl"><table><thead><tr><th>${L("Loại · kiểu", "Type")}</th>${ds.map(dd => `<th>${dd} ${L("ngày", "d")}</th>`).join("")}<th>${L("Còn bán được", "Stock")}</th></tr></thead>
           <tbody>${["v6", "v4"].flatMap(k => [1, 2, 3, 4, 5].map(sh => priceRow(k, sh))).join("")}</tbody></table></div>
         <div class="vma-bar" style="margin:0"><button class="btn sm" type="button" id="pxa-save">💾 ${L("Lưu cài đặt + giá", "Save")}</button><span class="err" id="pxa-err"></span></div></div>
+      <div id="pxa-blk-wrap"></div>
+      <div id="pxa-ab-wrap"></div>
       <div class="vma-sec"><h4>🖥 ${L("Máy chủ", "Hosts")}</h4><div id="pxa-hosts"></div></div>
       <div class="vma-sec"><h4>🌐 ${L("Proxy đã bán", "Sold proxies")} <small class="hint">(${ps.length})</small></h4>
         <div class="vma-bar"><input class="search" id="pxa-q" placeholder="${esc(L("Tìm: tên khách, tài khoản proxy, IP, máy chủ…", "Search…"))}" autocomplete="off"></div><div class="pxa-tbl" id="pxa-list"></div></div>
@@ -23794,8 +23886,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <label>${L("Số ngày", "Days")}<input class="in" type="number" id="pxa-gd" min="1" max="3650" value="7"></label>
         <label>${L("Số lượng", "Quantity")}<input class="in" type="number" id="pxa-gq" min="1" max="200" value="1"></label></div>
         <div class="vma-bar" style="margin:0"><button class="btn sm" type="button" id="pxa-give">🎁 ${L("Tặng", "Give")}</button><span class="err" id="pxa-gerr"></span></div></div></div>`;
-    delete box.dataset.dirty;
-    paintHosts(); paintList();
+    delete box.dataset.dirty; delete box.dataset.bdirty;
+    paintHosts(); paintList(); paintBlock(); paintAbuse();
   }
   function paintHosts() {
     const el = $i("pxa-hosts"); if (!el) return;
@@ -23816,17 +23908,75 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           : `<span class="hint">${L("Máy chủ chưa báo khoá mã hoá (cần cbhost 27/11g + cbpool 27.11c, tự cập nhật ≤ 15 phút)", "The host has not reported its key yet")}</span>`}</div></div>`; }).join("")
       : `<div class="hint">${L("Chưa có máy chủ Proxmox nào đã duyệt.", "No approved Proxmox hosts.")}</div>`;
   }
+  function paintBlock() {
+    const wrap = $i("pxa-blk-wrap"), box = $i("pxa"); if (!wrap) return;
+    if (!PX.abuse || PX.abMiss) { wrap.innerHTML = ""; return; }
+    const blkTyping = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest("#pxa-blk"));
+    if ((box && box.dataset.bdirty === "1" || blkTyping) && wrap.querySelector("#pxa-blk")) return;
+    const b = O(PX.abuse.block);
+    wrap.innerHTML = `<div class="vma-sec" id="pxa-blk"><h4>🚫 ${L("Chặn cờ bạc / lừa đảo", "Block gambling / scam")}</h4>
+      <label class="chk"><input type="checkbox" id="pxb-on"${b.on !== false ? " checked" : ""}> ${L("Bật", "Enabled")}</label>
+      <label class="pxa-blklock">${L("Khoá proxy sau", "Lock proxy after")} <input class="in" type="number" id="pxb-lock" min="0" max="100" value="${b.lock != null ? N(b.lock) : 5}" inputmode="numeric"> ${L("lần / 1 giờ (0 = chỉ chặn, không khoá)", "hits / 1 hour (0 = block only, do not lock)")}</label>
+      <div class="grid3">
+        <label>${L("Tên miền cấm thêm", "Extra blocked domains")}<textarea class="in pxa-ta" id="pxb-d" rows="4" spellcheck="false" placeholder="example.com">${esc(A(b.d).join("\n"))}</textarea></label>
+        <label>${L("Từ khoá cấm thêm", "Extra blocked keywords")}<textarea class="in pxa-ta" id="pxb-w" rows="4" spellcheck="false" placeholder="nhacai">${esc(A(b.w).join("\n"))}</textarea></label>
+        <label>${L("Tên miền cho phép (gỡ chặn nhầm)", "Allowed domains (allowlist)")}<textarea class="in pxa-ta" id="pxb-a" rows="4" spellcheck="false" placeholder="safe.example.com">${esc(A(b.a).join("\n"))}</textarea></label>
+      </div>
+      <div class="vma-bar" style="margin:0"><button class="btn sm" type="button" id="pxb-save">💾 ${L("Lưu", "Save")}</button><span class="err" id="pxb-err"></span></div>
+      <div class="hint">ℹ️ ${L("Có sẵn ~300 nghìn tên miền cờ bạc / lừa đảo (tự cập nhật 12 giờ/lần) + luật từ khoá cài sẵn; chặn cả khách IPv4 lẫn IPv6.", "Includes ~300k built-in gambling / scam domains (auto-updated every 12 hours) + built-in keyword rules; blocks both IPv4 and IPv6 customers.")}</div></div>`;
+  }
+  function paintAbuse() {
+    const wrap = $i("pxa-ab-wrap"); if (!wrap) return;
+    if (!PX.abuse || PX.abMiss) { wrap.innerHTML = ""; return; }
+    const items = A(PX.abuse.items);
+    wrap.innerHTML = `<div class="vma-sec" id="pxa-abuse"><h4>⚠️ ${L("Vi phạm", "Violations")} <small class="hint">(${items.length})</small></h4>
+      <div class="pxa-tbl">${items.length ? `<table><thead><tr><th>${L("Khách", "Customer")}</th><th>Proxy</th><th>${L("Số lần", "Hits")}</th><th>${L("Tên miền gần nhất", "Last domain")}</th><th>${L("Lúc", "Time")}</th><th>${L("Trạng thái", "Status")}</th><th></th></tr></thead><tbody>${items.map(x => `<tr>
+        <td><b>${esc(S(x.user, 40) || "?")}</b>${S(x.email, 80) ? `<div class="hint">${esc(maskEm(x.email))}</div>` : ""}</td>
+        <td>proxy #${N(x.id)} · ${esc(KN(x.kind))} · ${esc(S(x.unit, 12))}${S(x.username, 40) ? `<div class="hint"><code>${esc(S(x.username, 40))}</code>${S(x.host, 30) ? " · " + esc(S(x.host, 30)) : ""}</div>` : ""}</td>
+        <td><b>${N(x.hits)}</b></td>
+        <td><code>${esc(S(x.last, 120) || "—")}</code></td>
+        <td>${esc(dt(x.at || x.locked_at))}</td>
+        <td>${x.locked ? `<span class="pill bad">🔒 ${L("Đã khoá", "Locked")}</span>${S(x.reason, 200) ? `<div class="hint">${esc(S(x.reason, 200))}</div>` : ""}` : `<span class="pill">⚠️ ${L("Đang theo dõi", "Watching")}</span>`}</td>
+        <td>${x.locked ? `<button class="btn ghost sm" type="button" data-pxlock="0" data-pxid="${N(x.id)}">🔓 ${L("Mở khoá", "Unlock")}</button>` : `<button class="btn danger sm" type="button" data-pxlock="1" data-pxid="${N(x.id)}">🔒 ${L("Khoá", "Lock")}</button>`}</td>
+      </tr>`).join("")}</tbody></table>` : `<div class="hint">${L("Chưa có vi phạm nào.", "No violations recorded.")}</div>`}</div></div>`;
+  }
+  async function admBlockSave(btn) {
+    const er = $i("pxb-err"); if (er) er.textContent = "";
+    const g = id => $i(id) || {};
+    const lines = id => String(g(id).value || "").split(/\r?\n/).map(s => s.trim().toLowerCase()).filter(Boolean);
+    const patch = { on: !!g("pxb-on").checked, lock: Math.max(0, Math.min(100, Math.round(N(g("pxb-lock").value)))), d: lines("pxb-d"), w: lines("pxb-w"), a: lines("pxb-a") };
+    btn.disabled = true;
+    try {
+      const { data, error } = await rpc("px_admin_block", { p_patch: patch });
+      if (error) throw error;
+      if (PX.abuse && data && typeof data === "object") PX.abuse.block = O(data);
+      const box = $i("pxa"); if (box) delete box.dataset.bdirty;
+      toast(L("✅ Đã lưu cài đặt chặn cờ bạc / lừa đảo.", "✅ Block settings saved."));
+      await admLoad(true);
+    } catch (e) { if (er) er.textContent = em(e); }
+    btn.disabled = false;
+  }
+  async function admLock(id, toLock, btn) {
+    btn.disabled = true;
+    try {
+      const { error } = await rpc("px_admin_lock", { p_id: N(id), p_lock: !!toLock });
+      if (error) throw error;
+      toast(toLock ? L("🔒 Đã khoá proxy.", "🔒 Proxy locked.") : L("🔓 Đã mở khoá proxy.", "🔓 Proxy unlocked."));
+      await admLoad(true);
+    } catch (e) { toast(em(e), 1); btn.disabled = false; }
+  }
   function paintList() {
     const el = $i("pxa-list"); if (!el) return;
     const q = S(($i("pxa-q") || {}).value, 80).trim().toLowerCase();
+    const lckIds = new Set(A(O(PX.abuse).items).filter(x => x.locked).map(x => N(x.id)));
     const ps = A(O(PX.adm).proxies).filter(p => !q || [p.user, p.email, p.username, p.ip, p.host, p.label, "#" + p.id].join(" ").toLowerCase().includes(q)).slice(0, 400);
-    el.innerHTML = ps.length ? `<table><thead><tr><th>#</th><th>${L("Khách", "Customer")}</th><th>${L("Máy chủ", "Host")}</th><th>${L("Loại", "Type")}</th><th>${L("Ô", "Slot")}</th><th>${L("Tài khoản", "User")}</th><th>${L("IP ra", "Exit IP")}</th><th>${L("Hạn", "Until")}</th><th></th></tr></thead><tbody>${ps.map(p => `<tr>
-        <td>${N(p.id)}</td><td>${esc(S(p.user, 40))}</td><td>${esc(S(p.host, 30))}</td><td>${esc(KN(p.kind) + " · " + SN(p.share))}</td><td>${esc(S(p.unit, 8))}</td><td><code>${esc(S(p.username, 40))}</code></td>
+    el.innerHTML = ps.length ? `<table><thead><tr><th>#</th><th>${L("Khách", "Customer")}</th><th>${L("Máy chủ", "Host")}</th><th>${L("Loại", "Type")}</th><th>${L("Ô", "Slot")}</th><th>${L("Tài khoản", "User")}</th><th>${L("IP ra", "Exit IP")}</th><th>${L("Hạn", "Until")}</th><th></th></tr></thead><tbody>${ps.map(p => { const lck = p.locked === true || lckIds.has(N(p.id)); return `<tr>
+        <td>${N(p.id)}${lck ? ` <span class="pill bad" title="${esc(L("Đã khoá — vi phạm", "Locked — violation"))}">🔒</span>` : ""}</td><td>${esc(S(p.user, 40))}</td><td>${esc(S(p.host, 30))}</td><td>${esc(KN(p.kind) + " · " + SN(p.share))}</td><td>${esc(S(p.unit, 8))}</td><td><code>${esc(S(p.username, 40))}</code></td>
         <td>${esc(S(p.ip, 64) || "—")}</td><td>${p.status === "revoked" ? `<span style="color:var(--bad)">${L("đã thu hồi", "revoked")}</span>` : p.expired ? `<span style="color:var(--bad)">${L("hết hạn", "expired")} ${esc(dt(p.until))}</span>` : esc(dt(p.until))}</td>
         <td><button class="btn ghost sm" type="button" data-pxact="extend" data-pxid="${N(p.id)}">+7 ${L("ngày", "d")}</button>
           ${p.status === "revoked" ? `<button class="btn ghost sm" type="button" data-pxact="restore" data-pxid="${N(p.id)}">↩ ${L("Khôi phục", "Restore")}</button>` : `<button class="btn ghost sm" type="button" data-pxact="revoke" data-pxid="${N(p.id)}">⛔ ${L("Thu hồi", "Revoke")}</button>`}
           <button class="btn ghost sm" type="button" data-pxact="new_pass" data-pxid="${N(p.id)}">🔑 ${L("Đổi mật khẩu", "New password")}</button>
-          <button class="btn danger sm" type="button" data-pxact="delete" data-pxid="${N(p.id)}">🗑</button></td></tr>`).join("")}</tbody></table>`
+          <button class="btn danger sm" type="button" data-pxact="delete" data-pxid="${N(p.id)}">🗑</button></td></tr>`; }).join("")}</tbody></table>`
       : `<div class="hint">${q ? L("Không có proxy khớp.", "No match.") : L("Chưa bán proxy nào.", "No proxies sold yet.")}</div>`;
   }
   async function admSave(btn) {
@@ -23911,13 +24061,14 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   // ================================================================ sự kiện
   document.addEventListener("click", e => {
     const t = e.target; if (!t || !t.closest) return;
-    const b = t.closest("[data-pxset],[data-pxchk],#pxc-go,[data-pxcm],[data-pxccp],[data-pxbuy],[data-pxk],[data-pxs],[data-pxd],[data-pxq],#pxb-pay,[data-pxcp],[data-pxrot],[data-pxrenew],[data-pxrd],#pxr-go,[data-pxlabel],#pxl-go,[data-pxppp],#pxp-go,#pxa-save,[data-pxact],#pxa-give");
+    const b = t.closest("[data-pxset],[data-pxchk],[data-pxchk2],#pxc-go,[data-pxcm],[data-pxccp],[data-pxbuy],[data-pxk],[data-pxs],[data-pxd],[data-pxq],#pxb-pay,[data-pxcp],[data-pxrot],[data-pxrotcfg],#pxrt-go,[data-pxrenew],[data-pxrd],#pxr-go,[data-pxlabel],#pxl-go,[data-pxppp],#pxp-go,#pxa-save,#pxb-save,[data-pxlock],[data-pxact],#pxa-give");
     if (!b) return;
     if (b.dataset.pxset) return void admToggle(b);
     if (b.dataset.pxchk !== undefined) { e.preventDefault(); e.stopPropagation(); const v = b.dataset.pxchk;
       if (v === "*") return chkOpen("", false);
-      const its = A(O(PX.mine).items).filter(x => !x.expired && (v === "all" || N(x.id) === N(v)));
+      const its = A(O(PX.mine).items).filter(x => !x.expired && !x.locked && (v === "all" || N(x.id) === N(v)));
       return chkOpen(its.map(lineOf).join("\n"), its.length > 0); }
+    if (b.dataset.pxchk2) { const x = A(O(PX.mine).items).find(v => N(v.id) === N(b.dataset.pxchk2)); if (x && !x.locked && S(x.chk, 300)) copy(S(x.chk, 300), L("Đã chép link kiểm IP sạch — mở link là biết IP đang dùng có nằm trong danh sách đen không.", "Clean-IP check link copied — open it to see if your current IP is blacklisted.")); return; }
     if (b.id === "pxc-go") return void chkRun();
     if (b.dataset.pxcm) { PX.cm = b.dataset.pxcm; document.querySelectorAll("#pxc-m [data-pxcm]").forEach(x => x.classList.toggle("on", x === b)); return; }
     if (b.dataset.pxccp) { const v = ($i(b.dataset.pxccp === "live" ? "pxc-live" : "pxc-die") || {}).value || "";
@@ -23928,8 +24079,10 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (b.dataset.pxd) { PX.b.d = N(b.dataset.pxd); return buyPaint(); }
     if (b.dataset.pxq) { PX.b.q = N(PX.b.q) + N(b.dataset.pxq); return buyPaint(); }
     if (b.id === "pxb-pay") return void buyPay(b);
-    if (b.dataset.pxcp) { const x = A(O(PX.mine).items).find(v => N(v.id) === N(b.dataset.pxcp)); if (x) copy(lineOf(x), L("Đã chép proxy.", "Copied.")); return; }
-    if (b.dataset.pxrot) { const x = A(O(PX.mine).items).find(v => N(v.id) === N(b.dataset.pxrot)); if (x && S(x.rot, 300)) copy(S(x.rot, 300), L("Đã chép link đổi IP — mở link đó (trình duyệt / phần mềm) là đổi IP.", "Rotate link copied.")); return; }
+    if (b.dataset.pxcp) { const x = A(O(PX.mine).items).find(v => N(v.id) === N(b.dataset.pxcp)); if (x && !x.locked) copy(lineOf(x), L("Đã chép proxy.", "Copied.")); return; }
+    if (b.dataset.pxrot) { const x = A(O(PX.mine).items).find(v => N(v.id) === N(b.dataset.pxrot)); if (x && !x.locked && S(x.rot, 300)) copy(S(x.rot, 300), L("Đã chép link đổi IP — mở link đó (trình duyệt / phần mềm) là đổi IP.", "Rotate link copied.")); return; }
+    if (b.dataset.pxrotcfg) return rotOpen(b.dataset.pxrotcfg);
+    if (b.id === "pxrt-go") return void rotGo(b);
     if (b.dataset.pxrenew) return renewOpen(b.dataset.pxrenew);
     if (b.dataset.pxrd) { if (PX.r) { PX.r.d = N(b.dataset.pxrd); document.querySelectorAll("#pxr-d [data-pxrd]").forEach(x => x.classList.toggle("on", x === b)); } return; }
     if (b.id === "pxr-go") return void renewGo(b);
@@ -23938,15 +24091,23 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (b.dataset.pxppp) return pppOpen(b.dataset.pxppp, b.dataset.pk, b.dataset.nm);
     if (b.id === "pxp-go") return void pppGo(b);
     if (b.id === "pxa-save") return void admSave(b);
+    if (b.id === "pxb-save") return void admBlockSave(b);
+    if (b.dataset.pxlock !== undefined) return void admLock(b.dataset.pxid, b.dataset.pxlock === "1", b);
     if (b.dataset.pxact) return void admAct(b.dataset.pxact, b.dataset.pxid, b);
     if (b.id === "pxa-give") return void admGive(b);
   });
   document.addEventListener("input", e => {
     const t = e.target; if (!t) return;
     if (t.id === "pxb-q" && PX.b) { PX.b.q = N(t.value); buyPaint(); return; }
+    if (t.id === "pxrt-min") { const r = document.querySelector('#pxdlg input[name="pxrt-m"][value="auto"]'); if (r) r.checked = true; return; }
     if (t.id === "pxa-q") return paintList();
     if (t.id === "pxa-mmsg") { PX.mmsg = t.value; return; }
     if (t.closest && t.closest("#pxa-set")) { const bx = $i("pxa"); if (bx) bx.dataset.dirty = "1"; }
+    if (t.closest && t.closest("#pxa-blk")) { const bx = $i("pxa"); if (bx) bx.dataset.bdirty = "1"; }
+  });
+  document.addEventListener("change", e => {
+    const t = e.target; if (!t || !t.closest) return;
+    if (t.closest("#pxa-blk")) { const bx = $i("pxa"); if (bx) bx.dataset.bdirty = "1"; }
   });
 
   // ---------------------------------------------------------------- gắn vào trang
@@ -23954,7 +24115,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   function auth() {
     const u = me(), uid = u ? u.id + (isAdm() ? ":a" : ":u") : null;
     if (uid === PX.uid) return;
-    PX.uid = uid; PX.mine = null; PX.adm = null; PX.b = null; closeDlg();
+    PX.uid = uid; PX.mine = null; PX.adm = null; PX.abuse = null; PX.abMiss = false; PX.rotMiss = false; PX.b = null; closeDlg();
     info(true).then(shopRender); mine(true);
   }
   if (typeof renderUser === "function") { const _ru = renderUser; renderUser = function () { const r = _ru.apply(this, arguments); try { auth(); } catch (e) {} return r; }; }
