@@ -55,13 +55,15 @@
 #     <tpl>-cu<x>), hết con tự xoá; báo cơ cấu ổ (metrics.dk2) + lượt TRIM gần nhất (metrics.trim) cho thẻ máy chủ ở admin.
 #   · 27/12b: TỰ MỞ CỔNG PROXY TRÊN MODEM (UPnP IGD): tự chuyển cổng ngoài (pub_port web / cổng cbpool) → máy chủ cổng 8899 trên modem
 #     (làm mới 20 phút / lần, báo kết quả trong metrics.px.upnp; phát hiện CGNAT / 2 lớp NAT / trùng cổng máy khác). Tắt: "upnp": false.
+#   · 27/12c: TỰ CHĂM IPv6 + DÒ PPPoE (V6Care): tự học dải IPv6 mới (RA), hạ dải tĩnh cũ, đo đường ra IPv6 (metrics.px.v6chk),
+#     đọc tên PPPoE modem qua UPnP (metrics.px.upnp.pppu), dò PPPoE 1 giờ/lần khi chưa có phiên. Tắt: "v6care": false.
 #   Lệnh:  python3 cbhost.py run | status | once | update | net | version
 #   Cấu hình: /etc/cloudblue/cbhost.conf (JSON): sb_url, sb_key (khoá công khai của web), storage (để trống = cùng ổ với máy mẫu),
 #             full_clone (mặc định false = nhân bản liên kết — nhanh, ít tốn ổ, ổ không hỗ trợ thì tự đầy đủ · true = luôn nhân bản đầy đủ), vmid_base (mặc định 100000), auto_update,
 #             bridge (card mạng máy mẫu, mặc định vmbr0), tpl_vmid_from (số máy ảo tạm của máy mẫu, mặc định 99000)
-CBHOST_VER = "27/12b"
+CBHOST_VER = "27/12c"
 
-import base64, hashlib, ipaddress, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, unicodedata, urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree as ET, xml.sax.saxutils
+import base64, errno, hashlib, ipaddress, json, os, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, unicodedata, urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree as ET, xml.sax.saxutils
 
 CONF_F = os.environ.get("CBHOST_CONF") or "/etc/cloudblue/cbhost.conf"
 SECRET_F = os.environ.get("CBHOST_SECRET") or "/etc/cloudblue/cbhost.secret"
@@ -80,7 +82,7 @@ ISO_EVERY = 600                                               # đặt lại lu�
 DEFAULTS = {"sb_url": "https://nprftgodswlpzomcttal.supabase.co", "sb_key": "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze",
             "storage": "", "full_clone": False, "vmid_base": 100000, "seed_path": "C:\\CloudBluePC\\seed.json", "max_builds": 2, "auto_update": True,
             "bridge": "vmbr0", "tpl_vmid_from": 99000, "auto_tpl": False, "host_name": "", "net_heal": None, "linux_tpl": None, "vps_iso": None,
-            "pool": None, "upnp": None}
+            "pool": None, "upnp": None, "v6care": None}
 UPD_URL = os.environ.get("CBHOST_UPD_URL") or "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/proxmox/cbhost.py"   # chỉ nhận bản từ kho này
 UPD_EVERY_S = 900                                               # 27/11f · 15 phút / lần xem bản mới (trước 1 giờ)
 RX_TPL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{1,40}$")
@@ -232,6 +234,7 @@ def conf():
     c["vps_iso"] = c.get("vps_iso") is not False                  # 27/11d · cách ly VPS khách (mặc định bật)
     c["pool"] = c.get("pool") is not False                        # 27/11e · kho proxy nhiều IP (mặc định bật)
     c["upnp"] = c.get("upnp") is not False                        # 27/12b · UPnP IGD tự mở cổng proxy trên modem (mặc định bật; false = tắt + gỡ ánh xạ)
+    c["v6care"] = c.get("v6care") is not False                    # 27/12c · tự học dải IPv6 mới (RA), hạ dải tĩnh cũ, đo đường ra, dò PPPoE (mặc định bật)
     c["net_heal"] = c["auto_tpl"] if c.get("net_heal") is None else c.get("net_heal") is True      # mặc định: bật trên máy cài bằng ISO CloudBlue-Proxmox
     lt = c.get("linux_tpl")                                                                       # 27/11a · máy mẫu Linux tự dựng (mặc định: máy cài bằng ISO)
     c["linux_tpl"] = (["ubuntu2404"] if c["auto_tpl"] else []) if lt is None else [t for t in lt if t in LINUX_TPLS] if isinstance(lt, list) else []
@@ -1150,12 +1153,13 @@ def _upnp_xml_name(name):
 
 
 def _upnp_state(d):
-    """Cắt mọi chuỗi trong state ≤ 160 ký tự và giữ cả gói JSON ≤ 400 byte."""
+    """Cắt mọi chuỗi trong state ≤ 160 ký tự và giữ cả gói JSON ≤ 400 byte (cắt dev/err trước, KHÔNG cắt pppu)."""
     r = {k: (v[:160] if isinstance(v, str) else v) for k, v in d.items()}
     while len(json.dumps(r)) > 400:
         if isinstance(r.get("dev"), str) and len(r["dev"]) > 24: r["dev"] = r["dev"][:-8].rstrip()
         elif isinstance(r.get("err"), str) and len(r["err"]) > 24: r["err"] = r["err"][:-12].rstrip()
         elif isinstance(r.get("dev"), str) and len(r["dev"]) > 8: r["dev"] = r["dev"][:-4].rstrip()
+        elif isinstance(r.get("pppu_err"), str) and len(r["pppu_err"]) > 16: r["pppu_err"] = r["pppu_err"][:-8].rstrip()
         else: break
     return r
 
@@ -1255,7 +1259,7 @@ def upnp_service(loc):
     except Exception:
         return None
     loc_host = urllib.parse.urlsplit(loc).hostname
-    base = loc; model = ""; friendly = ""; svcs = []
+    base = loc; model = ""; friendly = ""; svcs = []; ppp_ctl = ""
     for el in root.iter():
         t = _upnp_tag(el)
         if t == "URLBase" and (el.text or "").strip():
@@ -1275,6 +1279,8 @@ def upnp_service(loc):
                 url = urllib.parse.urljoin(base, ctl); uh = urllib.parse.urlsplit(url)
                 if uh.scheme.lower() == "http" and (_upnp_lan4(uh.hostname) or uh.hostname == loc_host):
                     svcs.append((UPNP_SVC_PRIO.index(st), st, url))
+                    if st == "urn:schemas-upnp-org:service:WANPPPConnection:1" and not ppp_ctl:
+                        ppp_ctl = url
     svcs.sort(key=lambda x: x[0])
     dev = model or friendly
     fallback = None
@@ -1284,6 +1290,7 @@ def upnp_service(loc):
         ip = _upnp_v4(res.get("NewExternalIPAddress"))
         if ip is None: continue
         cand = {"ctl": ctl, "st": st, "dev": dev}
+        if ppp_ctl: cand["ppp"] = ppp_ctl
         if not ip.is_unspecified: return cand
         if fallback is None: fallback = cand
     return fallback
@@ -1295,6 +1302,7 @@ class Upnp(threading.Thread):
         threading.Thread.__init__(self, daemon=True)
         self.h, self.now = host, now
         self.state = {}; self.svc = None; self.mapped = None; self.next_t = 0; self._want = None; self._log_key = None
+        self.pppu = None; self.pppu_err = ""; self.pppu_t = 0
 
     def run(self):
         time.sleep(30)
@@ -1376,13 +1384,274 @@ class Upnp(threading.Thread):
             self.state = _upnp_state({"ok": False, "err": err, "t": int(now), "dev": dev})
             self._log((False, err), "UPnP: " + err)
             return
+        if svc.get("ppp") and (self.pppu is None or now - self.pppu_t >= 6 * 3600):
+            # 27/12c · chỉ đọc tên PPPoE qua WANPPPConnection (tuyệt đối không gọi lệnh lấy mật khẩu)
+            ok_u, r_u = upnp_soap(svc["ppp"], "urn:schemas-upnp-org:service:WANPPPConnection:1", "GetUserName", [])
+            if ok_u and r_u.get("NewUserName"):
+                self.pppu = _upnp_clean(r_u["NewUserName"], 64)
+                self.pppu_err = ""
+            else:
+                ec_u = r_u.get("errorCode") if isinstance(r_u, dict) else 0
+                if ec_u: self.pppu_err = "mã %d" % int(ec_u)
+                else: self.pppu_err = _upnp_clean((r_u.get("err") if isinstance(r_u, dict) else "") or "trống", 60)
+            self.pppu_t = now
         self.mapped = want; self._want = want; self.next_t = now + UPNP_EVERY_S
-        self.state = _upnp_state({"ok": True, "ext": ext, "port": ext_port, "to": "%s:%d" % (ip_lan, int_port),
-                                  "dev": dev, "cgn": cgn, "nat2": nat2, "lease": lease, "t": int(now)})
+        st_ok = {"ok": True, "ext": ext, "port": ext_port, "to": "%s:%d" % (ip_lan, int_port),
+                 "dev": dev, "cgn": cgn, "nat2": nat2, "lease": lease, "t": int(now)}
+        if self.pppu: st_ok["pppu"] = self.pppu
+        elif self.pppu_err: st_ok["pppu_err"] = self.pppu_err
+        self.state = _upnp_state(st_ok)
         self._log((True, ext, ext_port, ip_lan, int_port, cgn, nat2, lease),
                   "UPnP: mở cổng %d → %s:%d (IP ngoài %s%s%s, hạn %ds%s)" % (
                       ext_port, ip_lan, int_port, ext, " · CGNAT" if cgn else "", " · 2 lớp NAT" if nat2 else "",
                       lease, (" · " + dev) if dev else ""))
+
+
+# ---------------------------------------------------------------- 27/12c · TỰ CHĂM IPv6 + DÒ PPPoE (V6Care)
+V6_EVERY_S = 300
+V6_TEST_DST = (("2606:4700:4700::1111", 443), ("2001:4860:4860::8888", 443))
+V6_NA_MAX = 300
+V6_NA_EVERY_S = 600
+DISC_EVERY_S = 3600
+PROCSYS6 = os.environ.get("CBHOST_PROCSYS6") or "/proc/sys/net/ipv6/conf"
+SYSNET = os.environ.get("CBHOST_SYSNET") or "/sys/class/net"
+_v6_socket = socket.socket
+
+
+def _v6_global(a):
+    """Địa chỉ IPv6 global unicast (2000::/3 — gồm cả 2001:db8::/32 cho test; loại ULA fc00::/7, link-local, multicast, loopback…)."""
+    return isinstance(a, ipaddress.IPv6Address) and (a.packed[0] & 0xe0) == 0x20
+
+
+def _v6_pfx64(ip):
+    try: return str(ipaddress.IPv6Network(str(ip) + "/64", strict=False))
+    except ValueError: return ""
+
+
+def v6_addrs(bridge):
+    """Đọc danh sách địa chỉ IPv6 global unicast trên cầu mạng (bỏ ULA fc00::/7 và địa chỉ không phải global unicast)."""
+    if not isinstance(bridge, str) or not RX_BRIDGE.match(bridge): return []
+    try:
+        rc, out = run(["ip", "-6", "-o", "addr", "show", "dev", bridge, "scope", "global"], 15)
+        if rc != 0 or not out: return []
+        res = []
+        for ln in out.splitlines():
+            m = re.search(r"\binet6\s+([0-9a-fA-F:]+)/(\d{1,3})\b", ln)
+            if not m: continue
+            try:
+                a = ipaddress.IPv6Address(m.group(1))
+                plen = int(m.group(2))
+            except ValueError:
+                continue
+            if not (0 <= plen <= 128) or not _v6_global(a): continue
+            rest = ln[m.end():]
+            res.append({"ip": str(a), "plen": plen, "dyn": " dynamic" in rest, "dep": "deprecated" in rest,
+                        "tmp": "temporary" in rest, "tent": "tentative" in rest})
+        return res
+    except Exception:
+        return []
+
+
+def v6_plan(addrs):
+    """Hàm thuần: phân tích danh sách địa chỉ từ v6_addrs → {dyn, static, stale, cur}."""
+    dyn_cands = [a for a in (addrs or []) if a.get("plen") == 64 and a.get("dyn") and not a.get("dep") and not a.get("tent")]
+    dyn_cands.sort(key=lambda a: 1 if a.get("tmp") else 0)
+    dyn = _v6_pfx64(dyn_cands[0]["ip"]) if dyn_cands else ""
+    static = []
+    stale = []
+    for a in (addrs or []):
+        if a.get("plen") != 64 or a.get("dyn") or a.get("dep"): continue
+        pfx = _v6_pfx64(a.get("ip"))
+        if not pfx: continue
+        if pfx not in static: static.append(pfx)
+        if dyn and pfx != dyn: stale.append(a["ip"])
+    cur = dyn or (static[0] if static else "")
+    return {"dyn": dyn, "static": static, "stale": stale, "cur": cur}
+
+
+def v6_ra_fix(bridge):
+    """Đảm bảo cầu mạng nhận RA (accept_ra=2) và tự ghép địa chỉ (autoconf=1) qua /proc/sys. KHÔNG sửa /etc/network/interfaces."""
+    if not isinstance(bridge, str) or not RX_BRIDGE.match(bridge): return []
+    did = []
+    for key, want in (("accept_ra", "2"), ("autoconf", "1")):
+        p = os.path.join(PROCSYS6, bridge, key)
+        try: cur = open(p, encoding="utf-8").read().strip()
+        except OSError: continue
+        if cur != want:
+            try:
+                with open(p, "w", encoding="utf-8") as f: f.write(want + "\n")
+                did.append("%s %s→%s" % (key, cur, want))
+            except OSError:
+                pass
+    return did
+
+
+def v6_probe(src):
+    """Thử nối TCP IPv6 ra ngoài từ địa chỉ nguồn src → 'ok' | 'timeout' | mã errno (vd 'EACCES') | 'err'."""
+    if not src: return "none"
+    last = "err"
+    for dst in V6_TEST_DST:
+        s = None
+        try:
+            s = _v6_socket(socket.AF_INET6, socket.SOCK_STREAM)
+            s.settimeout(5)
+            s.bind((src, 0))
+            s.connect(dst)
+            return "ok"
+        except (socket.timeout, TimeoutError):
+            last = "timeout"
+        except OSError as e:
+            last = errno.errorcode.get(e.errno, "E%s" % e.errno) if e.errno is not None else "err"
+        except Exception:
+            last = "err"
+        finally:
+            if s is not None:
+                try: s.close()
+                except Exception: pass
+    return last
+
+
+def v6_announce(bridge, ips):
+    """Gửi Neighbor Advertisement không mời (ICMPv6 type 136, cờ O) cho từng IP /128 (tối đa V6_NA_MAX) → số gói đã gửi."""
+    if not isinstance(bridge, str) or not RX_BRIDGE.match(bridge) or not ips: return 0
+    try:
+        mac_txt = open(os.path.join(SYSNET, bridge, "address"), encoding="utf-8").read().strip()
+        if not re.fullmatch(r"[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}", mac_txt): return 0
+        mac = bytes.fromhex(mac_txt.replace(":", ""))
+    except Exception:
+        return 0
+    try:
+        ifindex = socket.if_nametoindex(bridge)
+    except Exception:
+        return 0
+    sent = 0
+    for ip in list(ips)[:V6_NA_MAX]:
+        s = None
+        try:
+            addr = ipaddress.IPv6Address(ip)
+            pkt = struct.pack("!BBHI16sBB6s", 136, 0, 0, 0x20000000, addr.packed, 2, 1, mac)
+            s = _v6_socket(socket.AF_INET6, socket.SOCK_RAW, socket.IPPROTO_ICMPV6)
+            s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_HOPS, 255)
+            s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_IF, ifindex)
+            s.bind((str(addr), 0, 0, ifindex))
+            s.sendto(pkt, ("ff02::1", 0, 0, ifindex))
+            sent += 1
+        except Exception:
+            pass
+        finally:
+            if s is not None:
+                try: s.close()
+                except Exception: pass
+    return sent
+
+
+class V6Care(threading.Thread):
+    """27/12c · luồng nền chăm IPv6 (nhận RA, hạ dải tĩnh cũ, đo đường ra, gửi NA khi cần) + dò PPPoE định kỳ khi chưa có phiên."""
+    def __init__(self, host, now=time.time):
+        threading.Thread.__init__(self, daemon=True)
+        self.h, self.now = host, now
+        self.sleep = time.sleep
+        self.state = {}; self.next_t = 0; self.na_t = 0; self.disc_t = 0; self.t0 = now()
+        self._log_key = None; self._disc_key = None
+
+    def run(self):
+        time.sleep(45)
+        while True:
+            try: self.step()
+            except Exception as e: log("v6care lỗi: %s" % str(e)[:160])
+            time.sleep(20)
+
+    def step(self):
+        c = self.h.c
+        if not c.get("pool") or c.get("v6care") is False:
+            self.state = {}
+            return
+        now = self.now()
+        px_last = self.h.px_last
+        if (isinstance(px_last, dict) and px_last.get("ok") is True
+                and ((px_last.get("ppp") or {}).get("up") or 0) == 0
+                and now - self.t0 >= 60 and (self.disc_t == 0 or now - self.disc_t >= DISC_EVERY_S)):
+            r = pool_ask({"cmd": "disc"}, timeout=12)
+            self.disc_t = now
+            if not isinstance(r, dict):
+                dk, msg = ("err", "no_resp"), "v6care: dò PPPoE lỗi (cbpool không trả lời)"
+            elif r.get("err"):
+                e = str(r["err"])[:120]
+                dk, msg = ("err", e), "v6care: dò PPPoE lỗi — %s" % e
+            elif r.get("ok") is True:
+                ac = [str(x)[:40] for x in (r.get("ac") or [])[:3] if isinstance(x, str)]
+                dk, msg = ("ok", True, tuple(ac)), "v6care: dò PPPoE có máy chủ nhà mạng (%s)" % (", ".join(ac) or "ok")
+            else:
+                dk, msg = ("ok", False), "v6care: dò PPPoE không thấy máy chủ nhà mạng"
+            if dk != self._disc_key:
+                self._disc_key = dk; log(msg)
+        if now < self.next_t: return
+        self.next_t = now + V6_EVERY_S
+        bridge = c.get("bridge") or "vmbr0"
+        fix = v6_ra_fix(bridge)
+        addrs = v6_addrs(bridge)
+        plan = v6_plan(addrs)
+        if plan["stale"]:
+            did_dep = False
+            for ip in plan["stale"]:
+                rc, _ = run(["ip", "-6", "addr", "change", ip + "/64", "dev", bridge, "preferred_lft", "0"], 15)
+                if rc == 0:
+                    fix.append("hạ dải cũ " + ip)
+                    did_dep = True
+            if did_dep:
+                self.next_t = now + 40
+                log("v6care: hạ dải IPv6 tĩnh cũ trên %s (%s) để chuyển sang %s" % (bridge, ", ".join(plan["stale"]), plan["dyn"]))
+            stale_nets = []
+            for ip in plan["stale"]:
+                try: stale_nets.append(ipaddress.IPv6Network(ip + "/64", strict=False))
+                except ValueError: pass
+            if stale_nets:
+                rc_r, out_r = run(["ip", "-6", "route", "show", "default"], 15)
+                if rc_r == 0 and out_r:
+                    lines = out_r.splitlines()
+                    if any(ln.strip().startswith("default ") and re.search(r"\bproto\s+ra\b", ln) for ln in lines):
+                        for ln in lines:
+                            m = re.match(r"^default\s+via\s+([0-9a-fA-F:]+)\s+dev\s+(\S+)", ln.strip())
+                            if not m or m.group(2) != bridge: continue
+                            gw_s = m.group(1)
+                            try: gw = ipaddress.IPv6Address(gw_s)
+                            except ValueError: continue
+                            if _v6_global(gw) and any(gw in net for net in stale_nets):
+                                rc_d, _ = run(["ip", "-6", "route", "del", "default", "via", gw_s, "dev", bridge], 15)
+                                if rc_d == 0: fix.append("xoá route cũ " + gw_s)
+        cur = plan["cur"]
+        cur_net = ipaddress.IPv6Network(cur, strict=False) if cur else None
+        host_src = ""
+        slots128 = []
+        if cur_net is not None:
+            cands = [a for a in addrs if a["plen"] == 64 and not a["dep"] and not a["tent"]
+                     and ipaddress.IPv6Address(a["ip"]) in cur_net]
+            cands.sort(key=lambda a: (0 if a["dyn"] else 1, 1 if a["tmp"] else 0))
+            if cands: host_src = cands[0]["ip"]
+            slots128 = [a["ip"] for a in addrs if a["plen"] == 128 and not a["tent"]
+                        and ipaddress.IPv6Address(a["ip"]) in cur_net]
+        slot_src = slots128[0] if slots128 else ""
+        host = v6_probe(host_src) if host_src else "none"
+        slot = v6_probe(slot_src) if slot_src else "none"
+        na = None; slot2 = None
+        if host == "ok" and slot not in ("ok", "none") and (self.na_t == 0 or now - self.na_t >= V6_NA_EVERY_S):
+            na = v6_announce(bridge, slots128)
+            self.na_t = now
+            self.sleep(2)
+            slot2 = v6_probe(slot_src)
+        st = {"t": int(now), "ra": bool(plan["dyn"]), "dyn": plan["dyn"], "stale": len(plan["stale"]),
+              "fix": "; ".join(fix)[:120], "host": host, "slot": slot}
+        if na is not None: st["na"] = na
+        if slot2 is not None: st["slot2"] = slot2
+        while len(json.dumps(st)) > 320 and st.get("fix"):
+            st["fix"] = st["fix"][:-10].rstrip()
+        self.state = st
+        lkey = (st["ra"], st["stale"], st["host"], st["slot"])
+        if lkey != self._log_key:
+            self._log_key = lkey
+            log("v6care: ra=%s dyn=%s stale=%d host=%s slot=%s%s" % (
+                st["ra"], st["dyn"] or "-", st["stale"], st["host"], st["slot"],
+                (" na=%d slot2=%s" % (na, slot2)) if na is not None else ""))
 
 
 class Host:
@@ -1399,6 +1668,7 @@ class Host:
         self.pool = PoolMgr(self.c, self.web, self.sec)                                                  # 27/11e · kho proxy nhiều IP (27/11g: bán proxy)
         self.care = None                                                                                 # 27/12a · luồng chăm ổ thin (cmd_run bật)
         self.upnp = None; self.px_last = None                                                            # 27/12b · luồng UPnP mở cổng proxy trên modem (cmd_run bật)
+        self.v6 = None                                                                                   # 27/12c · luồng chăm IPv6 + dò PPPoE (cmd_run bật)
 
     def save(self):
         with self.lock: save_json(STATE_F, self.st)
@@ -2047,6 +2317,8 @@ class Host:
         self.px_last = dict(px) if isinstance(px, dict) else None
         us = self.upnp.state if self.upnp is not None else None
         if isinstance(px, dict) and px.get("ok") and us: px["upnp"] = dict(us)
+        vs = self.v6.state if self.v6 is not None else None
+        if isinstance(px, dict) and px.get("ok") and vs: px["v6chk"] = dict(vs)
         if px: metrics["px"] = px
         while len(json.dumps(metrics)) > 12000 and (metrics.get("tpl_auto") or metrics["iso"] or len((metrics.get("px") or {}).get("s") or []) > 5):
             if metrics.get("tpl_auto"): metrics.pop("tpl_auto")              # web bỏ CẢ gói số đo nếu quá 16 KB → cắt bớt phần phụ
@@ -2413,6 +2685,8 @@ def cmd_run():
     except Exception as e: log("không bật được phần chăm ổ: %s" % str(e)[:120])
     try: h.upnp = Upnp(h); h.upnp.start()                           # 27/12b · UPnP IGD: tự mở cổng proxy trên modem
     except Exception as e: log("không bật được phần UPnP: %s" % str(e)[:120])
+    try: h.v6 = V6Care(h); h.v6.start()                             # 27/12c · tự chăm IPv6 (RA / hạ dải tĩnh cũ / đo đường ra) + dò PPPoE
+    except Exception as e: log("không bật được phần chăm IPv6: %s" % str(e)[:120])
     if h.c["auto_tpl"]:                                             # máy cài bằng ISO CloudBlue-Proxmox: USB có ISO máy mẫu cắm lúc nào cũng tự chép
         try: h.usb = UsbNap(h.c); h.usb.start()
         except Exception as e: log("không bật được phần nạp ISO từ USB: %s" % str(e)[:120])
