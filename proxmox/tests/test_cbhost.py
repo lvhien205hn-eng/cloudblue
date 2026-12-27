@@ -1150,7 +1150,7 @@ print("20. 27/12b · UPnP: máy chủ tự mở cổng proxy trên modem")
 import http.server, xml.etree.ElementTree as _ET
 _gw20 = cb.default_gw; _loc20 = cb.UPNP_LOC
 cb.default_gw = lambda: "192.168.77.1"
-modem = {"ext": "203.0.113.50", "map": {}, "perm_only": False, "conflict": False, "cmds": []}
+modem = {"ext": "203.0.113.50", "map": {}, "perm_only": False, "conflict": False, "cmds": [], "ppp": False, "ppp_user": "test-ppp-user", "ppp_err": 0}
 
 
 class _FakeModem(http.server.BaseHTTPRequestHandler):
@@ -1172,10 +1172,12 @@ class _FakeModem(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/desc.xml":
+            ppp_svc = ('<service><serviceType>urn:schemas-upnp-org:service:WANPPPConnection:1</serviceType>'
+                       '<controlURL>/ctlppp</controlURL></service>') if modem.get("ppp") else ""
             self._send(200, '<?xml version="1.0"?><root xmlns="urn:schemas-upnp-org:device-1-0"><device><modelName>TestIGD-2712\t\n</modelName>'
                             '<deviceList><device><serviceList><service>'
                             '<serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType>'
-                            '<controlURL>/ctl</controlURL></service></serviceList></device></deviceList></device></root>')
+                            '<controlURL>/ctl</controlURL></service>' + ppp_svc + '</serviceList></device></deviceList></device></root>')
         else:
             self._send(404, "<err/>")
 
@@ -1191,9 +1193,13 @@ class _FakeModem(http.server.BaseHTTPRequestHandler):
                 if len(el) == 0: args[el.tag.rsplit("}", 1)[-1]] = (el.text or "").strip()
         except Exception:
             xml_ok = False
-        modem["cmds"].append({"act": act, "st": st, "args": args, "raw": raw, "xml_ok": xml_ok})
+        modem["cmds"].append({"act": act, "st": st, "path": self.path, "args": args, "raw": raw, "xml_ok": xml_ok})
         if act == "GetExternalIPAddress":
             return self._ok(st, act, "<NewExternalIPAddress>%s</NewExternalIPAddress>" % modem["ext"])
+        if act == "GetUserName":
+            if modem.get("ppp_err"):
+                return self._err(int(modem["ppp_err"]), "Invalid Action")
+            return self._ok(st, act, "<NewUserName>%s</NewUserName>" % modem.get("ppp_user", ""))
         if act == "GetSpecificPortMappingEntry":
             ep = args.get("NewExternalPort", "")
             m = modem["map"].get(ep)
@@ -1300,6 +1306,206 @@ try:
 finally:
     srv20.shutdown(); srv20.server_close()
     cb.UPNP_LOC = _loc20; cb.default_gw = _gw20
+
+print("21. 27/12c · TỰ CHĂM IPv6 (RA / hạ dải tĩnh cũ / đo đường ra / NA) · UPnP tên PPPoE · dò PPPoE định kỳ")
+import errno as _errno, ipaddress as _ipaddr, struct as _struct
+_run21, _sock21, _ask21, _ps21, _sn21 = cb.run, cb._v6_socket, cb.pool_ask, cb.PROCSYS6, cb.SYSNET
+_loc21, _gw21, _ifn21 = cb.UPNP_LOC, cb.default_gw, cb.socket.if_nametoindex
+v6d = os.path.join(tmp, "v6care")
+ps_br = os.path.join(v6d, "procsys6", "vmbr0"); os.makedirs(ps_br, exist_ok=True)
+sn_br = os.path.join(v6d, "sysnet", "vmbr0"); os.makedirs(sn_br, exist_ok=True)
+open(os.path.join(sn_br, "address"), "w").write("02:00:00:00:00:01\n")
+SAMPLE_V1 = "\n".join([
+    r"3: vmbr0    inet6 2001:db8:1:1::5/64 scope global \       valid_lft forever preferred_lft forever",
+    r"3: vmbr0    inet6 2001:db8:2:2:aaaa:bbbb:cccc:dddd/64 scope global dynamic mngtmpaddr \       valid_lft 86000sec preferred_lft 14000sec",
+    r"3: vmbr0    inet6 2001:db8:2:2::101/128 scope global noprefixroute \       valid_lft forever preferred_lft forever",
+    r"3: vmbr0    inet6 2001:db8:2:2::102/128 scope global noprefixroute \       valid_lft forever preferred_lft forever",
+    r"3: vmbr0    inet6 2001:db8:3:3::9/64 scope global deprecated \       valid_lft 3600sec preferred_lft 0sec",
+    r"3: vmbr0    inet6 2001:db8:2:2:1111:2222:3333:4444/64 scope global temporary dynamic \       valid_lft 86000sec preferred_lft 14000sec",
+    r"3: vmbr0    inet6 fd00::1/64 scope global \       valid_lft forever preferred_lft forever",
+])
+V6ENV = {"addr_out": SAMPLE_V1, "route_out": "", "cmds": []}
+NA_PKTS = []
+PROBE_BEHAV = {"mode": "ok"}
+
+
+def _run_v6(cmd, timeout=900):
+    if cmd[:4] == ["ip", "-6", "-o", "addr"]:
+        return 0, V6ENV["addr_out"]
+    if cmd[:4] == ["ip", "-6", "route", "show"]:
+        return 0, V6ENV["route_out"]
+    if cmd[:2] == ["ip", "-6"]:
+        V6ENV["cmds"].append(list(cmd))
+        return 0, ""
+    return _run21(cmd, timeout)
+
+
+class _FakeV6Sock:
+    def __init__(self, fam, typ, proto=0):
+        self.fam, self.typ, self.proto = fam, typ, proto
+        self.src = None
+    def settimeout(self, t): pass
+    def setsockopt(self, lvl, opt, val): pass
+    def bind(self, addr): self.src = addr[0]
+    def connect(self, dst):
+        m = PROBE_BEHAV["mode"]
+        if m == "timeout": raise socket.timeout("timed out")
+        if m == "slot_eacces" and self.src in ("2001:db8:2:2::101", "2001:db8:2:2::102"):
+            raise OSError(_errno.EACCES, "Permission denied")
+    def sendto(self, data, dst):
+        NA_PKTS.append((data, dst, self.src))
+        return len(data)
+    def close(self): pass
+
+
+srv21 = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _FakeModem)
+port21 = srv21.server_address[1]
+threading.Thread(target=srv21.serve_forever, daemon=True).start()
+try:
+    cb.run = _run_v6
+    cb._v6_socket = _FakeV6Sock
+    cb.PROCSYS6 = os.path.join(v6d, "procsys6")
+    cb.SYSNET = os.path.join(v6d, "sysnet")
+    cb.socket.if_nametoindex = lambda b: 7
+
+    # v1: v6_addrs + v6_plan
+    addrs1 = cb.v6_addrs("vmbr0")
+    by_ip = {a["ip"]: a for a in addrs1}
+    p1 = cb.v6_plan(addrs1)
+    ck("(v1) v6_addrs đọc đúng mẫu ip -6 -o addr (bỏ ULA fd00::1/64, giữ đủ cờ dyn/dep/tmp/plen) + v6_plan",
+       len(addrs1) == 6 and "fd00::1" not in by_ip
+       and by_ip["2001:db8:1:1::5"] == {"ip": "2001:db8:1:1::5", "plen": 64, "dyn": False, "dep": False, "tmp": False, "tent": False}
+       and by_ip["2001:db8:2:2:aaaa:bbbb:cccc:dddd"]["dyn"] is True and by_ip["2001:db8:2:2:aaaa:bbbb:cccc:dddd"]["tmp"] is False
+       and by_ip["2001:db8:2:2::101"]["plen"] == 128 and by_ip["2001:db8:2:2::102"]["plen"] == 128
+       and by_ip["2001:db8:3:3::9"]["dep"] is True
+       and by_ip["2001:db8:2:2:1111:2222:3333:4444"]["tmp"] is True and by_ip["2001:db8:2:2:1111:2222:3333:4444"]["dyn"] is True
+       and p1["dyn"] == "2001:db8:2:2::/64" and p1["stale"] == ["2001:db8:1:1::5"] and p1["cur"] == "2001:db8:2:2::/64", (addrs1, p1))
+
+    # v2: tĩnh cũ + động mới -> hạ 1 địa chỉ cũ, next_t = now + 40; lượt sau đã deprecated -> không hạ nữa
+    w21 = FakeWeb(); w21.status = "ready"; h21 = cb.Host(web=w21); h21.hello_ok = True; h21.status = "ready"
+    h21.c["pool"] = True; h21.c["v6care"] = True; h21.c["bridge"] = "vmbr0"
+    clk21 = [1798360000.0]
+    vc = cb.V6Care(h21, now=lambda: clk21[0]); vc.sleep = lambda s: None
+    V6ENV["cmds"].clear(); V6ENV["addr_out"] = SAMPLE_V1
+    V6ENV["route_out"] = "default via 2001:db8:1:1::1 dev vmbr0 metric 1024\ndefault via fe80::1 dev vmbr0 proto ra metric 1024\n"
+    vc.step()
+    chg2 = [c for c in V6ENV["cmds"] if c[:4] == ["ip", "-6", "addr", "change"]]
+    rdel2 = [c for c in V6ENV["cmds"] if c[:4] == ["ip", "-6", "route", "del"]]
+    st2a = dict(vc.state); nt2a = vc.next_t
+    V6ENV["cmds"].clear()
+    V6ENV["addr_out"] = SAMPLE_V1.replace("2001:db8:1:1::5/64 scope global", "2001:db8:1:1::5/64 scope global deprecated")
+    V6ENV["route_out"] = ""
+    clk21[0] += 41; vc.step()
+    chg2b = [c for c in V6ENV["cmds"] if c[:4] == ["ip", "-6", "addr", "change"]]
+    ck("(v2) tĩnh cũ + động mới: chạy đúng 1 lệnh addr change preferred_lft 0 + xoá route cũ, stale=1, next_t=now+40; lượt sau đã deprecated không đổi nữa",
+       chg2 == [["ip", "-6", "addr", "change", "2001:db8:1:1::5/64", "dev", "vmbr0", "preferred_lft", "0"]]
+       and rdel2 == [["ip", "-6", "route", "del", "default", "via", "2001:db8:1:1::1", "dev", "vmbr0"]]
+       and st2a.get("stale") == 1 and bool(st2a.get("fix")) and nt2a == 1798360000.0 + 40
+       and chg2b == [] and vc.state.get("stale") == 0, (chg2, rdel2, st2a, chg2b, vc.state))
+
+    # v3: tĩnh cùng dải với động -> không có addr change
+    V6ENV["cmds"].clear()
+    V6ENV["addr_out"] = "\n".join([
+        r"3: vmbr0    inet6 2001:db8:2:2::5/64 scope global \       valid_lft forever preferred_lft forever",
+        r"3: vmbr0    inet6 2001:db8:2:2:aaaa:bbbb:cccc:dddd/64 scope global dynamic mngtmpaddr \       valid_lft 86000sec preferred_lft 14000sec",
+    ])
+    vc.next_t = 0; vc.step()
+    ck("(v3) tĩnh cùng dải với động → không có lệnh addr change",
+       [c for c in V6ENV["cmds"] if c[:4] == ["ip", "-6", "addr", "change"]] == [] and vc.state.get("ra") is True and vc.state.get("stale") == 0, (V6ENV["cmds"], vc.state))
+
+    # v4: chỉ có tĩnh -> không đổi gì, ra False
+    V6ENV["cmds"].clear()
+    V6ENV["addr_out"] = r"3: vmbr0    inet6 2001:db8:1:1::5/64 scope global \       valid_lft forever preferred_lft forever"
+    vc.next_t = 0; vc.step()
+    ck("(v4) chỉ có tĩnh → không đổi gì, state['ra'] is False",
+       V6ENV["cmds"] == [] and vc.state.get("ra") is False and vc.state.get("stale") == 0 and vc.state.get("dyn") == "", (V6ENV["cmds"], vc.state))
+
+    # v5: PROCSYS6 accept_ra=1/autoconf=0 -> 2/1; v6care: False -> không ghi gì, state {}
+    open(os.environ["CBHOST_CONF"], "w").write(json.dumps({"storage": "local-lvm", "vps_iso": False}))
+    v6_def = cb.conf()["v6care"]
+    open(os.environ["CBHOST_CONF"], "w").write(json.dumps({"v6care": False}))
+    v6_off = cb.conf()["v6care"]
+    open(os.environ["CBHOST_CONF"], "w").write(json.dumps({"storage": "local-lvm", "vps_iso": False}))
+    f_ra = os.path.join(ps_br, "accept_ra"); f_ac = os.path.join(ps_br, "autoconf")
+    open(f_ra, "w").write("1\n"); open(f_ac, "w").write("0\n")
+    h21.c["v6care"] = False; vc.next_t = 0; vc.step()
+    off_ok = (open(f_ra).read().strip() == "1" and open(f_ac).read().strip() == "0" and vc.state == {})
+    h21.c["v6care"] = True; vc.next_t = 0; vc.step()
+    on_ok = (open(f_ra).read().strip() == "2" and open(f_ac).read().strip() == "1" and "accept_ra" in (vc.state.get("fix") or ""))
+    ck("(v5) PROCSYS6 accept_ra 1→2, autoconf 0→1; v6care: false không ghi gì và state rỗng",
+       v6_def is True and v6_off is False and off_ok and on_ok, (v6_def, v6_off, off_ok, on_ok, vc.state))
+
+    # v6: host ok, slot EACCES -> gửi NA đúng định dạng ICMPv6 136 + cờ 0x20000000 + target + option 2 MAC -> ff02::1
+    NA_PKTS.clear(); PROBE_BEHAV["mode"] = "slot_eacces"
+    V6ENV["addr_out"] = SAMPLE_V1.replace("2001:db8:1:1::5/64 scope global", "2001:db8:1:1::5/64 scope global deprecated")
+    vc.na_t = 0; vc.next_t = 0; vc.step()
+    na_targets = {str(_ipaddr.IPv6Address(p[8:24])) for p, _, _ in NA_PKTS}
+    na_valid = (len(NA_PKTS) == 2 and na_targets == {"2001:db8:2:2::101", "2001:db8:2:2::102"} and all(
+        len(p) == 32 and p[0] == 136 and _struct.unpack("!I", p[4:8])[0] == 0x20000000
+        and p[24] == 2 and p[25] == 1 and p[26:32] == bytes.fromhex("020000000001") and dst[0] == "ff02::1"
+        for p, dst, _ in NA_PKTS))
+    ck("(v6) host ok + slot EACCES → gửi NA cho mọi /128 trong dải đúng gói ICMPv6 136 + MAC → ff02::1",
+       vc.state.get("host") == "ok" and vc.state.get("slot") == "EACCES" and vc.state.get("na") == 2
+       and vc.state.get("slot2") == "EACCES" and len(json.dumps(vc.state)) <= 320 and na_valid, (vc.state, len(NA_PKTS), na_targets))
+
+    # v7: socket.timeout -> "timeout"
+    PROBE_BEHAV["mode"] = "timeout"
+    ck("(v7) connect ném socket.timeout → v6_probe trả 'timeout'", cb.v6_probe("2001:db8:2:2::1") == "timeout")
+    PROBE_BEHAV["mode"] = "ok"
+
+    # v8: UPnP đọc tên PPPoE qua WANPPPConnection (KHÔNG bao giờ gọi GetPassword) + lỗi 401 vẫn mở cổng ok
+    cb.default_gw = lambda: "192.168.77.1"
+    cb.UPNP_LOC = "http://127.0.0.1:%d/desc.xml" % port21
+    modem.update(ext="203.0.113.50", perm_only=False, conflict=False, ppp=True, ppp_user="test-ppp-user", ppp_err=0)
+    modem["map"].clear(); modem["cmds"].clear()
+    h21.c["upnp"] = True
+    h21.px_last = {"ok": True, "host": "192.168.77.10", "port": 8899, "pub4": "203.0.113.50", "ppp": {"up": 0}}
+    u21 = cb.Upnp(h21, now=lambda: clk21[0]); u21.step()
+    u_cmds = [c for c in modem["cmds"] if c["act"] == "GetUserName"]
+    no_pw = all(c["act"] != "GetPassword" for c in modem["cmds"])
+    st_u1 = dict(u21.state)
+    modem["ppp_err"] = 401; modem["map"].clear(); modem["cmds"].clear()
+    u21b = cb.Upnp(h21, now=lambda: clk21[0]); u21b.step()
+    no_pw = no_pw and all(c["act"] != "GetPassword" for c in modem["cmds"])
+    ck("(v8) UPnP đọc tên PPPoE (pppu='test-ppp-user', đúng WANPPP /ctlppp, không gọi GetPassword, ≤400B); lỗi 401 → pppu_err='mã 401' và mở cổng vẫn ok",
+       st_u1.get("ok") is True and st_u1.get("pppu") == "test-ppp-user" and len(json.dumps(st_u1)) <= 400
+       and len(u_cmds) == 1 and u_cmds[0]["st"] == "urn:schemas-upnp-org:service:WANPPPConnection:1" and u_cmds[0]["path"] == "/ctlppp"
+       and no_pw and u21b.state.get("ok") is True and u21b.state.get("pppu_err") == "mã 401" and "pppu" not in u21b.state
+       and len(json.dumps(u21b.state)) <= 400, (st_u1, u_cmds, u21b.state))
+
+    # v9: dò PPPoE định kỳ qua pool_ask({"cmd": "disc"})
+    disc_calls = []
+    def _fake_ask(req, timeout=4):
+        disc_calls.append(dict(req))
+        return {"ok": True, "ac": ["test-ac"]}
+    cb.pool_ask = _fake_ask
+    clk_d = [10000.0]
+    h21.px_last = {"ok": True, "ppp": {"up": 0}}
+    vcd = cb.V6Care(h21, now=lambda: clk_d[0]); vcd.sleep = lambda s: None
+    clk_d[0] = 10030.0; vcd.step(); n_30 = len(disc_calls)
+    clk_d[0] = 10060.0; vcd.step(); n_60 = len(disc_calls)
+    clk_d[0] = 13659.0; vcd.step(); n_before = len(disc_calls)
+    clk_d[0] = 13660.0; vcd.step(); n_after = len(disc_calls)
+    h21.px_last = {"ok": True, "ppp": {"up": 1}}
+    clk_d[0] = 20000.0; vcd.step(); n_up = len(disc_calls)
+    ck("(v9) dò PPPoE: lần đầu sau 60s, không dò lại trước 3600s, dò lại sau 3600s, có phiên up=1 thì không dò",
+       n_30 == 0 and n_60 == 1 and n_before == 1 and n_after == 2 and n_up == 2
+       and disc_calls == [{"cmd": "disc"}, {"cmd": "disc"}], (n_30, n_60, n_before, n_after, n_up, disc_calls))
+
+    # v10: poll_once gửi metrics.px.v6chk khi h.v6.state khác rỗng (và giữ khi cắt gói > 12 KB)
+    h21.v6 = vc
+    h21.pool.step = lambda act=True: {"ok": True, "host": "192.168.77.10", "port": 8899, "pub4": "203.0.113.50",
+                                      "s": [["p%03d" % i, "Pw" + "x" * 38, "1:2:3:4", "203.0.113.50", 0, "R" + "y" * 39] for i in range(180)]}
+    h21.poll_once()
+    m21 = last_poll(w21)["p_metrics"]
+    ck("(v10) poll_once có metrics.px.v6chk khi h.v6.state khác rỗng và không bị cắt khi gói > 12 KB",
+       (m21.get("px") or {}).get("v6chk") == vc.state and bool(vc.state) and len(json.dumps(m21)) <= 12000,
+       (m21.get("px", {}).get("v6chk"), len(json.dumps(m21))))
+finally:
+    srv21.shutdown(); srv21.server_close()
+    modem.update(ppp=False, ppp_err=0)
+    cb.run, cb._v6_socket, cb.pool_ask, cb.PROCSYS6, cb.SYSNET = _run21, _sock21, _ask21, _ps21, _sn21
+    cb.UPNP_LOC, cb.default_gw, cb.socket.if_nametoindex = _loc21, _gw21, _ifn21
 
 print("\n%d/%d đạt" % (OK[0], OK[1]))
 sys.exit(0 if OK[0] == OK[1] else 1)
