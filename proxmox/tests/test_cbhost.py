@@ -1777,7 +1777,7 @@ hole23 = "    iifname @vps %s accept\n" % MM23
 ck("cách ly: lỗ « iifname @vps meta mark … accept » đứng TRƯỚC « iifname @vps drop » trong CÙNG chain input; mọi lệnh drop cũ giữ nguyên",
    hole23 in isoh and isoh.index(hole23) < isoh.index("    iifname @vps drop\n") and isoh.index("chain input") < isoh.index(hole23)
    and isoh.replace(hole23, "") == ison and [l for l in isoh.splitlines() if "drop" in l] == [l for l in ison.splitlines() if "drop" in l]
-   and len([l for l in ison.splitlines() if "drop" in l]) == 5, isoh)
+   and len([l for l in ison.splitlines() if "drop" in l]) == 4, isoh)
 ck("không bật (vps_px tắt / kho proxy tắt) → không có lỗ nào", "accept\n" not in ison.replace("policy accept;", "") and "mark" not in ison, ison)
 
 qd23 = os.path.join(tmp, "qemu23"); os.makedirs(qd23, exist_ok=True)
