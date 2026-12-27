@@ -53,13 +53,15 @@
 #   · 27/12a: CHĂM Ổ THIN — VPS mới nhân bản LIÊN KẾT từ máy mẫu (chỉ tốn phần ghi thêm, trước ~12 GB/VPS); TRIM từng VPS qua QEMU agent
 #     (24 giờ / lần, 02:00–05:00 giờ VN hoặc ổ ≥ 82 %) trả lại ổ phần Windows / Linux đã xoá; máy mẫu cũ còn VPS liên kết thì giữ (đổi tên
 #     <tpl>-cu<x>), hết con tự xoá; báo cơ cấu ổ (metrics.dk2) + lượt TRIM gần nhất (metrics.trim) cho thẻ máy chủ ở admin.
+#   · 27/12b: TỰ MỞ CỔNG PROXY TRÊN MODEM (UPnP IGD): tự chuyển cổng ngoài (pub_port web / cổng cbpool) → máy chủ cổng 8899 trên modem
+#     (làm mới 20 phút / lần, báo kết quả trong metrics.px.upnp; phát hiện CGNAT / 2 lớp NAT / trùng cổng máy khác). Tắt: "upnp": false.
 #   Lệnh:  python3 cbhost.py run | status | once | update | net | version
 #   Cấu hình: /etc/cloudblue/cbhost.conf (JSON): sb_url, sb_key (khoá công khai của web), storage (để trống = cùng ổ với máy mẫu),
 #             full_clone (mặc định false = nhân bản liên kết — nhanh, ít tốn ổ, ổ không hỗ trợ thì tự đầy đủ · true = luôn nhân bản đầy đủ), vmid_base (mặc định 100000), auto_update,
 #             bridge (card mạng máy mẫu, mặc định vmbr0), tpl_vmid_from (số máy ảo tạm của máy mẫu, mặc định 99000)
-CBHOST_VER = "27/12a"
+CBHOST_VER = "27/12b"
 
-import base64, hashlib, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, unicodedata, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, ipaddress, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, unicodedata, urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree as ET, xml.sax.saxutils
 
 CONF_F = os.environ.get("CBHOST_CONF") or "/etc/cloudblue/cbhost.conf"
 SECRET_F = os.environ.get("CBHOST_SECRET") or "/etc/cloudblue/cbhost.secret"
@@ -78,7 +80,7 @@ ISO_EVERY = 600                                               # đặt lại lu�
 DEFAULTS = {"sb_url": "https://nprftgodswlpzomcttal.supabase.co", "sb_key": "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze",
             "storage": "", "full_clone": False, "vmid_base": 100000, "seed_path": "C:\\CloudBluePC\\seed.json", "max_builds": 2, "auto_update": True,
             "bridge": "vmbr0", "tpl_vmid_from": 99000, "auto_tpl": False, "host_name": "", "net_heal": None, "linux_tpl": None, "vps_iso": None,
-            "pool": None}
+            "pool": None, "upnp": None}
 UPD_URL = os.environ.get("CBHOST_UPD_URL") or "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/proxmox/cbhost.py"   # chỉ nhận bản từ kho này
 UPD_EVERY_S = 900                                               # 27/11f · 15 phút / lần xem bản mới (trước 1 giờ)
 RX_TPL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{1,40}$")
@@ -229,6 +231,7 @@ def conf():
     c["auto_tpl"] = c.get("auto_tpl") is True
     c["vps_iso"] = c.get("vps_iso") is not False                  # 27/11d · cách ly VPS khách (mặc định bật)
     c["pool"] = c.get("pool") is not False                        # 27/11e · kho proxy nhiều IP (mặc định bật)
+    c["upnp"] = c.get("upnp") is not False                        # 27/12b · UPnP IGD tự mở cổng proxy trên modem (mặc định bật; false = tắt + gỡ ánh xạ)
     c["net_heal"] = c["auto_tpl"] if c.get("net_heal") is None else c.get("net_heal") is True      # mặc định: bật trên máy cài bằng ISO CloudBlue-Proxmox
     lt = c.get("linux_tpl")                                                                       # 27/11a · máy mẫu Linux tự dựng (mặc định: máy cài bằng ISO)
     c["linux_tpl"] = (["ubuntu2404"] if c["auto_tpl"] else []) if lt is None else [t for t in lt if t in LINUX_TPLS] if isinstance(lt, list) else []
@@ -952,6 +955,7 @@ class PoolMgr:
     def __init__(self, c, web=None, sec=None):
         self.c = c; self.t = 0.0; self.dl_fail_t = 0.0; self.err = ""; self.restart = False
         self.web, self.sec = web, sec; self.users_txt = None; self.ppp_done = 0; self.ppp_err = ""; self.sync_err = ""   # 27/11g · bán proxy
+        self.pub_port = 0                                                                                                  # 27/12b · cổng ngoài web yêu cầu (0 = dùng cổng cbpool)
 
     def step(self, act=True):
         """Mỗi vòng hỏi web: (1 phút / lần) giữ file + dịch vụ đúng; trả số đo gọn cho web (None = tắt / chưa chạy)."""
@@ -1021,6 +1025,8 @@ class PoolMgr:
             self.sync_err = e
             return
         self.sync_err = ""
+        pp_port = r.get("pub_port")
+        if isinstance(pp_port, int) and not isinstance(pp_port, bool) and 1 <= pp_port <= 65535: self.pub_port = pp_port
         if isinstance(r.get("users"), list):
             users = []
             for x in r["users"][:5000]:
@@ -1100,6 +1106,285 @@ class PoolMgr:
         return r
 
 
+# ---------------------------------------------------------------- 27/12b · UPnP IGD (tự mở cổng proxy trên modem cho khách ngoài Internet)
+UPNP_EVERY_S = 1200             # làm mới ánh xạ cổng 20 phút / lần
+UPNP_RETRY_S = 600              # lỗi / không thấy modem → 10 phút sau thử lại
+UPNP_LEASE_S = 3600             # thời hạn ánh xạ mặc định (1 giờ; modem chỉ nhận hạn 0 → tự gửi lại 0)
+UPNP_DESC = "CloudBlue proxy"
+UPNP_LOC = os.environ.get("CBHOST_UPNP_LOC") or ""              # để thử: có giá trị → bỏ qua SSDP, dùng thẳng link mô tả này
+UPNP_STS = ("urn:schemas-upnp-org:device:InternetGatewayDevice:1", "urn:schemas-upnp-org:device:InternetGatewayDevice:2",
+            "urn:schemas-upnp-org:service:WANIPConnection:1", "urn:schemas-upnp-org:service:WANPPPConnection:1")
+UPNP_SVC_PRIO = ("urn:schemas-upnp-org:service:WANIPConnection:2", "urn:schemas-upnp-org:service:WANIPConnection:1",
+                 "urn:schemas-upnp-org:service:WANPPPConnection:1")
+UPNP_PRIV4 = (ipaddress.IPv4Network("10.0.0.0/8"), ipaddress.IPv4Network("172.16.0.0/12"), ipaddress.IPv4Network("192.168.0.0/16"))
+UPNP_CGN4 = UPNP_PRIV4 + (ipaddress.IPv4Network("100.64.0.0/10"), ipaddress.IPv4Network("127.0.0.0/8"),
+                          ipaddress.IPv4Network("169.254.0.0/16"), ipaddress.IPv4Network("0.0.0.0/8"))
+
+
+def _upnp_v4(s):
+    try: return ipaddress.IPv4Address(str(s or "").strip())
+    except ValueError: return None
+
+
+def _upnp_lan4(s):
+    a = _upnp_v4(s)
+    return bool(a and any(a in n for n in UPNP_PRIV4))
+
+
+def _upnp_cgn4(s):
+    a = _upnp_v4(s)
+    return (a is None) or any(a in n for n in UPNP_CGN4)
+
+
+def _upnp_tag(el):
+    return str(getattr(el, "tag", "") or "").rsplit("}", 1)[-1]
+
+
+def _upnp_clean(s, limit=60):
+    return re.sub(r"[\x00-\x1f\x7f]+", " ", str(s or "")).strip()[:limit]
+
+
+def _upnp_xml_name(name):
+    n = re.sub(r"[^A-Za-z0-9_.-]", "_", str(name or "arg"))
+    return n if n and (n[0].isalpha() or n[0] == "_") else "_" + n
+
+
+def _upnp_state(d):
+    """Cắt mọi chuỗi trong state ≤ 160 ký tự và giữ cả gói JSON ≤ 400 byte."""
+    r = {k: (v[:160] if isinstance(v, str) else v) for k, v in d.items()}
+    while len(json.dumps(r)) > 400:
+        if isinstance(r.get("dev"), str) and len(r["dev"]) > 24: r["dev"] = r["dev"][:-8].rstrip()
+        elif isinstance(r.get("err"), str) and len(r["err"]) > 24: r["err"] = r["err"][:-12].rstrip()
+        elif isinstance(r.get("dev"), str) and len(r["dev"]) > 8: r["dev"] = r["dev"][:-4].rstrip()
+        else: break
+    return r
+
+
+def upnp_discover(timeout=3):
+    """Dò SSDP trên mạng nhà → danh sách link LOCATION (http:// + IPv4 riêng; cổng mạng mặc định xếp đầu). UPNP_LOC có giá trị → trả thẳng."""
+    if UPNP_LOC: return [UPNP_LOC]
+    locs, seen = [], set()
+    s = None
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+        try: s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+        except OSError: pass
+        for st in UPNP_STS:
+            pkt = ('M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: %s\r\n\r\n' % st).encode("ascii")
+            try: s.sendto(pkt, ("239.255.255.250", 1900))
+            except OSError: pass
+        end = time.monotonic() + max(0.1, float(timeout))
+        while True:
+            rem = end - time.monotonic()
+            if rem <= 0: break
+            s.settimeout(rem)
+            try: data, _ = s.recvfrom(8192)
+            except (socket.timeout, TimeoutError, OSError): break
+            m = re.search(r"(?im)^location[ \t]*:[ \t]*(\S+)", data.decode("iso-8859-1", "replace"))
+            if not m: continue
+            loc = m.group(1).strip()
+            if loc in seen: continue
+            try: u = urllib.parse.urlsplit(loc)
+            except ValueError: continue
+            if u.scheme.lower() == "http" and _upnp_lan4(u.hostname):
+                seen.add(loc); locs.append(loc)
+    except OSError:
+        pass
+    finally:
+        if s is not None:
+            try: s.close()
+            except OSError: pass
+    try: gw = default_gw()
+    except Exception: gw = ""
+    if gw and len(locs) > 1:
+        locs = [x for x in locs if urllib.parse.urlsplit(x).hostname == gw] + [x for x in locs if urllib.parse.urlsplit(x).hostname != gw]
+    return locs
+
+
+def upnp_soap(ctl, st, action, args, timeout=6):
+    """Gửi 1 lệnh SOAP UPnP → (True, {thẻ_lá: chữ}) | (False, {errorCode, errorDescription}) | (False, {err})."""
+    act = _upnp_xml_name(action)
+    st_esc = xml.sax.saxutils.escape(str(st or ""), {'"': "&quot;"})
+    parts = []
+    for k, v in (args or []):
+        kn = _upnp_xml_name(k)
+        ve = xml.sax.saxutils.escape(str(v), {'"': "&quot;", "'": "&apos;"})
+        parts.append("<%s>%s</%s>" % (kn, ve, kn))
+    body = ('<?xml version="1.0" encoding="utf-8"?>'
+            '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">'
+            '<s:Body><u:%s xmlns:u="%s">%s</u:%s></s:Body></s:Envelope>' % (act, st_esc, "".join(parts), act)).encode("utf-8")
+    req = urllib.request.Request(ctl, data=body, method="POST",
+                                 headers={"Content-Type": 'text/xml; charset="utf-8"', "SOAPAction": '"%s#%s"' % (st, action),
+                                          "User-Agent": "CloudBlue-cbhost/" + CBHOST_VER})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r: raw = r.read(65536)
+    except urllib.error.HTTPError as e:
+        if e.code == 500:
+            try: raw = e.read(65536)
+            except Exception: raw = b""
+            code, desc = 0, ""
+            try:
+                root = ET.fromstring(raw)
+                for el in root.iter():
+                    t = _upnp_tag(el)
+                    if t == "errorCode" and el.text:
+                        try: code = int(el.text.strip())
+                        except ValueError: code = 0
+                    elif t == "errorDescription" and el.text:
+                        desc = _upnp_clean(el.text, 120)
+            except Exception:
+                desc = _upnp_clean(raw.decode("utf-8", "replace"), 120)
+            return False, {"errorCode": code, "errorDescription": desc}
+        return False, {"err": "HTTP %s" % e.code}
+    except Exception as e:
+        return False, {"err": _upnp_clean(e, 120)}
+    try: root = ET.fromstring(raw)
+    except Exception as e: return False, {"err": "XML lỗi: " + _upnp_clean(e, 80)}
+    out = {}
+    for el in root.iter():
+        if len(el) == 0: out[_upnp_tag(el)] = (el.text or "").strip()
+    return True, out
+
+
+def upnp_service(loc):
+    """Đọc mô tả IGD tại loc → {ctl, st, dev} của dịch vụ WANIP/WANPPP đầu tiên trả được IPv4, hoặc None."""
+    try:
+        req = urllib.request.Request(loc, headers={"User-Agent": "CloudBlue-cbhost/" + CBHOST_VER})
+        with urllib.request.urlopen(req, timeout=5) as r: raw = r.read(262144)
+        root = ET.fromstring(re.sub(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]", b"", raw))
+    except Exception:
+        return None
+    loc_host = urllib.parse.urlsplit(loc).hostname
+    base = loc; model = ""; friendly = ""; svcs = []
+    for el in root.iter():
+        t = _upnp_tag(el)
+        if t == "URLBase" and (el.text or "").strip():
+            ub = el.text.strip()
+            if urllib.parse.urlsplit(ub).scheme.lower() == "http": base = ub
+        elif t == "modelName" and not model and (el.text or "").strip():
+            model = _upnp_clean(el.text, 60)
+        elif t == "friendlyName" and not friendly and (el.text or "").strip():
+            friendly = _upnp_clean(el.text, 60)
+        elif t == "service":
+            st = ctl = ""
+            for ch in el:
+                ct = _upnp_tag(ch)
+                if ct == "serviceType" and ch.text: st = ch.text.strip()
+                elif ct == "controlURL" and ch.text: ctl = ch.text.strip()
+            if st in UPNP_SVC_PRIO and ctl:
+                url = urllib.parse.urljoin(base, ctl); uh = urllib.parse.urlsplit(url)
+                if uh.scheme.lower() == "http" and (_upnp_lan4(uh.hostname) or uh.hostname == loc_host):
+                    svcs.append((UPNP_SVC_PRIO.index(st), st, url))
+    svcs.sort(key=lambda x: x[0])
+    dev = model or friendly
+    fallback = None
+    for _, st, ctl in svcs:
+        ok, res = upnp_soap(ctl, st, "GetExternalIPAddress", [])
+        if not ok: continue
+        ip = _upnp_v4(res.get("NewExternalIPAddress"))
+        if ip is None: continue
+        cand = {"ctl": ctl, "st": st, "dev": dev}
+        if not ip.is_unspecified: return cand
+        if fallback is None: fallback = cand
+    return fallback
+
+
+class Upnp(threading.Thread):
+    """27/12b · luồng nền tự mở cổng proxy (TCP) trên modem bằng UPnP IGD, làm mới 20 phút / lần, báo kết quả trong metrics.px.upnp."""
+    def __init__(self, host, now=time.time):
+        threading.Thread.__init__(self, daemon=True)
+        self.h, self.now = host, now
+        self.state = {}; self.svc = None; self.mapped = None; self.next_t = 0; self._want = None; self._log_key = None
+
+    def run(self):
+        time.sleep(30)
+        while True:
+            try: self.step()
+            except Exception as e: log("UPnP lỗi: %s" % str(e)[:160])
+            time.sleep(30)
+
+    def _log(self, key, msg):
+        if key != self._log_key: self._log_key = key; log(msg)
+
+    def step(self):
+        if not self.h.c.get("upnp") or not self.h.c.get("pool"):
+            if self.mapped and self.svc:
+                upnp_soap(self.svc["ctl"], self.svc["st"], "DeletePortMapping",
+                          [("NewRemoteHost", ""), ("NewExternalPort", self.mapped[0]), ("NewProtocol", "TCP")])
+            self.mapped = None; self.state = {}; self._want = None; self.next_t = 0; self._log_key = None
+            return
+        px = self.h.px_last
+        if (not isinstance(px, dict) or px.get("ok") is not True or not _upnp_lan4(px.get("host"))
+                or not isinstance(px.get("port"), int) or isinstance(px.get("port"), bool) or not (1 <= px["port"] <= 65535)):
+            return
+        ip_lan, int_port = str(px["host"]).strip(), int(px["port"])
+        ext_port = int(self.h.pool.pub_port) if self.h.pool.pub_port else int_port
+        want = (ext_port, ip_lan, int_port); now = self.now()
+        if now < self.next_t and (self.mapped == want or self._want == want): return
+        if self.svc is None:
+            for loc in upnp_discover():
+                svc = upnp_service(loc)
+                if svc: self.svc = svc; break
+            if self.svc is None:
+                err = "Modem không trả lời UPnP (chưa bật UPnP hoặc không hỗ trợ)"
+                self.state = _upnp_state({"ok": False, "err": err, "t": int(now)})
+                self.next_t = now + UPNP_RETRY_S; self._want = want
+                self._log((False, err), "UPnP: " + err)
+                return
+        svc = self.svc; dev = svc.get("dev") or ""
+        ok_ext, r_ext = upnp_soap(svc["ctl"], svc["st"], "GetExternalIPAddress", [])
+        if not ok_ext:
+            ec = r_ext.get("errorCode")
+            err = ("Modem lỗi đọc IP ngoài (mã %d: %s)" % (int(ec), r_ext.get("errorDescription") or "")) if ec else ("Modem lỗi đọc IP ngoài (%s)" % (r_ext.get("err") or "không rõ"))
+            self.svc = None; self.next_t = now + UPNP_RETRY_S; self._want = want
+            self.state = _upnp_state({"ok": False, "err": err, "t": int(now), "dev": dev})
+            self._log((False, err), "UPnP: " + err)
+            return
+        ext = str(r_ext.get("NewExternalIPAddress") or "").strip()
+        cgn = _upnp_cgn4(ext)
+        pub4 = str(px.get("pub4") or "").strip()
+        nat2 = bool(pub4 and _upnp_v4(pub4) and not cgn and pub4 != ext)
+        if self.mapped and self.mapped != want:
+            upnp_soap(svc["ctl"], svc["st"], "DeletePortMapping",
+                      [("NewRemoteHost", ""), ("NewExternalPort", self.mapped[0]), ("NewProtocol", "TCP")])
+            self.mapped = None
+        ok_sp, r_sp = upnp_soap(svc["ctl"], svc["st"], "GetSpecificPortMappingEntry",
+                                [("NewRemoteHost", ""), ("NewExternalPort", ext_port), ("NewProtocol", "TCP")])
+        if ok_sp:
+            cli = str(r_sp.get("NewInternalClient") or "").strip()
+            if cli and cli != ip_lan:
+                err = "Cổng %d trên modem đang chuyển về máy khác (%s) — đổi « Cổng ngoài » ở cài đặt proxy hoặc xoá dòng đó trong modem" % (ext_port, cli)
+                self.mapped = None; self.next_t = now + UPNP_RETRY_S; self._want = want
+                self.state = _upnp_state({"ok": False, "err": err, "t": int(now), "dev": dev})
+                self._log((False, err), "UPnP: " + err)
+                return
+        def _add(lease):
+            return upnp_soap(svc["ctl"], svc["st"], "AddPortMapping", [
+                ("NewRemoteHost", ""), ("NewExternalPort", ext_port), ("NewProtocol", "TCP"),
+                ("NewInternalPort", int_port), ("NewInternalClient", ip_lan), ("NewEnabled", "1"),
+                ("NewPortMappingDescription", UPNP_DESC), ("NewLeaseDuration", lease)])
+        lease = UPNP_LEASE_S
+        ok_add, r_add = _add(lease)
+        if not ok_add and r_add.get("errorCode") == 725:
+            lease = 0; ok_add, r_add = _add(0)
+        if not ok_add:
+            ec = r_add.get("errorCode")
+            if ec == 718: err = "Trùng cổng %d trên modem (mã 718: %s)" % (ext_port, r_add.get("errorDescription") or "ConflictInMappingEntry")
+            elif ec: err = "Modem từ chối mở cổng (mã %d: %s)" % (int(ec), r_add.get("errorDescription") or "")
+            else: err = "Modem từ chối mở cổng (%s)" % (r_add.get("err") or "không rõ")
+            self.mapped = None; self.svc = None; self.next_t = now + UPNP_RETRY_S; self._want = want
+            self.state = _upnp_state({"ok": False, "err": err, "t": int(now), "dev": dev})
+            self._log((False, err), "UPnP: " + err)
+            return
+        self.mapped = want; self._want = want; self.next_t = now + UPNP_EVERY_S
+        self.state = _upnp_state({"ok": True, "ext": ext, "port": ext_port, "to": "%s:%d" % (ip_lan, int_port),
+                                  "dev": dev, "cgn": cgn, "nat2": nat2, "lease": lease, "t": int(now)})
+        self._log((True, ext, ext_port, ip_lan, int_port, cgn, nat2, lease),
+                  "UPnP: mở cổng %d → %s:%d (IP ngoài %s%s%s, hạn %ds%s)" % (
+                      ext_port, ip_lan, int_port, ext, " · CGNAT" if cgn else "", " · 2 lớp NAT" if nat2 else "",
+                      lease, (" · " + dev) if dev else ""))
+
+
 class Host:
     def __init__(self, c=None, web=None, pve=None):
         self.c = c or conf(); self.web = web or Web(self.c); self.pve = pve or Pve(self.c)
@@ -1113,6 +1398,7 @@ class Host:
         self.usb = None                                                                                  # luồng nạp ISO máy mẫu từ USB (cmd_run bật)
         self.pool = PoolMgr(self.c, self.web, self.sec)                                                  # 27/11e · kho proxy nhiều IP (27/11g: bán proxy)
         self.care = None                                                                                 # 27/12a · luồng chăm ổ thin (cmd_run bật)
+        self.upnp = None; self.px_last = None                                                            # 27/12b · luồng UPnP mở cổng proxy trên modem (cmd_run bật)
 
     def save(self):
         with self.lock: save_json(STATE_F, self.st)
@@ -1758,6 +2044,9 @@ class Host:
         if self.usb is not None and self.usb.state: metrics["usb"] = dict(self.usb.state)     # đang chép / đã chép / lỗi chép ISO máy mẫu từ USB
         try: px = self.pool.step(act)                                       # 27/11e · kho proxy nhiều IP
         except Exception as e: px = {"ok": False, "err": str(e)[:160]}
+        self.px_last = dict(px) if isinstance(px, dict) else None
+        us = self.upnp.state if self.upnp is not None else None
+        if isinstance(px, dict) and px.get("ok") and us: px["upnp"] = dict(us)
         if px: metrics["px"] = px
         while len(json.dumps(metrics)) > 12000 and (metrics.get("tpl_auto") or metrics["iso"] or len((metrics.get("px") or {}).get("s") or []) > 5):
             if metrics.get("tpl_auto"): metrics.pop("tpl_auto")              # web bỏ CẢ gói số đo nếu quá 16 KB → cắt bớt phần phụ
@@ -2122,6 +2411,8 @@ def cmd_run():
     nw, scr = NetWatch(h.c), Screen(h.c)
     try: h.care = DiskCare(h); h.care.start()                       # 27/12a · chăm ổ thin: TRIM + dọn máy mẫu cũ + cơ cấu ổ
     except Exception as e: log("không bật được phần chăm ổ: %s" % str(e)[:120])
+    try: h.upnp = Upnp(h); h.upnp.start()                           # 27/12b · UPnP IGD: tự mở cổng proxy trên modem
+    except Exception as e: log("không bật được phần UPnP: %s" % str(e)[:120])
     if h.c["auto_tpl"]:                                             # máy cài bằng ISO CloudBlue-Proxmox: USB có ISO máy mẫu cắm lúc nào cũng tự chép
         try: h.usb = UsbNap(h.c); h.usb.start()
         except Exception as e: log("không bật được phần nạp ISO từ USB: %s" % str(e)[:120])

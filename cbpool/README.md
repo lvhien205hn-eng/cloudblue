@@ -52,6 +52,12 @@ Cấu hình `/etc/cloudblue/cbpool.json` (cbhost chỉ ghi lần đầu): `liste
 `fallback4`, `allow_from`, `ppp: {iface, sessions, mtu, probe}`, `users_file`, `log_file` (`"-"` = tắt nhật ký khách). Sửa xong: `systemctl restart cloudblue-pool` (hoặc `cbpool reload`).
 Tắt hẳn: `"pool": false` trong `/etc/cloudblue/cbhost.conf`.
 
+## Mở cổng tự động (cbhost 27/12b, UPnP)
+
+- `cbhost` tự mở cổng TCP trên modem bằng **UPnP IGD**: chuyển cổng ngoài (`pub_port` web trả về, mặc định = cổng `cbpool` 8899) → IP mạng nhà của máy chủ cổng `8899`, làm mới mỗi **20 phút** (lỗi thử lại sau 10 phút) và báo trạng thái lên web ở `metrics.px.upnp`.
+- Tắt mở cổng tự động: đặt `"upnp": false` trong `/etc/cloudblue/cbhost.conf` (máy chủ tự gọi `DeletePortMapping` gỡ ánh xạ cũ trên modem).
+- Nếu nhà mạng dùng **CGNAT** (IP ngoài modem nằm trong `100.64.0.0/10` hoặc dải riêng) hoặc mạng đi qua **2 lớp NAT** (IP ngoài modem khác IP công khai thật), UPnP không tự thông ra Internet được — cần liên hệ nhà mạng xin IPv4 công khai hoặc mở thêm cổng ở bộ định tuyến lớp ngoài.
+
 ## Dựng lại (phải ra đúng md5 ghim ở `POOL_FILE` trong `proxmox/cbhost.py`)
 
 ```bash
