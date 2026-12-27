@@ -1726,5 +1726,189 @@ finally:
     cb.pool_ask, cb.run, cb.default_gw, cb._pkt_socket, cb._v6_socket, cb.PROCSYS6, cb.SYSNET = _ask22, _run22o, _gw22, _pkt22o, _sock22o, _ps22, _sn22
     cb.BLK_SRC, cb.POOL_BLK_F, cb.POOL_USERS_F = _src22, _blkf22, _users22
 
+print("23. 28/12b · VPS CÙNG MÁY CHỦ DÙNG PROXY (#91): gói VPS → IP công khai:cổng ngoài bắt ngay trên cầu (không vòng modem), cbpool thấy VPS là máy ngoài")
+MAC23 = "02:00:5e:00:53:10"; VM1 = "bc:24:11:00:00:71"; VM2 = "bc:24:11:00:00:72"
+T71, T72 = "0x%08x" % (cb.VPX_MARK | 100071), "0x%08x" % (cb.VPX_MARK | 100072)
+MM23 = "meta mark & 0xff000000 == 0x4c000000"
+r23 = cb.vps_px_ruleset("vmbr0", MAC23.upper(), {"100071": VM1.upper(), 100072: VM2, "x;flush": VM1, 5: "01:00:5e:00:00:01", 6: "zz", True: VM1, 16777216: VM1},
+                        ["203.0.113.50", "192.168.1.1", "100.64.0.1", "198.51.100.7", "203.0.113.50"], 18899, 8899)
+ck("bảng riêng bridge + ip cloudblue_vpspx, thay nguyên tử (khai báo → xoá → dựng lại), không đụng bảng cách ly cloudblue_vps",
+   r23.startswith("table bridge cloudblue_vpspx\ndelete table bridge cloudblue_vpspx\ntable bridge cloudblue_vpspx {")
+   and "table ip cloudblue_vpspx\ndelete table ip cloudblue_vpspx\ntable ip cloudblue_vpspx {" in r23 and "cloudblue_vps " not in r23 and "cloudblue_vps\n" not in r23, r23)
+ck("dấu cố định theo SỐ MÁY ẢO (0x4c | vmid) — thêm / bớt VPS không làm kết nối cũ trả nhầm VPS; card thường + card tường lửa cùng dấu",
+   ('map port { type ifname : mark; elements = { "tap100071i0" : %s, "fwpr100071p0" : %s, "tap100072i0" : %s, "fwpr100072p0" : %s }; }' % (T71, T71, T72, T72)) in r23
+   and ('map vmac { type mark : ether_addr; elements = { %s : %s, %s : %s }; }' % (T71, VM1, T72, VM2)) in r23
+   and ('set back { type mark . ifname; elements = { %s . "tap100071i0", %s . "fwpr100071p0", %s . "tap100072i0", %s . "fwpr100072p0" }; }' % (T71, T71, T72, T72)) in r23, r23)
+ck("bridge prerouting -300: đúng cầu + IP công khai + cổng ngoài → dấu theo cổng cầu, đổi MAC đích về MAC cầu (chữ thường), pkttype host",
+   "chain vpx_pre { type filter hook prerouting priority -300;" in r23 and
+   ('meta ibrname "vmbr0" ip daddr { 198.51.100.7, 203.0.113.50 } tcp dport 18899 meta mark set iifname map @port ether daddr set %s meta pkttype set host' % MAC23) in r23, r23)
+ck("ip nat: gói có dấu vào từ vmbr0 → cổng cbpool :8899 + ghi dấu vào kết nối · nat input: nguồn → 198.18.0.0/16 (cbpool coi VPS là máy ngoài)",
+   ('iifname "vmbr0" %s ip daddr { 198.51.100.7, 203.0.113.50 } tcp dport 18899 ct mark set meta mark redirect to :8899' % MM23) in r23
+   and "chain vpx_snat { type nat hook input priority 100;" in r23 and ("%s snat ip prefix to 198.18.0.0/16" % MM23) in r23, r23)
+ck("TRẢ LỜI không cần ARP VPS: gói trả lời mang dấu kết nối (route output) → « cổng » giả 02:cb:77:00:00:01 → cầu chỉ cho ra ĐÚNG cổng VPS đã mở, đổi về MAC card VPS",
+   "chain vpx_back { type route hook output priority -150;" in r23 and "ct mark & 0xff000000 == 0x4c000000 meta mark set ct mark" in r23
+   and "chain vpx_out { type filter hook output priority -300;" in r23
+   and "ether daddr 02:cb:77:00:00:01 meta mark . oifname @back ether daddr set meta mark map @vmac accept\n    ether daddr 02:cb:77:00:00:01 drop" in r23, r23)
+ck("card có tường lửa Proxmox (fwbr*): bỏ theo dõi kết nối 2 chiều — chỉ đúng IP:cổng proxy",
+   'iifname "fwbr*" ip daddr { 198.51.100.7, 203.0.113.50 } tcp dport 18899 notrack' in r23
+   and 'iifname "fwbr*" ip saddr { 198.51.100.7, 203.0.113.50 } tcp sport 18899 notrack' in r23, r23)
+ck("bỏ số máy lạ / MAC nhóm / MAC sai / số ≥ 2^24 (chống chèn lệnh nft) · IP mạng nhà / CGNAT không vào danh sách · IP trùng gộp 1",
+   "flush" not in r23 and "01:00:5e" not in r23 and "zz" not in r23 and '"tap5i0"' not in r23 and "16777216" not in r23 and "tap1i0" not in r23
+   and "192.168.1.1" not in r23 and "100.64.0.1" not in r23 and r23.count("203.0.113.50") == 4, r23)
+one23 = cb.vps_px_ruleset("vmbr0", MAC23, {100071: VM1}, "203.0.113.50", 8899, 8899, "one")
+ck("snat=one: dồn nguồn về 1 địa chỉ 198.18.0.1 · cổng ngoài = cổng cbpool cũng được",
+   "%s snat ip to 198.18.0.1" % MM23 in one23 and "prefix" not in one23 and "tcp dport 8899 ct mark set meta mark redirect to :8899" in one23, one23)
+V1 = {100071: VM1}
+bad23 = [("vmbr0", MAC23, V1, [], 18899, 8899), ("vmbr0", MAC23, V1, ["192.168.1.10"], 18899, 8899), ("vmbr0", MAC23, V1, ["100.72.1.2"], 18899, 8899),
+         ("vmbr0", MAC23, V1, ["127.0.0.1", "0.1.2.3", "169.254.1.1", "224.0.0.9", "250.1.1.1"], 18899, 8899),
+         ("vmbr0", MAC23, {}, ["203.0.113.50"], 18899, 8899), ("vmbr0", MAC23, {100071: "zz"}, ["203.0.113.50"], 18899, 8899),
+         ("vmbr0", MAC23, ["tap100071i0"], ["203.0.113.50"], 18899, 8899),
+         ("vmbr0", "zz:00:5e:00:53:10", V1, ["203.0.113.50"], 18899, 8899), ("vmbr0", "00:00:00:00:00:00", V1, ["203.0.113.50"], 18899, 8899),
+         ('vmbr0"; flush ruleset', MAC23, V1, ["203.0.113.50"], 18899, 8899), ("vmbr0", MAC23, V1, ["203.0.113.50"], 0, 8899),
+         ("vmbr0", MAC23, V1, ["203.0.113.50"], 70000, 8899), ("vmbr0", MAC23, V1, ["203.0.113.50"], True, 8899),
+         ("vmbr0", MAC23, V1, ["203.0.113.50"], 18899, None), ("vmbr0", MAC23, V1, ["203.0.113.50 ; flush ruleset"], 18899, 8899)]
+ck("thiếu IP công khai / IP mạng nhà – CGNAT – đặc biệt / không có VPS / MAC VPS sai / MAC cầu sai / tên cầu lạ / cổng sai → '' (không đặt luật)",
+   all(cb.vps_px_ruleset(*a) == "" for a in bad23), [a for a in bad23 if cb.vps_px_ruleset(*a)])
+clr23 = cb.vps_px_clear()
+ck("gỡ: khai báo rỗng rồi xoá cả 2 bảng (chưa có bảng cũng không lỗi), không đụng bảng khác",
+   clr23 == "table bridge cloudblue_vpspx\ndelete table bridge cloudblue_vpspx\ntable ip cloudblue_vpspx\ndelete table ip cloudblue_vpspx\n", clr23)
+isoh = cb.iso_ruleset({"tap100071i0", "fwpr100071p0"}, "192.168.1.1", True); ison = cb.iso_ruleset({"tap100071i0", "fwpr100071p0"}, "192.168.1.1")
+hole23 = "    iifname @vps %s accept\n" % MM23
+ck("cách ly: lỗ « iifname @vps meta mark … accept » đứng TRƯỚC « iifname @vps drop » trong CÙNG chain input; mọi lệnh drop cũ giữ nguyên",
+   hole23 in isoh and isoh.index(hole23) < isoh.index("    iifname @vps drop\n") and isoh.index("chain input") < isoh.index(hole23)
+   and isoh.replace(hole23, "") == ison and [l for l in isoh.splitlines() if "drop" in l] == [l for l in ison.splitlines() if "drop" in l]
+   and len([l for l in ison.splitlines() if "drop" in l]) == 4, isoh)
+ck("không bật (vps_px tắt / kho proxy tắt) → không có lỗ nào", "accept\n" not in ison.replace("policy accept;", "") and "mark" not in ison, ison)
+
+qd23 = os.path.join(tmp, "qemu23"); os.makedirs(qd23, exist_ok=True)
+open(os.path.join(qd23, "100071.conf"), "w").write("boot: order=scsi0\ncores: 2\nnet0: virtio=%s,bridge=vmbr0,firewall=1\n\n[snap1]\nnet0: virtio=02:00:00:00:00:99,bridge=vmbr0\n" % VM1.upper())
+open(os.path.join(qd23, "100072.conf"), "w").write("net1: e1000=02:00:00:00:00:98,bridge=vmbr1\nnet0: e1000=%s,bridge=vmbr0\n" % VM2)
+open(os.path.join(qd23, "100073.conf"), "w").write("cores: 1\n")
+_qc23 = cb.QEMU_CONF; cb.QEMU_CONF = qd23
+ck("đọc MAC card net0 từ cấu hình Proxmox (bỏ phần ảnh chụp [snap], bỏ net1) · không có card → ''",
+   cb.vm_mac(100071) == VM1 and cb.vm_mac("100072") == VM2 and cb.vm_mac(100073) == "" and cb.vm_mac(100099) == "" and cb.vm_mac("x/../1") == "",
+   (cb.vm_mac(100071), cb.vm_mac(100072), cb.vm_mac(100073)))
+
+_nft23o, _sn23o, _gw23o, _ip23o = cb.NFT, cb.SYSNET, cb.default_gw, cb.IPCMD
+NFT23 = os.path.join(tmp, "nft23.txt"); DENY23 = NFT23 + ".deny"; fake23 = os.path.join(tmp, "nft23")
+open(fake23, "w").write("#!%s\nimport os, sys\nd = sys.stdin.read()\nopen(%r, 'a').write(' '.join(sys.argv[1:]) + '\\n' + d + '\\n#---\\n')\n"
+                        "deny = open(%r).read() if os.path.exists(%r) else ''\nsys.exit(1 if deny and deny in d else 0)\n" % (sys.executable, NFT23, DENY23, DENY23))
+os.chmod(fake23, 0o755)
+IP23 = os.path.join(tmp, "ip23.txt"); RULE23 = IP23 + ".rule"; IPLOI23 = IP23 + ".loi"; fip23 = os.path.join(tmp, "ip23")
+open(fip23, "w").write("#!%s\nimport os, sys\na = sys.argv[1:]\nopen(%r, 'a').write(' '.join(a) + '\\n')\n"
+                       "if os.path.exists(%r) and 'neigh' in a and 'replace' in a: print('RTNETLINK answers: Operation not permitted'); sys.exit(2)\n"
+                       "r = open(%r).read() if os.path.exists(%r) else ''\n"
+                       "if a[1:3] == ['rule', 'show']: print('0:\\tfrom all lookup local\\n' + r + '32766:\\tfrom all lookup main'); sys.exit(0)\n"
+                       "if a[1:3] == ['rule', 'add']: open(%r, 'a').write('7799:\\tfrom all fwmark 0x4c000000/0xff000000 lookup 7799\\n'); sys.exit(0)\n"
+                       "if a[1:3] == ['rule', 'del']:\n    ls = r.splitlines(True)\n    if not ls: sys.exit(2)\n    open(%r, 'w').write(''.join(ls[1:])); sys.exit(0)\n"
+                       "sys.exit(0)\n" % (sys.executable, IP23, IPLOI23, RULE23, RULE23, RULE23, RULE23))
+os.chmod(fip23, 0o755)
+try:
+    cb.NFT = fake23; cb.IPCMD = fip23; cb.default_gw = lambda: "192.168.1.1"
+    sn23 = os.path.join(tmp, "sysnet23"); os.makedirs(os.path.join(sn23, "vmbr0"), exist_ok=True)
+    open(os.path.join(sn23, "vmbr0", "address"), "w").write(MAC23.upper() + "\n"); cb.SYSNET = sn23
+    def nft23(): return open(NFT23).read().split("#---\n")[:-1] if os.path.exists(NFT23) else []
+    def ip23(): return open(IP23).read().splitlines() if os.path.exists(IP23) else []
+    def vin23(): return (last_poll(w23)["p_metrics"].get("px") or {}).get("vpsin")
+    on23 = cb.conf()["vps_px"]; open(os.environ["CBHOST_CONF"], "w").write(json.dumps({"vps_px": False})); off23 = cb.conf()["vps_px"]
+    open(os.environ["CBHOST_CONF"], "w").write(json.dumps({"full_clone": True, "storage": "local-lvm"}))
+    ck("mặc định bật (conf() vps_px = true) · \"vps_px\": false tắt được", on23 is True and off23 is False, (on23, off23))
+    pve_set(lambda d: d.update(vms={"9000": {"name": "tpl-win10-22h2", "status": "stopped", "template": True, "disks": {"scsi0": 32}},
+                                     "100071": {"name": "vps-71", "status": "running", "template": False, "disks": {"scsi0": 40}},
+                                     "101": {"name": "may-rieng-cua-chu", "status": "running", "template": False, "disks": {"scsi0": 40}}}, isos=[], log=[]))
+    w23 = FakeWeb(); w23.status = "ready"; h23 = cb.Host(web=w23)
+    PX23 = {"ok": True, "ver": "28.12a", "host": "192.168.1.20", "port": 8899, "v6": "", "s": [], "pub4": "203.0.113.50"}
+    h23.pool.step = lambda act=True: dict(PX23); h23.pool.pub_port = 18899
+    class _U23: state = {"ok": True, "ext": "203.0.113.50", "port": 18899, "cgn": False}
+    h23.upnp = _U23()
+    h23.poll_once(); wait_idle(h23)
+    L23 = nft23(); I23 = ip23()
+    vp = [x for x in L23 if "table ip cloudblue_vpspx {" in x]; iso23 = [x for x in L23 if "table bridge cloudblue_vps {" in x]
+    ck("vòng hỏi việc: cách ly CÓ lỗ + luật VPS → proxy (VPS 100071 với MAC card từ cấu hình Proxmox; KHÔNG gồm máy riêng < vmid_base / máy mẫu)",
+       len(vp) == 1 and len(iso23) == 1 and hole23 in iso23[0] and ('"tap100071i0" : %s' % T71) in vp[0] and ("%s : %s" % (T71, VM1)) in vp[0]
+       and "tap101i0" not in vp[0] and "tap9000" not in vp[0] and "ether daddr set %s" % MAC23 in vp[0]
+       and "ip daddr { 203.0.113.50 } tcp dport 18899" in vp[0] and "redirect to :8899" in vp[0], L23)
+    ck("đường trả lời: neigh cố định « cổng » giả + route bảng 7799 qua cầu + ip rule theo dấu (đặt TRƯỚC luật nft)",
+       "-4 neigh replace 169.254.203.1 lladdr 02:cb:77:00:00:01 dev vmbr0 nud permanent" in I23
+       and "-4 route replace default via 169.254.203.1 dev vmbr0 onlink table 7799" in I23
+       and "-4 rule add pref 7799 fwmark 0x4c000000/0xff000000 lookup 7799" in I23, I23)
+    ck("báo web metrics.px.vpsin = {ok, n: 1, port: 18899 (cổng ngoài web đưa khách), map: prefix}",
+       vin23() == {"ok": True, "n": 1, "port": 18899, "map": "prefix"}, vin23())
+    n23, m23 = len(nft23()), len(ip23()); h23.poll_once(); wait_idle(h23)
+    ck("không đổi gì → không đặt lại mỗi 10 giây", len(nft23()) == n23 and len(ip23()) == m23, (nft23()[n23:], ip23()[m23:]))
+    h23.vpx_at -= cb.VPX_EVERY + 1; h23.poll_once(); wait_idle(h23)
+    ck("quá 10 phút → đặt lại; ip rule đã có đúng → không thêm trùng",
+       len([x for x in nft23()[n23:] if "table ip cloudblue_vpspx {" in x]) == 1 and not any("rule add" in x for x in ip23()[m23:])
+       and open(RULE23).read().count("7799:") == 1, (nft23()[n23:], ip23()[m23:]))
+    n23 = len(nft23()); PX23["pub4"] = "198.51.100.9"; h23.poll_once(); wait_idle(h23)
+    new23 = [x for x in nft23()[n23:] if "table ip cloudblue_vpspx {" in x]
+    ck("đổi IP công khai (modem cấp IP mới) → đặt lại ngay với cả IP web đưa khách + IP ngoài modem",
+       len(new23) == 1 and "ip daddr { 198.51.100.9, 203.0.113.50 }" in new23[0], new23)
+    n23 = len(nft23()); h23.pool.pub_port = 0; h23.upnp = None; h23.poll_once(); wait_idle(h23)
+    new23 = [x for x in nft23()[n23:] if "table ip cloudblue_vpspx {" in x]
+    ck("không đặt cổng ngoài → dùng cổng cbpool (8899) · UPnP tắt → chỉ IP web",
+       len(new23) == 1 and "ip daddr { 198.51.100.9 } tcp dport 8899 " in new23[0] and "203.0.113.50" not in new23[0], new23)
+    n23 = len(nft23()); pve_set(lambda d: d["vms"].update({"100072": {"name": "vps-72", "status": "running", "template": False, "disks": {"scsi0": 40}},
+                                                            "100073": {"name": "vps-73", "status": "running", "template": False, "disks": {"scsi0": 40}}}))
+    h23.poll_once(); wait_idle(h23)
+    new23 = [x for x in nft23()[n23:] if "table ip cloudblue_vpspx {" in x]
+    ck("thêm VPS → đặt lại cả 2 bảng; dấu VPS cũ GIỮ NGUYÊN; VPS không đọc được MAC → báo miss, không bắt",
+       len(new23) == 1 and ('"tap100072i0" : %s' % T72) in new23[0] and ('"tap100071i0" : %s' % T71) in new23[0] and "tap100073i0" not in new23[0]
+       and any("table bridge cloudblue_vps {" in x and '"tap100073i0"' in x for x in nft23()[n23:])
+       and vin23() == {"ok": True, "n": 2, "port": 8899, "map": "prefix", "miss": 1}, (nft23()[n23:], vin23()))
+    n23 = len(nft23()); open(os.path.join(qd23, "100072.conf"), "w").write("net0: virtio=bc:24:11:00:00:7f,bridge=vmbr0\n"); h23.poll_once(); wait_idle(h23)
+    new23 = [x for x in nft23()[n23:] if "table ip cloudblue_vpspx {" in x]
+    ck("đổi MAC card VPS ở Proxmox → đặt lại với MAC mới", len(new23) == 1 and "%s : bc:24:11:00:00:7f" % T72 in new23[0], new23)
+    n23, m23 = len(nft23()), len(ip23()); PX23["pub4"] = "100.72.0.5"; h23.poll_once(); wait_idle(h23)
+    new23 = nft23()[n23:]
+    ck("IP công khai thành CGNAT / mất → GỠ bảng + gỡ đường trả lời (không bắt nhầm), báo vpsin.ok = false + lý do",
+       len(new23) == 1 and new23[0].endswith(clr23 + "\n") and vin23() == {"ok": False, "off": "chưa biết IPv4 công khai"}
+       and "-4 rule del pref 7799" in ip23()[m23:] and "-4 route flush table 7799" in ip23()[m23:] and "-4 neigh del 169.254.203.1 dev vmbr0" in ip23()[m23:]
+       and "7799:" not in open(RULE23).read(), (new23, vin23(), ip23()[m23:]))
+    n23 = len(nft23()); h23.poll_once(); wait_idle(h23)
+    ck("đã gỡ rồi → không gỡ lại mỗi vòng", len(nft23()) == n23, nft23()[n23:])
+    PX23["pub4"] = "203.0.113.50"; open(DENY23, "w").write("snat ip prefix"); n23 = len(nft23()); h23.poll_once(); wait_idle(h23)
+    new23 = [x for x in nft23()[n23:] if "table ip cloudblue_vpspx {" in x]; vi23 = vin23() or {}
+    ck("nft / nhân cũ không nhận « snat ip prefix » → tự thử lại với 1 địa chỉ 198.18.0.1, báo map: one",
+       len(new23) == 2 and "snat ip prefix" in new23[0] and "snat ip to 198.18.0.1" in new23[1] and vi23.get("ok") is True and vi23.get("map") == "one", (new23, vi23))
+    open(DENY23, "w").write("table ip cloudblue_vpspx {"); h23.vpx_at -= cb.VPX_EVERY + 1; m23 = len(ip23()); h23.poll_once(); wait_idle(h23)
+    vi23 = vin23() or {}
+    ck("nft lỗi hẳn → gỡ đường trả lời, vpsin.ok = false + lý do, máy chủ vẫn chạy (không đứng vòng hỏi việc)",
+       vi23.get("ok") is False and "err" in vi23 and vi23.get("n") == 2 and "-4 rule del pref 7799" in ip23()[m23:], (vi23, ip23()[m23:]))
+    n23 = len(nft23()); h23.poll_once(); wait_idle(h23)
+    ck("lỗi rồi → không thử lại mỗi 10 giây (1 phút / lần)", len(nft23()) == n23, nft23()[n23:])
+    h23.vpx_at -= 61; h23.poll_once(); wait_idle(h23)
+    ck("sau 1 phút → thử lại", len([x for x in nft23()[n23:] if "table ip cloudblue_vpspx {" in x]) == 1, nft23()[n23:])
+    os.remove(DENY23); h23.vpx_at -= 61; h23.poll_once(); wait_idle(h23)
+    ck("nft chạy lại được → vpsin.ok = true", (vin23() or {}).get("ok") is True, vin23())
+    open(IPLOI23, "w").write("x"); h23.vpx_at -= cb.VPX_EVERY + 1; n23 = len(nft23()); h23.poll_once(); wait_idle(h23)
+    new23 = nft23()[n23:]; vi23 = vin23() or {}
+    ck("đặt đường trả lời lỗi → KHÔNG bắt gói (gỡ bảng, để gói đi modem như cũ), báo lỗi",
+       vi23.get("ok") is False and "neigh" in vi23.get("err", "") and new23 and new23[-1].endswith(clr23 + "\n")
+       and not any("table ip cloudblue_vpspx {" in x for x in new23), (new23, vi23))
+    os.remove(IPLOI23); h23.vpx_at -= 61; h23.poll_once(); wait_idle(h23)
+    n23 = len(nft23()); open(os.path.join(sn23, "vmbr0", "address"), "w").write("zz\n"); h23.poll_once(); wait_idle(h23)
+    vi23 = vin23() or {}
+    ck("không đọc được MAC cầu → gỡ bảng, báo lý do", vi23.get("ok") is False and "MAC cầu" in vi23.get("off", "") and any(x.endswith(clr23 + "\n") for x in nft23()[n23:]), (vi23, nft23()[n23:]))
+    open(os.path.join(sn23, "vmbr0", "address"), "w").write(MAC23 + "\n"); h23.poll_once(); wait_idle(h23)
+    n23 = len(nft23()); PX23["ok"] = False; h23.poll_once(); wait_idle(h23)
+    ck("kho proxy không chạy → gỡ bảng (không báo vpsin vì px không ok)", any(x.endswith(clr23 + "\n") for x in nft23()[n23:])
+       and "vpsin" not in (last_poll(w23)["p_metrics"].get("px") or {}) and h23.vpx_state.get("off") == "kho proxy chưa chạy", (nft23()[n23:], h23.vpx_state))
+    PX23["ok"] = True; h23.poll_once(); wait_idle(h23)
+    open(os.environ["CBHOST_CONF"], "w").write(json.dumps({"full_clone": True, "storage": "local-lvm", "vps_px": False}))
+    h23.c = cb.conf(); n23 = len(nft23()); h23.poll_once(); wait_idle(h23)
+    new23 = nft23()[n23:]
+    ck("\"vps_px\": false → gỡ bảng VPS → proxy + đặt lại cách ly KHÔNG còn lỗ (mọi lệnh drop giữ nguyên)",
+       h23.c["vps_px"] is False and any(x.endswith(clr23 + "\n") for x in new23)
+       and any("table bridge cloudblue_vps {" in x and "mark" not in x and "iifname @vps drop" in x for x in new23)
+       and vin23() == {"ok": False, "off": "tắt"}, (new23, vin23()))
+    open(os.environ["CBHOST_CONF"], "w").write(json.dumps({"full_clone": True, "storage": "local-lvm", "pool": False}))
+    h23.c = cb.conf(); n23 = len(nft23()); h23.vpx_key = None; h23.poll_once(); wait_idle(h23)
+    ck("kho proxy tắt (\"pool\": false) → không bắt gì, không có lỗ cách ly",
+       h23.vpx_state.get("off") == "tắt" and not any("table ip cloudblue_vpspx {" in x for x in nft23()[n23:]), (h23.vpx_state, nft23()[n23:]))
+finally:
+    cb.NFT, cb.SYSNET, cb.default_gw, cb.IPCMD, cb.QEMU_CONF = _nft23o, _sn23o, _gw23o, _ip23o, _qc23
+    open(os.environ["CBHOST_CONF"], "w").write(json.dumps({"full_clone": True, "storage": "local-lvm"}))
+
 print("\n%d/%d đạt" % (OK[0], OK[1]))
 sys.exit(0 if OK[0] == OK[1] else 1)

@@ -62,11 +62,15 @@
 #     (/etc/cloudblue/cbpool-block.txt, metrics.px.blk) — tắt tải: "blk_dl": false; báo web lượt vi phạm / tự khoá (abuse).
 #     V6Care vòng 2 (#88): gửi RS + bắt RA thật trên cầu (AF_PACKET) → metrics.px.v6chk.ra2, bắt ICMPv6 lỗi khi đo đường ra (icmp),
 #     RA có dải mà máy không có địa chỉ động → tự ghép 1 địa chỉ có hạn trong dải đó (raaddr) + route mặc định qua router RA.
+#   · 28/12b: VPS CÙNG MÁY CHỦ DÙNG ĐƯỢC PROXY (#91): VPS khách nối IP công khai:cổng ngoài của chính máy chủ này → bắt ngay trên cầu
+#     (bảng riêng cloudblue_vpspx: họ bridge đổi MAC đích về máy chủ + họ ip chuyển cổng về cbpool), không đi vòng modem (modem nhiều
+#     loại không quay đầu được). cbpool thấy VPS là máy ngoài (198.18.x — không dùng được ô pNN nội bộ, vẫn chặn dò mật khẩu). Cách ly
+#     VPS chỉ mở đúng gói mang dấu đó. Báo metrics.px.vpsin. Tắt: "vps_px": false.
 #   Lệnh:  python3 cbhost.py run | status | once | update | net | version
 #   Cấu hình: /etc/cloudblue/cbhost.conf (JSON): sb_url, sb_key (khoá công khai của web), storage (để trống = cùng ổ với máy mẫu),
 #             full_clone (mặc định false = nhân bản liên kết — nhanh, ít tốn ổ, ổ không hỗ trợ thì tự đầy đủ · true = luôn nhân bản đầy đủ), vmid_base (mặc định 100000), auto_update,
 #             bridge (card mạng máy mẫu, mặc định vmbr0), tpl_vmid_from (số máy ảo tạm của máy mẫu, mặc định 99000)
-CBHOST_VER = "28/12a"
+CBHOST_VER = "28/12b"
 
 import base64, errno, hashlib, ipaddress, json, os, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, unicodedata, urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree as ET, xml.sax.saxutils
 
@@ -84,10 +88,23 @@ ISO_TCP_GW = (22, 23, 80, 443, 8080, 8443)                    # trang quản tr�
 ISO_TCP_LAN = (22, 139, 445, 3389, 5985, 5986, 8006)          # quản trị máy khác trong mạng nhà: SSH, SMB, RDP, WinRM, Proxmox
 ISO_LAN = "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10"
 ISO_EVERY = 600                                               # đặt lại luật mỗi 10 phút dù không đổi (máy chủ khởi động lại / ai xoá luật)
+VPX_TABLE = "cloudblue_vpspx"                                 # 28/12b · VPS cùng máy chủ → proxy (bảng riêng: bật / gỡ không đụng bảng cách ly)
+VPX_MARK = 0x4c000000                                          # dấu gói « VPS → proxy » = 0x4c | số máy ảo (24 bit, cố định theo VPS — không đổi khi thêm / bớt VPS)
+VPX_MASK = 0xff000000                                          #   (cbpool / Proxmox không dùng fwmark; tránh bit 31 tường lửa Proxmox hay dùng)
+VPX_NET = "198.18.0.0/16"                                     # nguồn VPS ánh xạ vào dải này → cbpool coi là máy ngoài (ngoài allow_from)
+VPX_ONE = "198.18.0.1"                                        # nft / nhân không hỗ trợ ánh xạ dải → dồn về 1 địa chỉ
+VPX_RT = 7799                                                 # bảng định tuyến + thứ tự ip rule cho gói TRẢ LỜI VPS (theo dấu kết nối)
+VPX_GW = "169.254.203.1"                                      # « cổng » giả trên cầu (neigh cố định): máy chủ không phải hỏi ARP địa chỉ VPS
+VPX_GWMAC = "02:cb:77:00:00:01"                               #   (cách ly chặn mọi gói VPS → máy chủ, kể cả ARP) — cầu đổi MAC này về đúng VPS
+VPX_EVERY = 600
+IPCMD = os.environ.get("CBHOST_IP") or "ip"
+QEMU_CONF = os.environ.get("CBHOST_QEMU_CONF") or "/etc/pve/qemu-server"
+RX_MAC = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
+RX_VPSIF = re.compile(r"(tap|fwpr)\d{1,9}[ip]\d{1,2}")
 DEFAULTS = {"sb_url": "https://nprftgodswlpzomcttal.supabase.co", "sb_key": "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze",
             "storage": "", "full_clone": False, "vmid_base": 100000, "seed_path": "C:\\CloudBluePC\\seed.json", "max_builds": 2, "auto_update": True,
             "bridge": "vmbr0", "tpl_vmid_from": 99000, "auto_tpl": False, "host_name": "", "net_heal": None, "linux_tpl": None, "vps_iso": None,
-            "pool": None, "upnp": None, "v6care": None}
+            "pool": None, "upnp": None, "v6care": None, "vps_px": None}
 UPD_URL = os.environ.get("CBHOST_UPD_URL") or "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/proxmox/cbhost.py"   # chỉ nhận bản từ kho này
 UPD_EVERY_S = 900                                               # 27/11f · 15 phút / lần xem bản mới (trước 1 giờ)
 RX_TPL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{1,40}$")
@@ -239,6 +256,7 @@ def conf():
     c["vps_iso"] = c.get("vps_iso") is not False                  # 27/11d · cách ly VPS khách (mặc định bật)
     c["pool"] = c.get("pool") is not False                        # 27/11e · kho proxy nhiều IP (mặc định bật)
     c["upnp"] = c.get("upnp") is not False                        # 27/12b · UPnP IGD tự mở cổng proxy trên modem (mặc định bật; false = tắt + gỡ ánh xạ)
+    c["vps_px"] = c.get("vps_px") is not False                    # 28/12b · VPS cùng máy chủ dùng được proxy (mặc định bật; false = gỡ luật)
     c["v6care"] = c.get("v6care") is not False                    # 27/12c · tự học dải IPv6 mới (RA), hạ dải tĩnh cũ, đo đường ra, dò PPPoE (mặc định bật)
     c["net_heal"] = c["auto_tpl"] if c.get("net_heal") is None else c.get("net_heal") is True      # mặc định: bật trên máy cài bằng ISO CloudBlue-Proxmox
     lt = c.get("linux_tpl")                                                                       # 27/11a · máy mẫu Linux tự dựng (mặc định: máy cài bằng ISO)
@@ -273,21 +291,141 @@ def secret():
     raise RuntimeError("không ghi được mã riêng của máy chủ: " + SECRET_F)
 
 
-def iso_ruleset(ifaces, gw):
-    """27/11d · luật nftables cách ly VPS (họ bridge: lọc ngay trên cầu vmbr — không cần br_netfilter). Thay cả bảng trong 1 lần (nguyên tử)."""
-    els = ", ".join('"%s"' % i for i in sorted(ifaces) if re.fullmatch(r"(tap|fwpr)\d{1,9}[ip]\d{1,2}", i))
+def iso_ruleset(ifaces, gw, hole=False):
+    """27/11d · luật nftables cách ly VPS (họ bridge: lọc ngay trên cầu vmbr — không cần br_netfilter). Thay cả bảng trong 1 lần (nguyên tử).
+       28/12b · hole=True: mở ĐÚNG 1 lỗ trước « iifname @vps drop » cho gói mang dấu VPX_MARK (chỉ luật của bảng cloudblue_vpspx đặt dấu này,
+       cho gói VPS → IP công khai:cổng ngoài của proxy) — 1 lệnh accept ở bảng KHÁC không gỡ được lệnh drop của bảng này."""
+    els = ", ".join('"%s"' % i for i in sorted(ifaces) if RX_VPSIF.fullmatch(i))
     out = ["table bridge %s" % ISO_TABLE, "delete table bridge %s" % ISO_TABLE, "table bridge %s {" % ISO_TABLE,
            "  set vps { type ifname;%s }" % (" elements = { %s };" % els if els else ""),
-           "  chain input { type filter hook input priority -200; policy accept;",
-           "    iifname @vps drop",                                         # VPS → CHÍNH máy chủ Proxmox: chặn hết
-           "  }",
-           "  chain forward { type filter hook forward priority -200; policy accept;",
-           "    iifname @vps oifname @vps drop"]                            # VPS ↔ VPS
+           "  chain input { type filter hook input priority -200; policy accept;"]
+    if hole: out.append("    iifname @vps meta mark & 0x%08x == 0x%08x accept" % (VPX_MASK, VPX_MARK))   # 28/12b · VPS → proxy của chính máy chủ (bảng cloudblue_vpspx đặt dấu)
+    out += ["    iifname @vps drop",                                        # VPS → CHÍNH máy chủ Proxmox: chặn hết
+            "  }",
+            "  chain forward { type filter hook forward priority -200; policy accept;",
+            "    iifname @vps oifname @vps drop"]                           # VPS ↔ VPS
     if gw and re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", gw):
         out.append("    iifname @vps ip daddr %s tcp dport { %s } drop" % (gw, ", ".join(map(str, ISO_TCP_GW))))
     out.append("    iifname @vps ip daddr { %s } tcp dport { %s } drop" % (ISO_LAN, ", ".join(map(str, ISO_TCP_LAN))))
     out += ["  }", "}"]
     return "\n".join(out) + "\n"
+
+
+def vpx_pub4(ip):
+    """28/12b · IPv4 công khai thật (khách Internet nối vào) — không phải mạng nhà / CGNAT / loopback / link-local / 0/8."""
+    a = _upnp_v4(ip)
+    return bool(a) and not _upnp_cgn4(ip) and not (a.is_multicast or a.is_reserved or a.is_unspecified or a.is_link_local)
+
+
+def vps_px_clear():
+    """28/12b · gỡ cả 2 bảng VPS → proxy (chưa có bảng cũng không lỗi: khai báo rỗng trước rồi mới xoá)."""
+    return "table bridge %s\ndelete table bridge %s\ntable ip %s\ndelete table ip %s\n" % (VPX_TABLE, VPX_TABLE, VPX_TABLE, VPX_TABLE)
+
+
+def vm_mac(vmid):
+    """28/12b · MAC card mạng net0 của máy ảo (đọc thẳng /etc/pve/qemu-server/<vmid>.conf — không gọi qm) → "" nếu không có."""
+    try: txt = open(os.path.join(QEMU_CONF, "%d.conf" % int(vmid)), encoding="utf-8", errors="replace").read()
+    except (OSError, ValueError, TypeError): return ""
+    m = re.search(r"^net0:\s*[A-Za-z0-9_.-]+=([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})\b", txt.split("\n[", 1)[0], re.M)
+    return m.group(1).lower() if m else ""
+
+
+def _vpx_mac_ok(mac):
+    mac = str(mac or "").strip().lower()
+    return bool(RX_MAC.match(mac)) and mac != "00:00:00:00:00:00" and not (int(mac[:2], 16) & 1)    # không phải MAC nhóm / rỗng
+
+
+def vps_px_ruleset(bridge, br_mac, vps, pub4, ext_port, pool_port, snat="prefix"):
+    """28/12b · VPS CÙNG MÁY CHỦ dùng proxy: VPS nối <IP công khai>:<cổng ngoài> (địa chỉ web đưa khách) — gói đó bình thường đi ra modem
+       rồi phải « quay đầu » (hairpin) về máy chủ: nhiều modem không làm được → khách VPS không nối được proxy của chính máy chủ mình.
+       Bắt ngay trên cầu, không đi ra modem:
+         · bridge prerouting (-300): card VPS (tapNNNi0 / fwprNNNp0) trên cầu <bridge> → <IP công khai>:<cổng ngoài> ⇒ dấu VPX_MARK|số máy ảo,
+           đổi MAC đích về MAC cầu (gói lên máy chủ thay vì ra modem);
+         · ip nat prerouting: gói có dấu vào từ <bridge> ⇒ chuyển về cổng cbpool (redirect), ghi dấu vào kết nối (ct mark);
+         · ip nat input: gói có dấu ⇒ đổi nguồn sang 198.18.x (VPX_NET, giữ đuôi địa chỉ VPS — snat="prefix"; "one" = 1 địa chỉ VPX_ONE)
+           để cbpool coi VPS là máy NGOÀI: chỉ tài khoản khách dùng được, ô pNN nội bộ thì không, sai mật khẩu vẫn bị đếm / chặn;
+         · TRẢ LỜI: cách ly chặn mọi gói VPS → máy chủ (cả ARP) nên máy chủ không hỏi ARP VPS: gói trả lời mang dấu kết nối → ip rule
+           (bảng VPX_RT) → « cổng » giả VPX_GW / MAC VPX_GWMAC → cầu chỉ cho ra ĐÚNG cổng VPS đã mở kết nối, đổi MAC đích về MAC card
+           VPS (đọc từ cấu hình Proxmox) — VPS khác không nhận được / không giả mạo được (dấu theo cổng cầu, không theo IP);
+         · card có tường lửa Proxmox (fwbrNNN) + br_netfilter: không theo dõi kết nối ở lượt qua fwbr — chỉ dịch địa chỉ 1 lần ở <bridge>.
+       vps: {số máy ảo (< 2^24): MAC card net0}. pub4: 1 hoặc nhiều IPv4 công khai (IP web đưa khách + IP ngoài của modem).
+       Thiếu / sai bất kỳ thứ gì → "" (người gọi gỡ bảng)."""
+    pubs = sorted({str(x).strip() for x in ([pub4] if isinstance(pub4, str) else (pub4 or [])) if vpx_pub4(x)})
+    vv = []
+    for k, m in (vps.items() if isinstance(vps, dict) else []):
+        try: vid = int(k)
+        except (TypeError, ValueError): continue
+        if isinstance(k, bool) or not (1 <= vid <= 0xffffff) or not _vpx_mac_ok(m): continue          # dấu = số máy ảo (24 bit)
+        vv.append((vid, str(m).strip().lower()))
+    vv = sorted(dict(vv).items())[:5000]
+    mac = str(br_mac or "").strip().lower()
+    if isinstance(ext_port, bool) or isinstance(pool_port, bool): return ""
+    try: ext_port, pool_port = int(ext_port), int(pool_port)
+    except (TypeError, ValueError): return ""
+    if (not pubs or not vv or not RX_BRIDGE.match(bridge or "") or not _vpx_mac_ok(mac)
+            or not (1 <= ext_port <= 65535) or not (1 <= pool_port <= 65535)):
+        return ""
+    ps = "{ %s }" % ", ".join(pubs)
+    mk = "0x%08x" % VPX_MARK; mm = "meta mark & 0x%08x == %s" % (VPX_MASK, mk)
+    nat = ("snat ip prefix to %s" % VPX_NET) if snat == "prefix" else ("snat ip to %s" % VPX_ONE)
+    ports, oks, macs = [], [], []
+    for vid, m in vv:
+        tag = "0x%08x" % (VPX_MARK | vid)
+        for ifn in ("tap%di0" % vid, "fwpr%dp0" % vid):
+            ports.append('"%s" : %s' % (ifn, tag)); oks.append('%s . "%s"' % (tag, ifn))
+        macs.append("%s : %s" % (tag, m))
+    return "\n".join([
+        "table bridge %s" % VPX_TABLE, "delete table bridge %s" % VPX_TABLE, "table bridge %s {" % VPX_TABLE,
+        "  map port { type ifname : mark; elements = { %s }; }" % ", ".join(ports),
+        "  set back { type mark . ifname; elements = { %s }; }" % ", ".join(oks),
+        "  map vmac { type mark : ether_addr; elements = { %s }; }" % ", ".join(macs),
+        "  chain vpx_pre { type filter hook prerouting priority -300; policy accept;",
+        '    meta ibrname "%s" ip daddr %s tcp dport %d meta mark set iifname map @port ether daddr set %s meta pkttype set host' % (bridge, ps, ext_port, mac),
+        "  }",
+        "  chain vpx_out { type filter hook output priority -300; policy accept;",
+        "    ether daddr %s meta mark . oifname @back ether daddr set meta mark map @vmac accept" % VPX_GWMAC,
+        "    ether daddr %s drop" % VPX_GWMAC,
+        "  }", "}",
+        "table ip %s" % VPX_TABLE, "delete table ip %s" % VPX_TABLE, "table ip %s {" % VPX_TABLE,
+        "  chain vpx_notrack { type filter hook prerouting priority -300; policy accept;",
+        '    iifname "fwbr*" ip daddr %s tcp dport %d notrack' % (ps, ext_port),
+        '    iifname "fwbr*" ip saddr %s tcp sport %d notrack' % (ps, ext_port),
+        "  }",
+        "  chain vpx_dnat { type nat hook prerouting priority -100; policy accept;",
+        '    iifname "%s" %s ip daddr %s tcp dport %d ct mark set meta mark redirect to :%d' % (bridge, mm, ps, ext_port, pool_port),
+        "  }",
+        "  chain vpx_snat { type nat hook input priority 100; policy accept;",
+        "    %s %s" % (mm, nat),
+        "  }",
+        "  chain vpx_back { type route hook output priority -150; policy accept;",
+        "    ct mark & 0x%08x == %s meta mark set ct mark" % (VPX_MASK, mk),
+        "  }", "}"]) + "\n"
+
+
+def vpx_route(bridge, on):
+    """28/12b · đường cho gói TRẢ LỜI VPS: ip rule (dấu VPX_MARK/VPX_MASK) → bảng VPX_RT → « cổng » giả VPX_GW trên cầu, neigh cố định VPX_GWMAC
+       (máy chủ không hỏi ARP VPS). on=False: gỡ hết (không có cũng không sao). → "" (được) / chữ lỗi."""
+    pref = str(VPX_RT); fw = "0x%08x/0x%08x" % (VPX_MARK, VPX_MASK)
+    want = re.compile(r"^%d:\s+from all fwmark 0x0*%x/0x%x lookup %d\b" % (VPX_RT, VPX_MARK, VPX_MASK, VPX_RT), re.M)
+    if not RX_BRIDGE.match(bridge or ""): return "tên cầu lạ"
+    if not on:
+        for _ in range(8):
+            if run([IPCMD, "-4", "rule", "del", "pref", pref], 10)[0] != 0: break
+        run([IPCMD, "-4", "route", "flush", "table", pref], 10)
+        run([IPCMD, "-4", "neigh", "del", VPX_GW, "dev", bridge], 10)
+        return ""
+    err = []
+    rc, out = run([IPCMD, "-4", "neigh", "replace", VPX_GW, "lladdr", VPX_GWMAC, "dev", bridge, "nud", "permanent"], 10)
+    if rc != 0: err.append("neigh: " + (out or "")[-80:])
+    rc, out = run([IPCMD, "-4", "route", "replace", "default", "via", VPX_GW, "dev", bridge, "onlink", "table", pref], 10)
+    if rc != 0: err.append("route: " + (out or "")[-80:])
+    rc, out = run([IPCMD, "-4", "rule", "show"], 10)
+    if rc != 0 or not want.search(out or "") or len(re.findall(r"^%d:" % VPX_RT, out or "", re.M)) != 1:
+        for _ in range(8):
+            if run([IPCMD, "-4", "rule", "del", "pref", pref], 10)[0] != 0: break
+        rc, out = run([IPCMD, "-4", "rule", "add", "pref", pref, "fwmark", fw, "lookup", pref], 10)
+        if rc != 0: err.append("rule: " + (out or "")[-80:])
+    return "; ".join(err)
 
 
 def default_gw():
@@ -2017,6 +2155,7 @@ class Host:
         self.lock = threading.Lock(); self.busy = {}; self.poll_s = 10; self.want = []; self.tpl_need = []
         self.light = set()                                          # 27/11c · việc nhẹ (xoá máy ảo): không tính vào max_builds
         self.iso_key = None; self.iso_at = 0.0; self.iso_state = {}  # 27/11d · cách ly VPS
+        self.vpx_key = None; self.vpx_try = None; self.vpx_at = 0.0; self.vpx_state = {}; self.vpx_map = "prefix"    # 28/12b · VPS cùng máy chủ → proxy
         self.soft = set()                                           # việc nền KHÔNG phải tạo / xoá máy (đổi cấu hình, nới ổ C): vẫn báo web máy đang chạy / tắt như thường
         self.info_t = 0.0; self.hello_ok = False; self.disk_t = 0.0; self.disk_m = (0, -1)   # 09/12a · ổ thật đang dùng
         self.jobs = []; self.jobs_ok = False; self.iso_t = 0.0; self.iso_list = []; self.auto = []      # việc máy mẫu (web v57) · file ISO trên máy chủ
@@ -2493,15 +2632,21 @@ class Host:
         if self.c.get("linux_web"): tags += [t for t in LINUX_TPLS if "tpl-" + t in self.tpl_need and t not in tags]
         return tags
 
-    def iso_sync(self, vms):
-        """27/11d · đặt luật cách ly cho card mạng của mọi VPS (máy ảo số ≥ vmid_base, không phải máy mẫu). Đổi danh sách VPS / 10 phút → đặt lại."""
+    def vps_ifs(self, vms):
+        """Card mạng của VPS khách (số máy ≥ vmid_base, không phải máy mẫu): tapNNNi0 (card thường) + fwprNNNp0 (card có tường lửa Proxmox)."""
         ifs = set()
         for vid_, v in vms.items():
             if v.get("template") or int(vid_) < int(self.c["vmid_base"]): continue
             ifs.update({"tap%di0" % int(vid_), "fwpr%dp0" % int(vid_)})
-        gw = default_gw(); key = (tuple(sorted(ifs)), gw)
+        return ifs
+
+    def iso_sync(self, vms):
+        """27/11d · đặt luật cách ly cho card mạng của mọi VPS (máy ảo số ≥ vmid_base, không phải máy mẫu). Đổi danh sách VPS / 10 phút → đặt lại."""
+        ifs = self.vps_ifs(vms)
+        hole = bool(self.c.get("pool") and self.c.get("vps_px"))      # 28/12b · lỗ cho gói VPS → proxy (dấu VPX_MARK)
+        gw = default_gw(); key = (tuple(sorted(ifs)), gw, hole)
         if key == self.iso_key and time.time() - self.iso_at < ISO_EVERY: return
-        rc, out = run_in([NFT, "-f", "-"], iso_ruleset(ifs, gw), 30)
+        rc, out = run_in([NFT, "-f", "-"], iso_ruleset(ifs, gw, hole), 30)
         self.iso_at = time.time()
         if rc == 0:
             if key != self.iso_key: log("cách ly VPS: đã đặt luật cho %d VPS (cổng mạng %s)" % (len(ifs) // 2, gw or "?"))
@@ -2509,6 +2654,71 @@ class Host:
         else:
             self.iso_key = None; self.iso_state = {"ok": False, "err": (out or "")[-160:]}
             log("cách ly VPS: đặt luật nftables lỗi: %s" % (out or "")[-200:])
+
+    def vpx_sync(self, vms):
+        """28/12b · VPS cùng máy chủ dùng proxy: đặt / gỡ bảng cloudblue_vpspx (xem vps_px_ruleset) + đường trả lời (vpx_route). Đặt lại khi đổi
+           IP công khai, cổng, MAC cầu, danh sách VPS / MAC card VPS — hoặc 10 phút / lần. Kết quả → self.vpx_state (metrics.px.vpsin)."""
+        c = self.c; px = self.px_last if isinstance(self.px_last, dict) else {}
+        bridge = c.get("bridge") or "vmbr0"
+        why, text, ext, port, mac, vps, pubs, nv = "", "", 0, 0, "", {}, set(), 0
+        if not c.get("pool") or not c.get("vps_px"): why = "tắt"
+        elif px.get("ok") is not True: why = "kho proxy chưa chạy"
+        if not why:
+            if vpx_pub4(px.get("pub4")): pubs.add(str(px["pub4"]).strip())
+            us = self.upnp.state if self.upnp is not None else None
+            if isinstance(us, dict) and us.get("ok") and vpx_pub4(us.get("ext")): pubs.add(str(us["ext"]).strip())
+            p0 = px.get("port")
+            port = p0 if isinstance(p0, int) and not isinstance(p0, bool) and 1 <= p0 <= 65535 else 0
+            ext = int(self.pool.pub_port) if self.pool.pub_port else port
+            for vid_, v in vms.items():
+                if v.get("template") or int(vid_) < int(c["vmid_base"]): continue
+                nv += 1; m = vm_mac(vid_)
+                if m and int(vid_) <= 0xffffff: vps[int(vid_)] = m
+            try: mac = open(os.path.join(SYSNET, bridge, "address")).read().strip().lower()
+            except OSError: mac = ""
+            if not pubs: why = "chưa biết IPv4 công khai"
+            elif not nv: why = "chưa có VPS"
+            elif not vps: why = "không đọc được MAC card VPS"
+            elif not port: why = "chưa biết cổng cbpool"
+            elif not _vpx_mac_ok(mac): why = "không đọc được MAC cầu %s" % bridge
+            else:
+                text = vps_px_ruleset(bridge, mac, vps, sorted(pubs), ext, port, self.vpx_map)
+                if not text: why = "thông số không hợp lệ"
+        key = ("off",) if why else ("on", tuple(sorted(vps.items())), tuple(sorted(pubs)), ext, port, bridge, mac)
+        if why and key == self.vpx_key and self.vpx_state.get("off") != why: self.vpx_state = {"ok": False, "off": why}
+        if key == self.vpx_key and time.time() - self.vpx_at < VPX_EVERY: return
+        if self.vpx_key is None and key == self.vpx_try and time.time() - self.vpx_at < 60: return   # lần trước lỗi: 1 phút / lần thử lại
+        self.vpx_at = time.time(); self.vpx_try = key
+        if why:
+            rc, out = run_in([NFT, "-f", "-"], vps_px_clear(), 30)
+            vpx_route(bridge, False)
+            if self.vpx_key not in (None, ("off",)): log("VPS → proxy: đã gỡ luật (%s)" % why)
+            self.vpx_key = key if rc == 0 else None
+            self.vpx_state = {"ok": False, "off": why}
+            if rc != 0: self.vpx_state["err"] = (out or "")[-160:]
+            return
+        st = {"n": len(vps), "port": ext}
+        if len(vps) < nv: st["miss"] = nv - len(vps)                  # VPS không đọc được MAC card (hoặc số máy ảo ≥ 2^24) → không bắt
+        rerr = vpx_route(bridge, True)
+        if rerr:                                                     # không có đường trả lời → KHÔNG bắt gói (để gói đi modem như cũ)
+            run_in([NFT, "-f", "-"], vps_px_clear(), 30)
+            self.vpx_key = None; self.vpx_state = dict(st, ok=False, err=rerr[-160:])
+            log("VPS → proxy: đặt đường trả lời lỗi: %s" % rerr[-200:])
+            return
+        rc, out = run_in([NFT, "-f", "-"], text, 30)
+        if rc != 0 and self.vpx_map == "prefix":                    # nft / nhân cũ chưa có « snat ip prefix » → dồn về 1 địa chỉ
+            rc2, out2 = run_in([NFT, "-f", "-"], vps_px_ruleset(bridge, mac, vps, sorted(pubs), ext, port, "one"), 30)
+            if rc2 == 0:
+                log("VPS → proxy: nft không nhận ánh xạ dải (%s) → dùng 1 địa chỉ %s" % ((out or "")[-120:], VPX_ONE))
+                self.vpx_map, rc, out = "one", 0, out2
+        if rc == 0:
+            if key != self.vpx_key:
+                log("VPS → proxy: %d VPS nối %s:%d → cbpool :%d ngay trên máy chủ (không vòng modem)" % (len(vps), "/".join(sorted(pubs)), ext, port))
+            self.vpx_key = key; self.vpx_state = dict(st, ok=True, map=self.vpx_map)
+        else:
+            vpx_route(bridge, False)
+            self.vpx_key = None; self.vpx_state = dict(st, ok=False, err=(out or "")[-160:])
+            log("VPS → proxy: đặt luật nftables lỗi: %s" % (out or "")[-200:])
 
     def reconcile_linux(self, vms, tpls):
         res = []
@@ -2671,6 +2881,10 @@ class Host:
         try: px = self.pool.step(act)                                       # 27/11e · kho proxy nhiều IP
         except Exception as e: px = {"ok": False, "err": str(e)[:160]}
         self.px_last = dict(px) if isinstance(px, dict) else None
+        if act:
+            try: self.vpx_sync(vms)                                         # 28/12b · VPS cùng máy chủ dùng proxy (sau khi biết IP công khai / cổng)
+            except Exception as e: self.vpx_key = None; self.vpx_state = {"ok": False, "err": str(e)[:160]}
+        if isinstance(px, dict) and px.get("ok") and self.vpx_state: px["vpsin"] = dict(self.vpx_state)
         us = self.upnp.state if self.upnp is not None else None
         if isinstance(px, dict) and px.get("ok") and us: px["upnp"] = dict(us)
         vs = self.v6.state if self.v6 is not None else None

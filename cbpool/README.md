@@ -77,6 +77,27 @@ Chỉ áp cho tài khoản khách (`s.cu != nil`); các ô nội bộ `p01…` g
 - Tắt mở cổng tự động: đặt `"upnp": false` trong `/etc/cloudblue/cbhost.conf` (máy chủ tự gọi `DeletePortMapping` gỡ ánh xạ cũ trên modem).
 - Nếu nhà mạng dùng **CGNAT** (IP ngoài modem nằm trong `100.64.0.0/10` hoặc dải riêng) hoặc mạng đi qua **2 lớp NAT** (IP ngoài modem khác IP công khai thật), UPnP không tự thông ra Internet được — cần liên hệ nhà mạng xin IPv4 công khai hoặc mở thêm cổng ở bộ định tuyến lớp ngoài.
 
+## VPS cùng máy chủ dùng proxy (cbhost 28/12b)
+
+Khách thuê VPS chạy **trên chính máy chủ proxy** nối `IP công khai:cổng ngoài` (địa chỉ web đưa khách). Gói đó bình thường đi ra modem rồi
+phải « quay đầu » (hairpin NAT) về máy chủ — nhiều modem không làm được, nên VPS không nối được proxy. `cbhost` bắt gói ngay trên cầu:
+
+- bảng riêng `cloudblue_vpspx` (họ `bridge` + `ip`, xoá / đặt lại không đụng bảng cách ly `cloudblue_vps`):
+  - cầu `vmbr0`, card VPS (`tapNNNi0` / `fwprNNNp0`) → `IP công khai:cổng ngoài`: đặt dấu `0x4c000000 | số máy ảo`, đổi MAC đích về MAC cầu;
+  - `ip nat`: chuyển về cổng `cbpool` (8899), đổi nguồn sang `198.18.x` → `cbpool` coi VPS là **máy ngoài**: chỉ tài khoản khách dùng được,
+    ô `pNN` nội bộ thì không, sai mật khẩu vẫn bị đếm / chặn (nft cũ không có `snat ip prefix` → dồn về `198.18.0.1`);
+  - **gói trả lời**: cách ly chặn mọi gói VPS → máy chủ (cả ARP), nên máy chủ không hỏi ARP VPS — gói trả lời mang dấu kết nối →
+    `ip rule` (bảng 7799) → « cổng » giả `169.254.203.1` (MAC cố định `02:cb:77:00:00:01`) → cầu chỉ cho ra **đúng cổng VPS đã mở kết nối**
+    và đổi về MAC card VPS đọc từ `/etc/pve/qemu-server/<vmid>.conf`. Dấu theo cổng cầu, không theo IP → VPS khác không giả mạo được;
+  - card có tường lửa Proxmox (`fwbrNNN`) + `br_netfilter`: không theo dõi kết nối ở lượt qua `fwbr` (dịch địa chỉ đúng 1 lần ở `vmbr0`).
+- Cách ly VPS mở đúng 1 lỗ: gói mang dấu trên (VPS vẫn KHÔNG vào được IP nội bộ máy chủ, SSH, 8006, VPS khác, trang quản trị modem).
+- Chỉ bật khi: kho proxy chạy, biết IPv4 công khai thật (IP web đưa khách và / hoặc IP ngoài modem qua UPnP — không phải mạng nhà / CGNAT),
+  có ≥ 1 VPS đọc được MAC card. Đổi IP / cổng / VPS → tự đặt lại; 10 phút / lần đặt lại dù không đổi. Báo web `metrics.px.vpsin`
+  (`ok`, `n` số VPS, `port`, `map` = `prefix` / `one`, `miss` VPS không đọc được MAC, `off` / `err` lý do).
+- Tắt: `"vps_px": false` trong `/etc/cloudblue/cbhost.conf` (gỡ bảng + `ip rule`, cách ly trở lại không có lỗ).
+- Máy khác trong mạng nhà (PC, điện thoại, máy ảo trên máy chủ khác) vẫn nối IP mạng nhà của máy chủ proxy (`192.168.x.x:8899`) hoặc
+  nhờ modem quay đầu được.
+
 ## Dựng lại (phải ra đúng md5 ghim ở `POOL_FILE` trong `proxmox/cbhost.py`)
 
 ```bash
@@ -91,3 +112,5 @@ md5sum ../proxmox/cbpool-x86_64
   tên miền, giới hạn tốc độ, link đổi IP, ổ cắm điều khiển; máy có IPv6: mỗi ô 1 IPv6, đổi IP, đổi dải.
 - `sudo python3 .github/cbpool-check/test_pool_net.py ./cbpool-x86_64` — thử thật: cầu `vmbr0` + macvlan + `pppd` ↔ `pppoe-server`
   (nhiều phiên, mỗi phiên 1 IPv4, đổi IP, phiên bị cắt tự quay lại), IPv6 qua NDP thật. CI: `.github/workflows/cbpool-check.yml`.
+- `sudo python3 .github/cbpool-check/test_vps_hairpin.py` — thử thật cbhost 28/12b: VPS (card thường + card tường lửa Proxmox) nối IP công khai
+  của chính máy chủ → tới cbpool, nguồn 198.18.x, modem không thấy gói; cách ly vẫn chặn; gỡ luật thì về như cũ (có / không `br_netfilter`).

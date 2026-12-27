@@ -3,6 +3,7 @@
 #   - bộ thử Go trong không gian mạng riêng (CÓ IPv6: mỗi ô 1 IPv6, đổi IP, đổi dải)
 #   - thử THẬT: cầu vmbr0 + macvlan + pppd ↔ pppoe-server (nhiều phiên, mỗi phiên 1 IPv4), IPv6 qua NDP thật trên veth
 #   - cbproxy: dựng đúng md5 ghim trong windows/phonectl.py + bộ thử iptables thật (đọc SNI / Host)
+#   - cbhost 28/12b: VPS cùng máy chủ nối proxy qua IP công khai — luật nftables thật trong netns (có / không br_netfilter)
 name: Check cbpool (proxy nhiều IP)
 on:
   push:
@@ -57,14 +58,21 @@ jobs:
           ls /usr/lib/pppd/*/ | head
       - name: Thử thật cbpool — vmbr0 + PPPoE nhiều phiên + IPv6 qua NDP
         run: sudo python3 .github/cbpool-check/test_pool_net.py ./cbpool-ci | tee -a $GITHUB_STEP_SUMMARY; exit ${PIPESTATUS[0]}
+      - name: Thử thật cbhost 28/12b — VPS cùng máy chủ dùng proxy (bắt trên cầu, không vòng modem)
+        if: always()
+        run: |
+          command -v nft >/dev/null || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nftables
+          sudo python3 .github/cbpool-check/test_vps_hairpin.py | tee -a $GITHUB_STEP_SUMMARY; exit ${PIPESTATUS[0]}
       - name: cbhost (kho proxy) + cbproxy (iptables thật) + phonectl
         if: always()
         run: |
           set -o pipefail
-          python3 proxmox/tests/test_cbhost.py > /tmp/h.txt 2>&1; h=$?
-          sudo python3 cbproxy/test_cbproxy.py ./cbproxy-ci > /tmp/x.txt 2>&1; x=$?
-          python3 cbproxy/test_proxy_server.py > /tmp/s.txt 2>&1; s=$?
+          h=0; python3 proxmox/tests/test_cbhost.py > /tmp/h.txt 2>&1 || h=$?
+          x=0; sudo python3 cbproxy/test_cbproxy.py ./cbproxy-ci > /tmp/x.txt 2>&1 || x=$?
+          s=0; python3 cbproxy/test_proxy_server.py > /tmp/s.txt 2>&1 || s=$?
           { echo "### cbhost: $(tail -1 /tmp/h.txt) · cbproxy: $(tail -1 /tmp/x.txt) · phonectl proxy: $(tail -1 /tmp/s.txt)"; echo '```'; grep "✗" /tmp/h.txt /tmp/x.txt /tmp/s.txt | head -20 || true; echo '```'; } >> $GITHUB_STEP_SUMMARY
+          grep -A3 "✗" /tmp/h.txt /tmp/x.txt /tmp/s.txt | head -60 || true
+          for f in h x s; do echo "--- /tmp/$f.txt (cuối)"; tail -15 /tmp/$f.txt; done
           exit $((h | x | s))
       - name: Lưu bản dựng
         if: always()
