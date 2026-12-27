@@ -1446,7 +1446,7 @@ try:
         for p, dst, _ in NA_PKTS))
     ck("(v6) host ok + slot EACCES → gửi NA cho mọi /128 trong dải đúng gói ICMPv6 136 + MAC → ff02::1",
        vc.state.get("host") == "ok" and vc.state.get("slot") == "EACCES" and vc.state.get("na") == 2
-       and vc.state.get("slot2") == "EACCES" and len(json.dumps(vc.state)) <= 320 and na_valid, (vc.state, len(NA_PKTS), na_targets))
+       and vc.state.get("slot2") == "EACCES" and len(json.dumps(vc.state)) <= cb.V6_STATE_MAX and na_valid, (vc.state, len(NA_PKTS), na_targets))
 
     # v7: socket.timeout -> "timeout"
     PROBE_BEHAV["mode"] = "timeout"
@@ -1506,6 +1506,225 @@ finally:
     modem.update(ppp=False, ppp_err=0)
     cb.run, cb._v6_socket, cb.pool_ask, cb.PROCSYS6, cb.SYSNET = _run21, _sock21, _ask21, _ps21, _sn21
     cb.UPNP_LOC, cb.default_gw, cb.socket.if_nametoindex = _loc21, _gw21, _ifn21
+
+print("22. 28/12a · PROXY XOAY / RỬA IP + CHẶN CỜ BẠC – LỪA ĐẢO: rm/ri/rc + blk xuống cbpool · báo vi phạm · tải danh sách chặn · RA/ICMPv6 (#88 vòng 2)")
+import errno as _errno22, ipaddress as _ip22, struct as _st22
+_ask22, _run22o, _gw22, _pkt22o, _sock22o, _ps22, _sn22 = cb.pool_ask, cb.run, cb.default_gw, cb._pkt_socket, cb._v6_socket, cb.PROCSYS6, cb.SYSNET
+_src22, _blkf22, _users22 = cb.BLK_SRC, cb.POOL_BLK_F, cb.POOL_USERS_F
+ASK22 = {"cust": {"ok": True, "units": {}, "pk": PK}, "calls": []}
+
+
+def _ask_22(req, timeout=4):
+    ASK22["calls"].append(dict(req))
+    if req.get("cmd") == "cust": return json.loads(json.dumps(ASK22["cust"]))
+    if req.get("cmd") == "block": return {"ok": True, "n": 7, "t": 1}
+    return {"ok": True}
+
+
+try:
+    cb.pool_ask = _ask_22
+    # (a) hàm thuần
+    ck("(a) blk_dom: chữ thường, bỏ '*.' / '.' / '||…^', loại IP / tên sai",
+       cb.blk_dom("*.Casino.COM.") == "casino.com" and cb.blk_dom("||abc.com^") == "abc.com" and cb.blk_dom(".x.vn") == "x.vn"
+       and cb.blk_dom("1.2.3.4") == "" and cb.blk_dom("bad domain.com") == "" and cb.blk_dom("localhost") == "" and cb.blk_dom("a" * 64 + ".com") == "",
+       [cb.blk_dom(x) for x in ("*.Casino.COM.", "||abc.com^", "1.2.3.4", "localhost")])
+    out22 = {}
+    n1 = cb.blk_parse("# tiêu đề\n! adblock\n\ncasino-a.com\n0.0.0.0 bet-b.net # chú thích\n:: c.org\n*.d.io\nglitch.me\n1.2.3.4\nscam-x.com\n", "g", out22)
+    n2 = cb.blk_parse("scam-x.com\nphish-y.com\n", "s", out22)
+    ck("(a) blk_parse: 1 tên / dòng, dạng hosts, '*.', bỏ chú thích + IP + dịch vụ dùng chung (glitch.me); trùng thì 's' (lừa đảo) thắng",
+       out22 == {"casino-a.com": "g", "bet-b.net": "g", "c.org": "g", "d.io": "g", "scam-x.com": "s", "phish-y.com": "s"} and n1 == 5 and n2 == 1, (out22, n1, n2))
+    bk = cb.px_blk_conf({"on": False, "lock": 300, "d": ["Bet.COM", "bet.com", "1.2.3.4", 5, "x" * 300], "w": ["ab", "nohu", "NoHu", "co bac", "w" * 31], "a": ["*.ok.vn"]})
+    ck("(a) px_blk_conf: lock sai → 5, tên miền / từ khoá lọc + bỏ trùng, on=false giữ; web cũ (không gửi) → None",
+       bk == {"on": False, "lock": 5, "d": ["bet.com"], "w": ["nohu"], "a": ["ok.vn"]} and cb.px_blk_conf(None) is None
+       and cb.px_blk_conf({})["on"] is True and cb.px_blk_conf({"lock": 0})["lock"] == 0
+       and len(cb.px_blk_conf({"d": ["d%d.com" % i for i in range(3000)]})["d"]) == 2000, bk)
+
+    # (b) sync: rm / ri / rc + blk xuống file cbpool · báo vi phạm
+    cb.POOL_USERS_F = os.path.join(tmp, "cbpool-users-22.json")
+    pw22 = PxWeb(); ex = int(time.time()) + 3600
+    pw22.resp = {"ok": True, "bw": 20000, "fb4": True, "sale4": False, "maxc": 64, "self": [], "users": [
+        {"u": "pxrot00001", "p": "mat-khau-rot-1", "k": "v6", "n": "s001", "x": ex, "s": 1, "r": "rotkey-0000000000001", "rm": "conn", "rc": True},
+        {"u": "pxrot00002", "p": "mat-khau-rot-2", "k": "v4", "n": "1", "x": ex, "s": 1, "rm": "conn", "rc": False},
+        {"u": "pxrot00003", "p": "mat-khau-rot-3", "k": "v6", "n": "s002", "x": ex, "s": 1, "rm": "auto", "ri": 30, "rc": True},
+        {"u": "pxrot00004", "p": "mat-khau-rot-4", "k": "v6", "n": "s003", "x": ex, "s": 1, "rm": "auto", "ri": 2},
+        {"u": "pxrot00005", "p": "mat-khau-rot-5", "k": "v6", "n": "s004", "x": ex, "s": 3, "rm": "auto", "ri": 30, "rc": True},
+        {"u": "pxrot00006", "p": "mat-khau-rot-6", "k": "v6", "n": "s005", "x": ex, "s": 1, "rm": "lung-tung", "ri": True}],
+        "blk": {"on": True, "lock": 3, "d": ["NhaCai.vip"], "w": ["taixiu"], "a": []}}
+    ASK22["cust"] = {"ok": True, "units": {}, "pk": PK, "blk": {"on": True, "n": 9, "t": 5}, "rot": {"auto": 1, "conn": 2, "tmp6": 3},
+                     "abuse": {"pxrot00001": {"n": 3, "d": "casino-a.com", "why": "gambling", "lock": False},
+                               "pxrot00002": {"n": 0, "lock": False}, "BAD-USER": {"n": 9, "lock": True}, "pxrot00003": "x"}}
+    pm22 = cb.PoolMgr(cb.conf(), pw22, "bi-mat-may-chu"); pm22.sync()
+    uf22 = json.load(open(cb.POOL_USERS_F))
+    us = {u["u"]: u for u in uf22["users"]}
+    ck("(b) chế độ xoay xuống cbpool: conn chỉ IPv6 (v4 → giữ IP), auto cần ri 5..1440, rc chỉ proxy riêng, chế độ lạ bỏ",
+       us["pxrot00001"].get("rm") == "conn" and us["pxrot00001"].get("rc") is True and "rm" not in us["pxrot00002"] and "rc" not in us["pxrot00002"]
+       and us["pxrot00003"].get("rm") == "auto" and us["pxrot00003"].get("ri") == 30 and "rm" not in us["pxrot00004"] and "ri" not in us["pxrot00004"]
+       and "rm" not in us["pxrot00005"] and "rc" not in us["pxrot00005"] and "rm" not in us["pxrot00006"] and "ri" not in us["pxrot00006"], us)
+    ck("(b) cấu hình chặn admin (blk) xuống cbpool đã lọc",
+       uf22.get("blk") == {"on": True, "lock": 3, "d": ["nhacai.vip"], "w": ["taixiu"], "a": []}, uf22.get("blk"))
+    rp = pw22.calls[-1][1]["p_report"]
+    ck("(b) báo web lượt vi phạm (bỏ tên sai / n=0 / dữ liệu lạ) → web nhận xong thì xoá hàng chờ",
+       rp.get("abuse") == {"pxrot00001": {"n": 3, "d": "casino-a.com", "why": "gambling", "lock": False}} and pm22.abuse_pend == {}, (rp.get("abuse"), pm22.abuse_pend))
+    del pw22.resp["blk"]; ASK22["cust"]["abuse"] = {}; pm22.sync()
+    ck("(b) web cũ không gửi blk → file không có blk (cbpool tự mặc định)", "blk" not in json.load(open(cb.POOL_USERS_F)), json.load(open(cb.POOL_USERS_F)).get("blk"))
+    # web lỗi → giữ hàng chờ, cộng dồn; web lại được → gửi đủ rồi xoá
+    good = pw22.resp; pw22.resp = None; pw22.err = "HTTP 500"
+    ASK22["cust"]["abuse"] = {"pxrot00003": {"n": 4, "d": "bet-b.net", "why": "gambling", "lock": True}}
+    pm22.sync()
+    ASK22["cust"]["abuse"] = {"pxrot00003": {"n": 1, "d": "scam-x.com", "why": "scam", "lock": False}}
+    pm22.sync()
+    held = json.loads(json.dumps(pm22.abuse_pend))
+    pw22.resp = good; pw22.err = ""; ASK22["cust"]["abuse"] = {}
+    pm22.sync(); rp2 = pw22.calls[-1][1]["p_report"]
+    ck("(b) web lỗi → giữ vi phạm + cộng dồn (n, khoá giữ true, tên miền mới nhất) → lần sau gửi đủ rồi mới xoá",
+       held == {"pxrot00003": {"n": 5, "d": "scam-x.com", "why": "scam", "lock": True}} and rp2.get("abuse") == held and pm22.abuse_pend == {}, (held, rp2.get("abuse")))
+    pm22.sync()
+    ck("(b) không có vi phạm mới → không gửi khoá abuse", "abuse" not in pw22.calls[-1][1]["p_report"], pw22.calls[-1][1]["p_report"])
+    pm22.blk = {"n": 10, "t": 123}
+    r22 = pm22.report({"ver": "28.12a", "listen": "0.0.0.0:8899", "v6": {}, "ppp": {}, "slots": []})
+    ck("(b) số đo web: blk (đã tải / cbpool đã nạp) + rot (auto / conn / tmp6)",
+       r22.get("blk") == {"n": 10, "t": 123, "ld": 9} and r22.get("rot") == {"auto": 1, "conn": 2, "tmp6": 3}, (r22.get("blk"), r22.get("rot")))
+
+    # (c) tải danh sách chặn
+    bd = os.path.join(tmp, "blk22"); os.makedirs(bd, exist_ok=True)
+    fa, fb = os.path.join(bd, "a.txt"), os.path.join(bd, "b.txt")
+    open(fa, "w").write("# gambling\ncasino-a.com\n0.0.0.0 bet-b.net\n")
+    open(fb, "w").write("scam-x.com\ncasino-a.com\n")
+    cb.BLK_SRC = [("g", "file://" + fa), ("s", "file://" + fb)]
+    cb.POOL_BLK_F = os.path.join(bd, "cbpool-block.txt")
+
+    class _H22: pass
+    h22 = _H22(); h22.c = {"pool": True}; h22.pool = pm22; pm22.blk = {}
+    clk = [1000.0]
+    bf = cb.BlkFetch(h22, now=lambda: clk[0])
+    clk[0] = 1060.0; bf.step(); early = os.path.exists(cb.POOL_BLK_F)
+    ASK22["calls"].clear(); clk[0] = 1121.0; bf.step()
+    txt = open(cb.POOL_BLK_F).read() if os.path.exists(cb.POOL_BLK_F) else ""
+    ck("(c) 2 phút sau khi bật mới tải → file 'g|s tên-miền' sắp xếp + dòng đầu # cbhost, quyền 644, báo cbpool nạp lại (block)",
+       not early and txt.split("\n", 1)[0] == "# cbhost %s 1121 3" % cb.CBHOST_VER
+       and txt.split("\n", 1)[1] == "g bet-b.net\ns casino-a.com\ns scam-x.com\n" and os.stat(cb.POOL_BLK_F).st_mode & 0o777 == 0o644
+       and {"cmd": "block"} in ASK22["calls"] and pm22.blk == {"n": 3, "t": 1121}, (early, txt, ASK22["calls"], pm22.blk))
+    m1 = os.stat(cb.POOL_BLK_F).st_mtime_ns; ASK22["calls"].clear()
+    clk[0] = 1200.0; bf.step(); quiet = ASK22["calls"] == []
+    clk[0] = 1121.0 + 43200; bf.step()
+    ck("(c) 12 giờ / lần; nội dung không đổi → không ghi lại, không bắt cbpool nạp lại",
+       quiet and os.stat(cb.POOL_BLK_F).st_mtime_ns == m1 and ASK22["calls"] == [] and pm22.blk.get("t") == 44321, (quiet, ASK22["calls"], pm22.blk))
+    os.remove(fb); clk[0] = 1121.0 + 2 * 43200; bf.step()
+    ck("(c) 1 nguồn hỏng mà đã có file → GIỮ file cũ, báo lỗi, 1 giờ sau thử lại",
+       os.stat(cb.POOL_BLK_F).st_mtime_ns == m1 and "b.txt" in (pm22.blk.get("err") or "") and bf.next_t == clk[0] + cb.BLK_RETRY_S, (pm22.blk, bf.next_t))
+    open(fb, "w").write("scam-x.com\nmoi-z.com\n"); clk[0] = bf.next_t; bf.step()
+    ck("(c) nguồn lành lại → ghi danh sách mới, hết lỗi", "s moi-z.com" in open(cb.POOL_BLK_F).read() and "err" not in pm22.blk and pm22.blk["n"] == 4, pm22.blk)
+    m2 = os.stat(cb.POOL_BLK_F).st_mtime_ns
+    clk2 = [clk[0] + 500]; bf2 = cb.BlkFetch(h22, now=lambda: clk2[0]); clk2[0] += cb.BLK_FIRST_S + 1; ASK22["calls"].clear(); bf2.step()
+    ck("(c) cbhost chạy lại, danh sách y cũ → không ghi lại file (so phần sau dòng đầu)",
+       os.stat(cb.POOL_BLK_F).st_mtime_ns == m2 and ASK22["calls"] == [] and pm22.blk.get("t") == int(clk2[0]), (ASK22["calls"], pm22.blk))
+    h22.c = {"pool": True, "blk_dl": False}; bf3 = cb.BlkFetch(h22, now=lambda: 10 ** 9); os.remove(cb.POOL_BLK_F); bf3.step()
+    ck("(c) blk_dl: false → không tải", not os.path.exists(cb.POOL_BLK_F), "")
+
+    # (d) V6Care vòng 2: RS → RA thật (AF_PACKET) · tự ghép địa chỉ dải RA · route · ICMPv6 lỗi
+    V22 = {"addrs": [r"3: vmbr0    inet6 2001:db8:1:1::5/64 scope global \       valid_lft forever preferred_lft forever"],
+           "route": "", "cmds": [], "neigh": "192.0.2.1 dev vmbr0 lladdr 02:00:00:00:00:fe REACHABLE"}
+
+    def _run_22(cmd, timeout=900):
+        if cmd[:4] == ["ip", "-6", "-o", "addr"]:
+            if "link" in cmd: return 0, r"3: vmbr0    inet6 fe80::ff:fe00:1/64 scope link \       valid_lft forever preferred_lft forever"
+            return 0, "\n".join(V22["addrs"])
+        if cmd[:4] == ["ip", "-6", "route", "show"]: return 0, V22["route"]
+        if cmd[:4] == ["ip", "-4", "neigh", "show"]: return 0, V22["neigh"]
+        if cmd[:2] == ["ip", "-6"]:
+            V22["cmds"].append(list(cmd))
+            if cmd[2:4] == ["addr", "replace"] and not any(cmd[4].split("/")[0] + "/" in a for a in V22["addrs"]):
+                V22["addrs"].append(r"3: vmbr0    inet6 %s scope global dynamic \       valid_lft 86400sec preferred_lft 14400sec" % cmd[4])
+            return 0, ""
+        return 0, ""
+
+    def _eth(mac, src, dst, icmp, hop=255):
+        return (bytes.fromhex("333300000001") + bytes.fromhex(mac.replace(":", "")) + b"\x86\xdd"
+                + _st22.pack("!IHBB16s16s", 6 << 28, len(icmp), 58, hop, _ip22.IPv6Address(src).packed, _ip22.IPv6Address(dst).packed) + icmp)
+
+    def _ra(m=0, o=1, life=1800, pfx="2001:db8:7:7::", a=1, l=1, v=86400, pr=14400):
+        return (_st22.pack("!BBHBBHII", 134, 0, 0, 64, (0x80 if m else 0) | (0x40 if o else 0), life, 0, 0)
+                + _st22.pack("!BBBBIII16s", 3, 4, 64, (0x80 if l else 0) | (0x40 if a else 0), v, pr, 0, _ip22.IPv6Address(pfx).packed))
+
+    def _err(t=1, c=5, odst="2606:4700:4700::1111"):
+        return (_st22.pack("!BBHI", t, c, 0, 0) + _st22.pack("!IHBB16s16s", 6 << 28, 20, 6, 64, _ip22.IPv6Address("2001:db8:7:7::9").packed,
+                                                              _ip22.IPv6Address(odst).packed) + bytes(20))
+    MODEM = "02:00:00:00:00:fe"
+    PKT22 = {"q": [], "made": [], "fail": None}
+
+    class _Pkt22:
+        def __init__(s, fam, typ, proto):
+            if PKT22["fail"]: raise PKT22["fail"]
+            s.q = list(PKT22["q"]); s.sent = []; s.bound = None; s.fam = fam; PKT22["made"].append(s)
+        def bind(s, a): s.bound = a
+        def send(s, b): s.sent.append(bytes(b)); return len(b)
+        def settimeout(s, t): pass
+        def recv(s, n):
+            if s.q: return s.q.pop(0)
+            time.sleep(0.02); raise socket.timeout()
+        def close(s): pass
+
+    class _S22:
+        def __init__(s, *a): pass
+        def settimeout(s, t): pass
+        def setsockopt(s, *a): pass
+        def bind(s, a): pass
+        def connect(s, a): raise PermissionError(_errno22.EACCES, "denied")
+        def close(s): pass
+    cb.run, cb.default_gw, cb._pkt_socket, cb._v6_socket = _run_22, (lambda: "192.0.2.1"), _Pkt22, _S22
+    cb.PROCSYS6, cb.SYSNET = os.path.join(v6d, "procsys6"), os.path.join(v6d, "sysnet")
+    cb.V6_RA_WAIT_S, cb.V6_ICMP_WAIT_S = 0.3, 0.15
+    PKT22["q"] = [_eth("02:00:00:00:00:33", "fe80::33", "ff02::1", _err(1, 4, "2001:db8:99::1")),
+                  _eth(MODEM, "fe80::1", "ff02::1", _ra()), _eth(MODEM, "2001:db8:7:7::1", "2001:db8:7:7::9", _err())]
+
+    class _HV: pass
+    hv = _HV(); hv.c = {"pool": True, "bridge": "vmbr0"}; hv.px_last = None
+    clk_v = [5000.0]
+    v22 = cb.V6Care(hv, now=lambda: clk_v[0]); v22.sleep = lambda s: None
+    v22.step(); st = v22.state
+    pk = PKT22["made"][0] if PKT22["made"] else None
+    rs = pk.sent[0] if pk and pk.sent else b""
+    rs_ok = (len(rs) == 14 + 40 + 16 and rs[:6] == bytes.fromhex("333300000002") and rs[12:14] == b"\x86\xdd" and rs[20] == 58 and rs[21] == 255
+             and rs[54] == 133 and rs[22:38] == _ip22.IPv6Address("fe80::ff:fe00:1").packed and rs[62:64] == b"\x01\x01"
+             and cb._icmp6_csum(rs[22:38], rs[38:54], rs[54:]) == 0)
+    rep_ = [c for c in V22["cmds"] if c[2:4] == ["addr", "replace"]]
+    ra_ip = rep_[0][4].split("/")[0] if rep_ else ""
+    ck("(d) gửi RS chuẩn (AF_PACKET ETH_P_IPV6 trên cầu, tới ff02::2, nguồn link-local + SLLA, checksum đúng)",
+       pk is not None and pk.fam == cb._AF_PACKET and pk.bound == ("vmbr0", 0x86dd) and rs_ok, (pk and pk.bound, rs.hex()))
+    ck("(d) RA từ MODEM có dải /64 mà máy không có địa chỉ động → tự ghép 1 địa chỉ có hạn trong dải + route mặc định qua router RA + hạ dải tĩnh cũ",
+       bool(ra_ip) and _ip22.IPv6Address(ra_ip) in _ip22.IPv6Network("2001:db8:7:7::/64") and rep_[0][5:] == ["dev", "vmbr0", "valid_lft", "86400", "preferred_lft", "14400"]
+       and ["ip", "-6", "route", "replace", "default", "via", "fe80::1", "dev", "vmbr0", "metric", "1024"] in V22["cmds"]
+       and ["ip", "-6", "addr", "change", "2001:db8:1:1::5/64", "dev", "vmbr0", "preferred_lft", "0"] in V22["cmds"]
+       and st.get("dyn") == "2001:db8:7:7::/64" and st.get("raaddr") == ra_ip, (V22["cmds"], st))
+    ck("(d) metrics v6chk: ra2 (M/O/tuổi thọ/dải A L) + icmp t1c5/gl (chỉ lỗi của gói đo) + ≤ 400 byte",
+       st.get("ra2") == {"n": 1, "m": 0, "o": 1, "life": 1800, "ok": 1, "p": ["2001:db8:7:7::/64 A1 L1 v86400"]} and st.get("icmp") == "t1c5/gl"
+       and st.get("host") == "EACCES" and len(json.dumps(st)) <= cb.V6_STATE_MAX, st)
+    n_cmd = len(V22["cmds"]); V22["route"] = "default via fe80::1 dev vmbr0 metric 1024 pref medium"
+    PKT22["q"] = [_eth(MODEM, "fe80::1", "ff02::1", _ra())]
+    clk_v[0] += 400; v22.step()
+    rep2 = [c for c in V22["cmds"][n_cmd:] if c[2:4] == ["addr", "replace"]]
+    ck("(d) vòng sau: cùng dải → làm mới hạn đúng địa chỉ cũ, có route rồi thì không thêm",
+       len(rep2) == 1 and rep2[0][4] == ra_ip + "/64" and not any(c[2:4] == ["route", "replace"] for c in V22["cmds"][n_cmd:]) and v22.raaddr == ra_ip, V22["cmds"][n_cmd:])
+    # RA giả từ MAC lạ (VPS khách) → chỉ báo, không đụng gì
+    V22["addrs"] = [V22["addrs"][0]]; V22["cmds"].clear(); V22["route"] = ""
+    PKT22["q"] = [_eth("02:00:00:00:00:66", "fe80::66", "ff02::1", _ra(pfx="2001:db8:66::"))]
+    v23 = cb.V6Care(hv, now=lambda: clk_v[0]); v23.sleep = lambda s: None; v23.step()
+    ck("(d) RA KHÔNG từ MAC modem (VPS khách giả RA) → chỉ báo ok=0, không ghép địa chỉ / không đổi route",
+       (v23.state.get("ra2") or {}).get("ok") == 0 and not any(c[2:4] in (["addr", "replace"], ["route", "replace"]) for c in V22["cmds"]) and v23.raaddr == "", (v23.state, V22["cmds"]))
+    PKT22["q"] = []; V22["cmds"].clear()
+    v24 = cb.V6Care(hv, now=lambda: clk_v[0]); v24.sleep = lambda s: None; v24.step()
+    ck("(d) không có RA nào → ra2 n=0 (biết modem không phát RA), không làm gì", (v24.state.get("ra2") or {}).get("n") == 0 and V22["cmds"] == [], v24.state)
+    PKT22["fail"] = PermissionError(_errno22.EPERM, "x"); v25 = cb.V6Care(hv, now=lambda: clk_v[0]); v25.sleep = lambda s: None; v25.step()
+    ck("(d) không mở được AF_PACKET → ra2.err, các phần khác vẫn chạy", (v25.state.get("ra2") or {}).get("err") == "EPERM" and v25.state.get("host") == "EACCES", v25.state)
+    PKT22["fail"] = None; n_made = len(PKT22["made"])
+    hv.c = {"pool": True, "bridge": "vmbr0", "v6ra": False}; v26 = cb.V6Care(hv, now=lambda: clk_v[0]); v26.sleep = lambda s: None; v26.step()
+    ck("(d) v6ra: false → không mở AF_PACKET", len(PKT22["made"]) == n_made and "ra2" not in v26.state, v26.state)
+    ck("(d) đọc gói hỏng / không phải RA thật (hop ≠ 255, nguồn global) → bỏ qua",
+       cb.v6_pkt_parse(b"\x00" * 30) is None and cb.v6_pkt_parse(_eth(MODEM, "fe80::1", "ff02::1", _ra(), hop=64)) is None
+       and cb.v6_pkt_parse(_eth(MODEM, "2001:db8::1", "ff02::1", _ra())) is None, "")
+finally:
+    cb.pool_ask, cb.run, cb.default_gw, cb._pkt_socket, cb._v6_socket, cb.PROCSYS6, cb.SYSNET = _ask22, _run22o, _gw22, _pkt22o, _sock22o, _ps22, _sn22
+    cb.BLK_SRC, cb.POOL_BLK_F, cb.POOL_USERS_F = _src22, _blkf22, _users22
 
 print("\n%d/%d đạt" % (OK[0], OK[1]))
 sys.exit(0 if OK[0] == OK[1] else 1)

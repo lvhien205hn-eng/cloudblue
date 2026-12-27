@@ -40,7 +40,7 @@ import (
 	"time"
 )
 
-const VER = "27.11c"
+const VER = "28.12a"
 
 type PppConf struct {
 	Iface    string `json:"iface"`    // card đi PPPoE (mặc định = card IPv6 / vmbr0)
@@ -72,6 +72,9 @@ type Conf struct {
 	Ppp        PppConf  `json:"ppp"`
 	UsersFile  string   `json:"users_file"` // 27.11c · tài khoản khách mua proxy (cbhost ghi)
 	LogFile    string   `json:"log_file"`   // nhật ký kết nối của khách ("-" = tắt)
+	BlockFile  string   `json:"block_file"` // 28.12a · danh sách tên miền cờ bạc / lừa đảo (cbhost ghi)
+	Dnsbl4     []string `json:"dnsbl4"`     // 28.12a · vùng DNSBL kiểm tra IPv4 (nil = mặc định, [] = tắt)
+	Dnsbl6     []string `json:"dnsbl6"`     // 28.12a · vùng DNSBL kiểm tra IPv6 (nil = mặc định, [] = tắt)
 
 	allowFrom []*net.IPNet
 	allowDst  []*net.IPNet
@@ -143,6 +146,15 @@ func loadConf(path string) (*Conf, error) {
 	}
 	if c.LogFile == "" {
 		c.LogFile = "/var/log/cloudblue/cbpool-khach.log"
+	}
+	if c.BlockFile == "" {
+		c.BlockFile = "/etc/cloudblue/cbpool-block.txt"
+	}
+	if c.Dnsbl4 == nil {
+		c.Dnsbl4 = []string{"zen.spamhaus.org", "b.barracudacentral.org", "bl.spamcop.net", "dnsbl.dronebl.org"}
+	}
+	if c.Dnsbl6 == nil {
+		c.Dnsbl6 = []string{"zen.spamhaus.org", "dnsbl.dronebl.org"}
 	}
 	if c.Ppp.Mtu <= 0 {
 		c.Ppp.Mtu = 1492
@@ -309,7 +321,7 @@ func out(v interface{}) {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "dùng: cbpool run|status|rotate|reload|users|ppp-test|ppp-set|ppp-import|version")
+		fmt.Fprintln(os.Stderr, "dùng: cbpool run|status|rotate|reload|users|block|ppp-test|ppp-set|ppp-import|version")
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
@@ -338,7 +350,7 @@ func main() {
 			os.Exit(1)
 		}
 		os.Exit(run(c))
-	case "status", "rotate", "reload", "users":
+	case "status", "rotate", "reload", "users", "block":
 		c, err := loadConf(*cpath)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)

@@ -6,6 +6,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -850,4 +852,608 @@ func TestCustReserved(t *testing.T) {
 		t.Fatal("mọi phiên để bán → ô nội bộ không có phiên")
 	}
 	t.Log("✓ phiên PPPoE để bán không chia cho ô nội bộ")
+}
+
+// ---------------------------------------------------------------- 28.12a · chặn trang cấm, peekHost, DNSBL, xoay IP
+
+func TestBlockWhy(t *testing.T) {
+	dir := t.TempDir()
+	bf := filepath.Join(dir, "block.txt")
+	content := strings.Join([]string{
+		"# danh sách mẫu",
+		"g badgamble.example",
+		"s phish.example",
+		"g upper.example.",
+		"invalid line",
+	}, "\n") + "\n"
+	if err := os.WriteFile(bf, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p := discTestPool(t, fmt.Sprintf(`,"block_file":%q`, bf))
+	n, mt, err := p.loadBlock(true)
+	if err != nil || n != 3 || mt == 0 {
+		t.Fatalf("loadBlock: n=%d t=%d err=%v", n, mt, err)
+	}
+
+	// Bị chặn theo luật cài sẵn
+	for _, h := range []string{
+		"789bet.com", "sub.fb88vn.net", "nohu-90.club", "www.1xbet.com", "33win.org",
+		"88club.net", "bet365.com", "win999.net", "shbet.com", "my-okvip.net",
+		"play.casino-online.org", "SUB.FB88VN.NET.",
+	} {
+		cat, hit := p.blockWhy(h)
+		if cat != "gambling" || hit == "" || len(hit) > 120 {
+			t.Fatalf("phải chặn %q (gambling), được cat=%q hit=%q", h, cat, hit)
+		}
+	}
+
+	// KHÔNG bị chặn (mục C.2 + IP trần)
+	for _, h := range []string{
+		"k8s.io", "win10.vn", "google.com", "alphabet.com",
+		"better.com", "betterment.com", "windows.com", "youtube.com",
+		"win11.example.com", "win2025.example.org", "192.0.2.10", "[2001:db8::1]",
+	} {
+		if cat, hit := p.blockWhy(h); cat != "" {
+			t.Fatalf("KHÔNG được chặn %q, nhưng trả cat=%q hit=%q", h, cat, hit)
+		}
+	}
+
+	// File g/s, khớp hậu tố cha
+	if cat, hit := p.blockWhy("a.b.badgamble.example"); cat != "gambling" || hit != "badgamble.example" {
+		t.Fatalf("file g hậu tố: cat=%q hit=%q", cat, hit)
+	}
+	if cat, hit := p.blockWhy("login.phish.example"); cat != "scam" || hit != "phish.example" {
+		t.Fatalf("file s hậu tố: cat=%q hit=%q", cat, hit)
+	}
+	if cat, hit := p.blockWhy("upper.example"); cat != "gambling" || hit != "upper.example" {
+		t.Fatalf("file g chuẩn hoá: cat=%q hit=%q", cat, hit)
+	}
+
+	// Admin D / W / A (A thắng mọi luật)
+	p.blkCfg.Store(compileBlkConf(&blkConf{
+		On:   true,
+		Lock: 5,
+		D:    []string{"custom-bad.example"},
+		W:    []string{"luadao", "x", "bad_char"},
+		A:    []string{"789bet.com", "phish.example", "custom-bad.example"},
+	}))
+	if cat, hit := p.blockWhy("sub.789bet.com"); cat != "" {
+		t.Fatalf("A phải thắng luật cài sẵn: cat=%q hit=%q", cat, hit)
+	}
+	if cat, hit := p.blockWhy("a.phish.example"); cat != "" {
+		t.Fatalf("A phải thắng file chặn: cat=%q hit=%q", cat, hit)
+	}
+	if cat, hit := p.blockWhy("sub.custom-bad.example"); cat != "" {
+		t.Fatalf("A phải thắng admin D: cat=%q hit=%q", cat, hit)
+	}
+	if cat, hit := p.blockWhy("site-luadao.example"); cat != "gambling" || hit != "w:luadao" {
+		t.Fatalf("admin W: cat=%q hit=%q", cat, hit)
+	}
+	// Bỏ A để kiểm admin D
+	p.blkCfg.Store(compileBlkConf(&blkConf{
+		On:   true,
+		Lock: 5,
+		D:    []string{"custom-bad.example"},
+	}))
+	if cat, hit := p.blockWhy("deep.custom-bad.example"); cat != "custom" || hit != "custom-bad.example" {
+		t.Fatalf("admin D: cat=%q hit=%q", cat, hit)
+	}
+
+	// On = false → không chặn gì
+	p.blkCfg.Store(compileBlkConf(&blkConf{On: false, Lock: 5, D: []string{"custom-bad.example"}}))
+	for _, h := range []string{"789bet.com", "phish.example", "custom-bad.example"} {
+		if cat, _ := p.blockWhy(h); cat != "" {
+			t.Fatalf("On=false không được chặn %q, được %q", h, cat)
+		}
+	}
+	t.Log("✓ blockWhy: luật cài sẵn, ngoại lệ, file g/s hậu tố, admin D/W/A, On=false")
+}
+
+func TestPeekHost(t *testing.T) {
+	// 1. ClientHello thật từ crypto/tls có ServerName
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		c, err := tls.Dial("tcp", ln.Addr().String(), &tls.Config{ServerName: "sni-check.example.com", InsecureSkipVerify: true})
+		if err == nil {
+			c.Close()
+		}
+	}()
+	srv, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReaderSize(srv, 16384)
+	if h := peekHost(srv, br, 2*time.Second); h != "sni-check.example.com" {
+		srv.Close()
+		<-done
+		t.Fatalf("peekHost TLS SNI: được %q, muốn sni-check.example.com", h)
+	}
+	// Không tiêu byte: byte đầu vẫn là 0x16
+	b1, err := br.Peek(1)
+	srv.Close()
+	<-done
+	if err != nil || len(b1) != 1 || b1[0] != 0x16 {
+		t.Fatalf("peekHost đã tiêu byte TLS: %v %x", err, b1)
+	}
+
+	// 2. HTTP thô có Host
+	c1, c2 := net.Pipe()
+	go func() {
+		io.WriteString(c1, "GET /index.html HTTP/1.1\r\nHost: raw-http.example.org:8080\r\nUser-Agent: test\r\n\r\n")
+	}()
+	br2 := bufio.NewReaderSize(c2, 16384)
+	if h := peekHost(c2, br2, 2*time.Second); h != "raw-http.example.org" {
+		c1.Close()
+		c2.Close()
+		t.Fatalf("peekHost HTTP: được %q, muốn raw-http.example.org", h)
+	}
+	line, err := br2.ReadString('\n')
+	c1.Close()
+	c2.Close()
+	if err != nil || !strings.HasPrefix(line, "GET /index.html") {
+		t.Fatalf("peekHost đã tiêu byte HTTP: %q %v", line, err)
+	}
+
+	// 3. Hết giờ → trả ""
+	c3, c4 := net.Pipe()
+	defer c3.Close()
+	defer c4.Close()
+	br3 := bufio.NewReaderSize(c4, 16384)
+	t0 := time.Now()
+	if h := peekHost(c4, br3, 120*time.Millisecond); h != "" {
+		t.Fatalf("peekHost hết giờ phải trả rỗng, được %q", h)
+	}
+	if time.Since(t0) < 80*time.Millisecond {
+		t.Fatalf("peekHost hết giờ trả quá sớm: %v", time.Since(t0))
+	}
+	t.Log("✓ peekHost: TLS ClientHello SNI, HTTP Host (không tiêu byte), hết giờ trả rỗng")
+}
+
+func TestIpListed(t *testing.T) {
+	p := discTestPool(t, "")
+	oldLookup := lookupHost
+	defer func() { lookupHost = oldLookup }()
+
+	var mu sync.Mutex
+	var queries []string
+	notFound := &net.DNSError{Err: "no such host", IsNotFound: true}
+
+	// ZEN 127.0.0.11 là sạch (PBL), NXDOMAIN là sạch
+	lookupHost = func(ctx context.Context, host string) ([]string, error) {
+		mu.Lock()
+		queries = append(queries, host)
+		mu.Unlock()
+		if strings.HasSuffix(host, ".zen.spamhaus.org") {
+			return []string{"127.0.0.11"}, nil
+		}
+		return nil, notFound
+	}
+	lists, unk := p.ipListed(net.ParseIP("198.51.100.7"))
+	if len(lists) != 0 || unk != 0 {
+		t.Fatalf("ZEN 127.0.0.11 phải sạch: lists=%v unk=%d", lists, unk)
+	}
+	// Kiểm đúng định dạng đảo byte IPv4
+	foundV4 := false
+	for _, q := range queries {
+		if q == "7.100.51.198.zen.spamhaus.org" {
+			foundV4 = true
+		}
+	}
+	if !foundV4 {
+		t.Fatalf("tên hỏi IPv4 sai: %v", queries)
+	}
+
+	// ZEN 127.0.0.4 là bẩn; 127.255.255.254 là unknown; NXDOMAIN sạch
+	lookupHost = func(ctx context.Context, host string) ([]string, error) {
+		switch {
+		case strings.HasSuffix(host, ".zen.spamhaus.org"):
+			return []string{"127.0.0.4"}, nil
+		case strings.HasSuffix(host, ".b.barracudacentral.org"):
+			return []string{"127.255.255.254"}, nil
+		default:
+			return nil, notFound
+		}
+	}
+	lists, unk = p.ipListed(net.ParseIP("198.51.100.8"))
+	if len(lists) != 1 || lists[0] != "zen.spamhaus.org" || unk != 1 {
+		t.Fatalf("ZEN 127.0.0.4 + 127.255.255.254: lists=%v unk=%d", lists, unk)
+	}
+
+	// Kiểm đúng dạng 32 nibble viết ngược của IPv6
+	queries = nil
+	lookupHost = func(ctx context.Context, host string) ([]string, error) {
+		mu.Lock()
+		queries = append(queries, host)
+		mu.Unlock()
+		return nil, notFound
+	}
+	lists, unk = p.ipListed(net.ParseIP("2001:db8::1"))
+	if len(lists) != 0 || unk != 0 {
+		t.Fatalf("IPv6 NXDOMAIN phải sạch: lists=%v unk=%d", lists, unk)
+	}
+	wantV6 := "1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.zen.spamhaus.org"
+	foundV6 := false
+	for _, q := range queries {
+		if q == wantV6 {
+			foundV6 = true
+		}
+	}
+	if !foundV6 {
+		t.Fatalf("nibble IPv6 sai, muốn %q, thấy %v", wantV6, queries)
+	}
+
+	// Slice rỗng tắt kiểm DNSBL
+	pOff := discTestPool(t, `,"dnsbl4":[],"dnsbl6":[]`)
+	called := false
+	lookupHost = func(ctx context.Context, host string) ([]string, error) {
+		called = true
+		return []string{"127.0.0.2"}, nil
+	}
+	lists, unk = pOff.ipListed(net.ParseIP("198.51.100.9"))
+	if called || len(lists) != 0 || unk != 0 {
+		t.Fatalf("dnsbl4=[] phải tắt kiểm: called=%v lists=%v unk=%d", called, lists, unk)
+	}
+	t.Log("✓ ipListed: ZEN PBL sạch, 127.0.0.4 bẩn, 127.255.255.254 unknown, NXDOMAIN sạch, nibble IPv6 đúng, [] tắt kiểm")
+}
+
+func TestCustBlockAndLock(t *testing.T) {
+	needNetns(t)
+	dir := t.TempDir()
+	uf := filepath.Join(dir, "users.json")
+	lf := filepath.Join(dir, "khach.log")
+	bf := filepath.Join(dir, "block.txt")
+	os.WriteFile(bf, []byte("s scam-file.example\n"), 0600)
+
+	tgt := whoServer(t, "127.0.0.1:8087")
+	defer tgt.Close()
+	peekPorts[8087] = true // cổng thử đóng vai cổng web (chỉ cổng web mới đọc trước SNI)
+	defer delete(peekPorts, 8087)
+	hold := holdServer(t, "127.0.0.1:8088")
+	defer hold.Close()
+
+	p, px, ctl := setupPool(t, map[string]interface{}{
+		"v6": false, "allow_from": []string{"10.0.0.0/8"},
+		"users_file": uf, "log_file": lf, "block_file": bf,
+	})
+
+	// ctl "block" nạp file chặn
+	br, err := ctlCall(ctl, map[string]string{"cmd": "block"}, 5*time.Second)
+	if err != nil || !strings.Contains(string(br), `"ok":true`) || !strings.Contains(string(br), `"n":1`) {
+		t.Fatalf("ctl block: %s %v", br, err)
+	}
+
+	now := time.Now().Unix()
+	baseUsers := usersFile{
+		V: 1, Bw: -1, Fb4: true,
+		Blk: &blkConf{On: true, Lock: 3},
+		Users: []custUser{
+			{U: "pxblk00001", P: "matkhau-chan", K: "v6", N: "s001", X: now + 3600, S: 1, R: "rotkey-blk-000000001"},
+		},
+	}
+	writeUsers(t, uf, baseUsers)
+	if r, err := ctlCall(ctl, map[string]string{"cmd": "users"}, 5*time.Second); err != nil || !strings.Contains(string(r), `"users":1`) {
+		t.Fatalf("load users: %s %v", r, err)
+	}
+
+	// Mở sẵn 1 kết nối đang chạy (để kiểm khi bị khoá sẽ cắt ngay)
+	active, rep := socksDial(t, px, "pxblk00001", "matkhau-chan", 1, "127.0.0.1", 8088)
+	if rep != 0 {
+		t.Fatalf("mở kết nối đang chạy: %d", rep)
+	}
+	defer active.Close()
+
+	// Lần 1: SOCKS5 tên miền cấm → rep 2
+	if _, rep := socksDial(t, px, "pxblk00001", "matkhau-chan", 3, "789bet.com", 443); rep != 2 {
+		t.Fatalf("SOCKS5 tên miền cấm phải trả 2, được %d", rep)
+	}
+
+	// Lần 2: HTTP CONNECT tên miền cấm → 403
+	au := base64.StdEncoding.EncodeToString([]byte("pxblk00001:matkhau-chan"))
+	hc, err := net.Dial("tcp", px)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Fprintf(hc, "CONNECT 789bet.com:443 HTTP/1.1\r\nHost: 789bet.com:443\r\nProxy-Authorization: Basic %s\r\n\r\n", au)
+	resp, _ := io.ReadAll(hc)
+	hc.Close()
+	if !strings.Contains(string(resp), "403 Forbidden") || !strings.Contains(string(resp), "CloudBlue:") {
+		t.Fatalf("CONNECT tên miền cấm phải 403 CloudBlue, được %q", resp)
+	}
+
+	// Lần 3 (đạt Lock=3): SOCKS5 tới IP trần (127.0.0.1:8087) nhưng SNI là tên miền cấm → bị đóng + KHOÁ
+	sniConn, rep := socksDial(t, px, "pxblk00001", "matkhau-chan", 1, "127.0.0.1", 8087)
+	if rep != 0 {
+		t.Fatalf("SOCKS5 tới IP trần trước peekHost phải trả 0, được %d", rep)
+	}
+	tc := tls.Client(sniConn, &tls.Config{ServerName: "789bet.com", InsecureSkipVerify: true})
+	tc.SetDeadline(time.Now().Add(3 * time.Second))
+	if err := tc.Handshake(); err == nil {
+		tc.Close()
+		t.Fatal("SNI cấm qua IP trần phải bị đóng kết nối")
+	}
+	tc.Close()
+
+	// Kết nối đang chạy phải bị cắt ngay
+	active.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if _, err := active.Read(make([]byte, 1)); err == nil {
+		t.Fatal("kết nối đang chạy của khách bị khoá phải bị cắt")
+	}
+
+	// Auth sau đó hỏng, KHÔNG tính pubFail
+	if _, rep := socksDial(t, px, "pxblk00001", "matkhau-chan", 1, "127.0.0.1", 8087); rep != 0xfe {
+		t.Fatalf("khách đã bị khoá đăng nhập lại phải trả 0xfe, được %d", rep)
+	}
+	p.failMu.Lock()
+	hasFail := p.fails["127.0.0.1"] != nil
+	p.failMu.Unlock()
+	if hasFail {
+		t.Fatal("khách bị khoá không được ghi vào pubFail")
+	}
+
+	// API /ip, /rotate, /check trả 403
+	for _, ep := range []string{"/ip?key=rotkey-blk-000000001", "/rotate?key=rotkey-blk-000000001", "/check?key=rotkey-blk-000000001"} {
+		ac, _ := net.Dial("tcp", px)
+		fmt.Fprintf(ac, "GET %s HTTP/1.1\r\nHost: x\r\n\r\n", ep)
+		ab, _ := io.ReadAll(ac)
+		ac.Close()
+		if !strings.Contains(string(ab), "403 Forbidden") || !strings.Contains(string(ab), "proxy đã bị khoá vì vi phạm") {
+			t.Fatalf("API %s khi bị khoá phải 403: %q", ep, ab)
+		}
+	}
+
+	// ctl cust: abuse.lock=true, n=3 lần đầu; lần sau n=0, vẫn giữ lock và d
+	cr1, _ := ctlCall(ctl, map[string]string{"cmd": "cust"}, 5*time.Second)
+	var cs1 struct {
+		Abuse map[string]abuseRec `json:"abuse"`
+		Blk   struct {
+			On bool  `json:"on"`
+			N  int   `json:"n"`
+			T  int64 `json:"t"`
+		} `json:"blk"`
+	}
+	if err := json.Unmarshal(cr1, &cs1); err != nil {
+		t.Fatalf("parse ctl cust 1: %v %s", err, cr1)
+	}
+	ab1 := cs1.Abuse["pxblk00001"]
+	if !ab1.Lock || ab1.N != 3 || ab1.D == "" || !cs1.Blk.On || cs1.Blk.N != 1 {
+		t.Fatalf("ctl cust lần 1 sai: %+v blk=%+v", ab1, cs1.Blk)
+	}
+	cr2, _ := ctlCall(ctl, map[string]string{"cmd": "cust"}, 5*time.Second)
+	var cs2 struct {
+		Abuse map[string]abuseRec `json:"abuse"`
+	}
+	json.Unmarshal(cr2, &cs2)
+	if ab2, ok := cs2.Abuse["pxblk00001"]; ok {
+		t.Fatalf("ctl cust lần 2: không có lần mới + khoá đã báo → không báo lại: %+v", ab2)
+	}
+
+	// loadUsers bỏ khách → xoá khỏi locked & abuse; ghi lại khách → dùng được ngay
+	writeUsers(t, uf, usersFile{V: 1, Bw: -1, Fb4: true, Blk: &blkConf{On: true, Lock: 3}})
+	ctlCall(ctl, map[string]string{"cmd": "users"}, 5*time.Second)
+	writeUsers(t, uf, baseUsers)
+	ctlCall(ctl, map[string]string{"cmd": "users"}, 5*time.Second)
+	cOk, rep := socksDial(t, px, "pxblk00001", "matkhau-chan", 1, "127.0.0.1", 8087)
+	if rep != 0 || readAll(cOk) != "127.0.0.1" {
+		t.Fatalf("sau khi loadUsers bỏ rồi ghi lại, khách phải dùng được ngay: rep=%d", rep)
+	}
+	t.Log("✓ chặn + khoá: SOCKS5 rep 2, CONNECT 403, SNI IP trần đóng, cắt kết nối, không pubFail, API 403, ctl cust abuse reset n, loadUsers mở khoá")
+}
+
+func TestCustRotateClean(t *testing.T) {
+	needV6(t)
+	dir := t.TempDir()
+	uf := filepath.Join(dir, "users.json")
+	p, px, ctl := setupPool(t, map[string]interface{}{"users_file": uf})
+
+	now := time.Now().Unix()
+	writeUsers(t, uf, usersFile{V: 1, Bw: -1, Users: []custUser{
+		{U: "pxcln00001", P: "matkhau-rua", K: "v6", N: "s001", X: now + 3600, S: 1, RC: true, R: "rotkey-clean-0000001"},
+	}})
+	ctlCall(ctl, map[string]string{"cmd": "users"}, 5*time.Second)
+	p.v6sync()
+
+	p.mu.RLock()
+	rt := p.cust["pxcln00001"]
+	p.mu.RUnlock()
+	if rt == nil || rt.cu.unit == nil || rt.cu.unit.ip6 == nil {
+		t.Fatal("ô bán s001 chưa có IPv6")
+	}
+
+	oldLookup := lookupHost
+	defer func() { lookupHost = oldLookup }()
+	notFound := &net.DNSError{Err: "no such host", IsNotFound: true}
+
+	// Kiểm /check?key=
+	lookupHost = func(ctx context.Context, host string) ([]string, error) {
+		return nil, notFound
+	}
+	hc, _ := net.Dial("tcp", px)
+	fmt.Fprintf(hc, "GET /check?key=rotkey-clean-0000001 HTTP/1.1\r\nHost: x\r\n\r\n")
+	cb, _ := io.ReadAll(hc)
+	hc.Close()
+	if !strings.Contains(string(cb), `"ok":true`) || !strings.Contains(string(cb), `"clean":true`) {
+		t.Fatalf("/check khách: %q", cb)
+	}
+
+	// Bẩn 2 lần đầu → tries=3, clean=true
+	var zenCalls int32
+	lookupHost = func(ctx context.Context, host string) ([]string, error) {
+		if strings.HasSuffix(host, ".zen.spamhaus.org") {
+			if atomic.AddInt32(&zenCalls, 1) <= 2 {
+				return []string{"127.0.0.4"}, nil
+			}
+		}
+		return nil, notFound
+	}
+	r, err := p.custRotate(rt, false)
+	if err != nil {
+		t.Fatalf("custRotate bẩn 2 lần đầu: %v", err)
+	}
+	if r["tries"] != 3 || r["clean"] != true {
+		t.Fatalf("muốn tries=3 clean=true, được %v", r)
+	}
+
+	// Luôn bẩn → v6 tries=5, clean=false
+	rt.cu.unit.lastRot = time.Time{}
+	lookupHost = func(ctx context.Context, host string) ([]string, error) {
+		if strings.HasSuffix(host, ".zen.spamhaus.org") {
+			return []string{"127.0.0.4"}, nil
+		}
+		return nil, notFound
+	}
+	r2, err := p.custRotate(rt, false)
+	if err != nil {
+		t.Fatalf("custRotate luôn bẩn: %v", err)
+	}
+	if r2["tries"] != 5 || r2["clean"] != false || len(r2["lists"].([]string)) == 0 {
+		t.Fatalf("muốn tries=5 clean=false lists!=empty, được %v", r2)
+	}
+	t.Log("✓ custRotate có RC + /check: bẩn 2 lần → tries=3 clean=true; luôn bẩn → v6 tries=5 clean=false")
+}
+
+func TestCustRotateAuto(t *testing.T) {
+	needV6(t)
+	dir := t.TempDir()
+	uf := filepath.Join(dir, "users.json")
+
+	var fakeNano atomic.Int64
+	fakeNano.Store(time.Now().UnixNano())
+	oldNow := nowFn
+	nowFn = func() time.Time { return time.Unix(0, fakeNano.Load()) }
+	defer func() { nowFn = oldNow }()
+
+	oldTick := custTick
+	custTick = 50 * time.Millisecond
+	defer func() { custTick = oldTick }()
+
+	p, _, ctl := setupPool(t, map[string]interface{}{"users_file": uf})
+	now := nowFn().Unix()
+	writeUsers(t, uf, usersFile{V: 1, Bw: -1, Users: []custUser{
+		{U: "pxaut00001", P: "matkhau-auto", K: "v6", N: "s001", X: now + 7200, S: 1, RM: "auto", RI: 5},
+	}})
+	ctlCall(ctl, map[string]string{"cmd": "users"}, 5*time.Second)
+	p.v6sync()
+
+	p.mu.RLock()
+	rt := p.cust["pxaut00001"]
+	ip1 := rt.cu.unit.ip6.String()
+	p.mu.RUnlock()
+
+	// Chưa tới 5 phút → không đổi IP
+	time.Sleep(150 * time.Millisecond)
+	p.mu.RLock()
+	still := rt.cu.unit.ip6.String()
+	p.mu.RUnlock()
+	if still != ip1 {
+		t.Fatalf("lần đầu gặp chưa quá RI phút đã đổi IP: %s → %s", ip1, still)
+	}
+
+	// Tua đồng hồ giả +6 phút → custLoop tự đổi IP
+	fakeNano.Add(int64(6 * time.Minute))
+	var ip2 string
+	for i := 0; i < 60; i++ {
+		p.mu.RLock()
+		ip2 = rt.cu.unit.ip6.String()
+		p.mu.RUnlock()
+		if ip2 != ip1 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	p.mu.RLock()
+	pf := p.prefix
+	p.mu.RUnlock()
+	if ip2 == ip1 || pf == nil || !pf.Contains(net.ParseIP(ip2)) {
+		t.Fatalf("auto RI=5 không tự đổi IP: cũ %s, mới %s", ip1, ip2)
+	}
+	t.Logf("✓ auto RI=5: custLoop tự đổi IP %s → %s", ip1, ip2)
+}
+
+func TestCustRotateConn(t *testing.T) {
+	needV6(t)
+	dir := t.TempDir()
+	uf := filepath.Join(dir, "users.json")
+
+	var fakeNano atomic.Int64
+	fakeNano.Store(time.Now().UnixNano())
+	oldNow := nowFn
+	nowFn = func() time.Time { return time.Unix(0, fakeNano.Load()) }
+	defer func() { nowFn = oldNow }()
+
+	p, px, ctl := setupPool(t, map[string]interface{}{"users_file": uf})
+	// Máy đích ngoài dải của pool (2001:db8:1 hoặc :2 tuỳ thứ tự bài thử) để không dính isSelf
+	lo, err := net.InterfaceByName("lo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr6AddPlain(lo.Index, net.ParseIP("2001:db8:9::1"), 128)
+	tgt := whoServer(t, "[2001:db8:9::1]:8089")
+	defer tgt.Close()
+
+	now := nowFn().Unix()
+	writeUsers(t, uf, usersFile{V: 1, Bw: -1, Users: []custUser{
+		{U: "pxcon00001", P: "matkhau-conn", K: "v6", N: "s001", X: now + 3600, S: 1, RM: "conn"},
+	}})
+	ctlCall(ctl, map[string]string{"cmd": "users"}, 5*time.Second)
+	p.v6sync()
+
+	c1, rep := socksDial(t, px, "pxcon00001", "matkhau-conn", 4, "2001:db8:9::1", 8089)
+	if rep != 0 {
+		t.Fatalf("conn lần 1: %d", rep)
+	}
+	who1 := readAll(c1)
+
+	c2, rep := socksDial(t, px, "pxcon00001", "matkhau-conn", 4, "2001:db8:9::1", 8089)
+	if rep != 0 {
+		t.Fatalf("conn lần 2: %d", rep)
+	}
+	who2 := readAll(c2)
+
+	p.mu.RLock()
+	pf := p.prefix
+	p.mu.RUnlock()
+	if who1 == who2 || pf == nil || !pf.Contains(net.ParseIP(strings.TrimSpace(who1))) || !pf.Contains(net.ParseIP(strings.TrimSpace(who2))) {
+		t.Fatalf("chế độ conn phải ra 2 IPv6 khác nhau cùng dải: %q vs %q", who1, who2)
+	}
+
+	// Đợi đóng kết nối phía proxy đánh dấu hạn gỡ cho cả 2 địa chỉ tạm
+	for i := 0; i < 40; i++ {
+		p.mu.RLock()
+		e1, ok1 := p.tmp6[who1]
+		e2, ok2 := p.tmp6[who2]
+		p.mu.RUnlock()
+		if ok1 && ok2 && !e1.IsZero() && !e2.IsZero() {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+
+	// Kiểm ctl cust rot.conn / rot.tmp6
+	cr, _ := ctlCall(ctl, map[string]string{"cmd": "cust"}, 5*time.Second)
+	if !strings.Contains(string(cr), `"conn":1`) || !strings.Contains(string(cr), `"tmp6":2`) {
+		t.Fatalf("ctl cust rot sai: %s", cr)
+	}
+
+	// Quá 30 s → v6sync gỡ địa chỉ tạm
+	fakeNano.Add(int64(35 * time.Second))
+	p.v6sync()
+	p.mu.RLock()
+	rem := len(p.tmp6)
+	p.mu.RUnlock()
+	if rem != 0 {
+		t.Fatalf("quá 30 s mà p.tmp6 còn %d", rem)
+	}
+	all6, _ := readInet6()
+	for _, a := range all6 {
+		if a.ip.String() == who1 || a.ip.String() == who2 {
+			t.Fatalf("địa chỉ tạm %s chưa được v6sync gỡ", a.ip)
+		}
+	}
+	t.Logf("✓ conn: 2 kết nối ra 2 IPv6 khác nhau (%s, %s), quá 30 s v6sync đã gỡ", who1, who2)
 }

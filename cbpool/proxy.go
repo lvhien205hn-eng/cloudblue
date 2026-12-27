@@ -55,7 +55,7 @@ func (p *Pool) handle(c net.Conn) {
 	}
 	defer atomic.AddInt32(&p.total, -1)
 	c.SetDeadline(time.Now().Add(shakeTO))
-	br := bufio.NewReaderSize(c, 4096)
+	br := bufio.NewReaderSize(c, 16384)
 	first, err := br.Peek(1)
 	if err != nil {
 		return
@@ -71,9 +71,13 @@ func (p *Pool) handle(c net.Conn) {
 func (p *Pool) auth(user, pass string, pub bool, from net.Addr) *slotRT {
 	p.mu.RLock()
 	cs := p.cust[user]
+	locked := cs != nil && p.isLockedLocked(user)
 	p.mu.RUnlock()
 	if cs != nil {
-		if subtle.ConstantTimeCompare([]byte(pass), []byte(cs.cu.P)) == 1 && cs.cu.X > time.Now().Unix() {
+		if locked {
+			return nil
+		}
+		if subtle.ConstantTimeCompare([]byte(pass), []byte(cs.cu.P)) == 1 && cs.cu.X > nowFn().Unix() {
 			return cs
 		}
 	} else if s := p.slot(user); s != nil && !pub {
@@ -205,6 +209,13 @@ func (p *Pool) socks5(c net.Conn, br *bufio.Reader, pub bool) {
 	}
 	defer p.end(s, c)
 	t0 := time.Now()
+	if s.cu != nil && r[3] == 3 {
+		if cat, hit := p.blockWhy(host); cat != "" {
+			c.Write([]byte{5, 2, 0, 1, 0, 0, 0, 0, 0, 0})
+			p.blockHit(s, c.RemoteAddr(), host, port, "", cat, hit, t0)
+			return
+		}
+	}
 	up, how, err := p.dial(s, host, port)
 	if err != nil {
 		if s.cu != nil {
@@ -226,6 +237,17 @@ func (p *Pool) socks5(c net.Conn, br *bufio.Reader, pub bool) {
 	}
 	c.Write(rep)
 	c.SetDeadline(time.Time{})
+	if s.cu != nil && peekPorts[port] && p.blkOn() {
+		if h := peekHost(c, br, 3*time.Second); h != "" {
+			orig := normHost(host)
+			if h != orig || net.ParseIP(orig) != nil {
+				if cat, hit := p.blockWhy(h); cat != "" {
+					p.blockHit(s, c.RemoteAddr(), h, port, how, cat, hit, t0)
+					return
+				}
+			}
+		}
+	}
 	p.relayLog(s, c, br, up, host, port, how, t0)
 }
 
@@ -317,6 +339,13 @@ func (p *Pool) httpProxy(c net.Conn, br *bufio.Reader, pub bool) {
 			io.WriteString(c, "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 			return
 		}
+		if s.cu != nil {
+			if cat, hit := p.blockWhy(host); cat != "" {
+				httpBlocked(c)
+				p.blockHit(s, c.RemoteAddr(), host, port, "", cat, hit, t0)
+				return
+			}
+		}
 		up, how, err := p.dial(s, host, port)
 		if err != nil {
 			if s.cu != nil {
@@ -328,6 +357,17 @@ func (p *Pool) httpProxy(c net.Conn, br *bufio.Reader, pub bool) {
 		defer up.Close()
 		io.WriteString(c, "HTTP/1.1 200 Connection established\r\n\r\n")
 		c.SetDeadline(time.Time{})
+		if s.cu != nil && peekPorts[port] && p.blkOn() {
+			if h := peekHost(c, br, 3*time.Second); h != "" {
+				orig := normHost(host)
+				if h != orig || net.ParseIP(orig) != nil {
+					if cat, hit := p.blockWhy(h); cat != "" {
+						p.blockHit(s, c.RemoteAddr(), h, port, how, cat, hit, t0)
+						return
+					}
+				}
+			}
+		}
 		p.relayLog(s, c, br, up, host, port, how, t0)
 		return
 	}
@@ -339,6 +379,13 @@ func (p *Pool) httpProxy(c net.Conn, br *bufio.Reader, pub bool) {
 	port := 80
 	if u.Port() != "" {
 		port, _ = strconv.Atoi(u.Port())
+	}
+	if s.cu != nil {
+		if cat, hit := p.blockWhy(u.Hostname()); cat != "" {
+			httpBlocked(c)
+			p.blockHit(s, c.RemoteAddr(), u.Hostname(), port, "", cat, hit, t0)
+			return
+		}
 	}
 	up, how, err := p.dial(s, u.Hostname(), port)
 	if err != nil {
@@ -406,6 +453,10 @@ func (p *Pool) basicAuth(h string, pub bool, from net.Addr) *slotRT {
 	return p.auth(up[0], up[1], pub, from)
 }
 
+func httpBlocked(c net.Conn) {
+	fmt.Fprintf(c, "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(httpBlockedBody), httpBlockedBody)
+}
+
 func httpErr(c net.Conn, err error) {
 	code := "502 Bad Gateway"
 	if errors.Is(err, errBlocked) {
@@ -433,22 +484,36 @@ func (p *Pool) api(c net.Conn, method, target string, pub bool) {
 	p.mu.RLock()
 	s := p.byRot[q.Get("key")]
 	cs := p.custRot[q.Get("key")]
+	locked := cs != nil && p.isLockedLocked(cs.cu.U)
 	p.mu.RUnlock()
 	if pub {
 		s = nil
 	}
-	if cs != nil && len(q.Get("key")) >= 16 && cs.cu.X > time.Now().Unix() {
+	if cs != nil && len(q.Get("key")) >= 16 && cs.cu.X > nowFn().Unix() {
+		if locked {
+			if u.Path == "/ip" || u.Path == "/rotate" || u.Path == "/check" {
+				reply("403 Forbidden", map[string]interface{}{"ok": false, "err": "proxy đã bị khoá vì vi phạm"})
+				return
+			}
+			reply("404 Not Found", map[string]interface{}{"ok": false})
+			return
+		}
 		switch u.Path {
 		case "/ip":
 			reply("200 OK", map[string]interface{}{"ok": true, "ip": p.custIP(cs)})
 		case "/rotate":
-			r, err := p.custRotate(cs)
+			r, err := p.custRotate(cs, q.Get("clean") == "1")
 			if err != nil {
 				reply("429 Too Many Requests", map[string]interface{}{"ok": false, "err": err.Error()})
 				return
 			}
 			r["ok"] = true
 			reply("200 OK", r)
+		case "/check":
+			ipStr := p.custIP(cs)
+			ip := net.ParseIP(ipStr)
+			lists, unk := p.ipListed(ip)
+			reply("200 OK", map[string]interface{}{"ok": true, "ip": ipStr, "clean": ip != nil && len(lists) == 0, "lists": lists, "unknown": unk})
 		default:
 			reply("404 Not Found", map[string]interface{}{"ok": false})
 		}

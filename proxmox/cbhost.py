@@ -57,11 +57,16 @@
 #     (làm mới 20 phút / lần, báo kết quả trong metrics.px.upnp; phát hiện CGNAT / 2 lớp NAT / trùng cổng máy khác). Tắt: "upnp": false.
 #   · 27/12c: TỰ CHĂM IPv6 + DÒ PPPoE (V6Care): tự học dải IPv6 mới (RA), hạ dải tĩnh cũ, đo đường ra IPv6 (metrics.px.v6chk),
 #     đọc tên PPPoE modem qua UPnP (metrics.px.upnp.pppu), dò PPPoE 1 giờ/lần khi chưa có phiên. Tắt: "v6care": false.
+#   · 28/12a: PROXY XOAY / RỬA IP + CHẶN CỜ BẠC – LỪA ĐẢO (cbpool 28.12a, web v123): chuyển chế độ xoay của khách (rm keep/auto/conn,
+#     ri phút, rc rửa IP) + cấu hình chặn của admin (blk) xuống cbpool; tải danh sách tên miền cờ bạc / lừa đảo 12 giờ/lần
+#     (/etc/cloudblue/cbpool-block.txt, metrics.px.blk) — tắt tải: "blk_dl": false; báo web lượt vi phạm / tự khoá (abuse).
+#     V6Care vòng 2 (#88): gửi RS + bắt RA thật trên cầu (AF_PACKET) → metrics.px.v6chk.ra2, bắt ICMPv6 lỗi khi đo đường ra (icmp),
+#     RA có dải mà máy không có địa chỉ động → tự ghép 1 địa chỉ có hạn trong dải đó (raaddr) + route mặc định qua router RA.
 #   Lệnh:  python3 cbhost.py run | status | once | update | net | version
 #   Cấu hình: /etc/cloudblue/cbhost.conf (JSON): sb_url, sb_key (khoá công khai của web), storage (để trống = cùng ổ với máy mẫu),
 #             full_clone (mặc định false = nhân bản liên kết — nhanh, ít tốn ổ, ổ không hỗ trợ thì tự đầy đủ · true = luôn nhân bản đầy đủ), vmid_base (mặc định 100000), auto_update,
 #             bridge (card mạng máy mẫu, mặc định vmbr0), tpl_vmid_from (số máy ảo tạm của máy mẫu, mặc định 99000)
-CBHOST_VER = "27/12c"
+CBHOST_VER = "28/12a"
 
 import base64, errno, hashlib, ipaddress, json, os, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, unicodedata, urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree as ET, xml.sax.saxutils
 
@@ -891,7 +896,7 @@ def item_ok(it):
 
 
 # ---------------------------------------------------------------- 27/11e · KHO PROXY NHIỀU IP (cbpool) — xem phần đầu file
-POOL_FILE = ("cbpool-x86_64", "e250a05b91935c343a4104a131a06fe0")                   # md5 ghim: file lạ / sai bản không bao giờ chạy
+POOL_FILE = ("cbpool-x86_64", "31f2aba20348f3799826404153617f26")                   # md5 ghim: file lạ / sai bản không bao giờ chạy
 POOL_RAW = os.environ.get("CBHOST_POOL_RAW") or "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/proxmox/"
 POOL_BIN = os.environ.get("CBHOST_POOL_BIN") or "/usr/local/bin/cbpool"
 POOL_CONF_F = os.environ.get("CBHOST_POOL_CONF") or "/etc/cloudblue/cbpool.json"
@@ -903,6 +908,29 @@ POOL_EVERY_S = 60                # kiểm file + dịch vụ 1 phút / lần (s�
 POOL_USERS_F = os.environ.get("CBHOST_POOL_USERS") or "/etc/cloudblue/cbpool-users.json"     # 27/11g · tài khoản khách mua proxy
 RX_PX_USER = re.compile(r"^px[a-z0-9]{6,30}$")
 RX_PX_UNIT = re.compile(r"^(s[0-9]{1,5}|[0-9]{1,2})$")
+RX_BLK_DOM = re.compile(r"^(?=.{3,253}$)([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")   # 28/12a · tên miền chặn
+RX_BLK_WORD = re.compile(r"^[a-z0-9-]{3,30}$")
+RX_AB_DOM = re.compile(r"^[a-z0-9.-]{1,120}$")
+PX_ROT_MODES = ("keep", "auto", "conn")
+POOL_BLK_F = os.environ.get("CBHOST_POOL_BLK") or "/etc/cloudblue/cbpool-block.txt"      # 28/12a · danh sách tên miền cờ bạc / lừa đảo cho cbpool
+_BLK_RAW = "https://raw.githubusercontent.com/"
+BLK_SRC = [("g", _BLK_RAW + "hagezi/dns-blocklists/main/wildcard/gambling.medium-onlydomains.txt"),
+           ("s", _BLK_RAW + "hagezi/dns-blocklists/main/wildcard/fake-onlydomains.txt"),
+           ("s", _BLK_RAW + "hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt"),
+           ("g", _BLK_RAW + "bigdargon/hostsVN/master/extensions/gambling/domain.txt"),
+           ("s", _BLK_RAW + "bigdargon/hostsVN/master/extensions/threat/domain.txt")]
+try:
+    _bs = json.loads(os.environ.get("CBHOST_BLK_SRC") or "null")
+    if isinstance(_bs, list) and all(isinstance(x, list) and len(x) == 2 and x[0] in ("g", "s") and isinstance(x[1], str) for x in _bs): BLK_SRC = [tuple(x) for x in _bs]
+except ValueError:
+    pass
+BLK_FIRST_S = 120                # bật lên 2 phút sau mới tải lần đầu
+BLK_EVERY_S = 43200              # tải lại 12 giờ / lần
+BLK_RETRY_S = 3600               # tải hỏng → 1 giờ sau thử lại
+BLK_MAX = 1500000
+BLK_NEVER = frozenset(("000webhostapp.com", "glitch.me", "github.io", "blogspot.com", "googleapis.com", "appspot.com", "web.app", "firebaseapp.com",
+                       "workers.dev", "pages.dev", "vercel.app", "netlify.app", "herokuapp.com", "azurewebsites.net", "amazonaws.com", "r2.dev",
+                       "duckdns.org", "ngrok.io", "weebly.com", "wixsite.com", "cloudblue.vn", "supabase.co"))   # dịch vụ dùng chung: chặn cả gốc là chặn oan cả nghìn trang
 POOL_DL_RETRY_S = 600            # tải hỏng → 10 phút sau mới tải lại
 POOL_UNIT_TXT = """[Unit]
 Description=CloudBlue cbpool - kho proxy nhieu IP (IPv6 + PPPoE)
@@ -954,11 +982,113 @@ def pool_ask(req, timeout=4):
         return None
 
 
+def blk_dom(x):
+    """Tên miền hợp lệ cho danh sách chặn (chữ thường, bỏ '*.' / '.' đầu, không phải IP) → chuỗi hoặc ''."""
+    d = str(x or "").strip().lower().rstrip(".")
+    if d.startswith("||"): d = d[2:].rstrip("^")
+    while d.startswith("*.") or d.startswith("."): d = d[2:] if d.startswith("*.") else d[1:]
+    if not RX_BLK_DOM.match(d) or d.rsplit(".", 1)[-1].isdigit(): return ""
+    return d
+
+
+def px_blk_conf(b):
+    """28/12a · cấu hình chặn admin (px_settings.block) từ web → dict cho cbpool-users.json, hoặc None (web cũ không gửi)."""
+    if not isinstance(b, dict): return None
+    lk = b.get("lock")
+    lk = lk if isinstance(lk, int) and not isinstance(lk, bool) and 0 <= lk <= 100 else 5
+    def doms(k):
+        out = []
+        for v in (b.get(k) or [])[:4000] if isinstance(b.get(k), list) else []:
+            d = blk_dom(v) if isinstance(v, str) else ""
+            if d and d not in out: out.append(d)
+            if len(out) >= 2000: break
+        return out
+    ws = []
+    for v in (b.get("w") or [])[:400] if isinstance(b.get("w"), list) else []:
+        w = v.strip().lower() if isinstance(v, str) else ""
+        if RX_BLK_WORD.match(w) and w not in ws: ws.append(w)
+        if len(ws) >= 200: break
+    return {"on": b.get("on") is not False, "lock": lk, "d": doms("d"), "w": ws, "a": doms("a")}
+
+
+def blk_parse(txt, cat, out):
+    """Đọc 1 danh sách (mỗi dòng 1 tên miền / dạng hosts '0.0.0.0 tên-miền' / '*.tên-miền') → gộp vào out {tên miền: 'g'|'s'} ('s' lừa đảo thắng 'g')."""
+    n = 0
+    for ln in txt.splitlines():
+        ln = ln.strip()
+        if not ln or ln[0] in "#!": continue
+        parts = ln.split("#", 1)[0].split()
+        if not parts: continue
+        d = parts[0]
+        if len(parts) >= 2 and re.match(r"^(\d{1,3}(\.\d{1,3}){3}|[0-9a-fA-F:]*:[0-9a-fA-F:]*)$", d): d = parts[1]
+        d = blk_dom(d)
+        if not d or d in BLK_NEVER: continue
+        if d not in out:
+            if len(out) >= BLK_MAX: continue
+            out[d] = cat; n += 1
+        elif cat == "s": out[d] = "s"
+    return n
+
+
+class BlkFetch(threading.Thread):
+    """28/12a · luồng nền tải danh sách tên miền cờ bạc / lừa đảo (12 giờ / lần) → POOL_BLK_F → báo cbpool nạp lại (ctl block)."""
+    def __init__(self, host, now=time.time):
+        threading.Thread.__init__(self, daemon=True)
+        self.h, self.now = host, now
+        self.next_t = now() + BLK_FIRST_S; self.body_md5 = None
+
+    def run(self):
+        while True:
+            try: self.step()
+            except Exception as e: log("danh sách chặn lỗi: %s" % str(e)[:160])
+            time.sleep(30)
+
+    def step(self):
+        c, pool = self.h.c, self.h.pool
+        if not c.get("pool") or c.get("blk_dl") is False: return
+        now = self.now()
+        if now < self.next_t: return
+        out, errs = {}, []
+        for cat, url in BLK_SRC:
+            try: blk_parse(http_get(url, limit=32 << 20).decode("utf-8", "replace"), cat, out)
+            except Exception as e: errs.append("%s: %s" % (url.rsplit("/", 1)[-1][:40], str(e)[:60]))
+        have = os.path.exists(POOL_BLK_F)
+        st = dict(pool.blk or {})
+        if errs and (have or not out):                                                  # nguồn hỏng: giữ file cũ (không ghi danh sách thiếu)
+            self.next_t = now + BLK_RETRY_S
+            st["err"] = ("; ".join(errs))[:120]
+            pool.blk = st
+            log("danh sách chặn: tải lỗi %d/%d nguồn (%s) — giữ danh sách cũ, 1 giờ sau thử lại" % (len(errs), len(BLK_SRC), st["err"]))
+            return
+        body = "".join("%s %s\n" % (out[d], d) for d in sorted(out))
+        md5 = hashlib.md5(body.encode()).hexdigest()
+        if self.body_md5 is None and have:                                                # lần đầu: so với file đang có (khỏi ghi lại khi không đổi)
+            try:
+                old = open(POOL_BLK_F, encoding="utf-8").read()
+                self.body_md5 = hashlib.md5(old.split("\n", 1)[1].encode() if old.startswith("#") and "\n" in old else old.encode()).hexdigest()
+            except OSError: pass
+        self.next_t = now + (BLK_RETRY_S if errs else BLK_EVERY_S)
+        if md5 != self.body_md5:
+            os.makedirs(os.path.dirname(POOL_BLK_F) or ".", exist_ok=True)
+            tmp = POOL_BLK_F + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f: f.write("# cbhost %s %d %d\n" % (CBHOST_VER, int(now), len(out)) + body)
+            os.chmod(tmp, 0o644); os.replace(tmp, POOL_BLK_F)
+            self.body_md5 = md5
+            a = pool_ask({"cmd": "block"}, timeout=30)
+            log("danh sách chặn: %d tên miền (%d cờ bạc, %d lừa đảo)%s%s" % (
+                len(out), sum(1 for v in out.values() if v == "g"), sum(1 for v in out.values() if v == "s"),
+                " · cbpool nạp %s" % a.get("n") if isinstance(a, dict) and a.get("n") is not None else " · cbpool chưa trả lời (tự nạp trong 60 giây)",
+                (" · lỗi " + "; ".join(errs))[:140] if errs else ""))
+        pool.blk = {"n": len(out), "t": int(now)}
+        if errs: pool.blk["err"] = ("; ".join(errs))[:120]
+
+
 class PoolMgr:
     def __init__(self, c, web=None, sec=None):
         self.c = c; self.t = 0.0; self.dl_fail_t = 0.0; self.err = ""; self.restart = False
         self.web, self.sec = web, sec; self.users_txt = None; self.ppp_done = 0; self.ppp_err = ""; self.sync_err = ""   # 27/11g · bán proxy
         self.pub_port = 0                                                                                                  # 27/12b · cổng ngoài web yêu cầu (0 = dùng cổng cbpool)
+        self.abuse_pend = {}; self.cust_blk = None; self.cust_rot = None; self.blk = {}                                     # 28/12a · vi phạm chờ báo web · số đo chặn / xoay
 
     def step(self, act=True):
         """Mỗi vòng hỏi web: (1 phút / lần) giữ file + dịch vụ đúng; trả số đo gọn cho web (None = tắt / chưa chạy)."""
@@ -1019,6 +1149,10 @@ class PoolMgr:
             rep["pk"] = str(cs.get("pk") or "")[:200]
             u = cs.get("units") if isinstance(cs.get("units"), dict) else {}
             rep["units"] = {str(k)[:8]: str(v)[:64] for k, v in list(u.items())[:3000] if RX_PX_UNIT.match(str(k))}
+            self.cust_blk = cs.get("blk") if isinstance(cs.get("blk"), dict) else None                       # 28/12a · cbpool đã nạp bao nhiêu tên miền chặn
+            self.cust_rot = cs.get("rot") if isinstance(cs.get("rot"), dict) else None                       # 28/12a · số khách tự xoay / xoay theo kết nối
+            self.abuse_add(cs.get("abuse"))
+        if self.abuse_pend: rep["abuse"] = {k: dict(v) for k, v in self.abuse_pend.items()}
         if self.ppp_done: rep["ppp_ok"] = self.ppp_done
         if self.ppp_err: rep["ppp_err"] = self.ppp_err[:200]
         r = self.web.rpc("px_host_sync", {"p_secret": self.sec, "p_report": rep}, timeout=20)
@@ -1028,6 +1162,7 @@ class PoolMgr:
             self.sync_err = e
             return
         self.sync_err = ""
+        if rep.get("abuse"): self.abuse_pend = {}                                                            # web đã nhận lượt vi phạm → xoá hàng chờ
         pp_port = r.get("pub_port")
         if isinstance(pp_port, int) and not isinstance(pp_port, bool) and 1 <= pp_port <= 65535: self.pub_port = pp_port
         if isinstance(r.get("users"), list):
@@ -1038,10 +1173,19 @@ class PoolMgr:
                 except (TypeError, ValueError): continue
                 if len(row["p"]) < 8 or row["x"] <= time.time(): continue
                 if isinstance(x.get("r"), str) and 16 <= len(x["r"]) <= 64 and row["s"] == 1: row["r"] = x["r"]
+                if row["s"] == 1 and x.get("rm") in PX_ROT_MODES:                                             # 28/12a · chế độ xoay (chỉ proxy riêng)
+                    rm = x["rm"] if (x["rm"] != "conn" or row["k"] == "v6") else "keep"                       # xoay theo kết nối chỉ có ở IPv6
+                    ri = x.get("ri")
+                    if rm == "auto" and not (isinstance(ri, int) and not isinstance(ri, bool) and 5 <= ri <= 1440): rm = "keep"
+                    if rm != "keep": row["rm"] = rm
+                    if rm == "auto": row["ri"] = ri
+                if row["s"] == 1 and x.get("rc") is True: row["rc"] = True                                    # 28/12a · rửa IP (đổi xong kiểm danh sách đen)
                 users.append(row)
             num = lambda k, d=0: int(r.get(k)) if isinstance(r.get(k), (int, float)) else d
             uf = {"v": 1, "bw": num("bw"), "fb4": bool(r.get("fb4")), "sale4": bool(r.get("sale4")), "maxc": num("maxc"),
                   "self": [str(x)[:64] for x in (r.get("self") or []) if isinstance(x, str)][:8], "users": users}
+            bk = px_blk_conf(r.get("blk"))
+            if bk is not None: uf["blk"] = bk                                                                 # 28/12a · web cũ không gửi → cbpool tự mặc định
             txt = json.dumps(uf, sort_keys=True, ensure_ascii=False)
             if txt != self.users_txt:
                 os.makedirs(os.path.dirname(POOL_USERS_F) or ".", exist_ok=True)
@@ -1064,6 +1208,27 @@ class PoolMgr:
             else:
                 self.ppp_err = str(j.get("err") or out[-160:] or "ppp-import lỗi")[:200]
                 log("bán proxy: tài khoản PPPoE từ web chưa dùng được — %s" % self.ppp_err)
+
+    def abuse_add(self, ab):
+        """28/12a · gộp lượt vi phạm cbpool báo (cbpool xoá số đếm sau mỗi lần hỏi) vào hàng chờ — giữ tới khi web nhận."""
+        if not isinstance(ab, dict): return
+        for u, v in list(ab.items())[:500]:
+            if not RX_PX_USER.match(str(u)) or not isinstance(v, dict): continue
+            try: n = max(0, min(100000, int(v.get("n") or 0)))
+            except (TypeError, ValueError): n = 0
+            lock = v.get("lock") is True
+            if n == 0 and not lock: continue
+            d = str(v.get("d") or "").strip().lower()[:120]
+            why = str(v.get("why") or "")
+            p = self.abuse_pend.get(u)
+            if p is None:
+                if len(self.abuse_pend) >= 500: continue
+                p = self.abuse_pend[u] = {"n": 0, "d": "", "why": "custom", "lock": False}
+            p["n"] = min(100000, p["n"] + n)
+            if RX_AB_DOM.match(d): p["d"] = d
+            if why in ("gambling", "scam", "custom"): p["why"] = why
+            if lock and not p["lock"]: log("bán proxy: TỰ KHOÁ %s — vào trang %s %s nhiều lần" % (u, {"gambling": "cờ bạc", "scam": "lừa đảo"}.get(p["why"], "bị cấm"), p["d"] or "?"))
+            p["lock"] = p["lock"] or lock
 
     def disable(self):
         if os.path.exists(POOL_UNIT_F):
@@ -1096,6 +1261,15 @@ class PoolMgr:
         cu = st.get("cust") if isinstance(st.get("cust"), dict) else {}
         if cu: r["cust"] = {"n": int(cu.get("n") or 0), "conns": int(cu.get("conns") or 0)}
         if self.sync_err: r["sync_err"] = self.sync_err[:160]
+        b = {k: self.blk[k] for k in ("n", "t") if isinstance(self.blk.get(k), int)}                        # 28/12a · danh sách chặn đã tải
+        if self.blk.get("err"): b["err"] = str(self.blk["err"])[:120]
+        cb_ = self.cust_blk or {}
+        if isinstance(cb_.get("n"), int): b["ld"] = cb_["n"]                                                 # cbpool đã nạp
+        if cb_.get("on") is False: b["off"] = 1
+        if b: r["blk"] = b
+        ro = self.cust_rot or {}
+        ro = {k: int(ro[k]) for k in ("auto", "conn", "tmp6") if isinstance(ro.get(k), int) and not isinstance(ro.get(k), bool)}
+        if ro: r["rot"] = ro
         if self.ppp_err: r["ppp"]["enc_err"] = self.ppp_err[:160]
         if v6.get("err"): r["v6err"] = str(v6["err"])[:160]
         if pp.get("err"): r["ppp"]["err"] = str(pp["err"])[:160]
@@ -1545,6 +1719,105 @@ def v6_announce(bridge, ips):
     return sent
 
 
+# ---------------------------------------------------------------- 28/12a · V6Care vòng 2 (#88): RS / RA thật + ICMPv6 lỗi (AF_PACKET)
+V6_RA_WAIT_S = 3.0               # chờ RA sau khi gửi RS
+V6_ICMP_WAIT_S = 0.4             # gom ICMPv6 lỗi sau khi đo đường ra
+V6_STATE_MAX = 400
+_pkt_socket = socket.socket
+_AF_PACKET = getattr(socket, "AF_PACKET", 17)
+
+
+def _icmp6_csum(src16, dst16, payload):
+    data = src16 + dst16 + struct.pack("!I3xB", len(payload), 58) + payload
+    if len(data) % 2: data += b"\0"
+    t = sum(struct.unpack("!%dH" % (len(data) // 2), data))
+    while t >> 16: t = (t & 0xffff) + (t >> 16)
+    return (~t) & 0xffff
+
+
+def v6_rs_frame(mac, ll=None):
+    """Khung Ethernet Router Solicitation tới ff02::2 (nguồn link-local + SLLA; không có link-local thì nguồn :: không SLLA — RFC 4861)."""
+    dst = ipaddress.IPv6Address("ff02::2").packed
+    src = ll.packed if ll is not None else bytes(16)
+    icmp = struct.pack("!BBHI", 133, 0, 0, 0) + (struct.pack("!BB6s", 1, 1, mac) if ll is not None else b"")
+    icmp = icmp[:2] + struct.pack("!H", _icmp6_csum(src, dst, icmp)) + icmp[4:]
+    return b"\x33\x33\x00\x00\x00\x02" + mac + b"\x86\xdd" + struct.pack("!IHBB16s16s", 6 << 28, len(icmp), 58, 255, src, dst) + icmp
+
+
+def v6_pkt_parse(fr):
+    """Khung Ethernet → ("ra", {...}) | ("err", {...}) | None. Chỉ đọc ICMPv6 ngay sau header IPv6 (không đi qua header mở rộng)."""
+    try:
+        if len(fr) < 14 + 40 + 8: return None
+        et, off = struct.unpack("!H", fr[12:14])[0], 14
+        if et == 0x8100: et, off = struct.unpack("!H", fr[16:18])[0], 18
+        if et != 0x86dd or len(fr) < off + 48: return None
+        ip = fr[off:off + 40]
+        if ip[0] >> 4 != 6 or ip[6] != 58: return None
+        plen = struct.unpack("!H", ip[4:6])[0]
+        icmp = fr[off + 40:off + 40 + plen]
+        src = ipaddress.IPv6Address(bytes(ip[8:24]))
+        mac = ":".join("%02x" % b for b in fr[6:12])
+        t, code = icmp[0], icmp[1]
+        if t == 134 and len(icmp) >= 16:
+            if ip[7] != 255 or not src.is_link_local: return None                     # RA thật: hop limit 255 + nguồn link-local
+            ra = {"gw": str(src), "mac": mac, "m": int(bool(icmp[5] & 0x80)), "o": int(bool(icmp[5] & 0x40)),
+                  "life": struct.unpack("!H", icmp[6:8])[0], "pfx": []}
+            o = 16
+            while o + 2 <= len(icmp):
+                ot, ol = icmp[o], icmp[o + 1] * 8
+                if ol == 0 or o + ol > len(icmp): break
+                if ot == 3 and ol == 32 and icmp[o + 2] <= 128:
+                    vl, pr = struct.unpack("!II", icmp[o + 4:o + 12])
+                    net = ipaddress.IPv6Network((ipaddress.IPv6Address(bytes(icmp[o + 16:o + 32])), icmp[o + 2]), strict=False)
+                    ra["pfx"].append({"p": str(net), "l": int(bool(icmp[o + 3] & 0x80)), "a": int(bool(icmp[o + 3] & 0x40)), "v": vl, "pr": pr})
+                o += ol
+            return ("ra", ra)
+        if 1 <= t <= 4 and len(icmp) >= 48:
+            oip = icmp[8:48]
+            return ("err", {"t": t, "c": code, "from": "ll" if src.is_link_local else "gl",
+                            "osrc": str(ipaddress.IPv6Address(bytes(oip[8:24]))), "odst": str(ipaddress.IPv6Address(bytes(oip[24:40])))})
+    except (struct.error, ValueError, IndexError):
+        return None
+    return None
+
+
+def v6_pkt_read(s, wait, want_ra=False, now=time.time):
+    """Đọc khung từ ổ AF_PACKET tới hết wait giây (want_ra: có RA là thôi) → danh sách kết quả v6_pkt_parse."""
+    got, until = [], now() + wait
+    while len(got) < 64:
+        left = until - now()
+        if left <= 0: break
+        try:
+            s.settimeout(min(0.5, left)); fr = s.recv(4096)
+        except (socket.timeout, TimeoutError):
+            continue
+        except OSError:
+            break
+        x = v6_pkt_parse(fr)
+        if x:
+            got.append(x)
+            if want_ra and x[0] == "ra": break
+    return got
+
+
+def v6_ll(bridge):
+    """Địa chỉ link-local của cầu (fe80::/64) hoặc None."""
+    rc, out = run(["ip", "-6", "-o", "addr", "show", "dev", bridge, "scope", "link"], 15)
+    for m in re.finditer(r"\binet6\s+(fe80:[0-9a-fA-F:]+)/64\b", out or "") if rc == 0 else []:
+        try: return ipaddress.IPv6Address(m.group(1))
+        except ValueError: pass
+    return None
+
+
+def v6_gw_mac():
+    """MAC của modem (cổng IPv4 mặc định) trong bảng hàng xóm — chỉ tin RA từ MAC này (VPS khách không giả RA được)."""
+    gw = default_gw()
+    if not gw: return ""
+    rc, out = run(["ip", "-4", "neigh", "show", gw], 10)
+    m = re.search(r"\blladdr\s+([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})\b", out or "") if rc == 0 else None
+    return m.group(1).lower() if m else ""
+
+
 class V6Care(threading.Thread):
     """27/12c · luồng nền chăm IPv6 (nhận RA, hạ dải tĩnh cũ, đo đường ra, gửi NA khi cần) + dò PPPoE định kỳ khi chưa có phiên."""
     def __init__(self, host, now=time.time):
@@ -1553,6 +1826,7 @@ class V6Care(threading.Thread):
         self.sleep = time.sleep
         self.state = {}; self.next_t = 0; self.na_t = 0; self.disc_t = 0; self.t0 = now()
         self._log_key = None; self._disc_key = None
+        self.raaddr = ""; self._ra_key = None                                                     # 28/12a · địa chỉ tự ghép trong dải RA
 
     def run(self):
         time.sleep(45)
@@ -1591,6 +1865,25 @@ class V6Care(threading.Thread):
         fix = v6_ra_fix(bridge)
         addrs = v6_addrs(bridge)
         plan = v6_plan(addrs)
+        pk, ra2 = None, None
+        if c.get("v6ra") is not False and RX_BRIDGE.match(bridge):
+            try:
+                pk = _pkt_socket(_AF_PACKET, socket.SOCK_RAW, socket.htons(0x86dd)); pk.bind((bridge, 0x86dd))
+            except Exception as e:
+                ra2 = {"err": errno.errorcode.get(getattr(e, "errno", None) or 0, "err")}
+                if pk is not None:
+                    try: pk.close()
+                    except Exception: pass
+                pk = None
+        if pk is not None:
+            try:
+                ra2, did = self.ra_round(pk, bridge, plan)
+                fix += did
+                if did:
+                    self.sleep(2)                                                                 # chờ DAD xong rồi mới đọc lại
+                    addrs = v6_addrs(bridge); plan = v6_plan(addrs)
+            except Exception as e:
+                ra2 = {"err": str(e)[:60]}
         if plan["stale"]:
             did_dep = False
             for ip in plan["stale"]:
@@ -1639,19 +1932,82 @@ class V6Care(threading.Thread):
             self.na_t = now
             self.sleep(2)
             slot2 = v6_probe(slot_src)
+        icmp = ""
+        if pk is not None:
+            try:
+                dsts = {d for d, _ in V6_TEST_DST}
+                errs = [x[1] for x in v6_pkt_read(pk, V6_ICMP_WAIT_S, now=time.time) if x[0] == "err" and x[1]["odst"] in dsts]
+                if errs: icmp = "t%dc%d/%s%s" % (errs[0]["t"], errs[0]["c"], errs[0]["from"], (" x%d" % len(errs)) if len(errs) > 1 else "")
+            except Exception:
+                pass
+            try: pk.close()
+            except Exception: pass
         st = {"t": int(now), "ra": bool(plan["dyn"]), "dyn": plan["dyn"], "stale": len(plan["stale"]),
               "fix": "; ".join(fix)[:120], "host": host, "slot": slot}
         if na is not None: st["na"] = na
         if slot2 is not None: st["slot2"] = slot2
-        while len(json.dumps(st)) > 320 and st.get("fix"):
+        if ra2: st["ra2"] = ra2
+        if icmp: st["icmp"] = icmp
+        if self.raaddr: st["raaddr"] = self.raaddr
+        while len(json.dumps(st)) > V6_STATE_MAX and st.get("fix"):
             st["fix"] = st["fix"][:-10].rstrip()
+        while len(json.dumps(st)) > V6_STATE_MAX and isinstance(st.get("ra2"), dict) and len(st["ra2"].get("p") or []) > 1:
+            st["ra2"]["p"] = st["ra2"]["p"][:-1]
         self.state = st
         lkey = (st["ra"], st["stale"], st["host"], st["slot"])
         if lkey != self._log_key:
             self._log_key = lkey
-            log("v6care: ra=%s dyn=%s stale=%d host=%s slot=%s%s" % (
+            log("v6care: ra=%s dyn=%s stale=%d host=%s slot=%s%s%s" % (
                 st["ra"], st["dyn"] or "-", st["stale"], st["host"], st["slot"],
-                (" na=%d slot2=%s" % (na, slot2)) if na is not None else ""))
+                (" na=%d slot2=%s" % (na, slot2)) if na is not None else "", (" icmp=" + icmp) if icmp else ""))
+        rk = json.dumps([st.get("ra2"), st.get("raaddr")], sort_keys=True)
+        if rk != self._ra_key:
+            self._ra_key = rk
+            log("v6care: RA %s%s" % (json.dumps(st.get("ra2"), ensure_ascii=False)[:200] if st.get("ra2") else "-", (" · ghép " + self.raaddr) if self.raaddr else ""))
+
+    def ra_round(self, pk, bridge, plan):
+        """Gửi RS + chờ RA thật. RA từ modem có dải /64 mà máy không có địa chỉ động trong dải → tự ghép 1 địa chỉ có hạn
+        (làm mới mỗi vòng) + route mặc định qua router RA khi chưa có. → (ra2 gọn cho metrics, việc đã làm)."""
+        did = []
+        try:
+            mac_txt = open(os.path.join(SYSNET, bridge, "address"), encoding="utf-8").read().strip().lower()
+            mac = bytes.fromhex(mac_txt.replace(":", "")) if re.fullmatch(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}", mac_txt) else b""
+        except OSError:
+            mac = b""
+        if len(mac) != 6: return {"err": "mac"}, did
+        ll = v6_ll(bridge)
+        pk.send(v6_rs_frame(mac, ll))
+        ras = [x[1] for x in v6_pkt_read(pk, V6_RA_WAIT_S, want_ra=True, now=time.time) if x[0] == "ra"]
+        if not ras: return {"n": 0, "rs": "ll" if ll is not None else "::"}, did
+        gwm = v6_gw_mac()
+        ra = next((r for r in ras if gwm and r["mac"] == gwm), ras[0])
+        ok = bool(gwm) and ra["mac"] == gwm
+        out = {"n": len(ras), "m": ra["m"], "o": ra["o"], "life": ra["life"], "ok": int(ok),
+               "p": ["%s A%d L%d v%d" % (x["p"], x["a"], x["l"], x["v"]) for x in ra["pfx"]][:4]}
+        if not ok: return out, did                                                                  # RA không phải từ modem → chỉ báo, không làm gì
+        dyn_other = plan["dyn"] and not (self.raaddr and _v6_pfx64(self.raaddr) == plan["dyn"])
+        pf = next((x for x in ra["pfx"] if x["p"].endswith("/64") and x["v"] > 0
+                   and _v6_global(ipaddress.IPv6Network(x["p"]).network_address)), None)
+        if pf is not None and not dyn_other and pf["p"] not in plan["static"]:
+            if self.raaddr and _v6_pfx64(self.raaddr) != pf["p"]:
+                run(["ip", "-6", "addr", "del", self.raaddr + "/64", "dev", bridge], 15); did.append("gỡ " + self.raaddr); self.raaddr = ""
+            new = not self.raaddr
+            if new:
+                net = ipaddress.IPv6Network(pf["p"])
+                self.raaddr = str(net.network_address + ((secrets.randbits(62) << 1) | 0x100000000))
+            vl = max(600, min(pf["v"], 2592000)); pl = max(0, min(pf["pr"], vl))
+            rc, _ = run(["ip", "-6", "addr", "replace", self.raaddr + "/64", "dev", bridge, "valid_lft", str(vl), "preferred_lft", str(pl)], 15)
+            if rc == 0:
+                if new: did.append("ghép " + self.raaddr)
+            elif new:
+                self.raaddr = ""
+        if ra["life"] > 0 and self.raaddr:
+            rc_r, out_r = run(["ip", "-6", "route", "show", "default"], 15)
+            lines = [ln for ln in (out_r or "").splitlines() if ln.strip().startswith("default")] if rc_r == 0 else []
+            if not any(re.search(r"\bproto\s+ra\b", ln) or ("via " + ra["gw"] + " ") in ln + " " for ln in lines):
+                rc_a, _ = run(["ip", "-6", "route", "replace", "default", "via", ra["gw"], "dev", bridge, "metric", "1024"], 15)
+                if rc_a == 0: did.append("route qua " + ra["gw"])
+        return out, did
 
 
 class Host:
@@ -2687,6 +3043,8 @@ def cmd_run():
     except Exception as e: log("không bật được phần UPnP: %s" % str(e)[:120])
     try: h.v6 = V6Care(h); h.v6.start()                             # 27/12c · tự chăm IPv6 (RA / hạ dải tĩnh cũ / đo đường ra) + dò PPPoE
     except Exception as e: log("không bật được phần chăm IPv6: %s" % str(e)[:120])
+    try: BlkFetch(h).start()                                        # 28/12a · tải danh sách tên miền cờ bạc / lừa đảo cho cbpool (12 giờ / lần)
+    except Exception as e: log("không bật được phần tải danh sách chặn: %s" % str(e)[:120])
     if h.c["auto_tpl"]:                                             # máy cài bằng ISO CloudBlue-Proxmox: USB có ISO máy mẫu cắm lúc nào cũng tự chép
         try: h.usb = UsbNap(h.c); h.usb.start()
         except Exception as e: log("không bật được phần nạp ISO từ USB: %s" % str(e)[:120])

@@ -119,6 +119,17 @@ type Pool struct {
 	pubKey  string
 	pub4    string    // IPv4 công khai của đường chính (tự hỏi 30 phút / lần): cấm làm đích của khách + web hiện cho khách nối
 	pub4At  time.Time // lần hỏi gần nhất
+	// 28.12a · chặn trang cấm + xoay IP + địa chỉ tạm
+	blkList    atomic.Pointer[blockList]
+	blkCfg     atomic.Pointer[blkState]
+	blkCheckAt time.Time
+	abuse      map[string]*abuseRec
+	hitTimes   map[string][]time.Time
+	locked     map[string]time.Time
+	rotAt      map[string]time.Time
+	rotBusy    map[string]bool
+	tmp6       map[string]time.Time // IPv6 tạm cho chế độ conn (zero = đang dùng; != zero = hạn gỡ)
+	stDirty    bool
 }
 
 func newPool(c *Conf) (*Pool, error) {
@@ -139,6 +150,10 @@ func newPool(c *Conf) (*Pool, error) {
 	if _, err := p.loadUsers(); err != nil {
 		logf("tài khoản khách: %v", err)
 	}
+	if _, _, err := p.loadBlock(true); err != nil {
+		logf("danh sách chặn: %v", err)
+	}
+	p.blkCheckAt = nowFn()
 	return p, nil
 }
 
@@ -293,6 +308,9 @@ func (p *Pool) reload() map[string]interface{} {
 	p.applyPpp()
 	if _, err := p.loadUsers(); err != nil {
 		logf("tài khoản khách: %v", err)
+	}
+	if _, _, err := p.loadBlock(true); err != nil {
+		logf("danh sách chặn: %v", err)
 	}
 	select {
 	case p.v6kick <- struct{}{}:
@@ -465,7 +483,7 @@ func (p *Pool) v6loop() {
 func (p *Pool) v6sync() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	now := time.Now()
+	now := nowFn()
 	var keep []oldAddr // địa chỉ cũ chờ gỡ (kết nối đang chạy dùng nốt)
 	for _, o := range p.old6 {
 		if now.After(o.at) {
@@ -498,6 +516,30 @@ func (p *Pool) v6sync() {
 	changed := p.prefix == nil || pf == nil || p.prefix.String() != pf.String() || p.v6if != name
 	oldIdx := p.v6idx
 	p.v6if, p.v6idx, p.prefix = name, idx, pf
+	if changed {
+		for ipStr := range p.tmp6 {
+			ix := oldIdx
+			if ix == 0 {
+				ix = idx
+			}
+			if ix != 0 {
+				addr6Del(ix, net.ParseIP(ipStr))
+			}
+			if idx != 0 && idx != ix {
+				addr6Del(idx, net.ParseIP(ipStr))
+			}
+			delete(p.tmp6, ipStr)
+		}
+	} else {
+		for ipStr, exp := range p.tmp6 {
+			if !exp.IsZero() && now.After(exp) {
+				if idx != 0 {
+					addr6Del(idx, net.ParseIP(ipStr))
+				}
+				delete(p.tmp6, ipStr)
+			}
+		}
+	}
 	have := map[string]bool{}
 	if all, e := readInet6(); e == nil {
 		for _, a := range all {
@@ -529,6 +571,9 @@ func (p *Pool) v6sync() {
 		}
 		s.ip6 = ip
 	}
+	for ipStr := range p.tmp6 {
+		want[ipStr] = true
+	}
 	grace := map[string]bool{}
 	for _, o := range p.old6 {
 		grace[o.ip] = true
@@ -555,8 +600,9 @@ func (p *Pool) v6sync() {
 	for a := range grace {
 		added = append(added, a)
 	}
-	if !sameSet(added, p.st.Added) {
+	if p.stDirty || !sameSet(added, p.st.Added) {
 		p.st.Added = added
+		p.stDirty = false
 		saveState(p.c, p.st)
 	}
 }
@@ -643,6 +689,74 @@ func (p *Pool) clientOK(a net.Addr) bool {
 	return inNets(ip, p.c.allowFrom)
 }
 
+type tmp6Conn struct {
+	net.Conn
+	once    sync.Once
+	onClose func()
+}
+
+func (c *tmp6Conn) Close() error {
+	c.once.Do(c.onClose)
+	return c.Conn.Close()
+}
+
+func (c *tmp6Conn) CloseWrite() error {
+	if cw, ok := c.Conn.(closeWriter); ok {
+		return cw.CloseWrite()
+	}
+	return c.Close()
+}
+
+func (p *Pool) hasV6Prefix() bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.prefix != nil && p.v6idx != 0
+}
+
+func (p *Pool) allocTmp6() (net.IP, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.prefix == nil || p.v6idx == 0 {
+		return nil, errors.New("chưa có dải IPv6")
+	}
+	if len(p.tmp6) >= 2048 {
+		return nil, errors.New("quá giới hạn địa chỉ tạm")
+	}
+	var ip net.IP
+	for i := 0; i < 4; i++ {
+		cand := joinIID(p.prefix, randIID())
+		if cand == nil {
+			continue
+		}
+		if _, dup := p.tmp6[cand.String()]; !dup {
+			ip = cand
+			break
+		}
+	}
+	if ip == nil {
+		return nil, errors.New("không sinh được IPv6 tạm")
+	}
+	if err := addr6Add(p.v6idx, ip); err != nil {
+		return nil, err
+	}
+	if p.tmp6 == nil {
+		p.tmp6 = map[string]time.Time{}
+	}
+	ipStr := ip.String()
+	p.tmp6[ipStr] = time.Time{}
+	p.st.Added = append(p.st.Added, ipStr)
+	p.stDirty = true
+	return ip, nil
+}
+
+func (p *Pool) releaseTmp6(ipStr string) {
+	p.mu.Lock()
+	if _, ok := p.tmp6[ipStr]; ok {
+		p.tmp6[ipStr] = nowFn().Add(30 * time.Second)
+	}
+	p.mu.Unlock()
+}
+
 // dial: mở kết nối tới host:port bằng IP của ô s. Trả về kết nối + đường đã đi ("v6" / "v4ppp" / "v4").
 func (p *Pool) dial(s *slotRT, host string, port int) (net.Conn, string, error) {
 	if p.portBlocked(port) {
@@ -684,26 +798,44 @@ func (p *Pool) dial(s *slotRT, host string, port int) (net.Conn, string, error) 
 	src6, src4, fb4 := p.srcFor(s)
 	v4ok := len(v4) > 0 && (src4 != nil || fb4) // còn đường IPv4 dự phòng
 	var last error = errNoRoute
-	if src6 != nil && (!v4ok || time.Now().UnixNano() > atomic.LoadInt64(&p.v6skip)) {
-		tries, to := 1, 2500*time.Millisecond // còn IPv4 dự phòng: thử IPv6 1 lần, ngắn
-		if !v4ok {
-			tries, to = 2, 10*time.Second
+	connMode := s.cu != nil && s.cu.RM == "conn"
+	if len(v6) > 0 && (src6 != nil || (connMode && p.hasV6Prefix())) && (!v4ok || time.Now().UnixNano() > atomic.LoadInt64(&p.v6skip)) {
+		dialSrc6 := src6
+		var tmpIP net.IP
+		if connMode {
+			if ip, err := p.allocTmp6(); err == nil {
+				tmpIP = ip
+				dialSrc6 = ip
+			}
 		}
-		for i, ip := range v6 {
-			if i >= tries {
-				break
+		if dialSrc6 != nil {
+			tries, to := 1, 2500*time.Millisecond // còn IPv4 dự phòng: thử IPv6 1 lần, ngắn
+			if !v4ok {
+				tries, to = 2, 10*time.Second
 			}
-			d := net.Dialer{Timeout: to, LocalAddr: &net.TCPAddr{IP: src6}}
-			c, err := d.Dial("tcp6", net.JoinHostPort(ip.String(), strconv.Itoa(port)))
-			if err == nil {
-				atomic.StoreInt32(&p.v6fail, 0)
-				return c, "v6", nil
+			for i, ip := range v6 {
+				if i >= tries {
+					break
+				}
+				d := net.Dialer{Timeout: to, LocalAddr: &net.TCPAddr{IP: dialSrc6}}
+				c, err := d.Dial("tcp6", net.JoinHostPort(ip.String(), strconv.Itoa(port)))
+				if err == nil {
+					atomic.StoreInt32(&p.v6fail, 0)
+					if tmpIP != nil {
+						ipStr := tmpIP.String()
+						return &tmp6Conn{Conn: c, onClose: func() { p.releaseTmp6(ipStr) }}, "v6", nil
+					}
+					return c, "v6", nil
+				}
+				last = err
+				if v4ok && !errors.Is(err, syscall.ECONNREFUSED) && atomic.AddInt32(&p.v6fail, 1) >= 5 { // đường IPv6 hỏng → 60 giây đi thẳng IPv4
+					atomic.StoreInt32(&p.v6fail, 0)
+					atomic.StoreInt64(&p.v6skip, time.Now().Add(60*time.Second).UnixNano())
+					logf("IPv6: 5 lần nối hỏng liền → 60 giây tới đích có IPv4 thì đi IPv4")
+				}
 			}
-			last = err
-			if v4ok && !errors.Is(err, syscall.ECONNREFUSED) && atomic.AddInt32(&p.v6fail, 1) >= 5 { // đường IPv6 hỏng → 60 giây đi thẳng IPv4
-				atomic.StoreInt32(&p.v6fail, 0)
-				atomic.StoreInt64(&p.v6skip, time.Now().Add(60*time.Second).UnixNano())
-				logf("IPv6: 5 lần nối hỏng liền → 60 giây tới đích có IPv4 thì đi IPv4")
+			if tmpIP != nil {
+				p.releaseTmp6(tmpIP.String())
 			}
 		}
 	}
@@ -768,6 +900,44 @@ func (p *Pool) slot(id string) *slotRT {
 	return p.byUser[id]
 }
 
+// rotateV6Locked: lõi đổi IPv6 cho 1 ô (không kiểm giới hạn 10 s; gọi khi đang giữ p.mu).
+func (p *Pool) rotateV6Locked(s *slotRT) (net.IP, error) {
+	if s == nil || p.prefix == nil {
+		return nil, errors.New("ô này chưa có IPv6")
+	}
+	old := s.ip6
+	var nip net.IP
+	var iid string
+	for i := 0; i < 4; i++ {
+		iid = randIID()
+		if nip = joinIID(p.prefix, iid); nip != nil {
+			break
+		}
+	}
+	if err := addr6Add(p.v6idx, nip); err != nil {
+		return nil, fmt.Errorf("gắn IPv6 mới lỗi: %v", err)
+	}
+	s.IID, s.ip6 = iid, nip
+	if s.sale { // 27.11c · ô bán: lưu địa chỉ mới để chạy lại vẫn giữ
+		if p.st.Sale == nil {
+			p.st.Sale = map[string]string{}
+		}
+		p.st.Sale[s.ID] = iid
+	}
+	if old != nil {
+		p.old6 = append(p.old6, oldAddr{ip: old.String(), idx: p.v6idx, at: nowFn().Add(rotGrace)})
+	}
+	p.st.Added = append(p.st.Added, nip.String())
+	saveState(p.c, p.st)
+	return nip, nil
+}
+
+func (p *Pool) rotateV6Core(s *slotRT) (net.IP, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.rotateV6Locked(s)
+}
+
 func (p *Pool) rotate(s *slotRT, what string) (map[string]interface{}, error) {
 	if what == "" {
 		what = "all"
@@ -776,38 +946,18 @@ func (p *Pool) rotate(s *slotRT, what string) (map[string]interface{}, error) {
 		return nil, fmt.Errorf("đổi gì? v6 / v4 / all")
 	}
 	p.mu.Lock()
-	if w := 10*time.Second - time.Since(s.lastRot); w > 0 {
+	if w := 10*time.Second - nowFn().Sub(s.lastRot); w > 0 {
 		p.mu.Unlock()
 		return nil, fmt.Errorf("đổi IP quá nhanh, đợi %d giây", int(w.Seconds())+1)
 	}
-	s.lastRot = time.Now()
+	s.lastRot = nowFn()
 	r := map[string]interface{}{"id": s.ID}
 	if what != "v4" && p.prefix != nil {
-		old := s.ip6
-		var nip net.IP
-		var iid string
-		for i := 0; i < 4; i++ {
-			iid = randIID()
-			if nip = joinIID(p.prefix, iid); nip != nil {
-				break
-			}
-		}
-		if err := addr6Add(p.v6idx, nip); err != nil {
+		nip, err := p.rotateV6Locked(s)
+		if err != nil {
 			p.mu.Unlock()
-			return nil, fmt.Errorf("gắn IPv6 mới lỗi: %v", err)
+			return nil, err
 		}
-		s.IID, s.ip6 = iid, nip
-		if s.sale { // 27.11c · ô bán: lưu địa chỉ mới để chạy lại vẫn giữ
-			if p.st.Sale == nil {
-				p.st.Sale = map[string]string{}
-			}
-			p.st.Sale[s.ID] = iid
-		}
-		if old != nil {
-			p.old6 = append(p.old6, oldAddr{ip: old.String(), idx: p.v6idx, at: time.Now().Add(rotGrace)})
-		}
-		p.st.Added = append(p.st.Added, nip.String())
-		saveState(p.c, p.st)
 		r["ip6"] = nip.String()
 	}
 	p.mu.Unlock()
@@ -930,6 +1080,12 @@ func (p *Pool) ctlOne(c net.Conn) {
 			}
 		case "cust": // IP đang ra của ô bán + số dùng từng khách (cbhost báo web)
 			resp = p.custStat()
+		case "block": // 28.12a · đọc lại file danh sách tên miền cấm
+			if n, t, err := p.loadBlock(true); err != nil {
+				resp = map[string]interface{}{"ok": false, "err": err.Error()}
+			} else {
+				resp = map[string]interface{}{"ok": true, "n": n, "t": t}
+			}
 		case "rotate":
 			s := p.slot(req["slot"])
 			if s == nil {
