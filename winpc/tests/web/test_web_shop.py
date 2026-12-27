@@ -61,7 +61,9 @@ HOOK = """window.__FAKE_HOOK = {
   pc_my_renew: a => ({ ok: true, until: new Date(Date.now() + 9 * 86400e3).toISOString(), was_off: true }),
   pc_admin_rentals: () => window.__SHOP.adm,
   pc_admin_handover: a => ({ state: 'active', pc: a.p_pc, name: 'May-03', reinstall: false, old_pc: null }),
-  pc_admin_rental_set: a => ({ id: a.p_rental, left: 3, note: '' }),
+  pc_admin_rental_set: a => (a.p_patch && 'add_days' in a.p_patch
+    ? { id: a.p_rental, left: 3, note: '', state: 'active', days: 15 + a.p_patch.add_days, add_days: a.p_patch.add_days, until: new Date(Date.now() + 86400000 * 5).toISOString(), was_off: false }
+    : { id: a.p_rental, left: 3, note: '' }),
   pc_admin_rental_end: a => ({ id: a.p_rental, state: 'cancelled', refunded: true }),
   pc_admin_sell: a => ({ product: a.p_patch.product, os: a.p_patch.os, reinstall_max: a.p_patch.reinstall_max }),
   buy_product: a => ({ id: 'o-old', status: 'pending', total: 100000 }),
@@ -75,7 +77,7 @@ HOOK = """window.__FAKE_HOOK = {
 
 class Site:
     def __init__(self, browser, html, admin, shop, mobile=False, path="/"):
-        self.errors, self.dialogs, self.accept = [], [], True
+        self.errors, self.dialogs, self.accept, self.prompt = [], [], True, None
         vp = {"width": 390, "height": 844} if mobile else {"width": 1360, "height": 900}
         self.ctx = browser.new_context(viewport=vp, locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh")
         init = {"admin": admin, "db": {"product_list": PRODUCTS, "products": PRODUCTS}}
@@ -85,9 +87,15 @@ class Site:
         self.page.route("**/*", self.route)
         self.page.on("pageerror", lambda e: self.errors.append("pageerror: " + str(e).splitlines()[0][:300]))
         self.page.on("console", lambda m: self.errors.append("console: " + m.text[:300]) if m.type == "error" else None)
-        self.page.on("dialog", lambda d: (self.dialogs.append(d.message), d.accept() if self.accept else d.dismiss()))
+        self.page.on("dialog", self._on_dialog)
         self.page.goto(ORIGIN + path, wait_until="load")
         self.page.wait_for_timeout(2600)
+
+    def _on_dialog(self, d):
+        self.dialogs.append(d.message)
+        if not self.accept: d.dismiss()
+        elif d.type == "prompt" and self.prompt is not None: d.accept(str(self.prompt))
+        else: d.accept()
 
     def route(self, route):
         u = route.request.url
@@ -298,6 +306,18 @@ def main():
         ck("bấm Bàn giao → gọi pc_admin_handover đơn 21 + máy đầu danh sách (online, sạch)", s.calls("pc_admin_handover") == [{"p_rental": 21, "p_pc": PC3, "p_reinstall": None}], s.calls("pc_admin_handover"))
         s.page.click('#pcs-adm-tbl tr[data-r="20"] [data-ra="plus"]'); s.page.wait_for_timeout(400)
         ck("+1 lượt → pc_admin_rental_set add_reinstall 1", s.calls("pc_admin_rental_set") == [{"p_rental": 20, "p_patch": {"add_reinstall": 1}}], s.calls("pc_admin_rental_set"))
+        db = s.js("""() => [20, 21].map(id => { const b = document.querySelector('#pcs-adm-tbl tr[data-r="' + id + '"] [data-ra="days"]'); return b ? b.innerText.trim() : ''; })""")
+        ck("+ ngày: hàng đơn 20 và 21 đều có nút '+ ngày'", db == ["+ ngày", "+ ngày"], db)
+        s.prompt = "3"; s.page.click('#pcs-adm-tbl tr[data-r="20"] [data-ra="days"]'); s.page.wait_for_timeout(500)
+        tt = s.js("() => [...document.querySelectorAll('.toast, #toast')].map(x => x.innerText).join(' | ')")
+        ck("+ ngày (3) → pc_admin_rental_set add_days 3 + toast 'Đã cộng 3 ngày'",
+           s.calls("pc_admin_rental_set")[-1:] == [{"p_rental": 20, "p_patch": {"add_days": 3}}] and "Đã cộng 3 ngày" in tt, (s.calls("pc_admin_rental_set")[-1:], tt))
+        n_set = len(s.calls("pc_admin_rental_set"))
+        s.prompt = "abc"; s.page.click('#pcs-adm-tbl tr[data-r="20"] [data-ra="days"]'); s.page.wait_for_timeout(400)
+        ck("+ ngày: nhập 'abc' → không gọi thêm RPC", len(s.calls("pc_admin_rental_set")) == n_set, s.calls("pc_admin_rental_set"))
+        s.prompt = "0"; s.page.click('#pcs-adm-tbl tr[data-r="20"] [data-ra="days"]'); s.page.wait_for_timeout(400)
+        ck("+ ngày: nhập '0' → không gọi thêm RPC", len(s.calls("pc_admin_rental_set")) == n_set, s.calls("pc_admin_rental_set"))
+        s.prompt = None
         s.page.click('#pcs-adm-tbl tr[data-r="21"] [data-ra="end"]'); s.page.wait_for_timeout(400)
         ck("Huỷ đơn chờ → hỏi + gọi pc_admin_rental_end có hoàn tiền", s.calls("pc_admin_rental_end") == [{"p_rental": 21, "p_refund": True}] and "HOÀN TIỀN" in s.dialogs[-1], (s.calls("pc_admin_rental_end"), s.dialogs[-1:]))
         s.page.click("#pcs-adm-set"); s.page.wait_for_timeout(200)
