@@ -25466,7 +25466,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   const RL_SUBS = ["all", "price", "servers", "box", "hosts", "rented", "cfg", "sec", "rom", "history", "finance", "ptest", "guide"];
   const RL_BOX_CHECK = { fixBySr: {}, phantom: [], at: 0 };
   const RL_BOXCHK = {};
-  const RL_AUTO = { timer: 0, busy: false, byNode: {}, errByNode: {}, syncT: {}, syncBusy: false, rdyPrev: {} };
+  const RL_AUTO = { timer: 0, busy: false, byNode: {}, errByNode: {}, syncT: {}, syncBusy: false, rdyPrev: {}, boxSig: "" };
   const RLGSF = { map: {}, loaded: false, busy: false, err: "", at: 0 };
   const RLROM = { items: [], loading: false, msg: "", err: "", at: 0 };
   const rlGsfReady = () => N(SITE && SITE.real_gsf_v) >= 106;
@@ -26043,6 +26043,20 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         }
       }));
       rlAutoBannerDraw();
+      /* 27/12r1b: Kiểm box vẽ lúc tải trang có thể chưa có số liệu trực tiếp → khi trạng thái box đổi thì vẽ lại
+         (bỏ qua nếu đang gõ trong ô nhập để không mất chữ). */
+      try {
+        const sig = Object.keys(RL_AUTO.byNode).sort().map(k => {
+          const v = RL_AUTO.byNode[k] || {};
+          return k + "=" + (v.note ? "x" : A(v.boxes).map(b => b && [b.id, b.mode, N(b.usb_n), N(b.lan_n), N(b.off_n), N(b.armed_n), b.ready_to_switch ? 1 : 0, Object.keys((b.slots && typeof b.slots === "object") ? b.slots : {}).length].join(":")).join(","));
+        }).join("|");
+        if (sig !== RL_AUTO.boxSig) {
+          RL_AUTO.boxSig = sig;
+          const pane = $i("pane-real"), ae = document.activeElement;
+          const typing = !!(ae && pane && pane.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName || ""));
+          if (pane && !pane.hidden && RL_SUB === "box" && !typing) admDraw();
+        }
+      } catch (e) {}
     } finally {
       RL_AUTO.busy = false;
     }
@@ -27380,7 +27394,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
             && (!liveSlots || !Object.keys(liveSlots).length)
             && A(bx.members).length === 0
           );
-          let okCnt = 0; const badSlots = [];
+          let okCnt = 0; const badSlots = []; const usbSlots = [];
           const cells = [];
           for (let s = 1; s <= slots; s++) {
             const k = String(s), ci = chkBySlot[k] || null, ls = (liveSlots && liveSlots[k] && typeof liveSlots[k] === "object") ? liveSlots[k] : null, rec = bySlot[k], mapped = bmap[k] || "";
@@ -27401,7 +27415,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
               if (live.mode === "none") st = "missing";
               else if (st === "ok" && liveMiss && liveMiss.has(k)) st = "missing";
             }
-            if (st === "ok") okCnt++; else badSlots.push(s);
+            if (st === "ok") okCnt++; else if (st === "usb_only") usbSlots.push(s); else badSlots.push(s);      /* 27/12r1b: bo cắm USB (chưa có mạng) không tính là lỗi */
             const ser = ci ? (ci.serial || (rec && rec.dev && rec.dev.serial) || mapped) : (ls ? (ls.sr || mapped) : ((rec && rec.dev && rec.dev.serial) || mapped));
             const isBlankCell = isEmptyBox && st === "missing" && !ser;
             const lbl = isBlankCell
@@ -27439,7 +27453,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           } else if (isEmptyBox) {
             sumTxt = `<span class="hint" style="margin:0;color:var(--muted,#94a3b8)" data-noi18n>📭 Chưa có bo nào (box trống)</span>` + liveAge;
           } else {
-            sumTxt = (badSlots.length ? `⚠ Thiếu/lỗi ${badSlots.length}/${slots} khe: ${badSlots.join(", ")}` : `✅ Đủ ${okCnt}/${slots} khe`) + liveAge;
+            sumTxt = (usbSlots.length ? `<span data-noi18n>🔌 ${usbSlots.length} bo đang cắm qua USB (chưa có mạng)</span>` + (badSlots.length ? ` · ` : ``) : ``)
+              + (badSlots.length ? `⚠ Thiếu/lỗi ${badSlots.length}/${slots} khe: ${badSlots.join(", ")}` : (usbSlots.length ? `` : `✅ Đủ ${okCnt}/${slots} khe`)) + liveAge;
           }
           return `<div style="margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:6px">
