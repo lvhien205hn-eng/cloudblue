@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121714
+# cb-gen: 2026122701
 """
 reallan.py — 14/12d · Tích hợp kết nối LAN (OTG / Ethernet / ADB TCP-IP) cho Box Phone Farm P30 (CloudBlue Máy Thật).
 
@@ -30,7 +30,7 @@ import sys
 import threading
 import time
 
-REALLAN_VER = "17/12r14"
+REALLAN_VER = "27/12r1"
 WIN = os.name == "nt"
 NW = 0x08000000 if WIN else 0
 
@@ -2198,6 +2198,16 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
             "map": {},
         }]
 
+    member_of = {}
+    for idx, bx in enumerate(raw_boxes):
+        bid = str(bx.get("id") or f"box{idx + 1}").strip()[:40] or f"box{idx + 1}"
+        raw_mem = bx.get("members")
+        if isinstance(raw_mem, list):
+            for x in raw_mem:
+                s = str(x).strip()
+                if s and s not in member_of:
+                    member_of[s] = bid
+
     used_srs = set()
     boxes_out = []
     by_serial = {}
@@ -2207,6 +2217,12 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
     for idx, bx in enumerate(raw_boxes):
         bid = str(bx.get("id") or f"box{idx + 1}").strip()[:40] or f"box{idx + 1}"
         bname = str(bx.get("name") or bid).strip()[:60] or bid
+        raw_mem = bx.get("members")
+        mem = [str(x).strip() for x in raw_mem if str(x).strip()] if isinstance(raw_mem, list) else []
+        if mem:
+            cand = [sr for sr in all_srs if member_of.get(sr) == bid]
+        else:
+            cand = [sr for sr in all_srs if sr not in member_of]
         try:
             n_slots = max(1, min(100, int(bx.get("slots") or 20)))
         except (TypeError, ValueError):
@@ -2244,7 +2260,7 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
         usb_meta = {"n_paths": 0, "calib": 0, "infer": 0, "complete": False, "t": topo_t, "t_calib": t_calib, "host": ""}
         rem_usb_count = 0
         if is_auto_box and isinstance(usb_topo, dict):
-            rem_usb = [sr for sr in all_srs if sr not in used_srs]
+            rem_usb = [sr for sr in cand if sr not in used_srs]
             rem_usb_count = len(rem_usb)
             ucal = usb_slots_from_calib(usb_topo, calib_box, rem_usb, n_slots=n_slots)
             usb_meta["n_paths"] = int(ucal.get("n_paths") or 0)
@@ -2266,8 +2282,8 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
                         used_srs.add(sr)
                         auto_slots.add(sl)
 
-        # 2b. Phần còn lại (hoặc box có map một phần): tự xếp theo "#<N>" trong label, rồi IP LAN tăng dần
-        rem_srs = [sr for sr in all_srs if sr not in used_srs]
+        # 2b. Phần còn lại (hoặc box có map một phần): tự xếp theo "#<N>" trong label, rồi thứ tự members hoặc IP LAN tăng dần
+        rem_srs = [sr for sr in cand if sr not in used_srs]
         if is_auto_box or len(slot_to_sr) < n_slots:
             # Ưu tiên số "#<N>" trong label
             unplaced = []
@@ -2281,8 +2297,11 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
                     auto_slots.add(sl)
                 else:
                     unplaced.append(sr)
-            # Còn lại xếp theo IP LAN tăng dần vào các khe còn trống
-            unplaced.sort(key=lambda sr: _ip_sort_key((seen.get(sr) or {}).get("ip") or "", sr))
+            # Còn lại xếp theo thứ tự members (giữ nguyên số khe khi đổi USB↔LAN) hoặc IP LAN tăng dần vào các khe còn trống
+            if mem:
+                unplaced.sort(key=lambda sr: mem.index(sr) if sr in mem else len(mem))
+            else:
+                unplaced.sort(key=lambda sr: _ip_sort_key((seen.get(sr) or {}).get("ip") or "", sr))
             free_slots = [s for s in range(1, n_slots + 1) if s not in slot_to_sr]
             for sr, sl in zip(unplaced, free_slots):
                 slot_to_sr[sl] = sr
@@ -2365,6 +2384,7 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
             "name": bname,
             "node": str(bx.get("node") or node_id or ""),
             "slots": n_slots,
+            "members_n": len(mem),
             "auto": bool(is_auto_box or auto_slots),
             "ok": ok_n,
             "want": n_slots,

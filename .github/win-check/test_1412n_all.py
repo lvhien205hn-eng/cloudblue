@@ -56,7 +56,7 @@ ck("1. AST hợp lệ cho 8 file Python", True)
 
 # 2. #173/#178 Box P30 LAN
 ck("2a. reallan timeout >= 0.8s & REALLAN_VER == '14/12n'",
-   rl.DEFAULT_CONNECT_TIMEOUT >= 0.8 and rl.REALLAN_VER in ("14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a"), (rl.DEFAULT_CONNECT_TIMEOUT, rl.REALLAN_VER))
+   rl.DEFAULT_CONNECT_TIMEOUT >= 0.8 and rl.REALLAN_VER in ("14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12r14", "27/12r1"), (rl.DEFAULT_CONNECT_TIMEOUT, rl.REALLAN_VER))
 
 p_ncm = rl.parse_phone_net(
     "@@eth=\n@@eth1=\n@@usb=\n@@rndis=\n@@ncm=12: ncm0    inet 192.168.1.144/24 brd 192.168.1.255 scope global ncm0\n"

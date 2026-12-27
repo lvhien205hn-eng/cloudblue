@@ -25466,7 +25466,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   const RL_SUBS = ["all", "price", "servers", "box", "hosts", "rented", "cfg", "sec", "rom", "history", "finance", "ptest", "guide"];
   const RL_BOX_CHECK = { fixBySr: {}, phantom: [], at: 0 };
   const RL_BOXCHK = {};
-  const RL_AUTO = { timer: 0, busy: false, byNode: {}, errByNode: {} };
+  const RL_AUTO = { timer: 0, busy: false, byNode: {}, errByNode: {}, syncT: {}, syncBusy: false, rdyPrev: {} };
   const RLGSF = { map: {}, loaded: false, busy: false, err: "", at: 0 };
   const RLROM = { items: [], loading: false, msg: "", err: "", at: 0 };
   const rlGsfReady = () => N(SITE && SITE.real_gsf_v) >= 106;
@@ -25899,6 +25899,26 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       }
       const age = r.age != null && isFinite(+r.age) ? Math.floor(+r.age) : 0;
       const stale = age > 120 ? ` <span class="hint">(dữ liệu cũ ${age}s — daemon có thể đang tắt)</span>` : "";
+      const bxs = A(r.boxes).filter(b => b && typeof b === "object");
+      const usbBx = bxs.filter(b => b.mode === "usb" && N(b.usb_n) >= 1);
+      if (usbBx.length && r.mode !== "usb") {
+        const bars = usbBx.map(b => {
+          const name = String(b.name || b.id || "Box");
+          if (b.ready_to_switch) {
+            return `<div class="rl-auto-bar ok" data-noi18n><span>${hostTag} · <b>${esc(name)}</b>: ✅ Đã mở LAN xong ${N(b.armed_n)}/${N(b.want_n)} bo — cắm dây LAN vào ${esc(name)} rồi bấm ĐÚP thật nhanh nút nguồn của ${esc(name)} (2 lần liền, không giữ) để box về LAN. Bo chưa có mạng đang tạm ngừng bán, có mạng là tự mở bán lại.${stale}</span></div>`;
+          }
+          return `<div class="rl-auto-bar warn" data-noi18n><span>${hostTag} · <b>${esc(name)}</b>: 🔌 Thấy ${N(b.usb_n)} bo cắm qua USB (chưa có mạng) — đang tự mở LAN ${N(b.armed_n)}/${N(b.want_n)} bo (thường 10–20 giây)… chưa cần bấm gì.${stale}</span></div>`;
+        });
+        if (N(r.lan_n) > 0) {
+          if (A(r.missing).length) {
+            const slots = A(r.missing).map(x => x && x.slot).filter(x => x != null && x !== "").join(", ");
+            bars.push(`<div class="rl-auto-bar bad" data-noi18n><span>${hostTag}: ⚠️ Khe ${esc(slots)} không thấy trên LAN → bấm ĐÚP thật nhanh nút nguồn trên box (2 lần liền, không giữ; cáp USB box phải cắm vào máy chủ) → chờ ✅ → bấm ĐÚP nhanh lần nữa.${stale}</span></div>`);
+          } else {
+            bars.push(`<div class="rl-auto-bar ok" data-noi18n><span>${hostTag}: ✅ Các box khác chạy LAN ${N(r.lan_n)} máy.${stale}</span></div>`);
+          }
+        }
+        return bars.join("");
+      }
       if (r.ready_to_switch) {
         return `<div class="rl-auto-bar ok" data-noi18n><span>${hostTag}: ✅ Đã mở LAN xong ${N(r.armed_n)}/${N(r.want_n)} máy — bấm ĐÚP thật nhanh nút nguồn trên box (2 lần liền, không giữ) để box về LAN.${stale}</span></div>`;
       }
@@ -25912,6 +25932,9 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       }
       if (onLan) {
         return `<div class="rl-auto-bar ok"><span>${hostTag}: ✅ Box chạy LAN đủ ${N(r.lan_n)} máy.${stale}</span></div>`;
+      }
+      if (r.mode === "mixed" && N(r.usb_n) >= 3) {
+        return `<div class="rl-auto-bar warn" data-noi18n><span>${hostTag}: 🔌 Có ${N(r.usb_n)} bo đang cắm qua USB (box mới cắm hoặc đang chuyển chế độ) · LAN: ${N(r.lan_n)} — đang tự mở LAN ${N(r.armed_n)}/${N(r.want_n)}; mở đủ thì bấm ĐÚP thật nhanh nút nguồn của box đó để về LAN.${stale}</span></div>`;
       }
       if (r.mode === "mixed") {
         return `<div class="rl-auto-bar warn"><span>${hostTag}: 🔄 Box đang chuyển chế độ (USB: ${N(r.usb_n)} · LAN: ${N(r.lan_n)}).${stale}</span></div>`;
@@ -25929,6 +25952,65 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   function rlAutoStop() {
     if (RL_AUTO.timer) { clearInterval(RL_AUTO.timer); RL_AUTO.timer = 0; }
   }
+  async function rlAutoBoxSync(nodeId, r) {
+    if (!isAdmin() || !nodeId || !r || RL_AUTO.syncBusy) return;
+    const nb = A(r.boxes).find(b => b && b.auto && b.id === "_new");
+    const hint = A(nb && nb.members_hint).map(x => String(x || "").trim()).filter(Boolean);
+    if (!hint.length) return;
+    const now = Date.now();
+    if (now - N(RL_AUTO.syncT[nodeId]) < 30000) return;
+    const cur = (SITE && Array.isArray(SITE.real_boxes) ? SITE.real_boxes : []).map(x => ({ ...x }));
+    const allMem = new Set();
+    for (const b of cur) {
+      for (const s of A(b && b.members)) {
+        const st = String(s || "").trim();
+        if (st) allMem.add(st);
+      }
+    }
+    const freshHint = hint.filter(sr => !allMem.has(sr));
+    if (!freshHint.length) return;
+    const recIdx = cur.findIndex(b =>
+      b && String(b.node || "") === String(nodeId)
+      && N(b.auto_t) > 0 && (now - N(b.auto_t)) < 15 * 60 * 1000
+      && A(b.members).length < (N(b.slots) || 20)
+    );
+    let savedName = "", savedN = 0;
+    if (recIdx >= 0) {
+      const bx = cur[recIdx];
+      const maxSl = Math.max(1, Math.min(60, N(bx.slots) || 20));
+      const prevMem = A(bx.members).map(x => String(x || "").trim()).filter(Boolean);
+      const add = freshHint.slice(0, Math.max(0, maxSl - prevMem.length));
+      if (!add.length) return;
+      const nextMem = prevMem.concat(add);
+      cur[recIdx] = { ...bx, members: nextMem };
+      savedName = bx.name || bx.id;
+      savedN = nextMem.length;
+    } else if (freshHint.length >= 3) {
+      const usedIds = new Set(cur.map(b => String((b && b.id) || "").trim()));
+      const usedNames = new Set(cur.map(b => String((b && b.name) || "").trim()));
+      let ki = cur.length + 1;
+      while (usedIds.has("box" + ki)) ki++;
+      let kn = cur.length + 1;
+      while (usedNames.has("Box " + kn)) kn++;
+      const newId = "box" + ki;
+      const newName = "Box " + kn;
+      const nextMem = freshHint.slice(0, 20);
+      cur.push({ id: newId, name: newName, node: nodeId, slots: 20, map: {}, members: nextMem, auto_t: now });
+      savedName = newName;
+      savedN = nextMem.length;
+    } else {
+      return;
+    }
+    RL_AUTO.syncBusy = true;
+    RL_AUTO.syncT[nodeId] = now;
+    try {
+      await saveSettings({ real_boxes: cur }, null, "📦 Đã tự thêm " + savedName + " (" + savedN + " bo) — box mới cắm vào tự hiện ở Kiểm box");
+      const pane = $i("pane-real");
+      if (pane && !pane.hidden) admDraw();
+    } finally {
+      RL_AUTO.syncBusy = false;
+    }
+  }
   async function rlAutoPollOnce() {
     if (!rlAutoShouldPoll() || RL_AUTO.busy) return;
     const hosts = rlRealHostNodes();
@@ -25937,9 +26019,25 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     try {
       await Promise.all(hosts.map(async h => {
         try {
+          const prev = RL_AUTO.byNode[h.id];
           const r = await cpapiCall("admin/real-box-auto", { method: "GET", base: h.base });
           RL_AUTO.byNode[h.id] = r;
           delete RL_AUTO.errByNode[h.id];
+          try {
+            const prevMap = RL_AUTO.rdyPrev[h.id] || null;
+            const nextMap = {};
+            for (const b of A(r && r.boxes)) {
+              if (!b || typeof b !== "object" || !b.id) continue;
+              const nowRdy = !!b.ready_to_switch;
+              nextMap[b.id] = nowRdy;
+              if (prev && nowRdy && !(prevMap && prevMap[b.id])) {
+                const bname = String(b.name || b.id || "Box");
+                toast(`✅ ${bname}: đã mở LAN xong — giờ có thể cắm dây LAN vào ${bname} rồi bấm ĐÚP thật nhanh nút nguồn box (2 lần liền) để chuyển sang LAN.`);
+              }
+            }
+            RL_AUTO.rdyPrev[h.id] = nextMap;
+          } catch (e) {}
+          try { await rlAutoBoxSync(h.id, r); } catch (e) {}
         } catch (e) {
           RL_AUTO.errByNode[h.id] = { status: e && e.status, message: String((e && e.message) || e) };
         }
@@ -27232,19 +27330,33 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         const boxes = Array.isArray(SITE && SITE.real_boxes) && SITE.real_boxes.length ? SITE.real_boxes : [{ id: "box1", name: "Box 1", node: RLK.node || "", slots: 20, map: {} }];
         const ST_WHY = {
           missing: "Không thấy trên LAN — kiểm dây mạng / rút cắm lại bo khe này",
-          usb_only: "Chỉ có USB — kiểm dây LAN / bật ADB TCP 5555",
+          usb_only: "Box đang ở chế độ USB — chưa có mạng: cắm dây LAN vào box rồi bấm ĐÚP thật nhanh nút nguồn box (2 lần liền)",
           unauthorized: "Chưa cấp quyền ADB — bấm Cho phép gỡ lỗi USB trên máy",
           offline: "ADB offline — rút cắm lại hoặc khởi động lại bo khe",
           no_net: "Chưa có mạng — kiểm dây LAN / router",
           low_bat: "Pin yếu — kiểm nguồn cấp bo khe"
         };
+        const dupHtml = (() => {
+          const cnt = new Map();
+          for (const b of boxes) {
+            const nm = String((b && b.name) || "").trim();
+            if (nm) cnt.set(nm, (cnt.get(nm) || 0) + 1);
+          }
+          const out = [];
+          cnt.forEach((n, name) => {
+            if (n >= 2) out.push(`<div class="hint" style="color:var(--warn,#d97706);margin-top:6px" data-noi18n>⚠ Có ${n} box cùng tên « ${esc(name)} » — bấm ✏️ Sửa box / gán khe để đổi tên cho dễ phân biệt.</div>`);
+          });
+          return out.join("");
+        })();
         const boxHtml = boxes.map((bx, bi) => {
           const slots = Math.max(1, Math.min(60, N(bx.slots) || 20));
           const bmap = (bx.map && typeof bx.map === "object") ? bx.map : {};
           const nodeKey = bx.node || RLK.node || "";
           const chkEntry = nodeKey ? RL_BOXCHK[nodeKey] : null;
           const chkFresh = !!(chkEntry && chkEntry.data && (Date.now() - N(chkEntry.at) < 600000));
-          const chkBox = chkFresh ? (A(chkEntry.data.boxes).find(x => x && (x.id === bx.id || x.name === bx.name)) || (boxes.length === 1 ? A(chkEntry.data.boxes)[0] : null)) : null;
+          const chkList = chkFresh ? A(chkEntry.data.boxes) : [];
+          const nameUniq = boxes.filter(b => (b && b.name) === bx.name).length === 1;
+          const chkBox = chkFresh ? (chkList.find(x => x && x.id === bx.id) || (nameUniq ? chkList.find(x => x && x.name === bx.name) : null) || (boxes.length === 1 ? chkList[0] : null)) : null;
           const chkBySlot = {};
           A(chkBox && chkBox.items).forEach(it => { if (it && it.slot) chkBySlot[String(it.slot)] = it; });
           const dvBySr = {};
@@ -27258,16 +27370,30 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           }
           const live = (RL_AUTO && RL_AUTO.byNode && bx.node) ? RL_AUTO.byNode[bx.node] : null;
           const liveOk = !!(live && !live.note && !(N(live.age) > 120));
+          const liveBox = liveOk ? (A(live.boxes).find(x => x && x.id === bx.id) || null) : null;
+          const liveSlots = (liveBox && liveBox.slots && typeof liveBox.slots === "object") ? liveBox.slots : null;
           const liveMiss = liveOk ? new Set(A(live.missing).map(x => String(x && x.slot))) : null;
+          const isEmptyBox = !!(
+            liveBox
+            && liveBox.mode === "none"
+            && N(liveBox.off_n) === 0
+            && (!liveSlots || !Object.keys(liveSlots).length)
+            && A(bx.members).length === 0
+          );
           let okCnt = 0; const badSlots = [];
           const cells = [];
           for (let s = 1; s <= slots; s++) {
-            const k = String(s), ci = chkBySlot[k] || null, rec = bySlot[k], mapped = bmap[k] || "";
-            const devObj = (ci && ci.serial && dvBySr[ci.serial]) || (rec && rec.dev) || null;
+            const k = String(s), ci = chkBySlot[k] || null, ls = (liveSlots && liveSlots[k] && typeof liveSlots[k] === "object") ? liveSlots[k] : null, rec = bySlot[k], mapped = bmap[k] || "";
+            const devObj = ci
+              ? ((ci.serial && dvBySr[ci.serial]) || (rec && rec.dev) || null)
+              : (ls ? ((ls.sr && dvBySr[ls.sr]) || null) : ((rec && rec.dev) || null));
             let st;
             if (ci) {
               st = ci.slot_state || "missing";
               if (st === "ok" && (ci.low_bat || (devObj && devObj.battery != null && N(devObj.battery) < 15))) st = "low_bat";
+            } else if (ls) {
+              st = ls.st || "missing";
+              if (st === "ok" && devObj && devObj.battery != null && N(devObj.battery) < 15) st = "low_bat";
             } else {
               st = rec ? (rec.state === "ok" && rec.dev && rec.dev.online ? ((rec.dev.battery != null && N(rec.dev.battery) < 15) ? "low_bat" : "ok") : (rec.state && rec.state !== "ok" ? rec.state : "missing")) : "missing";      /* 17/12r9b: máy mất kết nối mà info còn ghi "ok" cũ → báo thiếu (trước đây hiện ✅ Đủ oan) */
             }
@@ -27276,8 +27402,13 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
               else if (st === "ok" && liveMiss && liveMiss.has(k)) st = "missing";
             }
             if (st === "ok") okCnt++; else badSlots.push(s);
-            const ser = (ci && ci.serial) || (rec && rec.dev && rec.dev.serial) || mapped;
-            const lbl = (ci && ci.label) || (devObj && devObj.label) || mapped || st;
+            const ser = ci ? (ci.serial || (rec && rec.dev && rec.dev.serial) || mapped) : (ls ? (ls.sr || mapped) : ((rec && rec.dev && rec.dev.serial) || mapped));
+            const isBlankCell = isEmptyBox && st === "missing" && !ser;
+            const lbl = isBlankCell
+              ? "trống"
+              : (ci
+                ? (ci.label || (devObj && devObj.label) || mapped || st)
+                : (ls ? (ls.label || (devObj && devObj.label) || ser || st) : ((devObj && devObj.label) || mapped || st)));
             const src = (ci && ci.src) || (rec && rec.src) || "";
             const srcBadge = src === "usb"
               ? ` <span data-noi18n>📍</span>`
@@ -27285,16 +27416,31 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
                 ? ` <span title="đoán theo quy luật hub — nháy để chắc" data-noi18n>📍?</span>`
                 : ((src === "label" || src === "ip") ? ` <span data-noi18n>≈</span>` : ""));
             const srTail = ser ? (ser.length > 6 ? "…" + ser.slice(-6) : ser) : "";
-            const tip = st === "ok" ? `Khe ${s}: ✅ đủ (${lbl})` : `Khe ${s}: ⚠ ${ST_WHY[st] || st}`;
+            const cellBd = st === "ok" ? "rgba(22,163,74,.35)" : (st === "usb_only" ? "rgba(217,119,6,.45)" : (isBlankCell ? "rgba(148,163,184,.3)" : "rgba(220,38,38,.4)"));
+            const cellBg = st === "ok" ? "rgba(22,163,74,.08)" : (st === "usb_only" ? "rgba(217,119,6,.10)" : (isBlankCell ? "rgba(148,163,184,.08)" : "rgba(220,38,38,.08)"));
+            const cellIc = st === "ok" ? "✅" : (st === "usb_only" ? "🔌" : (isBlankCell ? "·" : "⚠"));
+            const tip = st === "ok" ? `Khe ${s}: ✅ đủ (${lbl})` : (isBlankCell ? `Khe ${s}: trống` : `Khe ${s}: ${cellIc} ${ST_WHY[st] || st}`);
             const canBlink = !!(devObj && devObj.online && !devObj.phone_id && ser);
-            cells.push(`<div style="padding:6px;border-radius:8px;border:1px solid ${st === "ok" ? "rgba(22,163,74,.35)" : "rgba(220,38,38,.4)"};background:${st === "ok" ? "rgba(22,163,74,.08)" : "rgba(220,38,38,.08)"};font-size:12px" title="${esc(tip)}"><b>Khe ${s}</b> ${st === "ok" ? "✅" : "⚠"}${srcBadge}<div class="hint" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(lbl)}</div>${srTail ? `<div class="hint" style="font-size:10px;font-family:monospace;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-noi18n>${esc(srTail)}</div>` : ""}${canBlink ? `<button class="btn ghost sm" style="padding:1px 6px;font-size:11px;margin-top:3px" type="button" data-boxblink="${esc(bx.node || (devObj && devObj.node) || "")}" data-boxser="${esc(ser)}">💡 Nháy</button>` : ""}</div>`);
+            cells.push(`<div style="padding:6px;border-radius:8px;border:1px solid ${cellBd};background:${cellBg};font-size:12px" title="${esc(tip)}"><b>Khe ${s}</b> ${cellIc}${srcBadge}<div class="hint" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(lbl)}</div>${srTail ? `<div class="hint" style="font-size:10px;font-family:monospace;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-noi18n>${esc(srTail)}</div>` : ""}${canBlink ? `<button class="btn ghost sm" style="padding:1px 6px;font-size:11px;margin-top:3px" type="button" data-boxblink="${esc(bx.node || (devObj && devObj.node) || "")}" data-boxser="${esc(ser)}">💡 Nháy</button>` : ""}</div>`);
           }
           const usbInfo = (chkBox && chkBox.usb && typeof chkBox.usb === "object") ? chkBox.usb : null;
           const usbComplete = !!(usbInfo && usbInfo.complete);
           const usbNote = usbComplete
             ? `<div class="hint" style="font-size:11.5px;margin-bottom:6px" data-noi18n>📍 Số khe đã hiệu chỉnh theo box thật (đủ ${N(usbInfo.calib) || slots}/${slots})</div>`
             : `<div class="hint" style="font-size:11.5px;margin-bottom:6px" data-noi18n>≈ Số khe chưa hiệu chỉnh — bấm 🎯 Dò số khe bằng đèn (làm 1 lần cho mỗi box, ~3 phút)</div>`;
-          const sumTxt = (badSlots.length ? `⚠ Thiếu/lỗi ${badSlots.length}/${slots} khe: ${badSlots.join(", ")}` : `✅ Đủ ${okCnt}/${slots} khe`) + (liveOk ? `<span data-noi18n> · theo máy chủ ${N(live.age)}s trước</span>` : "");
+          const liveAge = liveOk ? `<span data-noi18n> · theo máy chủ ${N(live.age)}s trước</span>` : "";
+          let sumTxt;
+          if (liveBox && liveBox.mode === "usb") {
+            const emptyN = slots - N(liveBox.usb_n) - N(liveBox.lan_n) - N(liveBox.off_n);
+            sumTxt = `<span data-noi18n>🔌 ${N(liveBox.usb_n)} bo đang cắm qua USB (chưa có mạng)`
+              + (liveBox.ready_to_switch ? ` — đã mở LAN xong, cắm dây LAN rồi bấm ĐÚP nút nguồn box để về LAN` : ` — đang mở LAN ${N(liveBox.armed_n)}/${N(liveBox.want_n)}…`)
+              + (emptyN > 0 ? ` · ${emptyN} khe trống` : ``)
+              + `</span>` + liveAge;
+          } else if (isEmptyBox) {
+            sumTxt = `<span class="hint" style="margin:0;color:var(--muted,#94a3b8)" data-noi18n>📭 Chưa có bo nào (box trống)</span>` + liveAge;
+          } else {
+            sumTxt = (badSlots.length ? `⚠ Thiếu/lỗi ${badSlots.length}/${slots} khe: ${badSlots.join(", ")}` : `✅ Đủ ${okCnt}/${slots} khe`) + liveAge;
+          }
           return `<div style="margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:6px">
               <span><b>${esc(bx.name || bx.id)}</b>${bx.node ? ` · <code>${esc(bx.node)}</code>` : ""} · <span>${sumTxt}</span></span>
@@ -27309,6 +27455,48 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:6px">${cells.join("")}</div>
           </div>`;
         }).join("");
+        const newBoxHtml = (() => {
+          const dvBySrAll = {};
+          for (const d of dv) { if (d && d.serial) dvBySrAll[d.serial] = d; }
+          const out = [];
+          const byNode = (RL_AUTO && RL_AUTO.byNode) ? RL_AUTO.byNode : {};
+          for (const nid of Object.keys(byNode)) {
+            const live = byNode[nid];
+            if (!live || live.note || N(live.age) > 120) continue;
+            const nb = A(live.boxes).find(b => b && b.id === "_new");
+            if (!nb) continue;
+            const hint = A(nb.members_hint).map(x => String(x || "").trim()).filter(Boolean);
+            const liveSlots = (nb.slots && typeof nb.slots === "object") ? nb.slots : {};
+            const slotNums = Object.keys(liveSlots).map(x => N(x)).filter(x => x >= 1);
+            const n = hint.length || slotNums.length;
+            if (!n) continue;
+            const cells = [];
+            for (let s = 1; s <= n; s++) {
+              const ls = (liveSlots[String(s)] && typeof liveSlots[String(s)] === "object") ? liveSlots[String(s)] : null;
+              const ser = String((ls && ls.sr) || hint[s - 1] || "");
+              const devObj = ser ? (dvBySrAll[ser] || null) : null;
+              const st = String((ls && ls.st) || "usb_only");
+              const lbl = String((ls && ls.label) || (devObj && devObj.label) || ser || st);
+              const srTail = ser ? (ser.length > 6 ? "…" + ser.slice(-6) : ser) : "";
+              const cellBd = st === "ok" ? "rgba(22,163,74,.35)" : (st === "usb_only" ? "rgba(217,119,6,.45)" : "rgba(220,38,38,.4)");
+              const cellBg = st === "ok" ? "rgba(22,163,74,.08)" : (st === "usb_only" ? "rgba(217,119,6,.10)" : "rgba(220,38,38,.08)");
+              const cellIc = st === "ok" ? "✅" : (st === "usb_only" ? "🔌" : "⚠");
+              const tip = st === "ok" ? `Khe ${s}: ✅ đủ (${lbl})` : `Khe ${s}: ${cellIc} ${ST_WHY[st] || st}`;
+              cells.push(`<div style="padding:6px;border-radius:8px;border:1px solid ${cellBd};background:${cellBg};font-size:12px" title="${esc(tip)}"><b>Khe ${s}</b> ${cellIc}<div class="hint" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(lbl)}</div>${srTail ? `<div class="hint" style="font-size:10px;font-family:monospace;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-noi18n>${esc(srTail)}</div>` : ""}</div>`);
+            }
+            const actHtml = n >= 3
+              ? `<span class="hint" style="margin:0" data-noi18n>đang tự tạo box…</span>`
+              : `<button class="btn ghost sm" type="button" data-newboxadd="${esc(nid)}" data-newboxsrs="${esc(hint.join(","))}" data-noi18n>➕ Thêm vào box…</button>`;
+            out.push(`<div style="margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px" data-newbox-card="${esc(nid)}">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:6px">
+                <span data-noi18n><b>📦 Box mới (chưa thuộc box nào) · ${n} bo</b>${nid ? ` · <code>${esc(nid)}</code>` : ""}</span>
+                <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${actHtml}</span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:6px">${cells.join("")}</div>
+            </div>`);
+          }
+          return out.join("");
+        })();
         return `<div class="gpubox" id="rl-block-box" style="margin-top:14px">
           <div class="gph"><h3 style="margin:0">🚫 Chặn ứng dụng (chỉ Máy thật)</h3><label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;margin:0"><input type="checkbox" id="rl-blk-on"${rb.on !== false ? " checked" : ""}> Bật chặn app</label></div>
           <div class="hint">Chặn lúc cài (API/store) và quét định kỳ trên máy đang thuê (tạm khoá, không gỡ app — tắt hoặc bỏ chọn máy sẽ tự mở chặn lại). Không đụng ứng dụng hệ thống / launcher / Play Store / Chrome.</div>
@@ -27343,7 +27531,9 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <div class="gpubox" id="rl-box-panel" style="margin-top:14px">
           <div class="gph"><h3 style="margin:0">📦 Kiểm box — phát hiện khe thiếu / lỗi</h3><button class="btn ghost sm" type="button" id="rl-box-add">+ Thêm box</button></div>
           <div class="hint" id="rl-box-msg">Mỗi box 20 khe (mặc định). Đọc trạng thái khe từ <code>real_devices.info</code> và nút Quét lại qua <code>admin/real-box-check</code>.</div>
+          ${dupHtml}
           ${boxHtml}
+          ${newBoxHtml}
         </div>
         ${(() => {
           // [máy thật] 17/12r3 · #212: Danh sách game yêu cầu điện thoại được Google chứng nhận (settings.data.real_game_compat)
@@ -27852,6 +28042,27 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         await saveSettings({ real_boxes: cur }, $i("rl-box-add"), "📦 Đã thêm " + id);
         admDraw();
       };
+      boxPanel.querySelectorAll("[data-newboxadd]").forEach(btn => {
+        btn.onclick = async () => {
+          const srs = String(btn.dataset.newboxsrs || "").split(",").map(x => x.trim()).filter(Boolean);
+          if (!srs.length) return;
+          const cur = Array.isArray(SITE && SITE.real_boxes) ? SITE.real_boxes.map(x => ({ ...x })) : [];
+          if (!cur.length) return toast("Chưa có box nào để thêm vào.", 1);
+          const target = prompt("Nhập tên hoặc id box muốn thêm vào (VD: " + cur.map(b => b.name || b.id).join(", ") + "):", (cur[0] && (cur[0].name || cur[0].id)) || "");
+          if (target === null) return;
+          const q = target.trim().toLowerCase();
+          if (!q) return;
+          const idx = cur.findIndex(b => b && (String(b.id || "").trim().toLowerCase() === q || String(b.name || "").trim().toLowerCase() === q));
+          if (idx < 0) return toast("Không tìm thấy box « " + target.trim() + " ».", 1);
+          const bx = cur[idx];
+          const prevMem = A(bx.members).map(x => String(x || "").trim()).filter(Boolean);
+          const have = new Set(prevMem);
+          const merged = prevMem.concat(srs.filter(sr => !have.has(sr)));
+          cur[idx] = { ...bx, members: merged };
+          await saveSettings({ real_boxes: cur }, btn, `📦 Đã thêm ${srs.length} bo vào ${bx.name || bx.id}.`);
+          admDraw();
+        };
+      });
     }
     // [máy thật] 17/12r3 · #212: lưu settings.data.real_game_compat
     if ($i("rl-compat-def")) $i("rl-compat-def").onclick = () => {
