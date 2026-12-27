@@ -1034,5 +1034,117 @@ r18 = pm18.report(st18)
 ck("số đo web: khoá công khai (để mã hoá tài khoản PPPoE) + số khách + phiên đang lên (bán IPv4)",
    r18.get("pk") == PK and r18.get("cust") == {"n": 2, "conns": 5} and r18["ppp"]["k"] == [0, 2] and r18["ppp"].get("enc_err") and r18.get("pub4") == "203.0.113.200", r18)
 
+print("19. 27/12a · CHĂM Ổ THIN: VPS mới nhân bản LIÊN KẾT · giữ máy mẫu còn VPS liên kết · dọn máy mẫu cũ hết con · TRIM · cơ cấu ổ (dk2)")
+import calendar
+GiB = 1073741824
+open(os.environ["CBHOST_CONF"], "w").write(json.dumps({"storage": "local-lvm", "vps_iso": False}))      # KHÔNG ghi full_clone (như máy đã cài)
+ck("cấu hình không ghi full_clone → mặc định nhân bản LIÊN KẾT; ghi true → đầy đủ", cb.conf()["full_clone"] is False)
+pve_set(lambda d: d.update(vms={"9000": {"name": "tpl-win10-22h2", "status": "stopped", "template": True, "disks": {"scsi0": 32}},
+                                 "101": {"name": "may-rieng-cua-chu", "status": "running", "template": False, "disks": {"scsi0": 40}}},
+                           log=[], linked_ok=True, guest_after=1, fstrim_fail=False, isos=[]))
+if os.path.exists(os.environ["CBHOST_STATE"]): os.remove(os.environ["CBHOST_STATE"])
+w19 = FakeWeb(); w19.status = "ready"; h19 = cb.Host(web=w19); h19.hello_ok = True; h19.status = "ready"
+h19.build(item(id=31, hw=hashlib.sha256(b"31").hexdigest(), disk_gb=32), 9000)
+v31 = pve()["vms"].get("100031") or {}
+ck("VPS mới: qm clone 9000 100031 --full 0 (nhân bản liên kết — chỉ tốn phần ghi thêm, không chép cả ổ máy mẫu)",
+   qmlog(r"^qm clone 9000 100031 --name vps-31 --full 0$") and v31.get("full") == "0" and not qmlog(r"^qm clone 9000 100031 .*--full 1"), v31)
+ck("linked_children(9000) thấy đúng VPS 100031 (đọc ổ base-9000-disk-N/vm-… trong cấu hình)", h19.pve.linked_children(9000) == [100031], h19.pve.linked_children(9000))
+open(os.environ["CBHOST_CONF"], "w").write(json.dumps({"storage": "local-lvm", "vps_iso": False, "full_clone": True}))
+ck("ghi \"full_clone\": true → vẫn nhân bản đầy đủ như cũ", cb.conf()["full_clone"] is True)
+open(os.environ["CBHOST_CONF"], "w").write(json.dumps({"storage": "local-lvm", "vps_iso": False}))
+
+# lưu máy mẫu mới khi bản dự phòng cũ (tpl-win2019-cu) còn VPS liên kết → đổi tên, KHÔNG xoá
+pve_set(lambda d: d["vms"].update({
+    "9300": {"name": "tpl-win2019", "status": "stopped", "template": True, "disks": {"scsi0": 30}},
+    "9301": {"name": "tpl-win2019-cu", "status": "stopped", "template": True, "disks": {"scsi0": 30}},
+    "100032": {"name": "vps-32", "status": "running", "template": False, "disks": {"scsi0": 40}, "from": "9301", "full": "0", "cfg": {}},
+    "99050": {"name": "cbmau-50", "status": "running", "template": False, "disks": {"scsi0": 30}, "cdrom": {"ide2": "local:iso/CloudBlue-MayMau-win2019.iso"}, "cfg": {}, "files": {}}}))
+ok50 = h19._seal("t50", "MẪU-50", 99050, "tpl-win2019", "50")
+vm = pve()["vms"]
+ck("LƯU khi bản dự phòng cũ còn VPS liên kết: KHÔNG xoá (đổi tên tpl-win2019-cu50) · bản đang dùng → tpl-win2019-cu · máy mới → tpl-win2019",
+   ok50 is True and vm["9301"]["name"] == "tpl-win2019-cu50" and vm["9300"]["name"] == "tpl-win2019-cu" and vm["99050"]["name"] == "tpl-win2019"
+   and vm["99050"].get("template") and not qmlog(r"^qm destroy 9301"), {k: (x["name"], x.get("template")) for k, x in vm.items()})
+
+# dọn máy mẫu cũ hết con
+pve_set(lambda d: d["vms"].update({"9400": {"name": "tpl-win2016-cu7", "status": "stopped", "template": True, "disks": {"scsi0": 30}},       # không còn tpl-win2016
+                                   "9500": {"name": "tpl-win10-22h2-cu9", "status": "stopped", "template": True, "disks": {"scsi0": 30}}}))   # web đang cần tên này
+T0 = calendar.timegm((2027, 1, 4, 3, 0, 0)); clock = [T0]                                                                  # 10:00 giờ VN
+care = cb.DiskCare(h19, now=lambda: clock[0]); h19.tpl_need = ["tpl-win10-22h2", "tpl-win10-22h2-cu9"]
+care.cu_gc(h19.pve.vms())
+vm = pve()["vms"]
+ck("dọn máy mẫu cũ: tpl-win2019-cu50 còn VPS 100032 liên kết → GIỮ; tpl-win2019-cu (bản dự phòng) GIỮ; tpl-win2016-cu7 (không còn bản chính) GIỮ; tên web đang cần GIỮ",
+   all(k in vm for k in ("9301", "9300", "9400", "9500")) and not qmlog(r"^qm destroy (9301|9300|9400|9500)"), sorted(vm))
+pve_set(lambda d: d["vms"]["100032"].update(status="stopped")); h19.pve.destroy(100032)
+care.cu_gc(h19.pve.vms())
+vm = pve()["vms"]
+ck("VPS liên kết cuối cùng bị xoá → lượt dọn sau xoá tpl-win2019-cu50; vẫn giữ tpl-win2019-cu", "9301" not in vm and "9300" in vm and "9400" in vm and "9500" in vm, sorted(vm))
+
+# TRIM
+pve_set(lambda d: d["vms"].update({"100031": dict(d["vms"]["100031"], status="running", ga=5),
+                                   "100033": {"name": "vps-33", "status": "running", "template": False, "disks": {"scsi0": 40}, "ga": 5},
+                                   "100034": {"name": "vps-34", "status": "stopped", "template": False, "disks": {"scsi0": 40}},
+                                   "100035": {"name": "vps-35", "status": "running", "template": False, "disks": {"scsi0": 40}, "ga": 5},
+                                   "100036": {"name": "vps-36", "status": "running", "template": False, "disks": {"scsi0": 40}, "ga": 5}}))
+with h19.lock:
+    h19.st["31"] = {"inst": 1, "boot": 0, "ticket": None, "sent": True, "seeded": True, "t_build": T0 - 5 * 3600}
+    h19.st["33"] = {"inst": 1, "boot": 0, "ticket": "ve-chua-dua", "sent": False, "seeded": False, "t_build": T0 - 600}           # chưa nhận vé
+    h19.st["35"] = {"inst": 1, "boot": 0, "ticket": None, "seeded": True, "t_build": T0 - 5 * 3600, "grow": {"gb": 80, "n": 0}}   # đang nới ổ
+h19.busy[36] = "viec-nen"; h19.disk_m = (1000.0, 500.0)
+cb.TRIM_GAP_S = 0
+due = care.trim_due(h19.pve.vms(), clock[0])
+ck("TRIM lượt đầu (chưa TRIM lần nào) chạy luôn cả ban ngày — chỉ VPS đang chạy, bỏ máy mẫu / máy tắt / chưa nhận vé / đang nới ổ / đang có việc nền / máy riêng số < vmid_base",
+   due == [100031], due)
+b1 = care.step(); b2 = care.step()
+tr = pve()["vms"]["100031"].get("trims")
+ck("TRIM từng máy qua QEMU agent (qm guest cmd 100031 fstrim) → ghi mốc + lượt gần nhất {at, n, ok, gb}",
+   b1 is True and b2 is False and tr == 1 and qmlog(r"^qm guest cmd 100031 fstrim$") and h19.st["_trim"].get("100031") == T0
+   and h19.st["_trim_last"] == {"at": T0, "n": 1, "ok": 1, "gb": 0.0}, (b1, b2, tr, h19.st.get("_trim"), h19.st.get("_trim_last")))
+h19.busy.pop(36, None)
+clock[0] = T0 + 3600
+with h19.lock: h19.st["_trim"].update({"100035": T0, "100036": T0})
+ck("TRIM rồi → 24 giờ sau mới đến hạn", care.trim_due(h19.pve.vms(), clock[0]) == [], care.trim_due(h19.pve.vms(), clock[0]))
+clock[0] = T0 + 25 * 3600                                                                                               # 11:00 giờ VN hôm sau
+ck("quá 24 giờ nhưng đang ban ngày, ổ thật 50 % → CHƯA TRIM (đợi 02:00–05:00)", care.trim_due(h19.pve.vms(), clock[0]) == [])
+h19.disk_m = (1000.0, 830.0)
+ck("ổ thật ≥ 82 % → TRIM cả ban ngày", care.trim_due(h19.pve.vms(), clock[0]) == [100031, 100036], care.trim_due(h19.pve.vms(), clock[0]))
+h19.disk_m = (1000.0, 500.0); clock[0] = calendar.timegm((2027, 1, 5, 20, 30, 0))                                     # 03:30 giờ VN
+ck("02:00–05:00 giờ VN → đến hạn (giờ VN, không theo múi giờ máy chủ)", care.trim_due(h19.pve.vms(), clock[0]) == [100031, 100036], care.trim_due(h19.pve.vms(), clock[0]))
+pve_set(lambda d: d.update(fstrim_fail=True))
+care.step(); care.step(); care.step()
+ck("agent không trả lời → không kẹt: ghi lỗi, đặt mốc (24 giờ sau mới thử lại), lượt vẫn xong (ok 0/2)",
+   h19.st["_trim_last"]["n"] == 2 and h19.st["_trim_last"]["ok"] == 0 and care.rnd is None and care.trim_due(h19.pve.vms(), clock[0]) == [], h19.st.get("_trim_last"))
+pve_set(lambda d: d.update(fstrim_fail=False))
+
+# cơ cấu ổ (lvmthin giả)
+def lv(name, size_g, pct, origin="", pool="data", vg="pve", attr="Vwi-a-tz--", meta=""):
+    return {"lv_name": name, "vg_name": vg, "pool_lv": pool, "lv_size": str(int(size_g * GiB)), "data_percent": "%.2f" % pct, "metadata_percent": meta, "origin": origin, "lv_attr": attr}
+LVJ = os.path.join(tmp, "lvs.json")
+json.dump({"report": [{"lv": [lv("data", 348, 79.7, pool="", attr="twi-aotz--", meta="3.30"), lv("root", 96, 0, pool="", attr="-wi-ao----"),
+                              lv("base-9000-disk-0", 32, 40), lv("vm-100031-disk-0", 40, 35, origin="base-9000-disk-0"), lv("vm-100033-disk-0", 40, 30),
+                              lv("snap_vm-100033-disk-0_s1", 40, 2.5), lv("base-9300-disk-0", 25, 40), lv("vm-99060-disk-0", 25, 20),
+                              lv("vm-555-disk-0", 10, 20), lv("vm-101-disk-0", 40, 10), lv("vm-100031-disk-0", 40, 99, vg="khac")]}]}, open(LVJ, "w"))
+fake_lvs = os.path.join(bind, "lvs"); open(fake_lvs, "w").write("#!/bin/sh\ncat %s\necho '  WARNING: Not using device /dev/sdz' 1>&2\n" % LVJ); os.chmod(fake_lvs, 0o755)
+cb.LVS = fake_lvs
+pve_set(lambda d: d["vms"].update({"99060": {"name": "cbmau-win2022", "status": "running", "template": False, "disks": {"scsi0": 25}}}))
+mix = h19.pve.disk_mix(h19.pve.vms(), 100000)
+ck("dk2 (lvmthin): máy mẫu 12,8 · dự phòng 10 · VPS 14,2 (VPS liên kết chỉ tính phần riêng 1,2 + snap) · đang dựng 5 · khác 4 · mồ côi 2 · 5 VPS, 1 liên kết · siêu dữ liệu 3,3 % · ISO trống 60",
+   mix == {"tpl": 12.8, "cu": 10.0, "vps": 14.2, "mau": 5.0, "khac": 4.0, "mo": 2.0, "nv": 5, "nl": 1, "mp": 3.3, "isf": 60.0} and len(json.dumps(mix)) <= 400, mix)
+clock[0] += 1000; care.dk2_t = 0; care.step()
+pve_set(lambda d: d["vms"].update({"100031": dict(d["vms"]["100031"], status="stopped")}))
+w19.vps = []; h19.care = care; h19.poll_once()
+m19 = last_poll(w19)["p_metrics"]
+ck("gói số đo gửi web có dk2 + trim (thẻ máy chủ ở admin đọc)", m19.get("dk2") == mix and m19.get("trim") == h19.st["_trim_last"] and m19.get("ver") == "27/12a", (m19.get("dk2"), m19.get("trim")))
+open(fake_lvs, "w").write("#!/bin/sh\necho 'lvs: lỗi' 1>&2\nexit 5\n")
+ck("lvs lỗi → không báo dk2 (không làm hỏng gói số đo)", h19.pve.disk_mix(h19.pve.vms(), 100000) is None)
+ZF = os.path.join(tmp, "zfs.txt")
+open(ZF, "w").write("rpool/data/base-9000-disk-0\t%d\t-\nrpool/data/vm-100031-disk-0\t%d\trpool/data/base-9000-disk-0@__base__\nrpool/data/vm-100033-disk-0\t%d\t-\n" % (12 * GiB, 3 * GiB, 11 * GiB))
+fake_zfs = os.path.join(bind, "zfs"); open(fake_zfs, "w").write("#!/bin/sh\ncat %s\n" % ZF); os.chmod(fake_zfs, 0o755); cb.ZFS = fake_zfs
+pve_set(lambda d: d.update(storage_defs=[{"storage": "local-lvm", "type": "zfspool", "pool": "rpool/data", "content": "images,rootdir"}]))
+mz = h19.pve.disk_mix(h19.pve.vms(), 100000) or {}
+ck("dk2 (zfspool): dùng 'used' của zfs (bản sao đã là phần riêng — không trừ) · VPS 14 GB, 1 liên kết", mz.get("vps") == 14.0 and mz.get("tpl") == 12.0 and mz.get("nl") == 1 and "mp" not in mz, mz)
+pve_set(lambda d: d.update(storage_defs=[{"storage": "local-lvm", "type": "dir", "path": "/var/lib/vz", "content": "images,rootdir"}]))
+ck("ổ loại khác (thư mục) → không báo dk2", h19.pve.disk_mix(h19.pve.vms(), 100000) is None)
+pve_set(lambda d: d.pop("storage_defs", None))
+
 print("\n%d/%d đạt" % (OK[0], OK[1]))
 sys.exit(0 if OK[0] == OK[1] else 1)

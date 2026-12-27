@@ -50,11 +50,14 @@
 #   · 09/12a: báo dung lượng ổ THẬT đang dùng (metrics.disk = {t: tổng GB, u: GB đã ghi}) của các ổ chứa máy ảo. Ổ thin (lvm-thin /
 #     zfs) chỉ tốn chỗ phần máy ảo đã ghi → web (SQL v93) bán tiếp khi "Ổ đã bán" vượt ổ thật × hệ số mà ổ thật còn trống — trước đây
 #     máy chủ còn dư CPU/RAM/ổ thật vẫn báo HẾT HÀNG vì tổng ổ đã hứa (35 GB/VPS) chạm 348 × 1,5.
+#   · 27/12a: CHĂM Ổ THIN — VPS mới nhân bản LIÊN KẾT từ máy mẫu (chỉ tốn phần ghi thêm, trước ~12 GB/VPS); TRIM từng VPS qua QEMU agent
+#     (24 giờ / lần, 02:00–05:00 giờ VN hoặc ổ ≥ 82 %) trả lại ổ phần Windows / Linux đã xoá; máy mẫu cũ còn VPS liên kết thì giữ (đổi tên
+#     <tpl>-cu<x>), hết con tự xoá; báo cơ cấu ổ (metrics.dk2) + lượt TRIM gần nhất (metrics.trim) cho thẻ máy chủ ở admin.
 #   Lệnh:  python3 cbhost.py run | status | once | update | net | version
 #   Cấu hình: /etc/cloudblue/cbhost.conf (JSON): sb_url, sb_key (khoá công khai của web), storage (để trống = cùng ổ với máy mẫu),
-#             full_clone (true = nhân bản đầy đủ, false = nhân bản liên kết — nhanh, cần ổ hỗ trợ), vmid_base (mặc định 100000), auto_update,
+#             full_clone (mặc định false = nhân bản liên kết — nhanh, ít tốn ổ, ổ không hỗ trợ thì tự đầy đủ · true = luôn nhân bản đầy đủ), vmid_base (mặc định 100000), auto_update,
 #             bridge (card mạng máy mẫu, mặc định vmbr0), tpl_vmid_from (số máy ảo tạm của máy mẫu, mặc định 99000)
-CBHOST_VER = "09/12a"
+CBHOST_VER = "27/12a"
 
 import base64, hashlib, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, unicodedata, urllib.error, urllib.parse, urllib.request
 
@@ -65,13 +68,15 @@ QM = os.environ.get("CBHOST_QM") or "qm"
 PVESH = os.environ.get("CBHOST_PVESH") or "pvesh"
 PVESM = os.environ.get("CBHOST_PVESM") or "pvesm"
 NFT = os.environ.get("CBHOST_NFT") or "nft"
+LVS = os.environ.get("CBHOST_LVS") or "lvs"                     # 27/12a · đo ổ thin (lvmthin) cho dòng cơ cấu ổ ở admin
+ZFS = os.environ.get("CBHOST_ZFS") or "zfs"                     # 27/12a · như trên cho ổ zfspool
 ISO_TABLE = "cloudblue_vps"
 ISO_TCP_GW = (22, 23, 80, 443, 8080, 8443)                    # trang quản trị modem / router (cổng mạng mặc định)
 ISO_TCP_LAN = (22, 139, 445, 3389, 5985, 5986, 8006)          # quản trị máy khác trong mạng nhà: SSH, SMB, RDP, WinRM, Proxmox
 ISO_LAN = "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10"
 ISO_EVERY = 600                                               # đặt lại luật mỗi 10 phút dù không đổi (máy chủ khởi động lại / ai xoá luật)
 DEFAULTS = {"sb_url": "https://nprftgodswlpzomcttal.supabase.co", "sb_key": "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze",
-            "storage": "", "full_clone": True, "vmid_base": 100000, "seed_path": "C:\\CloudBluePC\\seed.json", "max_builds": 2, "auto_update": True,
+            "storage": "", "full_clone": False, "vmid_base": 100000, "seed_path": "C:\\CloudBluePC\\seed.json", "max_builds": 2, "auto_update": True,
             "bridge": "vmbr0", "tpl_vmid_from": 99000, "auto_tpl": False, "host_name": "", "net_heal": None, "linux_tpl": None, "vps_iso": None,
             "pool": None}
 UPD_URL = os.environ.get("CBHOST_UPD_URL") or "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/proxmox/cbhost.py"   # chỉ nhận bản từ kho này
@@ -97,6 +102,16 @@ GROW_ARGS = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolic
 GROW_EVERY_S = 20               # nới ổ C trong Windows: thử lại 20 giây / lần (Windows chưa lên xong thì chưa trả lời)
 GROW_TRIES = 6                  # lệnh chạy được mà ổ C vẫn chưa đủ cỡ: thử tối đa 6 lần rồi thôi (khách tự nới bằng Disk Management)
 GROW_MAX_S = 30 * 60            # Windows mãi không trả lời (không có QEMU guest agent): 30 phút thì thôi
+# 27/12a · CHĂM Ổ THIN (luồng DiskCare): VPS mới nhân bản LIÊN KẾT · TRIM trả lại ổ phần Windows / Linux đã xoá · báo cơ cấu ổ cho admin
+TRIM_EVERY_S = 24 * 3600        # mỗi VPS tối đa 1 lần TRIM / 24 giờ (lỗi cũng chờ 24 giờ)
+TRIM_GAP_S = float(os.environ.get("CBHOST_TRIM_GAP") or 30)     # nghỉ giữa 2 máy (đỡ dồn đọc ghi ổ)
+TRIM_TIMEOUT_S = 900            # 1 máy TRIM tối đa 15 phút (Proxmox tự cắt guest-fstrim ở 10 phút)
+TRIM_NIGHT = (2, 5)             # giờ VN TRIM thường ngày: 02:00–05:00
+TRIM_HOT = 82.0                 # ổ thật ≥ 82 % → TRIM cả ban ngày
+TRIM_NEW_S = 2 * 3600           # VPS mới tạo < 2 giờ: chưa TRIM (Windows còn cài / nhận vé)
+DK2_EVERY_S = 300               # đo cơ cấu ổ 5 phút / lần
+CU_GC_EVERY_S = 1800            # dọn máy mẫu cũ hết VPS liên kết: 30 phút / lần
+RX_CU_OLD = re.compile(r"^(tpl-[A-Za-z0-9.-]+?)-cu([A-Za-z0-9.-]+)$")   # <tpl>-cu<x>: bản cũ đổi tên lúc lưu bản mới mà còn VPS liên kết (KHÔNG gồm <tpl>-cu)
 # 27/11a · VPS NVMe LINUX — máy mẫu tự dựng từ ảnh cloud chính chủ (chỉ tải đúng file có trong SHA256SUMS của nhà phát hành)
 LINUX_TPLS = {"ubuntu2404": {"name": "Ubuntu 24.04 + OpenClaw", "base": "https://cloud-images.ubuntu.com/releases/noble/release/",
                              "file": "ubuntu-24.04-server-cloudimg-amd64.img"}}
@@ -206,7 +221,7 @@ def conf():
     except (TypeError, ValueError): c["vmid_base"] = 100000
     try: c["max_builds"] = max(1, min(8, int(c.get("max_builds") or 2)))
     except (TypeError, ValueError): c["max_builds"] = 2
-    c["full_clone"] = c.get("full_clone") is not False
+    c["full_clone"] = c.get("full_clone") is True                # 27/12a · mặc định nhân bản LIÊN KẾT (chỉ tốn phần ghi thêm); true = đầy đủ
     c["auto_update"] = c.get("auto_update") is not False
     if not isinstance(c.get("bridge"), str) or not RX_BRIDGE.match(c["bridge"]): c["bridge"] = "vmbr0"
     try: c["tpl_vmid_from"] = max(100, min(900000000, int(c.get("tpl_vmid_from") or 99000)))
@@ -528,6 +543,91 @@ class Pve:
         except Exception:
             ok = False
         return (tot, used) if ok and tot > 0 else (tot, -1)
+
+    def linked_children(self, tpl_vmid, vms=None):
+        """27/12a · máy ảo nhân bản LIÊN KẾT từ máy mẫu tpl_vmid (ổ dạng …base-<id>-disk-N…/vm-…, kể cả trong ảnh chụp).
+           Không đọc được cấu hình 1 máy → None (coi như còn con: KHÔNG xoá máy mẫu)."""
+        vms = self.vms() if vms is None else vms
+        rx = re.compile(r"(?:^|[:/])base-%d-disk-\d+[^/\s,]*/" % int(tpl_vmid))
+        kids = []
+        for vid in sorted(vms):
+            if int(vid) == int(tpl_vmid): continue
+            cfg = self.config(vid)
+            if not cfg: return None
+            for ln in cfg.splitlines():
+                m = re.match(r"^(?:scsi|virtio|sata|ide|efidisk|tpmstate|unused)\d+:\s*(\S+)", ln.strip())
+                if m and rx.search(m.group(1)): kids.append(int(vid)); break
+        return kids
+
+    def fstrim(self, vmid):
+        """27/12a · TRIM ổ trong máy ảo qua QEMU guest agent (Windows: defrag /L từng ổ · Linux: fstrim) → ổ thin nhận lại phần đã xoá."""
+        return run([QM, "guest", "cmd", str(int(vmid)), "fstrim"], TRIM_TIMEOUT_S + 60)
+
+    def disk_mix(self, vms, vmid_base):
+        """27/12a · cơ cấu ổ thật (GB, 1 số lẻ) cho admin: máy mẫu · bản dự phòng/cũ (-cu…) · VPS · máy mẫu đang dựng (cbmau-) · máy ảo khác ·
+           ổ mồ côi (không thuộc máy ảo nào) + số VPS, số VPS nhân bản liên kết, % siêu dữ liệu ổ thin, GB trống ổ ISO.
+           Chỉ đọc được ổ lvmthin / zfspool — loại khác hoặc lệnh lỗi → None (không báo dk2)."""
+        rc, out = run([PVESH, "get", "/nodes/%s/storage" % self.node, "--output-format", "json"], 60)
+        if rc != 0: return None
+        act = [s for s in json.loads(out or "[]") if isinstance(s, dict) and s.get("active")]
+        img = {str(s.get("storage")) for s in act if "images" in str(s.get("content") or "") and (not self.c["storage"] or s.get("storage") == self.c["storage"])}
+        isf = max([float(s.get("avail") or 0) / 1073741824 for s in act if "iso" in str(s.get("content") or "")] or [0.0])
+        rc, out = run([PVESH, "get", "/storage", "--output-format", "json"], 60)
+        if rc != 0: return None
+        vols, mp, got = [], None, False                    # (khoá ổ, tên ổ, byte đã ghi, khoá ổ gốc nếu liên kết, có trừ phần ổ gốc không)
+        for s in json.loads(out or "[]"):
+            if not isinstance(s, dict) or str(s.get("storage")) not in img: continue
+            if s.get("type") == "lvmthin" and s.get("vgname") and s.get("thinpool"):
+                vg, tp = str(s["vgname"]), str(s["thinpool"])
+                rc, o2 = run([LVS, "--reportformat", "json", "--units", "b", "--nosuffix", "-o",
+                              "lv_name,vg_name,pool_lv,lv_size,data_percent,metadata_percent,origin,lv_attr", vg], 60)
+                if rc != 0: return None
+                a, b = (o2 or "").find("{"), (o2 or "").rfind("}")              # lvs có thể in thêm dòng WARNING (stderr gộp chung)
+                if a < 0 or b < a: return None
+                for rp in json.loads(o2[a:b + 1]).get("report") or []:
+                    for x in rp.get("lv") or []:
+                        if not isinstance(x, dict) or x.get("vg_name") != vg: continue
+                        if x.get("lv_name") == tp:
+                            try: mp = max(mp or 0.0, float(x.get("metadata_percent") or 0))
+                            except (TypeError, ValueError): pass
+                            continue
+                        if x.get("pool_lv") != tp: continue
+                        try: by = float(x.get("lv_size") or 0) * float(x.get("data_percent") or 0) / 100.0
+                        except (TypeError, ValueError): by = 0.0
+                        org = str(x.get("origin") or "")
+                        vols.append((vg + "/" + str(x.get("lv_name") or ""), str(x.get("lv_name") or ""), by, (vg + "/" + org) if org else "", True))
+                got = True
+            elif s.get("type") == "zfspool" and s.get("pool"):
+                rc, o2 = run([ZFS, "list", "-Hp", "-o", "name,used,origin", "-t", "volume", "-r", str(s["pool"])], 60)
+                if rc != 0: return None
+                for ln in (o2 or "").splitlines():
+                    f = ln.split("\t")
+                    if len(f) < 3: continue
+                    try: by = float(f[1])
+                    except ValueError: continue
+                    vols.append((f[0], f[0].rsplit("/", 1)[-1], by, f[2].split("@")[0] if f[2].strip() not in ("-", "") else "", False))   # zfs: used của bản sao đã là phần riêng
+                got = True
+        if not got: return None
+        used = {k: by for k, _, by, _, _ in vols}
+        res = {"tpl": 0.0, "cu": 0.0, "vps": 0.0, "mau": 0.0, "khac": 0.0, "mo": 0.0}; linked = set()
+        for _, name, by, org, sub in vols:
+            m = re.match(r"^(?:snap_)?(?:vm|base)-(\d+)-", name)
+            vid = int(m.group(1)) if m else None
+            if org and sub: by = max(0.0, by - used.get(org, 0.0))             # lvmthin: ổ liên kết đếm cả khối dùng chung với ổ gốc → trừ ra
+            v = vms.get(vid) if vid is not None else None
+            if vid is None: cat = "khac"
+            elif v is None: cat = "mo"
+            elif v["template"]: cat = "cu" if re.search(r"-cu[A-Za-z0-9.-]*$", v["name"]) else "tpl"
+            elif v["name"].startswith("cbmau-"): cat = "mau"
+            elif vid >= int(vmid_base): cat = "vps"
+            else: cat = "khac"
+            res[cat] += by
+            if cat == "vps" and org: linked.add(vid)
+        r = {k: round(x / 1073741824, 1) for k, x in res.items()}
+        r["nv"] = sum(1 for k, v in vms.items() if not v["template"] and int(k) >= int(vmid_base)); r["nl"] = len(linked)
+        if mp is not None: r["mp"] = round(mp, 1)
+        r["isf"] = round(isf, 1)
+        return r
 
 
 def hw_uuid(hw):
@@ -1012,6 +1112,7 @@ class Host:
         self.jobs = []; self.jobs_ok = False; self.iso_t = 0.0; self.iso_list = []; self.auto = []      # việc máy mẫu (web v57) · file ISO trên máy chủ
         self.usb = None                                                                                  # luồng nạp ISO máy mẫu từ USB (cmd_run bật)
         self.pool = PoolMgr(self.c, self.web, self.sec)                                                  # 27/11e · kho proxy nhiều IP (27/11g: bán proxy)
+        self.care = None                                                                                 # 27/12a · luồng chăm ổ thin (cmd_run bật)
 
     def save(self):
         with self.lock: save_json(STATE_F, self.st)
@@ -1226,7 +1327,8 @@ class Host:
             bak = tpl + "-cu"
             for k, v in vms.items():
                 if v["name"] == bak and v["template"] and k != vmid:
-                    rc, out = self.pve.destroy(k)                                   # bỏ bản lưu cũ hơn (còn VPS nhân bản liên kết thì đổi tên)
+                    kids = self.pve.linked_children(k, vms)                         # 27/12a · còn VPS nhân bản liên kết → KHÔNG xoá (đổi tên; hết con thì DiskCare xoá)
+                    rc, out = self.pve.destroy(k) if kids == [] else (1, "còn VPS nhân bản liên kết")   # bỏ bản lưu cũ hơn
                     if rc != 0: self.pve.set_name(k, "%s-cu%s" % (tpl, uniq))
             for k in old:
                 rc, out = self.pve.set_name(k, bak)
@@ -1648,6 +1750,9 @@ class Host:
             except Exception: self.disk_m = (0, -1)
             self.disk_t = time.time()
         if self.disk_m[0] > 0 and self.disk_m[1] >= 0: metrics["disk"] = {"t": round(self.disk_m[0], 1), "u": round(self.disk_m[1], 1)}
+        dk2 = self.care.dk2 if self.care is not None else None
+        if isinstance(dk2, dict) and dk2: metrics["dk2"] = dict(dk2)                                   # 27/12a · cơ cấu ổ (máy mẫu / VPS / ổ mồ côi …)
+        if isinstance(self.st.get("_trim_last"), dict): metrics["trim"] = dict(self.st["_trim_last"])  # 27/12a · lượt TRIM gần nhất
         if self.auto: metrics["tpl_auto"] = self.auto[:8]
         if self.iso_state: metrics["vps_fw"] = dict(self.iso_state)            # 27/11d · cách ly VPS: đặt được chưa
         if self.usb is not None and self.usb.state: metrics["usb"] = dict(self.usb.state)     # đang chép / đã chép / lỗi chép ISO máy mẫu từ USB
@@ -1689,6 +1794,100 @@ class Host:
         try: self.poll_s = max(5, min(120, int(r.get("poll_s") or 10)))
         except (TypeError, ValueError): self.poll_s = 10
         return True
+
+
+# ---------------------------------------------------------------- 27/12a · CHĂM Ổ THIN (luồng riêng — không chặn vòng hỏi việc 10 giây)
+class DiskCare(threading.Thread):
+    """Mỗi bước: đo cơ cấu ổ (5 phút / lần) → metrics.dk2 · dọn máy mẫu cũ <tpl>-cu<x> đã hết VPS nhân bản liên kết (30 phút / lần) ·
+       TRIM lần lượt TỪNG VPS đang chạy (qm guest cmd <id> fstrim), nghỉ TRIM_GAP_S giữa 2 máy. VPS đến hạn TRIM: chưa TRIM lần nào
+       (từ bản 27/12a — lượt đầu chạy luôn để đo), hoặc lần trước ≥ 24 giờ VÀ (02:00–05:00 giờ VN hoặc ổ thật ≥ 82 %).
+       Sổ: st["_trim"] {vmid: giây} · st["_trim_last"] {at, n, ok, gb} (gb = GB ổ thật trả lại sau cả lượt, ≥ 0)."""
+    def __init__(self, host, now=time.time):
+        threading.Thread.__init__(self, daemon=True)
+        self.h, self.now = host, now
+        self.dk2 = None; self.dk2_t = 0.0; self.cu_t = 0.0; self.rnd = None
+
+    def run(self):
+        time.sleep(90)                                                      # để vòng hỏi việc đầu tiên chạy trước
+        while True:
+            busy = False
+            try: busy = self.step()
+            except Exception as e: log("chăm ổ lỗi: %s" % str(e)[:160])
+            time.sleep(TRIM_GAP_S if busy else 60)
+
+    def step(self):
+        """1 bước → True nếu đang giữa lượt TRIM (bước sau đến sớm)."""
+        now = self.now(); vms = self.h.pve.vms()
+        if now - self.dk2_t >= DK2_EVERY_S:
+            self.dk2_t = now
+            try: self.dk2 = self.h.pve.disk_mix(vms, self.h.c["vmid_base"])
+            except Exception as e: self.dk2 = None; log("đo cơ cấu ổ lỗi: %s" % str(e)[:120])
+        if now - self.cu_t >= CU_GC_EVERY_S:
+            self.cu_t = now
+            try: self.cu_gc(vms)
+            except Exception as e: log("dọn máy mẫu cũ lỗi: %s" % str(e)[:120])
+        return self.trim_step(vms, now)
+
+    def cu_gc(self, vms):
+        """Máy mẫu <tpl>-cu<x> (đổi tên vì lúc lưu bản mới còn VPS liên kết) hết VPS dùng → xoá. KHÔNG đụng <tpl>-cu (bản dự phòng),
+           máy mẫu web đang bán, hay bản cũ mà máy mẫu chính <tpl> không còn (không đoán được)."""
+        names = {v["name"] for v in vms.values() if v["template"]}
+        for vmid, v in sorted(vms.items()):
+            m = RX_CU_OLD.match(v["name"]) if v["template"] else None
+            if not m or m.group(1) not in names or v["name"] in self.h.tpl_need: continue
+            if self.h.pve.linked_children(vmid, vms) != []: continue
+            rc, out = self.h.pve.destroy(vmid)
+            log("máy mẫu cũ %s (máy ảo %d): %s" % (v["name"], vmid, "đã xoá — hết VPS nhân bản liên kết" if rc == 0 else "xoá lỗi: " + (out or "")[-160:]))
+
+    def trim_ok(self, vmid, v, now):
+        """TRIM được lúc này: VPS (≥ vmid_base, không phải máy mẫu) đang chạy, không có việc nền, đã nhận vé, tạo ≥ 2 giờ, không đang nới ổ."""
+        if v.get("template") or v.get("status") != "running" or int(vmid) < int(self.h.c["vmid_base"]): return False
+        vid = int(vmid) - int(self.h.c["vmid_base"])
+        if vid in self.h.busy: return False
+        s = self.h.st.get(str(vid))
+        if isinstance(s, dict):
+            if s.get("grow") or (s.get("ticket") and not s.get("seeded")): return False
+            if now - float(s.get("t_build") or 0) < TRIM_NEW_S: return False
+        return True
+
+    def trim_due(self, vms, now):
+        last = self.h.st.get("_trim") or {}
+        t, u = self.h.disk_m
+        hot = t > 0 and u >= 0 and u * 100.0 / t >= TRIM_HOT
+        hr = time.gmtime(now + 7 * 3600).tm_hour                          # giờ VN (không phụ thuộc múi giờ máy chủ)
+        night = TRIM_NIGHT[0] <= hr < TRIM_NIGHT[1]
+        due = []
+        for vmid, v in sorted(vms.items()):
+            if not self.trim_ok(vmid, v, now): continue
+            t0 = last.get(str(vmid))
+            if t0 is None or (now - float(t0) >= TRIM_EVERY_S and (night or hot)): due.append(vmid)
+        return due
+
+    def trim_step(self, vms, now):
+        if self.rnd is None:
+            todo = self.trim_due(vms, now)
+            if not todo: return False
+            self.rnd = {"todo": todo, "n": 0, "ok": 0, "u0": self.h.pve.disk_use()[1]}
+            log("TRIM: bắt đầu lượt %d VPS (trả lại ổ thin phần đã xoá trong máy)" % len(todo))
+        r = self.rnd
+        while r["todo"]:
+            vmid = r["todo"].pop(0); v = vms.get(vmid)
+            if not v or not self.trim_ok(vmid, v, now): continue
+            rc, out = self.h.pve.fstrim(vmid)
+            r["n"] += 1; r["ok"] += 1 if rc == 0 else 0
+            if rc != 0: log("TRIM máy ảo %d lỗi (24 giờ sau thử lại): %s" % (vmid, (out or "")[-160:]))
+            with self.h.lock: self.h.st.setdefault("_trim", {})[str(vmid)] = int(now)
+            self.h.save()
+            return True
+        u1 = self.h.pve.disk_use()[1]
+        gb = round(max(0.0, r["u0"] - u1), 1) if r["u0"] >= 0 and u1 >= 0 else 0.0
+        with self.h.lock:
+            if r["n"]: self.h.st["_trim_last"] = {"at": int(now), "n": r["n"], "ok": r["ok"], "gb": gb}
+            lt = self.h.st.get("_trim") or {}
+            for k in [k for k in lt if not str(k).isdigit() or int(k) not in vms]: lt.pop(k, None)
+        self.h.save(); self.rnd = None
+        if r["n"]: log("TRIM: xong lượt — %d/%d máy, ổ thật trả lại %.1f GB" % (r["ok"], r["n"], gb))
+        return False
 
 
 # ---------------------------------------------------------------- nạp ISO máy mẫu từ USB cắm vào máy chủ ĐANG CHẠY (26/11d)
@@ -1921,6 +2120,8 @@ def cmd_run():
     log("cbhost %s chạy — node %s, gọi %s mỗi ~10 giây" % (CBHOST_VER, h.pve.node, h.web.url))
     last_upd = time.time() - UPD_EVERY_S + 120                     # bật lên 2 phút sau mới xem bản mới lần đầu
     nw, scr = NetWatch(h.c), Screen(h.c)
+    try: h.care = DiskCare(h); h.care.start()                       # 27/12a · chăm ổ thin: TRIM + dọn máy mẫu cũ + cơ cấu ổ
+    except Exception as e: log("không bật được phần chăm ổ: %s" % str(e)[:120])
     if h.c["auto_tpl"]:                                             # máy cài bằng ISO CloudBlue-Proxmox: USB có ISO máy mẫu cắm lúc nào cũng tự chép
         try: h.usb = UsbNap(h.c); h.usb.start()
         except Exception as e: log("không bật được phần nạp ISO từ USB: %s" % str(e)[:120])
