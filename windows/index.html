@@ -3218,7 +3218,7 @@ html[data-theme=light] .cbst.wt{color:var(--warn)}
       <div class="hint">Giá trên thẻ tự tính theo đơn giá ở trên. Gói cần RAM / nhân vượt trần của bản Android nào thì bản đó không hiện trên thẻ (VD Android 9 tối đa 8GB · 8 nhân); khách bấm gói đó sẽ tự chuyển bản Android.</div>
       <div class="tier-ed" id="tier-ed"></div>
       <div class="acts" style="justify-content:flex-start;flex-wrap:wrap"><button class="btn ghost sm" type="button" id="tier-add">➕ Thêm gói</button><button class="btn ghost sm" type="button" id="tier-def">↺ Về 5 gói mặc định</button><button class="btn" type="button" id="tier-save">💾 Lưu thẻ gói</button></div>
-      <div class="hint" style="margin-top:4px">Xem trước (khách thấy như này). Thẻ hiện cho khách không nhắc tên game: chữ “Roblox” tự đổi thành “game”, tên “Blue Roblox” thành “Blue Plus”.</div>
+      <div class="hint" style="margin-top:4px">Xem trước (khách thấy như này). Chữ gõ ở đây hiện y nguyên cho khách (kể cả chữ “Roblox”); riêng tên cũ “Blue Roblox” tự đổi thành “Blue Plus”.</div>
       <div class="cpt-track tier-pv" id="tier-pv" role="list"></div>
       </div>
       <div class="subpane" data-sub="tools" hidden>
@@ -10936,12 +10936,11 @@ $("tier-save") && ($("tier-save").onclick = () => {
 Object.assign(SUB_HOOK, { "cloud:price": (f => () => { try { f && f(); } catch (e) {} tierEdLoad(); })(SUB_HOOK["cloud:price"]) });
 
 /* ===== v5 · hộp THUÊ MÁY: 3 bước · hệ điều hành ô to · CHỌN GÓI RỒI MỚI HIỆN GIÁ · thẻ gói không nhắc tên game ===== */
-const cptClean = t => {                       // thẻ hiện cho khách: "Roblox" → "game", "Blue Roblox" → "Blue Plus" (gói admin lưu từ trước cũng tự đổi)
+const cptClean = t => {                       // thẻ hiện cho khách: chữ admin gõ giữ nguyên; chỉ tên cũ "Blue Roblox" → "Blue Plus" (#112)
   if (!t || typeof t !== "object") return t;
   const f = v => {
-    if (typeof v !== "string" || !/roblox/i.test(v)) return v;
-    const r = v.replace(/blue\s*roblox/gi, "Blue Plus").replace(/roblox/gi, "game").replace(/\bgame(\s+game)+\b/gi, "game").replace(/\s{2,}/g, " ").trim();
-    return r && v[0] !== v[0].toLowerCase() ? r[0].toUpperCase() + r.slice(1) : r;
+    if (typeof v !== "string" || !/blue\s*roblox/i.test(v)) return v;
+    return v.replace(/blue\s*roblox/gi, "Blue Plus");
   };
   return Object.assign({}, t, { name: f(t.name), vi: f(t.vi), en: f(t.en), badge: f(t.badge),
     fvi: Array.isArray(t.fvi) ? t.fvi.map(f) : t.fvi, fen: Array.isArray(t.fen) ? t.fen.map(f) : t.fen });
