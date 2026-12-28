@@ -11,6 +11,8 @@
    5. Encoder: nguồn bộ vẽ MuMu → -pix_fmt rgba + vflip · nguồn cửa sổ → bgra, không lật.
    6. Phiên: set_rate theo số khung bộ nén · canh "ngừng ra hình 5 giây" gồm NemuSource · ô xem trước vẫn scrcpy.
    7. MUST · guard · số đời · VER 28/12a.
+   8. 28/12b: máy chủ MuMu cài sẵn CAPTURE=scrcpy (setup.ps1 / may-moi.ps1) vẫn dùng bộ vẽ MuMu · thử card trừ thời gian bật ffmpeg ·
+      admin thấy cách lấy hình (vm / nemu) · sua-tat-ca in dòng « cách lấy hình ».
    Chạy: python .github/win-check/test_2812a_nemu.py"""
 import ctypes, importlib.util, io, os, re, sys, tempfile, threading, time
 
@@ -96,6 +98,12 @@ ck("1d. LDPlayer / MEmu / máy thật (EMU=none) → không dùng", vmode({"EMU"
    and vmode({"EMU": "none"}, False, True) == "scrcpy")
 ck("1e. thư viện không dùng được → scrcpy · CAPTURE=scrcpy ép scrcpy", vmode({"EMU": "mumu"}, False, False) == "scrcpy" and vmode({"CAPTURE": "scrcpy"}, False, True) == "scrcpy")
 ck("1f. CAPTURE=nemu ép dùng cả khi có WGC · lỗi → wgc", vmode({"CAPTURE": "nemu"}, True, True) == "nemu" and vmode({"CAPTURE": "nemu"}, True, False) == "wgc")
+ck("1g. 28/12b: EMU=mumu + CAPTURE=scrcpy (setup.ps1 ghi sẵn) → nemu, cả máy chủ có WGC", vmode({"EMU": "mumu", "CAPTURE": "scrcpy"}, False, True) == "nemu"
+   and vmode({"EMU": "mumu", "CAPTURE": "scrcpy"}, True, True) == "nemu" and vmode({"EMU": " MuMu ", "CAPTURE": "Scrcpy"}, False, True) == "nemu")
+ck("1h. … STREAM_NEMU=0 / thư viện lỗi / EMU=ld / không ghi EMU / CAPTURE=gdi → giữ như cũ",
+   vmode({"EMU": "mumu", "CAPTURE": "scrcpy", "STREAM_NEMU": "0"}, False, True) == "scrcpy" and vmode({"EMU": "mumu", "CAPTURE": "scrcpy"}, True, False) == "scrcpy"
+   and vmode({"EMU": "ld", "CAPTURE": "scrcpy"}, False, True) == "scrcpy" and vmode({"CAPTURE": "scrcpy"}, False, True) == "scrcpy"
+   and vmode({"EMU": "mumu", "CAPTURE": "gdi"}, False, True) == "gdi" and vmode({"EMU": "none", "CAPTURE": "scrcpy"}, False, True) == "scrcpy")
 m.nemu_lib = orig_nemu_lib; m.C.clear(); m.WIN = True
 
 # thư viện giả + số máy
@@ -172,17 +180,42 @@ ck("6c. ô xem trước vẫn lấy hình scrcpy (không chiếm phiên nén NVE
 mk = BS[BS.index("def make_source(name, fps=60):"):]; mk = mk[:mk.index("\nclass FakeSource")]
 ck("6d. make_source: nemu trước WGC / PrintWindow · chạy thử vẫn hình giả", mk.find("if SELFTEST or not WIN: return FakeSource(name)") < mk.find('if video_mode() == "nemu": return NemuSource(name, fps)') < mk.find("return WindowSource(name)"))
 bn = BS[BS.index("def _nemu_bench():"):]; bn = bn[:bn.index("\ndef nemu_lib(")]
-ck("6e. thử card trước khi dùng: 90 khung 720×1280 rgba+vflip qua h264_nvenc, quá NEMU_BENCH_S → không dùng", all(x in bn for x in ('"testsrc2=s=720x1280:r=60"', '"90"', '"format=rgba,vflip"', '"h264_nvenc"', "dt > NEMU_BENCH_S", "ensure_ffmpeg()")) and m.NEMU_BENCH_S == 3.0)
+ck("6e. thử card trước khi dùng: 720×1280 rgba+vflip qua h264_nvenc 30 rồi 150 khung, < NEMU_BENCH_FPS (90) → không dùng",
+   all(x in bn for x in ('"testsrc2=s=720x1280:r=60"', "run(30)", "run(150)", '"format=rgba,vflip"', '"h264_nvenc"', "fps < NEMU_BENCH_FPS", "ensure_ffmpeg()"))
+   and m.NEMU_BENCH_FPS == 90.0 and 0 < bn.find("pre = nvenc_preset()") < bn.find("t0 = time.perf_counter()"))
+import types
+class _R:
+    def __init__(s, rc): s.returncode, s.stderr = rc, b"No NVENC capable devices found"
+def bench(start, per, rc=0, cpu=False):
+    def run(cmd, **k):
+        n = int(cmd[cmd.index("-frames:v") + 1]); time.sleep(start + n * per); return _R(rc)
+    osp, ocpu, oen, opre = m.subprocess, m.ALWAYS_CPU, m.ensure_ffmpeg, m.nvenc_preset
+    m.subprocess = types.SimpleNamespace(run=run); m.ALWAYS_CPU = cpu; m.ensure_ffmpeg = lambda: None; m.nvenc_preset = lambda: "p1"
+    try: return m._nemu_bench()
+    finally: m.subprocess, m.ALWAYS_CPU, m.ensure_ffmpeg, m.nvenc_preset = osp, ocpu, oen, opre
+b1 = bench(0.6, 0.002)
+ck("6f. Windows bật ffmpeg chậm (0,6 giây/lần) mà card nén nhanh (500 khung/giây) → ĐẠT (28/12a tính cả lúc bật → có thể trượt oan)", b1 == "", b1)
+b2 = bench(0.1, 0.016)
+ck("6g. card kẹt xung (~60 khung/giây) → không dùng, ghi rõ lý do", b2.startswith("card nén chậm (") and "cần ≥ 90" in b2, b2)
+b3 = bench(0.0, 0.0, rc=1); b4 = bench(0.0, 0.0, cpu=True)
+ck("6h. ffmpeg báo lỗi → « card không nén được » · STREAM_CPU=1 → không dùng", b3.startswith("card không nén được") and "NVENC" in b3 and b4.startswith("STREAM_CPU=1"), (b3, b4))
 
 # 7. MUST · guard · số đời · VER
 SUA, GUARD = rd("windows", "sua-tat-ca.py"), rd(".github", "guard", "check.py")
 gb = int(re.search(r"cb-gen: (\d+)", BS).group(1)); gs = int(re.search(r"cb-gen: (\d+)", SUA).group(1))
-ck("7a. số đời bluestream + sua-tat-ca ≥ 2026122801", gb >= 2026122801 and gs >= 2026122801, (gb, gs))
-ck("7b. VER 28/12a + nhật ký 28/12a", re.search(r'VER = "(?:28/12[a-z]|29/12[a-z]|3[01]/12[a-z])"', SUA) is not None and "#        28/12a — 🎞 #114" in SUA)
+ck("7a. số đời bluestream + sua-tat-ca ≥ 2026122802", gb >= 2026122802 and gs >= 2026122802, (gb, gs))
+ck("7b. VER ≥ 28/12b + nhật ký 28/12a + 28/12b", re.search(r'VER = "(?:28/12[b-z]|29/12[a-z]|3[01]/12[a-z])"', SUA) is not None and "#        28/12a — 🎞 #114" in SUA
+   and "#        28/12b — 🎞 #114 lượt 2" in SUA)
 ADD = '"class NemuSource", "def nemu_lib(", "def nemu_acquire("'
 ck("7c. MUST sua-tat-ca + guard có NemuSource / nemu_lib / nemu_acquire (và các mục cũ)", all(x.count(ADD) == 1 and x.count('"def over_next(", "self._over_tick(n, key, bool(fm))"') == 1 for x in (SUA, GUARD)))
 ck("7d. giữ #205 + MUST cũ", all(x in BS for x in ("sess.last_rx = time.time()", "if time.time() - self.last_rx <= 15:", "def cmd_jar_ok(", "RTC_RS_CUT = ", "def _ask_key(", "def over_next(")))
 ck("7e. tắt được: STREAM_NEMU=0", 'NEMU_ON = str(C.get("STREAM_NEMU", "1")).strip().lower() not in ("0", "off", "false", "no")' in BS)
+st = BS[BS.index("                if self._adm():                                        # 28/11a"):]; st = st[:st.index("self.link.send_nowait(S_STATS")]
+ck("8a. thông số phiên (CHỈ admin): vm = cách lấy hình (/adb = máy này lùi về scrcpy) · nemu = lý do không dùng", 'st["vm"] = _VMODE["v"]' in st and 'st["nemu"] = str(_NEMU["why"])[:80]' in st)
+lr = SUA[SUA.index("def log_report():"):]; lr = lr[:lr.index("\ndef disk_line(")]
+ck("8b. sua-tat-ca in dòng « cách lấy hình » / « bộ vẽ MuMu » mới nhất", '"cách lấy hình:" in x or "bộ vẽ MuMu" in x' in lr)
+vm = BS[BS.index("def video_mode():"):]; vm = vm[:vm.index("\ndef make_source(")]
+ck("8c. nhánh CAPTURE=scrcpy của MuMu đứng TRƯỚC nhánh « ép scrcpy / gdi »", 0 < vm.find('elif c == "scrcpy" and NEMU_ON and (C.get("EMU") or "").strip().lower() == "mumu"') < vm.find('elif c in ("scrcpy", "gdi"): v = c'))
 m.SELFTEST = SELF
 
 print(f"\n{OK} đạt · {FAIL} lỗi")

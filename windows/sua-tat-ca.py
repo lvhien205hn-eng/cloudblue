@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122801 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122802 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        28/12b — 🎞 #114 lượt 2: máy chủ MuMu khi cài (setup.ps1 / may-moi.ps1) luôn ghi sẵn CAPTURE=scrcpy → 28/12a coi là « ép scrcpy »
+#                 nên win38 vẫn 12 khung/giây. Nay EMU=mumu + CAPTURE=scrcpy vẫn dùng bộ vẽ MuMu (tắt: STREAM_NEMU=0). Thử card đo tốc độ nén
+#                 thật (trừ thời gian bật ffmpeg, cần ≥ 90 khung/giây 720×1280). Admin xem cách lấy hình ở thông số phiên (vm / nemu).
 #        28/12a — 🎞 #114 CLOUD PHONE MƯỢT NHƯ MÁY THẬT (máy chủ Windows 10 1511 không có WGC): đo 28/12 « Máy 6GB » win38 — lướt chỉ ra
 #                 12–20 khung/giây (scrcpy = bộ nén PHẦN MỀM trong máy ảo), chạm → hình ~160 ms; máy thật cùng thao tác 60 khung/giây. Nay
 #                 lấy hình THẲNG từ bộ vẽ của MuMu (external_renderer_ipc.dll) + nén NVENC như quay cửa sổ: 55–60 khung/giây, cửa sổ
@@ -472,7 +475,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "28/12a"
+VER = "28/12b"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -2171,6 +2174,10 @@ def log_report():
     if er:
         say(f"--- lỗi phát hình gần nhất ({len(er)} dòng trong nhật ký) ---")
         for x in er[-5:]: say("   " + x[:170])
+    vm = [x for x in L if "cách lấy hình:" in x or "bộ vẽ MuMu" in x]       # 28/12b · #114: máy chủ đang lấy hình bằng gì
+    if vm:
+        say("--- cách lấy hình (logs\\phat-hinh.log) ---")
+        for x in vm[-2:]: say("   " + x[:170])
 
 def disk_line():
     """19/11a: 1 dòng TÓM TẮT về bộ nhớ máy khách — chỉ máy chủ MuMu có phonectl 19/11a trở lên; khác → ''."""
