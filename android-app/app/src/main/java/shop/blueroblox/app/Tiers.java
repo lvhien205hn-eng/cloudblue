@@ -126,13 +126,10 @@ final class Tiers {
                 Math.round(Color.blue(a) * k + Color.blue(b) * (1 - k)));
     }
 
-    /** Thẻ hiện cho khách không nhắc tên game: "Roblox" → "game", "Blue Roblox" → "Blue Plus" (gói admin lưu từ trước cũng tự đổi — giống web). */
+    /** Thẻ hiện cho khách: chữ admin gõ giữ nguyên; chỉ tên cũ "Blue Roblox" → "Blue Plus" (giống web, #112). */
     static String clean(String s) {
-        if (s == null || !s.toLowerCase(java.util.Locale.ROOT).contains("roblox")) return s;
-        String r = s.replaceAll("(?i)blue\\s*roblox", "Blue Plus").replaceAll("(?i)roblox", "game")
-                .replaceAll("(?i)\\bgame(\\s+game)+\\b", "game").replaceAll("\\s{2,}", " ").trim();
-        if (!r.isEmpty() && Character.isUpperCase(s.charAt(0))) r = Character.toUpperCase(r.charAt(0)) + r.substring(1);
-        return r;
+        if (s == null) return null;
+        return s.replaceAll("(?i)blue\\s*roblox", "Blue Plus");
     }
 
     private static int a(int alpha, int c) { return Color.argb(alpha, Color.red(c), Color.green(c), Color.blue(c)); }

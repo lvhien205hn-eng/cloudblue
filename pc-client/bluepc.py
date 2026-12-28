@@ -4662,11 +4662,8 @@ TIERS_DEF = [   # 🎴 5 gói mặc định — giống web (admin chỉnh trên
 
 
 def tier_clean(s):
-    """Thẻ hiện cho khách không nhắc tên game: "Roblox" → "game", "Blue Roblox" → "Blue Plus" (gói admin lưu từ trước cũng tự đổi — giống web)."""
-    s = str(s or "")
-    if "roblox" not in s.lower(): return s
-    r = re.sub(r"\s{2,}", " ", re.sub(r"(?i)\bgame(\s+game)+\b", "game", re.sub(r"(?i)roblox", "game", re.sub(r"(?i)blue\s*roblox", "Blue Plus", s)))).strip()
-    return r[:1].upper() + r[1:] if r and s[:1].isupper() else r
+    """Thẻ hiện cho khách: chữ admin gõ giữ nguyên; chỉ tên cũ "Blue Roblox" → "Blue Plus" (giống web, #112)."""
+    return re.sub(r"(?i)blue\s*roblox", "Blue Plus", str(s or ""))
 
 
 def tiers_list(site):
