@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122803 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122804 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        28/12d — 🎞 #114 lượt 4: 28/12c lên win38 — « Máy 6GB » lướt đều 30 khung/giây (trước 12–20), NVENC qua FFmpeg 4.4. Chạm → hình còn
+#                 chậm hơn máy thật ~40 ms: bộ lấy hình chụp đúng 30 lần/giây lệch nhịp bộ nén → khung đưa đi cũ tới 1 nhịp. Nay chụp gấp đôi
+#                 (≤ 60 lần/giây, khung > 2,2 triệu điểm ảnh giữ nguyên), bộ nén vẫn ra đúng FPS máy. Tắt: STREAM_NEMU_OVER=1.
 #        28/12c — 🎞 #114 lượt 3: 28/12b lên win38 báo « card không nén được » — máy chủ chạy driver NVIDIA 466.77 (NVENC API 11.0) mà
 #                 FFmpeg 6.1.1 cần API 12.1 (driver ≥ 531) → NVENC CHƯA TỪNG chạy trên máy chủ. Nay driver báo cũ thì tự tải FFmpeg 4.4
 #                 (bản Gyan 04/2021, API 11.0) vào rtc\ff44 CHỈ cho bộ nén NVENC (tối đa 3 phiên như GeForce driver cũ). Thử / tải chạy
@@ -479,7 +482,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "28/12c"
+VER = "28/12d"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
