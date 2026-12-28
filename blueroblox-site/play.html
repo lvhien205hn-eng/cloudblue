@@ -3801,7 +3801,7 @@ function lvhPx() {                                                           // 
 let _iosTop = -1;
 function iosTopSync() {                                                      // web-3.88 · #99: dự phòng thanh trạng thái khi iOS standalone báo env(safe-area-inset-top) < 20 px
   let px = 0;
-  if (IS_IOS && isStandalone()) {
+  if (IS_IOS && isStandalone() && innerWidth <= innerHeight) {             // chỉ khi điện thoại cầm DỌC (cầm ngang thật: iOS ẩn thanh trạng thái)
     const e = envIns();
     if (e[0] < 20 && e[1] < 20 && e[3] < 20) {
       const L = Math.round(Math.max(screen.width || 0, screen.height || 0));
