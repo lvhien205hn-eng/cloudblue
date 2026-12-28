@@ -49,7 +49,7 @@ i_kbv, i_fit, i_foc = kbs.find('classList.add("kbv")'), kbs.find("if (isRot()) f
 ck("kbShow: thêm kbv + thôi xoay + đặt thanh TRƯỚC rồi mới focus (focus vẫn trong cú chạm: không setTimeout / then trước focus)",
    m and -1 < i_kbv < i_fit < i_foc and "kbvPlace();" in kbs[:i_foc] and "setTimeout" not in kbs[:i_foc] and ".then(" not in kbs[:i_foc], kbs[:300])
 ck("wantRot: đang mở thanh gõ → không xoay", 'if (document.body.classList.contains("kbv")) return false;' in PLAY)
-ck("fitApp đặt lại thanh gõ sau mỗi lần đổi khung (bàn phím hiện / ẩn, xoay máy)", "  layout();" + NL + "  kbvPlace();" + NL + "}" in PLAY)
+ck("fitApp đặt lại thanh gõ sau mỗi lần đổi khung (bàn phím hiện / ẩn, xoay máy)", ("  layout();" + NL + "  kbvPlace();" + NL + "}" in PLAY or "  layout();" + NL + "  kbvPlace();" + NL + "  iosDbgPaint();" + NL + "}" in PLAY))   # web-3.88 thêm iosDbgPaint() cuối fitApp
 bl = PLAY[PLAY.find('kb.addEventListener("blur", () => {'):][:700]
 ck("rời ô gõ / kbHide → ẩn thanh + xoá vị trí đặt tay (12/12c: tự bỏ tiêu điểm khi nhắc chạm — IME.keep — không tính)",
    'if (IME.keep) return;' in bl and '$("kb-btn").classList.remove("on"); kbvOff();' in bl
