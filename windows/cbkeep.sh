@@ -5,7 +5,14 @@
 # v2 (22/12g): sập lần 2 trong ~1 phút → Android hiện hộp « … đã dừng » và GIỮ tiến trình (không có am_proc_died)
 #   → crash_hold: chờ HOLD_S giây, tiến trình sập (đúng PID, đúng gói) còn bị giữ thì dừng gói rồi mở lại.
 #   am_crash ghi [PID, user, gói] (log thật MuMu Android 15) — v1 so nhầm PID với user nên cờ « sập lúc đang mở » không bật.
-CBKEEP_V=2
+# v3 (28/12 · #99/#100 Roblox nhiều tab cửa sổ nhỏ « mở tab 1 đóng tab 2 tab 3 », « qua đêm văng hết tab »):
+#   - tab cửa sổ nhỏ đang HIỆN chết ở oomAdj 101..199 (vis+1..+99) — v2 coi là chạy nền (SKIP nen). Nay: gói + user đã từng lên màn
+#     (wm_set_resumed_activity, hoặc đang có cửa sổ lúc cbkeep khởi động) mà chết ở 101..199 = tab đang mở → mở lại.
+#   - « da-chay »: app nhân bản (App Cloner) tự dựng lại tiến trình bằng dịch vụ nền → pidof thấy còn dù cửa sổ đã mất. Tab đang mở
+#     chỉ coi là còn chạy khi CÒN CỬA SỔ của đúng gói + đúng user (dumpsys window windows).
+#   - sổ mở lại tính theo gói + user (bản clone u10 / u11 không ăn chung 3 lần / 600 s với bản chính); đọc được sổ cũ « lúc gói ».
+#   - sập lần 2 (hộp « đã dừng ») của tab đang hiện mà không phải app được chọn cũng được crash_hold lo (oomAdj lúc sập ≤ 199).
+CBKEEP_V=3
 
 D=${CBKEEP_DIR:-/data/local/tmp}
 export TMPDIR="$D"
@@ -115,13 +122,67 @@ start_pkg() {
   return 0
 }
 
-# Số lần đã mở lại gói $1 trong 600 s tính tới $2 → _hc (chỉ đọc sổ; vòng chính tự dọn sổ)
+# v3 · Gói + user ĐÃ LÊN MÀN (tab khách đã mở): « gói@user » trong SEEN. Thêm khi app lên màn, bỏ khi app bị đóng / chết lúc chạy nền.
+SEEN=" "
+seen_has() {
+  case "$SEEN" in *" $1@$2 "*) return 0 ;; esac
+  return 1
+}
+seen_add() {
+  seen_has "$1" "$2" && return 0
+  [ ${#SEEN} -gt 4000 ] && SEEN=" "
+  SEEN="$SEEN$1@$2 "
+}
+seen_del() {
+  seen_has "$1" "$2" || return 0
+  SEEN="${SEEN%%" $1@$2 "*} ${SEEN#*" $1@$2 "}"
+}
+
+# Danh sách cửa sổ (khi thử: file $D/wins giả; không có file = không đọc được)
+wins_dump() {
+  if [ "$TEST_MODE" = 1 ]; then
+    [ -f "$D/wins" ] && cat "$D/wins" 2>/dev/null
+    return 0
+  fi
+  dumpsys window windows 2>/dev/null
+}
+
+# Gói $1 của user $2 còn CỬA SỔ? (dòng « Window{… u<user> <gói>/… ») — không đọc được danh sách → coi như còn (giữ cách v2)
+has_win() {
+  _hw=$(wins_dump | grep -F 'Window{')
+  [ -z "$_hw" ] && return 0
+  printf '%s\n' "$_hw" | grep -qF " u$2 $1/"
+}
+
+# Lúc cbkeep khởi động: tab đang có cửa sổ = đã lên màn (khách mở từ trước khi cbkeep chạy / cập nhật)
+seen_seed() {
+  _sl=$(wins_dump | sed -n 's/.*Window{[0-9a-f]* u\([0-9][0-9]*\) \([A-Za-z0-9_.]*\)\/.*/\2@\1/p')
+  for _se in $_sl; do
+    _sp=${_se%@*}
+    _su=${_se##*@}
+    is_ignored "$_sp" || seen_add "$_sp" "$_su"
+  done
+  return 0
+}
+
+# oomAdj hiện tại của PID $1 → _oa (không đọc được → rỗng)
+adj_of() {
+  _oa=""
+  case "$1" in ''|*[!0-9]*) return 0 ;; esac
+  _oa=$(cat "$PROCD/$1/oom_score_adj" 2>/dev/null)
+  _oa=${_oa%$CR}
+  case "$_oa" in ''|-|*[!0-9-]*) _oa="" ;; esac
+  return 0
+}
+
+# Số lần đã mở lại gói $1 của user $3 trong 600 s tính tới $2 → _hc (chỉ đọc sổ; vòng chính tự dọn sổ). Dòng sổ cũ « lúc gói » = user 0
 hold_count() {
   _hc=0
   [ -f "$HISTF" ] || return 0
-  while IFS=' ' read -r _ht _hp; do
+  while IFS=' ' read -r _ht _hp _hu; do
     case "$_ht" in ''|*[!0-9]*) continue ;; esac
-    [ "$_hp" = "$1" ] && [ $(($2 - _ht)) -le 600 ] && _hc=$((_hc + 1))
+    [ -z "$_hu" ] && _hu=0
+    [ "$_hp" = "$1" ] && [ "$_hu" = "$3" ] && [ $(($2 - _ht)) -le 600 ] && _hc=$((_hc + 1))
   done < "$HISTF"
   return 0
 }
@@ -183,12 +244,12 @@ crash_hold() {
         ;;
     esac
   fi
-  hold_count "$2" "$_hnow"
+  hold_count "$2" "$_hnow" "$3"
   if [ "$_hc" -ge 3 ]; then
     do_skip "$_hnow" "$2" "$3" "lap"
     return 0
   fi
-  printf '%s %s\n' "$_hnow" "$2" >> "$HISTF" 2>/dev/null
+  printf '%s %s %s\n' "$_hnow" "$2" "$3" >> "$HISTF" 2>/dev/null
   printf '%s %s\n' "$2" "$_hnow" > "$FSF" 2>/dev/null      # am_kill « stop <gói> » ngay sau đây là của cbkeep, không phải khách đóng
   if [ "$TEST_MODE" = 1 ]; then
     rm -rf "$PROCD/$1" 2>/dev/null                    # thử: dừng gói = tiến trình cũ mất · mở lại = tiến trình mới (PID + 1)
@@ -216,6 +277,8 @@ run_loop() {
   CRASH_PKG=""
   CRASH_T=""
   CRASH_FG=0
+  CRASH_USR=""
+  seen_seed
 
   while IFS= read -r line; do
     line=${line%$CR}
@@ -245,6 +308,7 @@ run_loop() {
           */*)
             RES_PKG=${f2%%/*}
             RES_USER=$f1
+            is_ignored "$RES_PKG" || seen_add "$RES_PKG" "$RES_USER"
             ;;
         esac
         ;;
@@ -255,6 +319,7 @@ run_loop() {
           KILL_PKG=$f3
           KILL_T=$now
           KILL_WHY=$f5
+          seen_del "$f3" "$f1"
         fi
         ;;
 
@@ -265,6 +330,7 @@ run_loop() {
               */*)
                 FIN_PKG=${f4%%/*}
                 FIN_T=$now
+                seen_del "$FIN_PKG" "$f1"
                 ;;
             esac
             ;;
@@ -283,6 +349,7 @@ run_loop() {
                   # 22/12g: Android ghi [PID, user, gói] (log thật) — vẫn nhận dạng cũ [user, PID, gói]
                   CRASH_FG=0
                   _cpid=""
+                  CRASH_USR=""
                   if [ "$_c" = "$RES_PKG" ]; then
                     if [ "$f2" = "$RES_USER" ]; then
                       CRASH_FG=1
@@ -291,12 +358,28 @@ run_loop() {
                       CRASH_FG=1
                       _cpid=$f2
                     fi
+                    [ "$CRASH_FG" = 1 ] && CRASH_USR=$RES_USER
+                  fi
+                  # v3: tab cửa sổ nhỏ đang HIỆN (đã lên màn, oomAdj lúc sập 0..199) dù không phải app được chọn
+                  if [ "$CRASH_FG" = 0 ]; then
+                    for _cu in "$f2" "$f1"; do
+                      if [ "$_cu" = "$f2" ]; then _cp=$f1; else _cp=$f2; fi
+                      seen_has "$_c" "$_cu" || continue
+                      adj_of "$_cp"
+                      case "$_oa" in ''|-*) continue ;; esac
+                      if [ "$_oa" -le 199 ]; then
+                        CRASH_FG=1
+                        _cpid=$_cp
+                        CRASH_USR=$_cu
+                        break
+                      fi
+                    done
                   fi
                   if [ "$CRASH_FG" = 1 ]; then
                     if [ "$TEST_MODE" = 1 ]; then
-                      crash_hold "$_cpid" "$_c" "$RES_USER" "$now"
+                      crash_hold "$_cpid" "$_c" "$CRASH_USR" "$now"
                     else
-                      crash_hold "$_cpid" "$_c" "$RES_USER" "$now" </dev/null >/dev/null 2>&1 &
+                      crash_hold "$_cpid" "$_c" "$CRASH_USR" "$now" </dev/null >/dev/null 2>&1 &
                     fi
                   fi
                   break
@@ -327,26 +410,41 @@ run_loop() {
         fi
 
         # 3. Đang mở = oomAdj 0..100 (màn trên cùng / đang hiện; âm = tiến trình hệ thống, Android tự bật lại)
+        #    v3: oomAdj 101..199 (tab cửa sổ nhỏ đang hiện, vis+1..+99) mà gói + user đã lên màn (SEEN) → cũng là đang mở
         #    Android cũ không ghi oomAdj → gói == RES_PKG và user == RES_USER
-        #    Sập (am_crash) lúc đang ở màn trên cùng ≤ 10 s trước → vẫn là đang mở
+        #    Sập (am_crash) lúc đang mở ≤ 10 s trước → vẫn là đang mở
         _fg=0
+        _tab=0
+        seen_has "$_proc" "$_usr" && _tab=1
         _adja=${_adj#-}
         case "$_adja" in
           ''|*[!0-9]*)
             [ "$_proc" = "$RES_PKG" ] && [ "$_usr" = "$RES_USER" ] && _fg=1
             ;;
           *)
-            [ "$_adj" -ge 0 ] && [ "$_adj" -le 100 ] && _fg=1
+            if [ "$_adj" -ge 0 ] && [ "$_adj" -le 100 ]; then
+              _fg=1
+            elif [ "$_adj" -gt 100 ] && [ "$_adj" -le 199 ] && [ "$_tab" = 1 ]; then
+              _fg=1
+            fi
             ;;
         esac
         if [ "$_fg" = 0 ] && [ "$CRASH_FG" = 1 ] && [ "$_proc" = "$CRASH_PKG" ] && [ -n "$CRASH_T" ]; then
-          _dt=$((now - CRASH_T))
-          [ "$_dt" -ge -1 ] && [ "$_dt" -le 10 ] && _fg=1
+          if [ -z "$CRASH_USR" ] || [ "$CRASH_USR" = "$_usr" ]; then
+            _dt=$((now - CRASH_T))
+            [ "$_dt" -ge -1 ] && [ "$_dt" -le 10 ] && _fg=1
+          fi
         fi
         if [ "$_fg" = 0 ]; then
-          do_skip "$now" "$_proc" "$_usr" "nen"
+          seen_del "$_proc" "$_usr"
+          _nw="nen"
+          if [ "$_proc" = "$KILL_PKG" ] && [ -n "$KILL_T" ] && [ $((now - KILL_T)) -ge -1 ] && [ $((now - KILL_T)) -le 5 ]; then
+            _nw="kill:$KILL_WHY"
+          fi
+          do_skip "$now" "$_proc" "$_usr" "$_nw"
           continue
         fi
+        [ "$_proc" = "$RES_PKG" ] && [ "$_usr" = "$RES_USER" ] && _tab=1
 
         # 4. am_kill cùng gói trong <= 5 s -> khách / hệ thống chủ động đóng
         if [ "$_proc" = "$KILL_PKG" ] && [ -n "$KILL_T" ]; then
@@ -385,16 +483,17 @@ run_loop() {
           if [ "$TEST_MODE" = 1 ]; then continue; else exit 0; fi
         fi
 
-        # 7. Chặn vòng lặp: tối đa 3 lần mở lại / 600 s cho mỗi gói
+        # 7. Chặn vòng lặp: tối đa 3 lần mở lại / 600 s cho mỗi gói + user (v3; dòng sổ cũ « lúc gói » = user 0)
         _cnt=0
         _last_r=0
         : > "$HISTF.tmp" 2>/dev/null
         if [ -f "$HISTF" ]; then
-          while IFS=' ' read -r _ht _hp; do
+          while IFS=' ' read -r _ht _hp _hu; do
             case "$_ht" in ''|*[!0-9]*) continue ;; esac
+            [ -z "$_hu" ] && _hu=0
             if [ $((now - _ht)) -le 600 ]; then
-              printf '%s %s\n' "$_ht" "$_hp" >> "$HISTF.tmp"
-              if [ "$_hp" = "$_proc" ]; then
+              printf '%s %s %s\n' "$_ht" "$_hp" "$_hu" >> "$HISTF.tmp"
+              if [ "$_hp" = "$_proc" ] && [ "$_hu" = "$_usr" ]; then
                 _cnt=$((_cnt + 1))
                 [ "$_ht" -gt "$_last_r" ] && _last_r=$_ht
               fi
@@ -419,11 +518,11 @@ run_loop() {
         fi
 
         if [ "$TEST_MODE" = 1 ]; then
-          if is_running "$_proc"; then
+          if is_running "$_proc" && { [ "$_tab" = 0 ] || has_win "$_proc" "$_usr"; }; then
             do_skip "$now" "$_proc" "$_usr" "da-chay"
             continue
           fi
-          printf '%s %s\n' "$now" "$_proc" >> "$HISTF" 2>/dev/null
+          printf '%s %s %s\n' "$now" "$_proc" "$_usr" >> "$HISTF" 2>/dev/null
           log_ev "$now" "RELAUNCH" "$_proc" "$_usr" "$_why"
           printf 'RELAUNCH %s %s\n' "$_proc" "$_usr"
           continue
@@ -437,12 +536,13 @@ run_loop() {
         fi
         [ -f "$OFFF" ] && exit 0
 
-        if is_running "$_proc"; then
+        # v3: tab đang mở chỉ « đã chạy » khi CÒN CỬA SỔ của đúng gói + user (app nhân bản tự dựng lại tiến trình bằng dịch vụ nền)
+        if is_running "$_proc" && { [ "$_tab" = 0 ] || has_win "$_proc" "$_usr"; }; then
           do_skip "$now" "$_proc" "$_usr" "da-chay"
           continue
         fi
 
-        printf '%s %s\n' "$now" "$_proc" >> "$HISTF" 2>/dev/null
+        printf '%s %s %s\n' "$now" "$_proc" "$_usr" >> "$HISTF" 2>/dev/null
         start_pkg "$_proc" "$_usr"
         log_ev "$now" "RELAUNCH" "$_proc" "$_usr" "$_why"
         ;;

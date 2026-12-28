@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122305 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122801 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -2305,6 +2305,15 @@ def win_rot_lock(sh, rot, sleep=time.sleep, tries=12, limit=7.0):
     return st, ok(st)
 
 
+def win_rbx(t):
+    """28/12 · #100 — game họ Roblox (Roblox, Roblox VNG, bản nhân bằng App Cloner: tên gói lạ nhưng màn com.roblox.client.*): KHÔNG BAO GIỜ
+       tự tắt-mở lại tab (win_recreate) khi thu nhỏ / xếp / chia đôi / phóng to và không mời 🖼 Vừa khung — mở lại = mất ván, khách tưởng « văng tab ».
+       Khách vẫn tự bấm Mở lại vừa khung được (web hỏi xác nhận trước)."""
+    p = str(t.get("pkg") or ""); c = str(t.get("comp") or "")
+    cls = c.split("/", 1)[1] if "/" in c else ""
+    return p.startswith("com.roblox.") or cls.startswith("com.roblox.")
+
+
 def win_name(t):
     n = WIN_NAMES.get(t["pkg"]) or t["pkg"].split(".")[-1][:24]
     return n + (" (bản clone)" if t.get("user") else "")
@@ -3028,11 +3037,17 @@ def win_run(sh, do, sleep=time.sleep, inst=None, memo=None):
     home = lambda: (sh("input keyevent 3", 10), sleep(0.5))
     resize = lambda t, b: sh(f"am task resize {int(t['id'])} {b[0]} {b[1]} {b[2]} {b[3]} 2>&1", 15)
     big = lambda g, b: _area(b) >= 0.85 * _area(win_area(g))          # cửa sổ đã phóng to gần hết màn
-    kinds = lambda: win_kinds(sh, sdk >= WIN_SCM_SDK and WIN_SCM_KEEP) if sdk >= WIN_REFIT_SDK else {}     # 23/11d: Android 10+ mở lại app kiểu cũ ngay trong tab
+    kinds0 = lambda: win_kinds(sh, sdk >= WIN_SCM_SDK and WIN_SCM_KEEP) if sdk >= WIN_REFIT_SDK else {}     # 23/11d: Android 10+ mở lại app kiểu cũ ngay trong tab
+    rbx = {t["id"] for t in st["tasks"] if win_rbx(t)}
+
+    def kinds():                                                       # 28/12 · #100: game Roblox KHÔNG tính là kiểu cũ → không tự mở lại tab
+        kd = kinds0()
+        for i in rbx & set(kd): kd[i] = dict(kd[i], old=False, rbx=True)
+        return kd
     size = lambda b: (b[2] - b[0], b[3] - b[1])
     shp = lambda k: bool(k) and bool(k["old"] or k.get("scm"))         # 23/11e: cửa sổ theo tỉ lệ hình game (16:9 / 9:16) — app kiểu cũ (mở lại theo cỡ cửa sổ)
                                                                        # và app được Android thu hình (cửa sổ khác tỉ lệ → dải đen; đo máy MuMu Android 15 thật)
-    ask = lambda k: "ask" if k and (k["old"] or k["fixed"]) else None  # game (ép hướng / kiểu cũ) → web hiện nút 🖼 Vừa khung ngay trong thông báo
+    ask = lambda k: "ask" if k and not k.get("rbx") and (k["old"] or k["fixed"]) else None  # game (ép hướng / kiểu cũ) → web hiện nút 🖼 Vừa khung ngay trong thông báo
     if do == "mini":
         full = [t for t in win_std(st, "fullscreen") if t["vis"]]
         grown = [w for w in wins if w["vis"] and big(st["geo"], w["b"])]

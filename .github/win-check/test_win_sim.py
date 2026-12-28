@@ -819,9 +819,27 @@ ck("game cũ thứ 2 (khai báo không đổi cỡ): màn đã rộng → không
 # --- app đổi cỡ thật không bị đụng
 d = mumu(); r = d.open(RB, land=True)
 code, j = cp.win_run(d.sh, "mini")
-ck("Roblox (đổi cỡ thật): KHÔNG mở lại, KHÔNG đổi mật độ, không về màn chính; câu báo như cũ + fit=ask (web hiện nút Vừa khung)",
-   code == 200 and j["fit"] == "ask" and j["sw"] is None and d.od is None and r["starts"] == 1 and "input keyevent 3" not in d.log
+ck("Roblox (đổi cỡ thật): KHÔNG mở lại, KHÔNG đổi mật độ, không về màn chính; câu báo như cũ + 28/12 #100: KHÔNG mời 🖼 Vừa khung (fit=None — bấm là game khởi động lại, mất ván)",
+   code == 200 and j["fit"] is None and j["sw"] is None and d.od is None and r["starts"] == 1 and "input keyevent 3" not in d.log
    and j["msg"].startswith("Đã thu nhỏ Roblox (1 tab nhỏ). Kéo thanh"), (code, j, r))
+# --- 28/12 · #100: bản nhân Roblox (App Cloner: tên gói lạ, màn com.roblox.client.*) khai báo KHÔNG đổi cỡ trên MuMu Android 12 → trước đây
+#     bị tắt-mở lại (HOME + am kill + mở sạch) mỗi lần thu nhỏ / sắp xếp → khách mất ván, tưởng « văng tab ». Nay giữ nguyên, không mời Vừa khung.
+NK = "free.nokaA/com.roblox.client.ActivitySplash"
+dn = mumu(); n1 = dn.open(NK, land=True, legacy=True); n2 = dn.open(NK, 10, land=True, legacy=True)
+code, j = cp.win_run(dn.sh, "mini"); s1 = (n2["starts"], n1["starts"])
+ck("#100: bản nhân Roblox kiểu cũ (gói lạ, màn com.roblox.client.*) thu nhỏ → KHÔNG về màn chính, KHÔNG am kill, KHÔNG mở lại sạch; fit=None",
+   code == 200 and j["fit"] is None and n2["starts"] == 1 and "input keyevent 3" not in dn.log
+   and not any(x.startswith("am kill") for x in dn.log) and not any("0x10008000" in x for x in dn.log), (code, j, dn.log[-10:]))
+dn.home_key(); code, j = cp.win_run(dn.sh, "mini"); dn.log.clear()
+code, j = cp.win_run(dn.sh, "tile")
+ck("#100: Sắp xếp 2 tab bản nhân Roblox kiểu cũ → không tab nào bị tắt-mở lại (re=0, số lần mở app không đổi)",
+   code == 200 and j.get("re", 0) == 0 and (n2["starts"], n1["starts"]) == s1 and not any(x.startswith("am kill") for x in dn.log)
+   and not any("0x10008000" in x for x in dn.log), (code, j, dn.log[-12:]))
+ck("#100: win_rbx nhận Roblox / Roblox VNG / bản nhân (màn com.roblox.client.*), không nhận app thường",
+   cp.win_rbx({"pkg": "com.roblox.client", "comp": "com.roblox.client/.startup.ActivitySplash"})
+   and cp.win_rbx({"pkg": "com.roblox.client.vnggames", "comp": "com.roblox.client.vnggames/com.roblox.client.ActivitySplash"})
+   and cp.win_rbx({"pkg": "free.nokaB", "comp": "free.nokaB/com.roblox.client.ActivityNativeMain"})
+   and not cp.win_rbx({"pkg": "vn.teamobi.knight", "comp": "vn.teamobi.knight/.Main"}) and not cp.win_rbx({"pkg": "", "comp": ""}))
 st_ = d.open(SETT); code, j = cp.win_run(d.sh, "mini")
 ck("app thường không ép hướng (Cài đặt): không mở lại, không có nút Vừa khung (fit rỗng)", code == 200 and j["fit"] is None and st_["starts"] == 1, (code, j))
 d.home_key(); g = d.open(G1, land=True, legacy=True); rs = r["starts"]

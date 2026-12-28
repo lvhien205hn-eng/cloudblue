@@ -75,7 +75,9 @@ try:
 
     # ============================================================== (a) Đồng nhất CBKEEP_SH
     print("a. Đồng nhất windows/cbkeep.sh · phonectl.CBKEEP_SH · realphone.CBKEEP_SH")
-    ck("windows/cbkeep.sh tồn tại và có CBKEEP_V=2 (22/12g)", os.path.isfile(SH_FILE) and "CBKEEP_V=2" in SH_SRC)
+    ck("windows/cbkeep.sh tồn tại và có CBKEEP_V=3 (28/12 · #100)", os.path.isfile(SH_FILE) and "CBKEEP_V=3" in SH_SRC)
+    ck("phonectl.CBKEEP_V == realphone.KEEP_V == '3' (máy cloud + máy thật tự cài bản mới)", pc.CBKEEP_V == "3" and rp.KEEP_V == "3",
+       (pc.CBKEEP_V, rp.KEEP_V))
     ck("windows/cbkeep.sh dùng kết thúc dòng LF (không CRLF)", b"\r\n" not in open(SH_FILE, "rb").read())
     ck("phonectl.CBKEEP_SH == nội dung windows/cbkeep.sh", pc.CBKEEP_SH == SH_SRC,
        (len(pc.CBKEEP_SH), len(SH_SRC)))
@@ -97,8 +99,12 @@ try:
                     for fn, content in pre_files.items():
                         open(os.path.join(d, fn), "w", encoding="utf-8", newline="\n").write(content)
                 for pid_, cmd_ in (procs or {}).items():          # 22/12g: /proc giả (CBKEEP_PROC mặc định $D/proc khi thử)
+                    adj_ = None
+                    if isinstance(cmd_, tuple): cmd_, adj_ = cmd_     # 28/12 v3: (tên, oomAdj) → thêm oom_score_adj giả
                     os.makedirs(os.path.join(d, "proc", str(pid_)), exist_ok=True)
                     open(os.path.join(d, "proc", str(pid_), "cmdline"), "wb").write(cmd_.encode("utf-8") + b"\0")
+                    if adj_ is not None:
+                        open(os.path.join(d, "proc", str(pid_), "oom_score_adj"), "w", newline="\n").write(f"{adj_}\n")
                 env = dict(os.environ, CBKEEP_TEST="1", CBKEEP_DIR=d.replace("\\", "/"))
                 r = subprocess.run(
                     [SH, SH_FILE.replace("\\", "/")],
@@ -325,8 +331,95 @@ try:
         ck("22/12g: dạng cũ [user,PID,gói] vẫn nhận → HOLD + RELAUNCH", rc == 0 and out == ["HOLD com.x.game 0", "RELAUNCH com.x.game 0"], (rc, out, err))
         ck("22/12g: chạy thật — crash_hold dừng gói bằng am force-stop --user rồi mở bằng start_pkg (chung với nhánh am_proc_died), chạy nền </dev/null",
            'am force-stop --user "$3" "$2"' in SH_SRC and SH_SRC.count("start_pkg \"") == 2
-           and 'crash_hold "$_cpid" "$_c" "$RES_USER" "$now" </dev/null >/dev/null 2>&1 &' in SH_SRC
+           and 'crash_hold "$_cpid" "$_c" "$CRASH_USR" "$now" </dev/null >/dev/null 2>&1 &' in SH_SRC
            and "hide_error_dialogs" not in SH_SRC)
+
+        # ---------- 28/12 · cbkeep v3 (#99/#100): Roblox / bản nhân App Cloner chạy nhiều tab cửa sổ nhỏ
+        RZ = "1766402500.000  1483  1319 I wm_set_resumed_activity: [{u},{p}/com.roblox.client.ActivityNativeMain,resumeTopActivity]"
+        RES_A = RZ.format(u=0, p="free.nokaA")
+        RES_B = RZ.format(u=0, p="free.nokaB")
+        RES_C10 = RZ.format(u=10, p="free.nokaC")
+        WIN_A = "  Window #2 Window{1a2b3c u0 free.nokaA/com.roblox.client.ActivityNativeMain}:\n"
+        WIN_B = "  Window #3 Window{4d5e6f u0 free.nokaB/com.roblox.client.ActivityNativeMain}:\n"
+        # 1. tab B đang hiện (đã lên màn), tab A đang được chọn → B chết vis+2 (adj 102) → mở lại (v2: SKIP nen)
+        rc, out, err, lg = run_case([RES_B, RES_A, "1766402531.500  1483  1319 I am_proc_died: [0,21001,free.nokaB,102,2]"])
+        ck("v3: tab cửa sổ nhỏ ĐANG HIỆN chết ở oomAdj 102 (vis+2) → RELAUNCH (v2 bỏ qua « nen »)",
+           rc == 0 and out == ["RELAUNCH free.nokaB 0"] and "RELAUNCH free.nokaB 0 chet-ngam" in lg, (rc, out, err, lg))
+        # 2. adj 150 nhưng gói CHƯA từng lên màn (VD bàn phím / dịch vụ được app khác giữ) → vẫn SKIP nen
+        rc, out, err, lg = run_case([RES_A, "1766402531.500  1483  1319 I am_proc_died: [0,21002,com.vendor.keyboard,150,4]"])
+        ck("v3: adj 150 của gói chưa từng lên màn (bàn phím / dịch vụ) → SKIP nen",
+           rc == 0 and out == ["SKIP com.vendor.keyboard nen"], (rc, out, err))
+        # 3. tiến trình được App Cloner dựng lại (pidof thấy) nhưng KHÔNG còn cửa sổ → vẫn mở lại
+        rc, out, err, lg = run_case([RES_B, RES_A, "1766402531.500  1483  1319 I am_proc_died: [0,21003,free.nokaB,103,2]"],
+                                    pre_files={"wins": WIN_A}, procs={21050: "free.nokaB"})
+        ck("v3: App Cloner tự dựng lại tiến trình (pidof còn) mà mất cửa sổ → RELAUNCH (v2: SKIP da-chay)",
+           rc == 0 and out == ["RELAUNCH free.nokaB 0"], (rc, out, err, lg))
+        # 4. còn cửa sổ của đúng gói + user → da-chay
+        rc, out, err, lg = run_case([RES_B, RES_A, "1766402531.500  1483  1319 I am_proc_died: [0,21004,free.nokaB,103,2]"],
+                                    pre_files={"wins": WIN_A + WIN_B}, procs={21051: "free.nokaB"})
+        ck("v3: tiến trình mới + CÒN cửa sổ đúng gói / user → SKIP da-chay",
+           rc == 0 and out == ["SKIP free.nokaB da-chay"], (rc, out, err))
+        # 5. cửa sổ là của user KHÁC (bản chính u0 còn, bản clone u10 chết) → mở lại bản clone u10
+        rc, out, err, lg = run_case([RES_C10, "1766402530.000  1483  1319 I wm_set_resumed_activity: [0,free.nokaC/com.roblox.client.ActivityNativeMain,resumeTopActivity]",
+                                     "1766402531.500  1483  1319 I am_proc_died: [10,21005,free.nokaC,102,2]"],
+                                    pre_files={"wins": "  Window #1 Window{777 u0 free.nokaC/com.roblox.client.ActivityNativeMain}:\n"},
+                                    procs={21052: "free.nokaC"})
+        ck("v3: bản chính u0 còn cửa sổ, bản clone u10 (đang hiện) chết → RELAUNCH free.nokaC 10",
+           rc == 0 and out == ["RELAUNCH free.nokaC 10"], (rc, out, err))
+        # 6. khách đóng cửa sổ nhỏ bằng nút X / vuốt ở Đa nhiệm (am_kill remove task) → KHÔNG mở lại
+        rc, out, err, lg = run_case([RES_B, RES_A,
+                                     "1766402531.300  1483  1319 I am_kill : [0,21006,free.nokaB,102,remove task]",
+                                     "1766402531.400  1483  1319 I am_proc_died: [0,21006,free.nokaB,102,2]"])
+        ck("v3: khách đóng tab cửa sổ nhỏ (am_kill « remove task ») → SKIP kill:remove task",
+           rc == 0 and out == ["SKIP free.nokaB kill:remove task"], (rc, out, err))
+        # 7. tab đã bị khách đóng (am_kill) rồi tiến trình dịch vụ nền chết sau đó ở adj 150 → không mở lại (đã bỏ khỏi SEEN)
+        rc, out, err, lg = run_case([RES_B, RES_A,
+                                     "1766402531.300  1483  1319 I am_kill : [0,21007,free.nokaB,905,remove task]",
+                                     "1766402600.000  1483  1319 I am_proc_died: [0,21070,free.nokaB,150,4]"])
+        ck("v3: khách đã đóng tab, về sau dịch vụ nền của gói chết ở adj 150 → SKIP nen",
+           rc == 0 and out[-1:] == ["SKIP free.nokaB nen"], (rc, out, err))
+        # 8. trần 3 lần / 600 s tính RIÊNG từng user: u0 đã 3 lần (sổ cũ « lúc gói ») → u10 vẫn mở lại; u0 lần 4 → lap
+        old_hist = "1766402400 free.nokaC\n1766402410 free.nokaC\n1766402420 free.nokaC\n"
+        rc, out, err, lg = run_case([RES_C10, "1766402530.000  1483  1319 I wm_set_resumed_activity: [0,free.nokaC/com.roblox.client.ActivityNativeMain,resumeTopActivity]",
+                                     "1766402531.500  1483  1319 I am_proc_died: [10,21008,free.nokaC,0,2]",
+                                     "1766402541.500  1483  1319 I am_proc_died: [0,21009,free.nokaC,0,2]"],
+                                    pre_files={".cbk_hist": old_hist})
+        ck("v3: sổ mở lại theo gói + user, đọc sổ cũ « lúc gói » = user 0 → u10 RELAUNCH, u0 (đã 3 lần) SKIP lap",
+           rc == 0 and out == ["RELAUNCH free.nokaC 10", "SKIP free.nokaC lap"], (rc, out, err))
+        # 9. lúc cbkeep khởi động: tab đang có cửa sổ (khách mở trước khi cbkeep chạy) = đã lên màn
+        rc, out, err, lg = run_case(["1766402531.500  1483  1319 I am_proc_died: [0,21010,free.nokaB,101,2]"],
+                                    pre_files={"wins": WIN_A + WIN_B})
+        ck("v3: tab có cửa sổ từ trước khi cbkeep chạy (đọc dumpsys window lúc khởi động) chết adj 101 → RELAUNCH",
+           rc == 0 and out == ["RELAUNCH free.nokaB 0"], (rc, out, err))
+        # 10. tab đang hiện (không phải app được chọn) sập lần 2 → hộp « đã dừng » giữ tiến trình → crash_hold (oomAdj lúc sập 102)
+        rc, out, err, lg = run_case([RES_B, RES_A,
+                                     "1766402531.300  1483  2304 I am_crash: [21011,0,free.nokaB,550026820,native crash,SIGSEGV,unknown,0,0]"],
+                                    procs={21011: ("free.nokaB", 102)})
+        ck("v3: tab đang hiện (không được chọn) sập + hộp « đã dừng » giữ tiến trình → HOLD + RELAUNCH (sap-hop)",
+           rc == 0 and out == ["HOLD free.nokaB 0", "RELAUNCH free.nokaB 0"] and "RELAUNCH free.nokaB 0 sap-hop" in lg, (rc, out, err, lg))
+        # 11. app đã lên màn trước đó nhưng giờ chạy NỀN (oomAdj 905 lúc sập) → không crash_hold, proc_died 905 → SKIP nen
+        rc, out, err, lg = run_case([RES_B, RES_A,
+                                     "1766402531.300  1483  2304 I am_crash: [21012,0,free.nokaB,550026820,native crash,SIGSEGV,unknown,0,0]",
+                                     "1766402531.900  1483  1319 I am_proc_died: [0,21012,free.nokaB,905,19]"],
+                                    procs={21012: ("free.nokaB", 905)})
+        ck("v3: gói từng lên màn nhưng sập lúc chạy NỀN (adj 905) → không HOLD, SKIP nen",
+           rc == 0 and out == ["SKIP free.nokaB nen"], (rc, out, err))
+        # 12. tab đang hiện sập (adj lúc sập 102) — crash_hold lo (khi thử tiến trình vẫn còn lúc kiểm) → proc_died adj 900 sau đó KHÔNG mở lần 2
+        rc, out, err, lg = run_case([RES_B, RES_A,
+                                     "1766402531.300  1483  2304 I am_crash: [21013,0,free.nokaB,550026820,java.lang.IllegalStateException,x,Foo.java,1,0]",
+                                     "1766402531.900  1483  1319 I am_proc_died: [0,21013,free.nokaB,900,16]"],
+                                    procs={21013: ("free.nokaB", 102)})
+        ck("v3: tab đang hiện sập → 1 lần HOLD + RELAUNCH, proc_died adj 900 ngay sau (đã có app mới) → SKIP da-chay, không mở lần 2",
+           rc == 0 and out == ["HOLD free.nokaB 0", "RELAUNCH free.nokaB 0", "SKIP free.nokaB da-chay"] and lg.count("RELAUNCH") == 1, (rc, out, err, lg))
+        # 12b. tab đang hiện sập, tiến trình chết ngay (không bị giữ) → Android đẩy adj 900 trước khi chết hẳn → vẫn mở lại (sap)
+        rc, out, err, lg = run_case([RES_B, RES_A,
+                                     "1766402531.300  1483  2304 I am_crash: [21014,0,free.nokaB,550026820,java.lang.IllegalStateException,x,Foo.java,1,0]",
+                                     "1766402531.900  1483  1319 I am_proc_died: [0,21014,free.nokaB,900,16]"],
+                                    procs={21014: ("free.nokaZ", 102)})
+        ck("v3: tab đang hiện sập (adj lúc sập 102) rồi Android đẩy adj 900 trước khi chết → RELAUNCH (sap)",
+           rc == 0 and out == ["RELAUNCH free.nokaB 0"] and "RELAUNCH free.nokaB 0 sap" in lg, (rc, out, err, lg))
+        # 13. cú pháp: sổ mở lại ghi 3 cột « lúc gói user »
+        ck("v3: sổ .cbk_hist ghi « lúc gói user »", "printf '%s %s %s\\n' \"$now\" \"$_proc\" \"$_usr\" >> \"$HISTF\"" in SH_SRC)
 
     # ============================================================== (c) cpapi.py & real_api.py
     print("\nc. cpapi.py & realphone/real_api.py — bỏ am kill-all mở clone + giữ REAL_SOFT_RESTART_SH + cdiag ---KEEP")

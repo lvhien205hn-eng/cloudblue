@@ -400,9 +400,9 @@ print("3. Handler, cb-gen, giống hệt giữa cpapi.py & real_api.py, và khô
 src_now = open(os.path.join(ROOT, "cpapi.py"), encoding="utf-8").read().replace("\r\n", "\n")
 src_real = open(os.path.join(ROOT, "realphone", "real_api.py"), encoding="utf-8").read().replace("\r\n", "\n")
 ck('[cpapi.py] chỗ nhận lệnh nhận "split"', '"mini", "split", "tile"' in src_now)
-ck("[cpapi.py] cb-gen = 2026122305", "# cb-gen: 2026122305" in src_now)
+ck("[cpapi.py] cb-gen >= 2026122305 (28/12 #100: 2026122801)", int((re.search(r"# cb-gen: (\d+)", src_now) or [0, 0])[1]) >= 2026122305)
 ck('[realphone/real_api.py] chỗ nhận lệnh nhận "split"', '"mini", "split", "tile"' in src_real)
-ck("[realphone/real_api.py] cb-gen = 2026122302", "# cb-gen: 2026122302" in src_real)
+ck("[realphone/real_api.py] cb-gen >= 2026122302 (28/12 #100: 2026122801)", int((re.search(r"# cb-gen: (\d+)", src_real) or [0, 0])[1]) >= 2026122302)
 
 
 def extract_branch(src, start_pat, end_pat):
