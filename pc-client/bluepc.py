@@ -5278,10 +5278,13 @@ TICK_BG, TICK_RING = "#2a2106", "#7d6216"
 
 
 class Ticker:
-    """📣 Dòng chữ chạy ưu đãi trên cùng màn danh sách máy (bấm → hộp Ưu đãi). Chữ trôi sang trái ~40 px / giây, nối vòng liên tục."""
+    """📣 Dòng chữ chạy ưu đãi trên cùng màn danh sách máy (bấm → hộp Ưu đãi). Chữ trôi sang trái ~40 px / giây, nối vòng liên tục.
+       28/12 · #116: vị trí tính theo thời gian thật (trước: 1,2 px mỗi lần hẹn 30 ms → đồng hồ Windows lỡ nhịp là chữ khựng, 26–40 px/s) ·
+       hẹn 16 ms (~60 khung) · cửa sổ thu nhỏ / che khuất thì không vẽ."""
     GAP = "      •      "
+    SPEED = 40.0                                         # px / giây (trước ~38–40)
     def __init__(self, app, holder):
-        tk = app.tk; self.app = app; self.text = ""; self.x = 0.0; self.w = 1; self.job = None
+        tk = app.tk; self.app = app; self.text = ""; self.x = 0.0; self.w = 1; self.job = None; self.t = None
         self.h = max(26, tk.px(26))
         self.box = tk.Frame(holder, bg=TICK_BG, highlightbackground=TICK_RING, highlightthickness=1, radius=99, cursor="hand2")     # 17/11c: viên thuốc vàng như app điện thoại
         self.cv = tk.Canvas(self.box, height=self.h, bg=TICK_BG, highlightthickness=0, cursor="hand2")
@@ -5300,7 +5303,7 @@ class Ticker:
         f = tkfont.Font(family=FONT, size=10, weight="bold"); unit = t + self.GAP
         self.w = max(1, f.measure(unit)); self.cv.delete("all")
         self.cv.create_text(0, self.h // 2, text=unit * (2 + int(2600 / self.w)), anchor="w", fill="#ffe7a3", font=f, tags="t")      # lặp đủ dài để phủ kín cửa sổ rộng
-        self.x = 0.0
+        self.x = 0.0; self.t = None
         if not self.cv.winfo_manager():
             self.box.pack(fill="x", padx=18, pady=(10, 0)); self.cv.pack(fill="x", padx=self.h // 2 + 2, pady=1)       # chữ chạy trong phần thẳng của viên thuốc
         if self.job is None: self._step()
@@ -5309,10 +5312,14 @@ class Ticker:
         self.job = None
         try:
             if not self.text or not self.cv.winfo_exists(): return
-            self.x -= 1.2
-            if self.x <= -self.w: self.x += self.w
-            self.cv.coords("t", self.x, self.h // 2)
-            self.job = self.cv.after(30, self._step)
+            if not self.cv.winfo_viewable():             # thu nhỏ / đang ở trang khác → không vẽ, hỏi lại sau 0,5 s (chữ đứng đúng chỗ cũ)
+                self.t = None; self.job = self.cv.after(500, self._step); return
+            now = time.perf_counter()
+            if self.t is not None: self.x -= self.SPEED * min(now - self.t, 0.1)      # khựng lâu (máy bận) → không nhảy cóc
+            self.t = now
+            while self.x <= -self.w: self.x += self.w
+            self.cv.coords("t", round(self.x), self.h // 2)
+            self.job = self.cv.after(16, self._step)
         except Exception: self.job = None
 
     def stop(self):
@@ -16198,6 +16205,9 @@ def main():
         try:
             import ctypes; ctypes.windll.shcore.SetProcessDpiAwareness(2)      # chữ / hình nét trên màn hình phóng to 125–150%
         except Exception: pass
+        try:                                                                 # 28/12 · #116: đồng hồ Windows mặc định 15,6 ms → Tk after(16) thành ~31 ms
+            import ctypes; ctypes.windll.winmm.timeBeginPeriod(1)           # (dòng chữ chạy / cuộn trượt chỉ ~32 khung). 1 ms → 60 khung; Windows 10 2004+ chỉ
+        except Exception: pass                                               # áp cho tiến trình này, tự trả lại khi app thoát
     args = sys.argv[1:]
     if len(args) >= 3 and args[0] == "--sy-probe": return sy_probe(args[1], args[2])      # 18/11b: tiến trình con của bước thử 🔗 đồng bộ
     if len(args) >= 2 and args[0] == "--selftest":                 # GitHub Actions: kiểm tra bản exe có đủ thư viện trước khi đưa khách
