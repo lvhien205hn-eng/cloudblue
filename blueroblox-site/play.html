@@ -1027,6 +1027,7 @@ html.dock body.mopen .toast{margin-left:-150px}
         <button type="button" data-a="paste" data-kbd="Ctrl+V" data-kw="dan chu paste"><i data-ic="paste"></i>Dán chữ</button>
         <button type="button" data-a="copyin" data-kbd="Ctrl+C" data-kw="copy chep tu may clipboard"><i data-ic="copyin"></i>Copy từ máy</button>
       </div>
+      <label class="rsw mblk" for="m-clipsync" id="m-clipsync-row" data-noi18n style="margin-top:8px" data-kw="copy dan clipboard bo nho tam tu dong dong bo chuyen chu"><span><b id="m-clipsync-t">Tự chuyển chữ đã copy</b><small id="m-clipsync-d">Copy ở máy bạn → giữ tay vào ô nhập trong máy → Dán là ra đúng chữ đó. Copy trong máy → tự chép ra máy bạn.</small></span><input type="checkbox" class="tg" id="m-clipsync" role="switch"></label>
       <label class="rsw mblk" for="m-kbauto" id="m-kbauto-row" hidden style="margin-top:8px" data-kw="cham o chu hien ban phim tu dong go chu keyboard"><span><b>Chạm ô chữ là hiện bàn phím</b><small>Chạm vào ô nhập chữ trong máy (tên, mật khẩu, khung chat…) → bàn phím điện thoại tự hiện, gõ thẳng vào ô — khỏi bấm ⌨</small></span><input type="checkbox" class="tg" id="m-kbauto" role="switch"></label>
     </div>
     <div class="mg" role="group" data-g="app" aria-labelledby="mg-app">
@@ -1310,7 +1311,7 @@ html.dock body.mopen .toast{margin-left:-150px}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.88";                // web-3.88 · 28/12 · #99 iPhone mở từ MH chính màn xoay: hình nằm dưới thanh trạng thái (đo dự phòng khi iOS báo khoảng chừa 0) + đủ chiều dài màn, ?iosdbg=1 xem số đo · web-3.87 · 26/12 · #69 thanh địa chỉ chỉ hiện cloudblue.vn (mã máy cất trong history.state, tải lại vẫn vào đúng máy) · web-3.86 · 25/12 · #51 khách tự cụp bàn phím 2 lần / phút → thôi tự bật 3 phút (game giữ ô chữ ẩn) · web-3.85 · 23/12 · #30 vào trang nhanh hơn (phông không chặn vẽ · danh sách máy hiện ngay từ bản lưu lần trước) · web-3.84 · 23/12h · #14 ◫ Chia đôi màn hình (mở 2 app rồi bấm — 2 app chia đôi kín màn · màn dọc trên / dưới · màn ngang trái / phải; cpapi /win do=split) · web-3.83 · 23/12g · #15 giao diện Tối « Đêm xanh » (trời đêm có sao cho .page) · web-3.82 · 23/12f · #11/#12 đổi tên 🎲 Đổi thông tin máy + mục 🔍 Kiểm tra thông tin máy đủ 7 dòng (sao chép, kiểm tra lại, tự mở lại sau khi đổi có nhãn MỚI + giá trị cũ) · web-3.81 · 23/12d · #7 công cụ 🎲 Đổi thiết bị cho ĐT đám mây ảo: đổi ngẫu nhiên / chọn mẫu máy / tự nhập IMEI · số ĐT · Android ID · MAC (GET / POST /cpapi/<id>/device; máy thật + máy PC không có) · web-3.80 · 23/12c · #8 máy PC / VPS: bàn phím KHÔNG tự bật nữa (mặc định tắt, bấm ⌨ mới hiện; bật tự hiện ở ⋯ thì chỉ khi cú chạm vừa rồi làm con trỏ vào ô chữ) · web-3.79 · 21/12 · #51 máy thật đã root: mở game cần điện thoại nguyên bản thì hiện hộp giải thích · web-3.78 · 20/12b · #9 đường 4G/5G: đệm chống giật 60/100 ms cho 4G/5G + iPhone (iPhone không báo được loại mạng, trước bị coi là Wi-Fi), Wi-Fi giữ 35/70 · web-3.77 · 20/12a · #3 giảm ping: hết bị đẩy oan sang đường vòng ~50 ms (đường nhanh ~18 ms chỉ bị tạm bỏ khi riêng nó hỏng, 2 phút) · chạm + ping đi đường nhanh cả khi hình đang đi đường vòng · web-3.76 · 19/12e · phần 4G/5G trả về đúng web-3.74 (bỏ web-3.75) · web-3.74 · 17/12f · #248 (Termux / ô TYPE_NULL dùng kiểu gõ từng ký tự không ghép · giữ bàn phím khi khách tự mở ⌨ mà máy gửi ime:0) · web-3.73 · 17/12 · #229 (iPhone Tự động tràn màn hình cả máy dọc · Công cụ → Toàn màn hình trên iPhone = bật/tắt tràn màn hình) · web-3.72 · 17/12e · #198 (Kho app chia nhóm · tìm kiếm bỏ dấu · nút Cài bộ cơ bản) · web-3.71 · 17/12b · #205/#206/#208 (iPhone ctl+main PING · UDP framesDecoded/rAF · WebCodecs mid-stall · 4 mức độ phân giải máy · chờ khởi động >150s) · web-3.70 · 15/12r2 · #193 (Sửa lỗi apiAt ngoài scope khiến Auto-Click 24/7 & Canh hình 24/7 web rơi về chạy cục bộ / dừng khi thoát app + sửa Admin ?rd= không bị bảng chọn cloud_phones che + mở full Tăng FPS 30/60 không reboot & Clone tab cho máy thật — giữ nguyên 100% Cloud Phone) · web-3.69 · 15/12c · #188/#189 (Admin mở điều khiển trực tiếp máy thật ?rd=<id> đọc qua RPC admin_real_state tránh lỗi 403 bảng real_devices · kết hợp bluestream 15/12c sửa lỗi HOME làm máy thật Box P30 LAN không nối được — KHÔNG đụng CloudPhone) · web-3.68 · 15/12a · #184 (máy thật: tự nhả ngón kẹt khi lostpointercapture / blur / visibilitychange & dọn pointer mồ côi để hết liệt cảm ứng lặp lại trên điện thoại khách; KHÔNG đụng CloudPhone) · web-3.67 · 14/12o · #179-#183 (Ép cài Root Magisk máy thật + Ẩn root Zygisk-Assistant/PlayIntegrityFork sửa lỗi không vào được game + Admin Máy thật tìm khách/email, KHÔNG đụng CloudPhone) · web-3.66 · 14/12n · #171/#172 (Admin điều khiển trực tiếp BẤT KỲ máy thật nào qua ?rd=<id>, kể cả chưa bàn giao / chưa có khách) · web-3.65 · 14/12l · #168 (máy thật: bỏ tự gọi bàn phím thiết bị khách đè lên phím ảo trên máy) · web-3.64 · 14/12k · #165 (🛡 Ẩn root & Play Integrity 1 chạm + chẩn đoán ngay trong hộp 🔓 Root máy thật) · web-3.63 · 14/12j · #159 (Copy nội dung từ máy ra ngoài ổn định · tự chép & nút lấy lại từ máy) · web-3.62 · 14/12c · #148 (mượt siêu thấp trễ: đệm UDP 35/70 ms + giảm đệm 3s · cảm ứng vuốt 4ms/250Hz · 2K luôn ≥ 2560px · bỏ VPS r1 đi VPS nhà h1 + quản lý & đếm băng thông 1.1.1.1) · web-3.61 · 14/12b · #145/#146 (chuyển UDP ngay khung đầu · lùi ALL tức thì khi relay lỗi · đệm 4G/5G 40/70 ms · phối hợp cbrtc/bluestream 14/12b) · web-3.60 · 14/12a · #144 (chế độ 4G/5G · cấp TURN/TURNS TLS/Cloudflare TURN cho client · tự chuyển nóng reice · DataChannel in_fast unordered · Dual-WS tách kênh Touch/Ping) · web-3.59 · 13/12a · #131 (bảo mật tài khoản: nút 🔐 Bảo mật → /#bao-mat · đăng xuất chỉ scope local · tự văng ≤ 1 phút khi my_session_ok=false trừ admin · AUTH đổi mật khẩu về thẳng đăng nhập) · web-3.58 · 12/12l (#130 chủ shop 23:35: "thêm cái phần tăng fps … tối đa 60 fps và trung bình 30 fps … nhiều khách bấm vào 60 fps mà nó cứ mặc định mãi 30fps"): Công cụ có nút TĂNG FPS + hàng "Khung hình / giây của máy: 30 · 60" (Chất lượng) — bấm 60 → hỏi 1 bước → lưu (cloudphone_set_fps) + tự khởi động lại máy 1 lần → máy vẽ + phát 60 khung thật (trước: Chất lượng chỉ đổi hình truyền, máy mua 30 FPS vẫn 30) · web-3.57 · 12/12k (#123 chủ shop 21:55: "bấm ô nhập lên bàn phím nhưng vẫn ở ô dán, phải chọn lại ô nhập mới đc"): bàn phím đang mở mà chạm sang ô khác trong máy → ô gõ ẩn làm mới như app Android (đang ghép chữ Telex / VNI thì chốt từ cũ trước) — gõ tiếp vào thẳng ô mới, không sửa nhầm chữ ô cũ · máy chủ 12/12j tắt viên "đã dán từ bảng nhớ tạm" sau mỗi chữ có dấu · web-3.56 · 12/12j (#125 2 khách iPhone 22:26 / 22:27 + video: tràn màn hình thì nút tròn "ms" dính vào tai thỏ / Dynamic Island, không bấm / không kéo được → kẹt, không về được Màn chính): iPhone khoá xoay + mở từ MH chính → mép hình đã xoay là dải thanh trạng thái mà iOS không cho chạm (đảo chiều: thanh vuốt) — iPhone / iPad: tràn màn hình giữ khoảng chừa an toàn (hình kín phần chạm được) · mọi máy: nút tròn + thanh nút nhỏ luôn trong vùng chạm được (safeBox), chỗ đã nhớ tự kéo vào · web-3.55 · 12/12i (#124 chủ shop 22:08: "chưa đc nét lắm … thêm chế độ nét 2K đi vì bh toàn máy độ phân giải 2K"): Chất lượng có thêm NÉT 2K cho điện thoại ({q:"hd", uhd:2} → máy chủ 12/12i phát cạnh dài tới 2560 · máy thật tới 3200 · 20 Mbps; xin hình tới cạnh dài màn khách, trần 3200, cả lúc đổi giữa chừng) · máy cloud dưới 2K → mời NÂNG MÁY LÊN 2K 1440×2560 (cpapi /display, không khởi động lại, Trả về cỡ gốc được; Công cụ → Chất lượng có thêm ⬆ 2K) · web-3.54 · 12/12h (#121 #122 khách: "Bỏ 2 cái ở 2 góc này… vướng quá" · chủ shop: ẩn 2 thanh, khách bật mới hiện · tràn màn hình như app · thêm Siêu nét, bấm Nét vẫn mờ): DẢI TRÊN mặc định ẩn (Công cụ → Dải số dư · ping, số dư / ping / hạn luôn ở đầu ngăn Công cụ) · TRÀN MÀN HÌNH (Tự động khi máy ngang trên điện thoại · Luôn · Tắt): ẩn thanh dưới, hình kín màn, các nút ở NÚT TRÒN NỔI kéo được · SIÊU NÉT cho điện thoại ({q:"hd", uhd:1}, máy chủ 12/12h) + Nâng máy lên Full HD (cpapi /display, nối lại rs=1) · web-3.53 · 12/12g (#120 chủ shop 19:55, Chrome Android: thanh địa chỉ + thanh trạng thái chiếm chỗ): TOÀN MÀN HÌNH NHƯ APP — điện thoại / máy tính bảng chạm màn máy là tự vào toàn màn hình (lỡ vuốt thoát thì chạm lại tự vào; Công cụ → Toàn màn hình lúc đang toàn màn hình = thoát + thôi tự vào, nhớ cb_fs) · máy tính: nút ⛶ trên dải trên · iPhone: Công cụ → Toàn màn hình chỉ cách Thêm vào MH chính · app web cài từ Chrome mở toàn màn hình · web-3.52 · 12/12f (#119 video khách 19:25: gõ có dấu là mất chữ): bộ gõ đang GHÉP chữ (Gboard Telex / VNI, bộ gõ Trung · Nhật · Hàn…) thì không đặt lại ô gõ giữa chừng (lệch bộ gõ → lặp / mất chữ) · so chữ thật bỏ ký tự giữ chỗ (bộ gõ xoá cả từ không còn xoá dư 2 chữ trong máy) · máy chủ 12/12f dán chữ có dấu vào trang web (Chrome / WebView / Firefox) bằng Ctrl+V · web-3.51 · 12/12a (#107–#111): giao diện Ví Thẻ Xếp v2 — dải trên đè lên hình (số dư + Nạp · tên máy · ping · FPS · còn ≤ 48 giờ vàng / ≤ 24 giờ đỏ đếm ngược + Gia hạn tab mới · nhắc theo mốc) · ngăn kéo Công cụ 8 nhóm (điện thoại trượt phải ~82% · máy tính cột phải 300px · tìm bỏ dấu · Hay dùng) · thanh dưới 6 nút · Sáng / Tối theo web · font chuẩn Be Vietnam Pro · web-3.50 · 12/12d (#114 video khách 17:23 / 17:33): bật "Tự hiện màn ngang" mà chạm điều khiển game là màn tụt về DỌC (web-3.49 giữ sẵn ô gõ ẩn sau mỗi cú chạm → tưởng khách đang gõ chữ) — ô gõ chỉ giữ sẵn (chưa bàn phím) không còn tính là đang gõ; cụp bàn phím / máy hết ô chữ → tự xoay ngang lại · web-3.49 · 12/12c (#112 video chủ shop iPhone 13:39): chạm vào ô nhập chữ trong máy → bàn phím TỰ LÊN, gõ thẳng vào ô (máy chủ báo ô đang chọn — S_IME), chạm ra ngoài tự cụp · bỏ hộp "Gõ chữ vào máy" + OK (iPhone chặn bật bằng mã → thanh gõ nháy "Chạm vào đây để gõ") · ⋯ "Chạm ô chữ là hiện bàn phím" · chữ không dấu ở hộp Gõ chữ đi như phím thật (không qua bộ nhớ copy) · web-3.48 · 11/12j (#96 video khách iPhone): thanh gõ hiện, ô gõ nhận tiêu điểm mà iPhone KHÔNG bật bàn phím → sau 1 s tự chuyển sang hộp "Gõ chữ vào máy" KHÔNG focus sẵn (khách chạm vào ô = iOS chắc chắn bật bàn phím), nhớ 3 ngày: ⌨ mở thẳng hộp · web-3.47 · 11/12g (#92 video khách): iPhone / iPad bấm ⌨ → thôi xoay + hiện thanh gõ thật trên thanh công cụ rồi mới focus (ô ẩn 2 px iOS bỏ qua) · web-3.46 · 11/12f: iPhone / iPad bấm ⌨ Bàn phím không lên bàn phím (ô gõ ẩn thừa hưởng -webkit-user-select:none của trang xem máy → nay đặt text) · web-3.45 · 11/12a: #74 Kiểu hiển thị (auto / fit / fill, cb_disp) — tự kéo vừa toàn màn trên điện thoại khi tỉ lệ lệch ít (1,005 < r ≤ 1,32) · web-3.44 10/12p: Clone tab tạo bao nhiêu bản cũng được — vượt sức RAM thì hỏi trước (máy yếu mở cùng lúc nhiều bản có thể sập) · Android 12 tối đa 2 bản · web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
+const VER = "web-3.89";                // web-3.89 · 28/12 · #101 copy / dán dễ: chữ khách copy tự vào máy (giữ ô → Dán), chữ máy copy tự ra máy khách, nút Dán 1 chạm · web-3.88 · 28/12 · #99 iPhone mở từ MH chính màn xoay: hình nằm dưới thanh trạng thái (đo dự phòng khi iOS báo khoảng chừa 0) + đủ chiều dài màn, ?iosdbg=1 xem số đo · web-3.87 · 26/12 · #69 thanh địa chỉ chỉ hiện cloudblue.vn (mã máy cất trong history.state, tải lại vẫn vào đúng máy) · web-3.86 · 25/12 · #51 khách tự cụp bàn phím 2 lần / phút → thôi tự bật 3 phút (game giữ ô chữ ẩn) · web-3.85 · 23/12 · #30 vào trang nhanh hơn (phông không chặn vẽ · danh sách máy hiện ngay từ bản lưu lần trước) · web-3.84 · 23/12h · #14 ◫ Chia đôi màn hình (mở 2 app rồi bấm — 2 app chia đôi kín màn · màn dọc trên / dưới · màn ngang trái / phải; cpapi /win do=split) · web-3.83 · 23/12g · #15 giao diện Tối « Đêm xanh » (trời đêm có sao cho .page) · web-3.82 · 23/12f · #11/#12 đổi tên 🎲 Đổi thông tin máy + mục 🔍 Kiểm tra thông tin máy đủ 7 dòng (sao chép, kiểm tra lại, tự mở lại sau khi đổi có nhãn MỚI + giá trị cũ) · web-3.81 · 23/12d · #7 công cụ 🎲 Đổi thiết bị cho ĐT đám mây ảo: đổi ngẫu nhiên / chọn mẫu máy / tự nhập IMEI · số ĐT · Android ID · MAC (GET / POST /cpapi/<id>/device; máy thật + máy PC không có) · web-3.80 · 23/12c · #8 máy PC / VPS: bàn phím KHÔNG tự bật nữa (mặc định tắt, bấm ⌨ mới hiện; bật tự hiện ở ⋯ thì chỉ khi cú chạm vừa rồi làm con trỏ vào ô chữ) · web-3.79 · 21/12 · #51 máy thật đã root: mở game cần điện thoại nguyên bản thì hiện hộp giải thích · web-3.78 · 20/12b · #9 đường 4G/5G: đệm chống giật 60/100 ms cho 4G/5G + iPhone (iPhone không báo được loại mạng, trước bị coi là Wi-Fi), Wi-Fi giữ 35/70 · web-3.77 · 20/12a · #3 giảm ping: hết bị đẩy oan sang đường vòng ~50 ms (đường nhanh ~18 ms chỉ bị tạm bỏ khi riêng nó hỏng, 2 phút) · chạm + ping đi đường nhanh cả khi hình đang đi đường vòng · web-3.76 · 19/12e · phần 4G/5G trả về đúng web-3.74 (bỏ web-3.75) · web-3.74 · 17/12f · #248 (Termux / ô TYPE_NULL dùng kiểu gõ từng ký tự không ghép · giữ bàn phím khi khách tự mở ⌨ mà máy gửi ime:0) · web-3.73 · 17/12 · #229 (iPhone Tự động tràn màn hình cả máy dọc · Công cụ → Toàn màn hình trên iPhone = bật/tắt tràn màn hình) · web-3.72 · 17/12e · #198 (Kho app chia nhóm · tìm kiếm bỏ dấu · nút Cài bộ cơ bản) · web-3.71 · 17/12b · #205/#206/#208 (iPhone ctl+main PING · UDP framesDecoded/rAF · WebCodecs mid-stall · 4 mức độ phân giải máy · chờ khởi động >150s) · web-3.70 · 15/12r2 · #193 (Sửa lỗi apiAt ngoài scope khiến Auto-Click 24/7 & Canh hình 24/7 web rơi về chạy cục bộ / dừng khi thoát app + sửa Admin ?rd= không bị bảng chọn cloud_phones che + mở full Tăng FPS 30/60 không reboot & Clone tab cho máy thật — giữ nguyên 100% Cloud Phone) · web-3.69 · 15/12c · #188/#189 (Admin mở điều khiển trực tiếp máy thật ?rd=<id> đọc qua RPC admin_real_state tránh lỗi 403 bảng real_devices · kết hợp bluestream 15/12c sửa lỗi HOME làm máy thật Box P30 LAN không nối được — KHÔNG đụng CloudPhone) · web-3.68 · 15/12a · #184 (máy thật: tự nhả ngón kẹt khi lostpointercapture / blur / visibilitychange & dọn pointer mồ côi để hết liệt cảm ứng lặp lại trên điện thoại khách; KHÔNG đụng CloudPhone) · web-3.67 · 14/12o · #179-#183 (Ép cài Root Magisk máy thật + Ẩn root Zygisk-Assistant/PlayIntegrityFork sửa lỗi không vào được game + Admin Máy thật tìm khách/email, KHÔNG đụng CloudPhone) · web-3.66 · 14/12n · #171/#172 (Admin điều khiển trực tiếp BẤT KỲ máy thật nào qua ?rd=<id>, kể cả chưa bàn giao / chưa có khách) · web-3.65 · 14/12l · #168 (máy thật: bỏ tự gọi bàn phím thiết bị khách đè lên phím ảo trên máy) · web-3.64 · 14/12k · #165 (🛡 Ẩn root & Play Integrity 1 chạm + chẩn đoán ngay trong hộp 🔓 Root máy thật) · web-3.63 · 14/12j · #159 (Copy nội dung từ máy ra ngoài ổn định · tự chép & nút lấy lại từ máy) · web-3.62 · 14/12c · #148 (mượt siêu thấp trễ: đệm UDP 35/70 ms + giảm đệm 3s · cảm ứng vuốt 4ms/250Hz · 2K luôn ≥ 2560px · bỏ VPS r1 đi VPS nhà h1 + quản lý & đếm băng thông 1.1.1.1) · web-3.61 · 14/12b · #145/#146 (chuyển UDP ngay khung đầu · lùi ALL tức thì khi relay lỗi · đệm 4G/5G 40/70 ms · phối hợp cbrtc/bluestream 14/12b) · web-3.60 · 14/12a · #144 (chế độ 4G/5G · cấp TURN/TURNS TLS/Cloudflare TURN cho client · tự chuyển nóng reice · DataChannel in_fast unordered · Dual-WS tách kênh Touch/Ping) · web-3.59 · 13/12a · #131 (bảo mật tài khoản: nút 🔐 Bảo mật → /#bao-mat · đăng xuất chỉ scope local · tự văng ≤ 1 phút khi my_session_ok=false trừ admin · AUTH đổi mật khẩu về thẳng đăng nhập) · web-3.58 · 12/12l (#130 chủ shop 23:35: "thêm cái phần tăng fps … tối đa 60 fps và trung bình 30 fps … nhiều khách bấm vào 60 fps mà nó cứ mặc định mãi 30fps"): Công cụ có nút TĂNG FPS + hàng "Khung hình / giây của máy: 30 · 60" (Chất lượng) — bấm 60 → hỏi 1 bước → lưu (cloudphone_set_fps) + tự khởi động lại máy 1 lần → máy vẽ + phát 60 khung thật (trước: Chất lượng chỉ đổi hình truyền, máy mua 30 FPS vẫn 30) · web-3.57 · 12/12k (#123 chủ shop 21:55: "bấm ô nhập lên bàn phím nhưng vẫn ở ô dán, phải chọn lại ô nhập mới đc"): bàn phím đang mở mà chạm sang ô khác trong máy → ô gõ ẩn làm mới như app Android (đang ghép chữ Telex / VNI thì chốt từ cũ trước) — gõ tiếp vào thẳng ô mới, không sửa nhầm chữ ô cũ · máy chủ 12/12j tắt viên "đã dán từ bảng nhớ tạm" sau mỗi chữ có dấu · web-3.56 · 12/12j (#125 2 khách iPhone 22:26 / 22:27 + video: tràn màn hình thì nút tròn "ms" dính vào tai thỏ / Dynamic Island, không bấm / không kéo được → kẹt, không về được Màn chính): iPhone khoá xoay + mở từ MH chính → mép hình đã xoay là dải thanh trạng thái mà iOS không cho chạm (đảo chiều: thanh vuốt) — iPhone / iPad: tràn màn hình giữ khoảng chừa an toàn (hình kín phần chạm được) · mọi máy: nút tròn + thanh nút nhỏ luôn trong vùng chạm được (safeBox), chỗ đã nhớ tự kéo vào · web-3.55 · 12/12i (#124 chủ shop 22:08: "chưa đc nét lắm … thêm chế độ nét 2K đi vì bh toàn máy độ phân giải 2K"): Chất lượng có thêm NÉT 2K cho điện thoại ({q:"hd", uhd:2} → máy chủ 12/12i phát cạnh dài tới 2560 · máy thật tới 3200 · 20 Mbps; xin hình tới cạnh dài màn khách, trần 3200, cả lúc đổi giữa chừng) · máy cloud dưới 2K → mời NÂNG MÁY LÊN 2K 1440×2560 (cpapi /display, không khởi động lại, Trả về cỡ gốc được; Công cụ → Chất lượng có thêm ⬆ 2K) · web-3.54 · 12/12h (#121 #122 khách: "Bỏ 2 cái ở 2 góc này… vướng quá" · chủ shop: ẩn 2 thanh, khách bật mới hiện · tràn màn hình như app · thêm Siêu nét, bấm Nét vẫn mờ): DẢI TRÊN mặc định ẩn (Công cụ → Dải số dư · ping, số dư / ping / hạn luôn ở đầu ngăn Công cụ) · TRÀN MÀN HÌNH (Tự động khi máy ngang trên điện thoại · Luôn · Tắt): ẩn thanh dưới, hình kín màn, các nút ở NÚT TRÒN NỔI kéo được · SIÊU NÉT cho điện thoại ({q:"hd", uhd:1}, máy chủ 12/12h) + Nâng máy lên Full HD (cpapi /display, nối lại rs=1) · web-3.53 · 12/12g (#120 chủ shop 19:55, Chrome Android: thanh địa chỉ + thanh trạng thái chiếm chỗ): TOÀN MÀN HÌNH NHƯ APP — điện thoại / máy tính bảng chạm màn máy là tự vào toàn màn hình (lỡ vuốt thoát thì chạm lại tự vào; Công cụ → Toàn màn hình lúc đang toàn màn hình = thoát + thôi tự vào, nhớ cb_fs) · máy tính: nút ⛶ trên dải trên · iPhone: Công cụ → Toàn màn hình chỉ cách Thêm vào MH chính · app web cài từ Chrome mở toàn màn hình · web-3.52 · 12/12f (#119 video khách 19:25: gõ có dấu là mất chữ): bộ gõ đang GHÉP chữ (Gboard Telex / VNI, bộ gõ Trung · Nhật · Hàn…) thì không đặt lại ô gõ giữa chừng (lệch bộ gõ → lặp / mất chữ) · so chữ thật bỏ ký tự giữ chỗ (bộ gõ xoá cả từ không còn xoá dư 2 chữ trong máy) · máy chủ 12/12f dán chữ có dấu vào trang web (Chrome / WebView / Firefox) bằng Ctrl+V · web-3.51 · 12/12a (#107–#111): giao diện Ví Thẻ Xếp v2 — dải trên đè lên hình (số dư + Nạp · tên máy · ping · FPS · còn ≤ 48 giờ vàng / ≤ 24 giờ đỏ đếm ngược + Gia hạn tab mới · nhắc theo mốc) · ngăn kéo Công cụ 8 nhóm (điện thoại trượt phải ~82% · máy tính cột phải 300px · tìm bỏ dấu · Hay dùng) · thanh dưới 6 nút · Sáng / Tối theo web · font chuẩn Be Vietnam Pro · web-3.50 · 12/12d (#114 video khách 17:23 / 17:33): bật "Tự hiện màn ngang" mà chạm điều khiển game là màn tụt về DỌC (web-3.49 giữ sẵn ô gõ ẩn sau mỗi cú chạm → tưởng khách đang gõ chữ) — ô gõ chỉ giữ sẵn (chưa bàn phím) không còn tính là đang gõ; cụp bàn phím / máy hết ô chữ → tự xoay ngang lại · web-3.49 · 12/12c (#112 video chủ shop iPhone 13:39): chạm vào ô nhập chữ trong máy → bàn phím TỰ LÊN, gõ thẳng vào ô (máy chủ báo ô đang chọn — S_IME), chạm ra ngoài tự cụp · bỏ hộp "Gõ chữ vào máy" + OK (iPhone chặn bật bằng mã → thanh gõ nháy "Chạm vào đây để gõ") · ⋯ "Chạm ô chữ là hiện bàn phím" · chữ không dấu ở hộp Gõ chữ đi như phím thật (không qua bộ nhớ copy) · web-3.48 · 11/12j (#96 video khách iPhone): thanh gõ hiện, ô gõ nhận tiêu điểm mà iPhone KHÔNG bật bàn phím → sau 1 s tự chuyển sang hộp "Gõ chữ vào máy" KHÔNG focus sẵn (khách chạm vào ô = iOS chắc chắn bật bàn phím), nhớ 3 ngày: ⌨ mở thẳng hộp · web-3.47 · 11/12g (#92 video khách): iPhone / iPad bấm ⌨ → thôi xoay + hiện thanh gõ thật trên thanh công cụ rồi mới focus (ô ẩn 2 px iOS bỏ qua) · web-3.46 · 11/12f: iPhone / iPad bấm ⌨ Bàn phím không lên bàn phím (ô gõ ẩn thừa hưởng -webkit-user-select:none của trang xem máy → nay đặt text) · web-3.45 · 11/12a: #74 Kiểu hiển thị (auto / fit / fill, cb_disp) — tự kéo vừa toàn màn trên điện thoại khi tỉ lệ lệch ít (1,005 < r ≤ 1,32) · web-3.44 10/12p: Clone tab tạo bao nhiêu bản cũng được — vượt sức RAM thì hỏi trước (máy yếu mở cùng lúc nhiều bản có thể sập) · Android 12 tối đa 2 bản · web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q0 = (!location.search && history.state && typeof history.state.cbPlay === "string") ? history.state.cbPlay : location.search;   // web-3.87 · #69: lùi/tiến về mục này thì lấy lại trạng thái cất trong history.state
 const Q = new URLSearchParams(Q0);
@@ -1812,6 +1813,7 @@ function openPhone(id, kind, opts) {
   document.body.classList.remove("realm");
   if ($("m-sub")) $("m-sub").textContent = "";
   if (typeof HOME !== "undefined") { HOME.id = ""; HOME.on = false; }
+  if (typeof CS !== "undefined") { CS.last = ""; CS.pend = null; }
   const wor = P.kind === "pc" ? "" : lsGet("cb_wor_" + id);                 // hướng máy đã biết (từ lưới / lần mở trước)
   const dim0 = P.kind === "pc" ? (prevKind === "pc" && P.vw > 0 && P.vh > 0 ? [P.vw, P.vh] : [1280, 720])
              : wor === "l" ? [960, 540] : wor === "p" ? [540, 960]
@@ -2776,19 +2778,150 @@ function scroll(x, y, h, v) {
 function setClip(text, paste) { if (PREVIEW) return false; text = String(text).replace(/\r\n?/g, "\n"); ownClip(text); const t = enc.encode(text), b = new Uint8Array(1 + t.length); b[0] = paste === 2 ? 2 : paste ? 1 : 0; b.set(t, 1); const ok = send(T.CLIP, b); if (ok && paste) syOut(["p", text]); return ok; }   // 2 = khách bấm Ctrl+S · 05/12: trả true/false (mất kết nối → báo khách, không báo "Đã dán" sai)
 const CLIP_IN = { s: "", at: 0, want: 0 };       // 05/12 + 14/12j (#159): chữ máy vừa sao chép (giữ lại cho nút "Copy từ máy")
 function clipAsk(copy) { CLIP_IN.want = Date.now(); sendJSON(T.CMD, { cmd: "getclip", copy: copy ? 1 : 0 }); }   // 14/12j: mặc định copy=0 lấy ngay chữ đã sao chép trong máy
+const CS_K = "cb_clipsync", CS_HINT_K = "cb_clipsync_hint";   // web-3.89 · 28/12 · #101: tự chuyển chữ đã copy 2 chiều
+const CS = { on: lsGet(CS_K) !== "0", last: "", pend: null, busy: false, t: 0 };
+let csHintT = 0, csCopyIn = { s: "", at: 0 };
+const clipConn = () => !P.stopped && !!(P.ws && P.ws.readyState === 1);
+function clipSyncPaint() {
+  const row = $("m-clipsync-row"), sw = $("m-clipsync");
+  if (row) row.hidden = TILE || PREVIEW;
+  if (sw) sw.checked = CS.on;
+  const t = $("m-clipsync-t"), d = $("m-clipsync-d");
+  if (t) t.textContent = L("Tự chuyển chữ đã copy", "Auto-sync copied text");
+  if (d) d.textContent = L("Copy ở máy bạn → giữ tay vào ô nhập trong máy → Dán là ra đúng chữ đó. Copy trong máy → tự chép ra máy bạn.",
+                           "Copy on your device → press and hold a text field on the phone → Paste. Copy on the phone → automatically copied to your device.");
+}
+function clipSyncSend(raw) {
+  const t = String(raw || "").replace(/\r\n?/g, "\n");
+  if (!t.trim() || t.length > 16000) return false;
+  if (t === CS.last || t === CLIP_IN.s || isOwnClip(t)) return false;
+  if (document.body.dataset.view !== "v-play" || !clipConn()) return false;
+  if (!setClip(t, false)) return false;
+  CS.last = t;
+  const pre = t.replace(/\n/g, " ").slice(0, 40) + (t.length > 40 ? "…" : "");
+  toast(P.kind === "pc"
+    ? L("📋 Đã đưa chữ bạn vừa copy vào máy: “" + pre + "” — chuột phải → Dán hoặc Ctrl+V",
+        "📋 Your copied text is now on the phone: “" + pre + "” — right-click → Paste or Ctrl+V")
+    : L("📋 Đã đưa chữ bạn vừa copy vào máy: “" + pre + "” — giữ tay vào ô nhập trong máy → Dán",
+        "📋 Your copied text is now on the phone: “" + pre + "” — press and hold a text field → Paste"),
+    null, 3500);
+  return true;
+}
+async function clipSyncIn(why) {
+  if (!CS.on || PREVIEW || TILE || IS_IOS) return;
+  if (document.body.dataset.view !== "v-play" || !clipConn()) return;
+  if (document.visibilityState !== "visible") return;
+  if (!navigator.clipboard || !navigator.clipboard.readText) return;
+  const now = Date.now();
+  if (CS.busy || now - CS.t < 1200) return;
+  CS.busy = true;
+  try {
+    let st = "";
+    try {
+      if (!navigator.permissions || !navigator.permissions.query) return;
+      const perm = await navigator.permissions.query({ name: "clipboard-read" });
+      st = (perm && perm.state) || "";
+    } catch { return; }
+    if (st !== "granted") return;
+    CS.t = Date.now();
+    let t = "";
+    try { t = await navigator.clipboard.readText(); } catch { t = ""; }
+    clipSyncSend(t);
+  } finally {
+    CS.busy = false;
+  }
+}
+function clipSyncAllow() {
+  if (!navigator.clipboard || !navigator.clipboard.readText) return;
+  try {
+    const pr = navigator.clipboard.readText();
+    if (pr && pr.then) pr.then(t => { CS.t = Date.now(); clipSyncSend(t); }, () => {});
+  } catch {}
+}
+function clipSyncHintSched() {
+  if (csHintT || !CS.on || IS_IOS || TILE || PREVIEW || lsGet(CS_HINT_K) === "1") return;
+  if (!navigator.clipboard || !navigator.clipboard.readText || !navigator.permissions || !navigator.permissions.query) return;
+  csHintT = setTimeout(async () => {
+    if (!CS.on || IS_IOS || TILE || PREVIEW || lsGet(CS_HINT_K) === "1") return;
+    if (document.body.dataset.view !== "v-play" || !clipConn() || document.visibilityState !== "visible") return;
+    let st = "";
+    try { const perm = await navigator.permissions.query({ name: "clipboard-read" }); st = (perm && perm.state) || ""; } catch { return; }
+    if (st !== "prompt" || !CS.on || lsGet(CS_HINT_K) === "1") return;
+    lsSet(CS_HINT_K, "1");
+    toast(L("Cho phép tự chuyển chữ bạn copy vào máy? (copy ở máy bạn → giữ ô trong máy → Dán)",
+            "Allow sending text you copy to the phone automatically?"),
+          [L("Cho phép", "Allow"), clipSyncAllow], 12000);
+  }, 5000);
+}
+function clipPendToast(s) {
+  const pre = s.slice(0, 120) + (s.length > 120 ? "…" : "");
+  toast(L("Máy vừa sao chép: “" + pre + "” — chạm vào màn hình là chép ra máy bạn",
+          "Copied on phone: “" + pre + "” — tap the screen to copy it here"),
+        [L("Chép", "Copy"), () => { CS.pend = null; copyOut(s); }], 25000);
+}
+function clipPendFlush(e) {
+  if (!CS.pend) return;
+  if (e && e.target && e.target.closest && e.target.closest("#toast .btn")) return;
+  const p = CS.pend;
+  CS.pend = null;
+  if (!p.s || Date.now() - p.at > 600000) return;
+  const s = p.s, pre = s.slice(0, 80) + (s.length > 80 ? "…" : "");
+  const okToast = () => {
+    CS.last = s;
+    toast(L("📋 Đã chép từ máy ra máy bạn: “" + pre + "”", "📋 Copied from the phone: “" + pre + "”"),
+          [L("Xem", "View"), () => openDlg("show", s)], 5000);
+  };
+  const fb = () => {
+    if (!kbOpen() && copyLegacy(s)) { okToast(); return; }
+    if ((p.n || 0) < 3 && !CS.pend) CS.pend = { s, at: p.at, n: (p.n || 0) + 1 };   // cú chạm này trình duyệt chưa cho chép (iOS: pointerup trước touchend) → thử lại ở cú chạm sau, tối đa 3 lần
+    if ($("toast").hidden) {
+      const tip = L("Máy vừa sao chép: “", "Copied on phone: “") + s.slice(0, 120) + (s.length > 120 ? "…" : "") + "”";
+      toast(tip, [L("Chép", "Copy"), () => copyOut(s)], 25000);
+    }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      const pr = navigator.clipboard.writeText(s);
+      if (pr && pr.then) pr.then(okToast, fb);
+      else okToast();
+    } catch { fb(); }
+  } else {
+    fb();
+  }
+}
+for (const ev of ["pointerup", "touchend", "mousedown", "keydown"]) {
+  document.addEventListener(ev, clipPendFlush, { capture: true, passive: true });
+}
+addEventListener("focus", () => setTimeout(() => clipSyncIn("focus"), 150));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(() => clipSyncIn("vis"), 250); });
+addEventListener("pageshow", () => clipSyncIn("pageshow"));
+clipSyncPaint();
+if ($("m-clipsync")) $("m-clipsync").addEventListener("change", e => {
+  CS.on = !!e.target.checked;
+  lsSet(CS_K, CS.on ? "1" : "0");
+  if (!CS.on) CS.pend = null;
+  toast(CS.on
+    ? L("Bật: tự chuyển chữ đã copy qua lại với máy.", "On: copied text syncs automatically with the phone.")
+    : L("Tắt: bấm Dán chữ / Copy từ máy khi cần.", "Off: use Paste / Copy from phone when needed."));
+});
 
 /* ---------- nhận ---------- */
-function onPhoneClip(s) {                         // 05/12 + 14/12j (#159): máy vừa sao chép chữ
+function onPhoneClip(s) {                         // 05/12 + 14/12j (#159) + 28/12 (#101): máy vừa sao chép chữ
   const asked = Date.now() - CLIP_IN.want < 6000;  // khách vừa bấm Ctrl+C / Ctrl+X / "Copy từ máy" → không bỏ qua dù trùng chữ vừa dán
   CLIP_IN.s = s; CLIP_IN.at = Date.now(); CLIP_IN.want = 0;
   if (!$("dlg").hidden && DLG.kind === "show") { dlgShowText(s, true); return; }    // hộp "Copy từ máy" đang mở → hiện chữ mới luôn
+  if (asked && csCopyIn.s === s && Date.now() - csCopyIn.at < 6000) { csCopyIn.s = ""; return; }
   if (!asked && isOwnClip(s)) return;
   const tip = L("Máy vừa sao chép: “", "Copied on phone: “") + s.slice(0, 120) + (s.length > 120 ? "…" : "") + "”";
+  const pendOrOld = () => {
+    if (CS.on) { CS.pend = { s, at: Date.now() }; clipPendToast(s); }
+    else toast(tip, [L("Chép", "Copy"), () => copyOut(s)], 25000);
+  };
   if (navigator.clipboard && navigator.clipboard.writeText && !IS_IOS && (asked || document.hasFocus()))
     return navigator.clipboard.writeText(s).then(
-      () => toast(L("📋 Đã chép từ máy ra máy tính: “", "📋 Copied to this computer: “") + s.slice(0, 80) + (s.length > 80 ? "…" : "") + "”", [L("Xem", "View"), () => openDlg("show", s)], 8000),
-      () => toast(tip, [L("Chép", "Copy"), () => copyOut(s)], 25000));
-  toast(tip, [L("Chép", "Copy"), () => copyOut(s)], 25000);
+      () => { CS.last = s; CS.pend = null; toast(L("📋 Đã chép từ máy ra máy tính: “", "📋 Copied to this computer: “") + s.slice(0, 80) + (s.length > 80 ? "…" : "") + "”", [L("Xem", "View"), () => openDlg("show", s)], 8000); },
+      pendOrOld);
+  pendOrOld();
 }
 function json(p) { try { return JSON.parse(dec8.decode(p)); } catch { return {}; } }
 function onMsg(buf) {
@@ -2804,6 +2937,8 @@ function onMsg(buf) {
     if (j.ctl && (netHint().net === "c" || !RT.want)) ctlStart(String(j.ctl));                     // 14/12a: tách kênh điều khiển Dual-WS cho 4G/5G / TCP
     else if (j.ctl) CTL.tok = String(j.ctl);                                                       // nhớ token để bật Dual-WS ngay nếu UDP rớt về TCP
     imeHello(j);                                                                                   // 12/12c · #112: máy chủ báo được ô chữ → xin theo dõi
+    setTimeout(() => { if (document.hasFocus()) clipSyncIn("welcome"); }, 800);                    // web-3.89 · #101: đồng bộ chữ vừa copy sau khi vào máy
+    clipSyncHintSched();
     return; }
   if (t === T.SIZE) { const j = json(p); if (j.w && j.h) { P.vw = j.w; P.vh = j.h; worSave(P.id, j.w, j.h); layout(); } P.needKey = true; return; }
   if (t === T.CLIPBOARD) { const s = dec8.decode(p); if (s) onPhoneClip(s); return; }
@@ -4184,10 +4319,52 @@ $("m-kbauto").addEventListener("change", e => {
 let kbDownAt = 0;                                 // 11/12g: nhấn ⌨ lúc ô gõ đang mở = TẮT — Safari / iOS / Chrome bỏ tiêu điểm ô gõ ngay lúc nhấn nút
 $("kb-btn").addEventListener("pointerdown", () => { kbDownAt = kbOpen() ? Date.now() : 0; });   // (trước sự kiện click) → trước đây bấm lần 2 lại mở lại
 const PASTE = { at: 0, pm: true, kb: false };
-function pasteOut(t, pm) {                       // 05/12: dán qua bộ nhớ copy của máy — giữ nguyên dấu tiếng Việt, xuống dòng, chữ dài
-  if (!t) return;
-  if (!setClip(t, pm == null ? true : pm)) return toast(L("Chưa dán được — đang mất kết nối với máy. Chờ nối lại rồi thử lại.", "Couldn't paste — the phone is disconnected. Wait for it to reconnect and try again."));
-  if (t.length > 40 || t.includes("\n")) toast(L("Đã dán vào máy.", "Pasted into the phone."), null, 2000);
+function pasteOut(t, pm, quiet) {                       // 05/12: dán qua bộ nhớ copy của máy — giữ nguyên dấu tiếng Việt, xuống dòng, chữ dài
+  if (!t) return false;
+  if (!setClip(t, pm == null ? true : pm)) { toast(L("Chưa dán được — đang mất kết nối với máy. Chờ nối lại rồi thử lại.", "Couldn't paste — the phone is disconnected. Wait for it to reconnect and try again.")); return false; }
+  if (!quiet && (t.length > 40 || t.includes("\n"))) toast(L("Đã dán vào máy.", "Pasted into the phone."), null, 2000);
+  return true;
+}
+function pasteNow() {                            // web-3.89 · #101: nút Dán chữ 1 chạm
+  if (!navigator.clipboard || !navigator.clipboard.readText) return openDlg("paste");
+  try {
+    const pr = navigator.clipboard.readText();
+    if (!pr || !pr.then) return openDlg("paste");
+    pr.then(raw => {
+      const t = String(raw || "").replace(/\r\n?/g, "\n");
+      if (!t) return openDlg("paste");
+      if (pasteOut(t, true, true)) {
+        CS.last = t;
+        const pre = t.replace(/\n/g, " ").slice(0, 40) + (t.length > 40 ? "…" : "");
+        toast(L("📋 Đã dán: “" + pre + "”", "📋 Pasted: “" + pre + "”"), null, 2500);
+      }
+    }, () => openDlg("paste"));
+  } catch { openDlg("paste"); }
+}
+function copyInNow() {                           // web-3.89 · #101: nút Copy từ máy 1 chạm + vẫn hỏi bản mới nhất
+  const s = CLIP_IN.s;
+  if (!s) { clipAsk(false); return openDlg("show", ""); }
+  const pre = s.slice(0, 80) + (s.length > 80 ? "…" : "");
+  const ok = () => {
+    CS.last = s; CS.pend = null; csCopyIn = { s, at: Date.now() };
+    toast(L("📋 Đã chép từ máy: “" + pre + "”", "📋 Copied from phone: “" + pre + "”"),
+          [L("Xem", "View"), () => openDlg("show", CLIP_IN.s || s)], 5000);
+  };
+  const fail = () => {
+    if (!kbOpen() && copyLegacy(s)) { ok(); return; }
+    if (CS.on) { CS.pend = { s, at: Date.now() }; clipPendToast(s); }
+    else openDlg("show", s);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      const pr = navigator.clipboard.writeText(s);
+      if (pr && pr.then) pr.then(ok, fail);
+      else ok();
+    } catch { fail(); }
+  } else {
+    fail();
+  }
+  clipAsk(false);
 }
 kb.addEventListener("paste", e => {
   const t = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
@@ -4346,8 +4523,8 @@ document.addEventListener("click", e => {
     case "renew": return renewOpen();                    // 12/12a VTX2: Gia hạn máy này → /#renew=<id> ở tab mới
     case "minfo": return minfoOpen();                    // 12/12a VTX2: Thông tin máy
     case "multi": return showMulti(P.id, P.kind === "pc" ? "pc" : "");     // web-1.8 · web-2.2: cả máy PC
-    case "paste": return openDlg("paste");
-    case "copyin": clipAsk(false); return openDlg("show", CLIP_IN.s);   // 05/12 + 14/12j (#159): lấy ngay chữ đã copy trong máy ra iPhone / máy tính
+    case "paste": return pasteNow();
+    case "copyin": return copyInNow();   // 05/12 + 14/12j (#159) + 28/12 (#101): chép ngay + lấy bản mới nhất từ máy
     case "dclip": return dlgClipIn();
     case "apklink": return openDlg("link");
     case "apkfile":                                                     // web-1.9: iPhone / iPad — Safari không biết loại .apk nên bộ lọc làm mờ mọi file → bỏ lọc, nhắc chỗ bấm
@@ -4504,9 +4681,11 @@ function copyLegacy(s) {                         // 05/12: dự phòng khi trìn
   ta.remove(); return ok;
 }
 async function copyOut(s) {                       // gọi NGAY trong lúc khách bấm (iPhone / iPad bắt buộc)
-  if (!navigator.clipboard || !navigator.clipboard.writeText) { if (copyLegacy(s)) toast("Đã chép vào bộ nhớ tạm."); else openDlg("show", s); return; }
-  try { await navigator.clipboard.writeText(s); toast("Đã chép vào bộ nhớ tạm."); }
-  catch { if (copyLegacy(s)) toast("Đã chép vào bộ nhớ tạm."); else openDlg("show", s); }
+  CS.pend = null;
+  const done = () => { CS.last = s; toast(L("Đã chép vào bộ nhớ tạm.", "Copied to clipboard.")); };
+  if (!navigator.clipboard || !navigator.clipboard.writeText) { if (copyLegacy(s)) done(); else openDlg("show", s); return; }
+  try { await navigator.clipboard.writeText(s); done(); }
+  catch { if (copyLegacy(s)) done(); else openDlg("show", s); }
 }
 function dlgShowText(s, fresh) {                  // 14/12j (#159): hộp "Copy từ máy": hiện chữ + bật nút Chép
   const ta = $("d-ta"), ok = $("d-ok");
@@ -8675,6 +8854,7 @@ function langPaint() {
   { const mm = document.getElementById("m-multi-t"); if (mm) mm.textContent = LANG === "en" ? "Multi" : "Nhiều máy"; }
   if (typeof swrLangPaint === "function") swrLangPaint();
   if (typeof keepLangPaint === "function") keepLangPaint();
+  if (typeof clipSyncPaint === "function") clipSyncPaint();
   if (typeof dispLangPaint === "function") dispLangPaint();
   if (typeof audLangPaint === "function") audLangPaint();
   if (typeof drwLangPaint === "function") drwLangPaint();          // 12/12a: ô tìm · Hay dùng · thanh dưới · dải trên
