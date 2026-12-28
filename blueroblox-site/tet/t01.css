@@ -251,3 +251,173 @@ html.tt01[data-theme="light"] #shop .m3-row::after {
     linear-gradient(to top left, transparent calc(50% - 1px), #b87a10 calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left/50% 100% no-repeat,
     linear-gradient(to top right, transparent calc(50% - 1px), #b87a10 calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right/50% 100% no-repeat;
 }
+
+/* #98: menu trái kiểu lì xì */
+html.tt01 header.top nav a.on,
+html.tt01[data-theme] header.top nav a.on {
+  color: #ffffff !important;
+  background-color: #a50f1b !important;
+  background-image:
+    radial-gradient(circle at 86% 24%, rgba(253, 224, 71, 0.22) 0%, transparent 46%),
+    radial-gradient(circle at 76% 80%, rgba(253, 224, 71, 0.14) 0%, transparent 42%),
+    linear-gradient(180deg, #c81622 0%, #8f0f1e 100%) !important;
+  box-shadow: inset 0 0 0 1px #e3ad2c, 0 6px 16px -6px rgba(165, 15, 27, 0.62) !important;
+}
+
+html.tt01.neonrun header.top nav a.on::after {
+  display: none !important;
+}
+
+html.tt01 header.top nav a.on svg,
+html.tt01[data-theme] header.top nav a.on svg {
+  color: #fde047 !important;
+}
+
+html.tt01 header.top nav a:not(.on) svg,
+html.tt01[data-theme] header.top nav a:not(.on) svg {
+  color: #e9c46a !important;
+}
+
+html.tt01 header.top nav a:not(.on):hover,
+html.tt01[data-theme] header.top nav a:not(.on):hover {
+  background: rgba(200, 22, 34, 0.14) !important;
+  color: #fff6db !important;
+}
+
+html.tt01[data-theme] header.top nav a.has:not(.on) {
+  background: linear-gradient(90deg, rgba(200, 22, 34, 0.24), rgba(200, 22, 34, 0.06)) !important;
+  box-shadow: inset 0 0 0 1px rgba(227, 173, 44, 0.52) !important;
+}
+
+html.tt01[data-theme="light"] header.top nav {
+  background: #fff7ec !important;
+  box-shadow: 0 0 0 1px rgba(227, 173, 44, 0.55) !important;
+}
+
+html.tt01[data-theme="light"] header.top nav a:not(.on) {
+  color: #8f0f1e !important;
+}
+
+html.tt01[data-theme="light"] header.top nav a:not(.on) svg {
+  color: #b7791f !important;
+}
+
+html.tt01[data-theme="light"] header.top nav a:not(.on):hover {
+  background: rgba(200, 22, 34, 0.08) !important;
+  color: #6e0a15 !important;
+}
+
+html.tt01[data-theme="light"] header.top nav a.has:not(.on) {
+  background: linear-gradient(90deg, #fde8d8, #fff7ec) !important;
+  box-shadow: inset 0 0 0 1px rgba(183, 121, 31, 0.48) !important;
+  color: #8f0f1e !important;
+}
+
+@media (min-width: 1280px) {
+  html.tt01[data-theme="light"] body:not(.admin-page) header.top::before {
+    background: #fff7ec !important;
+    border-right: 1px solid rgba(227, 173, 44, 0.55) !important;
+  }
+
+  html.tt01[data-theme="light"] body:not(.admin-page) header.top nav {
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  html.tt01 body:not(.admin-page) .cb-rail::before {
+    background: rgba(227, 173, 44, 0.35) !important;
+  }
+
+  html.tt01 .cb-rail .rail-h {
+    color: #f3d27a !important;
+  }
+
+  html.tt01 .cb-rail .rail-h i {
+    background: #fde047 !important;
+    box-shadow: 0 0 0 3px rgba(253, 224, 71, 0.28) !important;
+  }
+
+  html.tt01[data-theme] body:not(.admin-page) .cb-rail .notice {
+    background: transparent !important;
+    box-shadow: 0 0 0 1px rgba(227, 173, 44, 0.55) !important;
+  }
+
+  html.tt01[data-theme] body:not(.admin-page) .cb-rail .notice .nc {
+    background: rgba(140, 15, 30, 0.22) !important;
+    border-top-color: rgba(227, 173, 44, 0.35) !important;
+  }
+
+  html.tt01[data-theme] body:not(.admin-page) .cb-rail .notice .nc:hover {
+    background: rgba(180, 20, 35, 0.34) !important;
+  }
+
+  html.tt01[data-theme] body:not(.admin-page) .cb-rail .nc .ni {
+    background: linear-gradient(160deg, #c81622, #8f0f1e) !important;
+    color: #fde047 !important;
+    box-shadow: inset 0 0 0 1px rgba(227, 173, 44, 0.65) !important;
+  }
+
+  html.tt01[data-theme] body:not(.admin-page) .cb-rail .nc .na {
+    color: #e9c46a !important;
+  }
+
+  html.tt01[data-theme] body:not(.admin-page) .cb-rail #join-band,
+  html.tt01[data-theme] body:not(.admin-page) .cb-rail #join-zl {
+    color: #ffffff !important;
+    background-color: #a50f1b !important;
+    background-image:
+      linear-gradient(to top right, transparent calc(50% - 1px), rgba(253, 224, 71, 0.36) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)),
+      linear-gradient(to top left, transparent calc(50% - 1px), rgba(253, 224, 71, 0.36) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)),
+      linear-gradient(140deg, #c81622 0%, #8f0f1e 100%) !important;
+    background-size: 50% 46%, 50% 46%, 100% 100% !important;
+    background-position: left top, right top, center !important;
+    background-repeat: no-repeat !important;
+    box-shadow: inset 0 0 0 1px #e3ad2c, 0 8px 20px -10px rgba(165, 15, 27, 0.7) !important;
+  }
+
+  html.tt01 body:not(.admin-page) .cb-rail #join-band .jd-ico,
+  html.tt01 body:not(.admin-page) .cb-rail #join-zl .jd-ico {
+    background: rgba(253, 224, 71, 0.16) !important;
+    box-shadow: inset 0 0 0 1px rgba(253, 224, 71, 0.45) !important;
+  }
+
+  html.tt01 body:not(.admin-page) .cb-rail #join-band .jd-txt b,
+  html.tt01 body:not(.admin-page) .cb-rail #join-zl .jd-txt b {
+    color: #fffbeb !important;
+  }
+
+  html.tt01 body:not(.admin-page) .cb-rail #join-band::after,
+  html.tt01 body:not(.admin-page) .cb-rail #join-zl::after {
+    color: #fde047 !important;
+  }
+
+  html.tt01[data-theme="light"] .cb-rail .rail-h {
+    color: #8f0f1e !important;
+  }
+
+  html.tt01[data-theme="light"] body:not(.admin-page) .cb-rail .notice {
+    background: #fff7ec !important;
+    box-shadow: 0 0 0 1px rgba(227, 173, 44, 0.65) !important;
+  }
+
+  html.tt01[data-theme="light"] body:not(.admin-page) .cb-rail .notice .nc {
+    background: #fff7ec !important;
+    border-top-color: rgba(227, 173, 44, 0.38) !important;
+  }
+
+  html.tt01[data-theme="light"] body:not(.admin-page) .cb-rail .notice .nc:hover {
+    background: rgba(200, 22, 34, 0.08) !important;
+  }
+
+  html.tt01[data-theme="light"] .cb-rail .nc .nt b {
+    color: #8f0f1e !important;
+  }
+
+  html.tt01[data-theme="light"] .cb-rail .nc .nt small {
+    color: #8b5a2b !important;
+  }
+
+  html.tt01[data-theme="light"] body:not(.admin-page) .cb-rail .nc .na {
+    color: #b7791f !important;
+  }
+}
