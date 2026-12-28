@@ -194,7 +194,7 @@ SUA, GUARD = rd("windows", "sua-tat-ca.py"), rd(".github", "guard", "check.py")
 gb = int(re.search(r"cb-gen: (\d+)", BS).group(1)); gs = int(re.search(r"cb-gen: (\d+)", SUA).group(1))
 ck("7a. số đời bluestream ≥ 2026122206 · sua-tat-ca ≥ 2026122206", gb >= 2026122206 and gs >= 2026122206, (gb, gs))
 ck("7b. sua-tat-ca ≥ 22/12f · MUST sua-tat-ca + guard có over_next + móc đo trong luồng đọc khung",
-   re.search(r'VER = "22/12[f-z]"', SUA) and all(x.count('"def over_next(", "self._over_tick(n, key, bool(fm))"') == 1 for x in (SUA, GUARD))
+   re.search(r'VER = "(?:22/12[f-z]|2[3-9]/12[a-z])"', SUA) and all(x.count('"def over_next(", "self._over_tick(n, key, bool(fm))"') == 1 for x in (SUA, GUARD))
    and "self._key_seen(key, n); self._over_tick(n, key, bool(fm))" in BS)
 ck("7c. giữ #205 + MUST cũ", all(x in BS for x in ("sess.last_rx = time.time()", "if time.time() - self.last_rx <= 15:", "def cmd_jar_ok(", "RTC_RS_CUT = ", "def _ask_key(")))
 
