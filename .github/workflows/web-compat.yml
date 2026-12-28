@@ -8,11 +8,13 @@ on:
     branches: [main]
     paths:
       - "blueroblox-site/**.html"
+      - "blueroblox-site/play-app.js"
       - ".github/web-check/**"
       - ".github/workflows/web-compat.yml"
   pull_request:
     paths:
       - "blueroblox-site/**.html"
+      - "blueroblox-site/play-app.js"
       - ".github/web-check/**"
   workflow_dispatch:
 
@@ -31,4 +33,5 @@ jobs:
           shopt -s globstar nullglob
           files=(blueroblox-site/**/*.html)
           keep=(); for f in "${files[@]}"; do case "$f" in *"index ("*) ;; *) keep+=("$f");; esac; done
+          keep+=("blueroblox-site/play-app.js")
           NODE_PATH=.github/web-check/node_modules node .github/web-check/compat.js safari14 "${keep[@]}"
