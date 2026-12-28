@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122802 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122803 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -298,6 +298,81 @@ def ensure_ffmpeg():
         FF = os.path.join(RTC, "ffmpeg.exe"); log("✓ đã có FFmpeg")
     except Exception as e:
         log("không tải được FFmpeg:", e)
+
+
+# 28/12c · #114: máy chủ CloudBlue đang chạy driver NVIDIA 466.77 (NVENC API 11.0) — FFmpeg 6.1.1 dựng với NVENC API 12.1 (cần driver ≥ 531)
+# nên NVENC chưa từng chạy trên máy chủ (bộ vẽ MuMu thử card báo « card không nén được », quay cửa sổ lùi về x264). FFmpeg 4.4 (04/2021)
+# dựng với NVENC API 11.0 (driver ≥ 456.71) → chỉ dùng cho bộ NÉN NVENC; mọi việc khác vẫn FFmpeg 6.1.1. Tắt: STREAM_FF44=0.
+FF44_URL = "https://github.com/GyanD/codexffmpeg/releases/download/4.4/ffmpeg-4.4-essentials_build.zip"
+FF44 = os.path.join(RTC, "ff44", "ffmpeg.exe")
+FF44_ON = str(C.get("STREAM_FF44", "1")).strip().lower() not in ("0", "off", "false", "no")
+_FFNV = {"v": None, "legacy": False, "why": "", "retry": 0.0, "lock": threading.Lock()}
+_FF_DRV_RX = re.compile(r"api version|nvidia driver|driver does not support", re.I)
+
+
+def _ff_err(b):
+    """Dòng lỗi ffmpeg có ích nhất (dòng nói về driver / nvenc trước, không thì dòng cuối)."""
+    t = [x.strip() for x in (b or b"").decode("utf-8", "replace").splitlines() if x.strip()]
+    for x in t:
+        if _FF_DRV_RX.search(x) or "nvenc" in x.lower(): return x[-160:]
+    return t[-1][-160:] if t else ""
+
+
+def _nv_try(ff):
+    """Nén thử 5 khung bằng NVENC → "" = chạy · khác = dòng lỗi."""
+    try:
+        r = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=gray:s=320x240:r=30", "-frames:v", "5",
+                            "-c:v", "h264_nvenc", "-f", "null", "-"], capture_output=True, timeout=30, creationflags=NOWIN)
+        return "" if r.returncode == 0 else (_ff_err(r.stderr) or f"mã {r.returncode}")
+    except Exception as e:
+        return "thử lỗi " + repr(e)[:100]
+
+
+def ensure_ff44():
+    """Tải FFmpeg 4.4 (bản chính thức của Gyan, ~78MB, 1 lần) vào rtc\\ff44\\ffmpeg.exe. True = có sẵn."""
+    if os.path.isfile(FF44) and os.path.isfile(FF44 + ".ok"): return True
+    import io, zipfile
+    try:
+        log("tải FFmpeg 4.4 cho bộ nén NVENC (driver NVIDIA cũ, ~78MB, 1 lần)…")
+        data = urllib.request.urlopen(urllib.request.Request(FF44_URL, headers={"User-Agent": "BlueRoblox"}), timeout=900).read()
+        z = zipfile.ZipFile(io.BytesIO(data))
+        os.makedirs(os.path.dirname(FF44), exist_ok=True)
+        tmp = FF44 + ".tmp"
+        open(tmp, "wb").write(z.read(next(x for x in z.namelist() if x.endswith("/bin/ffmpeg.exe"))))
+        os.replace(tmp, FF44); open(FF44 + ".ok", "w").write("1")
+        return True
+    except Exception as e:
+        log("không tải được FFmpeg 4.4:", e); return False
+
+
+def nvenc_ff(wait=True):
+    """FFmpeg dùng cho bộ nén NVENC: FF (6.1.1) nếu card + driver chạy được, driver cũ → FFmpeg 4.4. Thử 1 lần rồi nhớ
+       (lỗi không phải do driver → 10 phút sau thử lại). wait=False: đang thử / đang tải → trả FF ngay (không bắt phiên khách chờ)."""
+    if not WIN or ALWAYS_CPU: return FF
+    fresh = lambda: _FFNV["v"] is not None and not (_FFNV["retry"] and time.time() >= _FFNV["retry"])
+    if fresh(): return _FFNV["v"]
+    if not wait:                                           # phiên khách: không bao giờ chờ thử / tải — thử ở luồng nền, lần này dùng bản đang có
+        if not _FFNV["lock"].locked(): threading.Thread(target=nvenc_ff, daemon=True, name="nvff").start()
+        return _FFNV["v"] or FF
+    with _FFNV["lock"]:
+        if fresh(): return _FFNV["v"]
+        ensure_ffmpeg()
+        why = _nv_try(FF); v, legacy, retry = FF, False, 0.0
+        if why and FF44_ON and _FF_DRV_RX.search(why):
+            if ensure_ff44():
+                w44 = _nv_try(FF44)
+                if not w44:
+                    v, legacy = FF44, True
+                    log(f"  NVENC: driver NVIDIA cũ ({why[:90]}) → bộ nén NVENC dùng FFmpeg 4.4")
+                    why = ""
+                else: why += " · FFmpeg 4.4: " + w44[:80]; retry = time.time() + 600
+            else: retry = time.time() + 600
+        elif why: retry = time.time() + 600
+        if why: log(f"  NVENC không chạy được: {why[:160]}")
+        _FFNV.update(v=v, legacy=legacy, why=why, retry=retry)
+        return v
+
+
 ADB = next((p for p in (os.path.join(B, "platform-tools", "adb.exe"),) if os.path.isfile(p)), None) or "adb"
 JAR = os.path.join(RTC, "scrcpy-server-v2.4")
 JAR_URL = "https://github.com/Genymobile/scrcpy/releases/download/v2.4/scrcpy-server-v2.4"
@@ -1457,7 +1532,7 @@ class GdiSource:
 # scrcpy như cũ WGC_BAD_MIN phút. Chỉ máy chủ MuMu KHÔNG có WGC (Windows có WGC giữ quay cửa sổ). Tắt: STREAM_NEMU=0 · ép dùng: CAPTURE=nemu.
 NEMU_ON = str(C.get("STREAM_NEMU", "1")).strip().lower() not in ("0", "off", "false", "no")
 NEMU_DLL = "external_renderer_ipc.dll"
-NEMU_BENCH_FPS = max(5.0, _float_conf("STREAM_NEMU_BENCH_FPS", 90.0))  # 28/12b: card nén 720×1280 chậm hơn chừng này khung/giây (card kẹt xung) → không dùng
+NEMU_BENCH_FPS = max(5.0, _float_conf("STREAM_NEMU_BENCH_FPS", 60.0))  # 28/12b: card nén 720×1280 chậm hơn chừng này khung/giây (card kẹt xung) → không dùng
 NEMU_BIG_PX = 2_200_000                                                 # khung lớn hơn chừng này điểm ảnh (≈ 1080×2040) → lấy tối đa 30 khung/giây
 _NEMU = {"ok": None, "why": "", "dll": None, "root": "", "path": "", "lock": threading.Lock(), "h": {}}
 
@@ -1496,17 +1571,18 @@ def _nemu_bench():
     if ALWAYS_CPU: return "STREAM_CPU=1 (ép nén CPU)"
     try:
         ensure_ffmpeg()
+        ff = nvenc_ff()                                    # 28/12c: driver NVIDIA cũ → FFmpeg 4.4
         pre = nvenc_preset()                               # 28/12b: hỏi preset TRƯỚC khi bấm giờ (lần đầu ffmpeg chạy thử riêng)
         def run(n):
             t0 = time.perf_counter()
-            r = subprocess.run([FF, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=720x1280:r=60", "-frames:v", str(n),
+            r = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=720x1280:r=60", "-frames:v", str(n),
                                 "-vf", "format=rgba,vflip", "-c:v", "h264_nvenc", "-preset", pre, "-tune", "ull", "-zerolatency", "1",
                                 "-rc", "cbr", "-b:v", "3000k", "-f", "null", "-"], capture_output=True, timeout=60, creationflags=NOWIN)
             return time.perf_counter() - t0, r
         t1, r = run(30)
-        if r.returncode != 0: return "card không nén được: " + (r.stderr or b"").decode("utf-8", "replace").strip()[-120:]
+        if r.returncode != 0: return "card không nén được: " + _ff_err(r.stderr)[:120]
         t2, r = run(150)
-        if r.returncode != 0: return "card không nén được: " + (r.stderr or b"").decode("utf-8", "replace").strip()[-120:]
+        if r.returncode != 0: return "card không nén được: " + _ff_err(r.stderr)[:120]
         fps = 120.0 / max(t2 - t1, 0.001)
         if fps < NEMU_BENCH_FPS: return f"card nén chậm ({fps:.0f} khung/giây 720×1280, cần ≥ {NEMU_BENCH_FPS:.0f})"
         log(f"  bộ vẽ MuMu: card nén thử 720×1280 được {min(fps, 9999):.0f} khung/giây (bật ffmpeg {t1:.2f} giây)")
@@ -1688,6 +1764,9 @@ def video_mode():
        Mặc định: wgc nếu Windows có, không thì scrcpy (PrintWindow chỉ ra màn đen với MEmu). Ép: CAPTURE=scrcpy | gdi | wgc trong cloudphone.conf."""
     if _VMODE["v"] is None:
         c = (C.get("CAPTURE") or "").strip().lower()
+        if (_NEMU["ok"] is None and _NEMU["lock"].locked() and NEMU_ON and not SELFTEST and WIN and c in ("", "scrcpy", "nemu")
+                and (C.get("EMU") or "").strip().lower() in ("", "mumu")):
+            return "scrcpy"        # 28/12c: luồng nền đang thử card / tải FFmpeg 4.4 → phiên này dùng scrcpy, KHÔNG nhớ (phiên sau hỏi lại)
         if SELFTEST or not WIN: v = "scrcpy" if c == "scrcpy" else "fake"
         elif emu_none(C): v = "scrcpy"
         elif c == "scrcpy" and NEMU_ON and (C.get("EMU") or "").strip().lower() == "mumu" and nemu_lib() is not None:
@@ -1707,6 +1786,18 @@ def video_mode():
                                   "nemu": "lấy thẳng từ bộ vẽ MuMu (external_renderer_ipc) + nén NVENC",
                                   "gdi": "quay cửa sổ bằng PrintWindow", "fake": "hình giả (chạy thử)"}[v])
     return _VMODE["v"]
+
+
+def _boot_probe():
+    """28/12c: lúc bật dịch vụ — thử NVENC (driver NVIDIA cũ → tải FFmpeg 4.4) rồi chọn + ghi nhật ký cách lấy hình. Chạy nền: máy chủ nhận
+       khách ngay; phiên mở trong lúc đang thử dùng scrcpy (video_mode không nhớ kết quả tạm)."""
+    try:
+        if not emu_none(C) and not ALWAYS_CPU:
+            with _NEMU["lock"]:                          # giữ khoá bộ vẽ MuMu suốt lúc thử / tải → phiên mở giữa chừng không chờ
+                nvenc_ff()
+        video_mode()
+    except Exception as e:
+        log(f"  thử card / cách lấy hình lỗi: {e!r}")
 
 
 def make_source(name, fps=60):
@@ -1752,7 +1843,8 @@ class _NvencSlots:
     def __init__(self): self.n = 0; self.lock = threading.Lock()
     def take(self):
         with self.lock:
-            if self.n >= NVENC_MAX: return False
+            lim = NVENC_MAX if (C.get("NVENC_MAX") or not _FFNV["legacy"]) else min(NVENC_MAX, 3)   # 28/12c: driver < 530 → GeForce chỉ 3 phiên NVENC
+            if self.n >= lim: return False
             self.n += 1; return True
     def give(self):
         with self.lock: self.n = max(0, self.n - 1)
@@ -1768,13 +1860,15 @@ def nvenc_preset():
        ffmpeg / card / driver không nhận → p1 như cũ (10 phút sau thử lại: lúc thử có thể card đang đủ phiên)."""
     v = _NV_PRE["v"]
     if v and (v != "p1" or NVENC_PRESET == "p1" or time.time() < _NV_PRE["retry"]): return v
+    if WIN and not ALWAYS_CPU and _FFNV["v"] is None:
+        nvenc_ff(wait=False); return v or "p1"           # 28/12c: chưa biết dùng FFmpeg nào (đang thử / tải nền) → p1, chưa nhớ
     with _NV_PRE["lock"]:
         v = _NV_PRE["v"]
         if v and (v != "p1" or NVENC_PRESET == "p1" or time.time() < _NV_PRE["retry"]): return v
         ok = NVENC_PRESET == "p1"
         if not ok:
             try:
-                r = subprocess.run([FF, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=gray:s=320x240:r=30", "-frames:v", "5",
+                r = subprocess.run([nvenc_ff(wait=False), "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=gray:s=320x240:r=30", "-frames:v", "5",
                                     "-c:v", "h264_nvenc", "-preset", NVENC_PRESET, "-tune", "ull", "-zerolatency", "1", "-rc", "cbr",
                                     "-b:v", "500k", "-f", "null", "-"], capture_output=True, timeout=20, creationflags=NOWIN)
                 ok = r.returncode == 0
@@ -1797,7 +1891,8 @@ class Encoder:
 
     def _cmd(self, rtp_port):
         sw, sh, fps, k = self.src.cw, self.src.ch, self.fps, self.kbps
-        cmd = [FF, "-hide_banner", "-loglevel", "error", "-y",
+        ff = nvenc_ff(wait=False) if self.enc == "nvenc" else FF      # 28/12c: driver NVIDIA cũ → bộ nén NVENC chạy FFmpeg 4.4
+        cmd = [ff, "-hide_banner", "-loglevel", "error", "-y",
                "-f", "rawvideo", "-pix_fmt", getattr(self.src, "pix_fmt", "bgra"), "-s", f"{sw}x{sh}", "-framerate", str(fps), "-i", "-"]
         vf = ["vflip"] if getattr(self.src, "vflip", False) else []      # 28/12a: khung bộ vẽ MuMu (NemuSource) hàng dưới cùng trước
         if (self.ow, self.oh) != (sw, sh): vf.append(f"scale={self.ow}:{self.oh}:flags=area")      # 16/11c: area (trước fast_bilinear) → chữ nét, ít răng cưa khi cuộn
@@ -7149,7 +7244,7 @@ class Session:
                     if float(getattr(self.enc, "_over", 1.0) or 1.0) < 1.0: st["ovr"] = round(self.enc._over, 2)   # 22/12f: hệ số bù bộ nén phát vượt mức
                     st["rs"] = self.n_restart; st["rk"] = self.n_keyfix   # số lần bật lại bộ nén · trong đó vì chờ khung khoá
                     if int(getattr(self.enc, "decl", 0) or 0) > 0: st["dfps"] = self.enc.decl   # 05/12b: số khung/giây đang khai cho bộ nén
-                    if _VMODE["v"]: st["vm"] = _VMODE["v"] + ("/adb" if self.from_android and _VMODE["v"] != "scrcpy" else "")   # 28/12b: cách lấy hình máy chủ (/adb = máy này lùi về scrcpy)
+                    if _VMODE["v"]: st["vm"] = _VMODE["v"] + ("/adb" if self.from_android and _VMODE["v"] != "scrcpy" else "") + ("·ff44" if _FFNV["legacy"] else "")   # 28/12b: cách lấy hình máy chủ (/adb = máy này lùi về scrcpy)
                     if _NEMU["why"]: st["nemu"] = str(_NEMU["why"])[:80]      # 28/12b: vì sao không dùng bộ vẽ MuMu
                     if getattr(self, "aud", None) is not None or getattr(self, "aud_sent", 0) > a0:
                         st["au"] = round((self.aud_sent - a0) / dt, 1)       # 05/12c · H: gói tiếng/giây (giữ dạng số như 05/12c)
@@ -9182,8 +9277,8 @@ async def main():
                 subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "windows-capture", "numpy"], creationflags=NOWIN)
             except ImportError:
                 pass                                         # Windows 10 trước bản 1903: không có Windows Graphics Capture → quay bằng PrintWindow
-        video_mode()                                     # ghi nhật ký cách lấy hình đang dùng (wgc / scrcpy / gdi)
         await asyncio.to_thread(ensure_ffmpeg)
+        threading.Thread(target=_boot_probe, daemon=True, name="vmode").start()   # 28/12c: thử NVENC (driver cũ → tải FFmpeg 4.4) + chọn cách lấy hình — CHẠY NỀN
         threading.Thread(target=ensure_jar, daemon=True).start()
     fp = ensure_cert()
     if not may_chinh(C): firewall()
@@ -9198,7 +9293,7 @@ async def main():
     log(f"mã chứng chỉ: {fp[:16]}…  · bộ nén: {'CPU x264' if ALWAYS_CPU else f'NVENC (tối đa {NVENC_MAX}) → x264'} · ffmpeg: {FF}"
         f" · bản {BS_VER}+{BS_SUB} (ngưỡng app chậm thẳng {LAG_DROP_MS['direct']} ms / vòng {LAG_DROP_MS['ws']} ms, vòng bắt đầu {WS_START_KBPS} kbps)")
     log(f"bật hình: giữ app chờ khi bật lâu · cửa sổ quay lỗi / ra hình đen → {WGC_BAD_S / 60:g} phút sau mở máy đó lấy hình thẳng từ Android (WGC_BAD_MIN)")
-    log(f"lấy hình 17/11a: {video_mode()} · máy chủ LDPlayer mặc định lấy thẳng từ Android (ép quay cửa sổ: CAPTURE=wgc) · "
+    log(f"lấy hình 17/11a: {_VMODE['v'] or 'đang thử (chạy nền)'} · máy chủ LDPlayer mặc định lấy thẳng từ Android (ép quay cửa sổ: CAPTURE=wgc) · "
         "Windows đóng phiên quay cửa sổ ngay mà máy vẫn chạy → tự lấy thẳng từ Android")
     log("bản 17/11g: máy thức dậy / bật lại lâu thì báo thật cho khách · bật lỗi → tự khám máy (🩺) ghi vào nhật ký này")
     log("bản 21/11a: trạm trung chuyển máy PC cho thuê " + (f"BẬT (pcrelay {PCRELAY.PCRELAY_VER} — máy PC thuê nối vào cổng này, khách điều khiển qua web / app)"

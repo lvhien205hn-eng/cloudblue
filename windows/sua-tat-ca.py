@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122802 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122803 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        28/12c — 🎞 #114 lượt 3: 28/12b lên win38 báo « card không nén được » — máy chủ chạy driver NVIDIA 466.77 (NVENC API 11.0) mà
+#                 FFmpeg 6.1.1 cần API 12.1 (driver ≥ 531) → NVENC CHƯA TỪNG chạy trên máy chủ. Nay driver báo cũ thì tự tải FFmpeg 4.4
+#                 (bản Gyan 04/2021, API 11.0) vào rtc\ff44 CHỈ cho bộ nén NVENC (tối đa 3 phiên như GeForce driver cũ). Thử / tải chạy
+#                 NỀN lúc bật dịch vụ — phiên mở giữa chừng dùng scrcpy, không chờ. Tắt: STREAM_FF44=0. Ngưỡng thử card hạ còn ≥ 60 khung/giây.
 #        28/12b — 🎞 #114 lượt 2: máy chủ MuMu khi cài (setup.ps1 / may-moi.ps1) luôn ghi sẵn CAPTURE=scrcpy → 28/12a coi là « ép scrcpy »
 #                 nên win38 vẫn 12 khung/giây. Nay EMU=mumu + CAPTURE=scrcpy vẫn dùng bộ vẽ MuMu (tắt: STREAM_NEMU=0). Thử card đo tốc độ nén
 #                 thật (trừ thời gian bật ffmpeg, cần ≥ 90 khung/giây 720×1280). Admin xem cách lấy hình ở thông số phiên (vm / nemu).
@@ -475,7 +479,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "28/12b"
+VER = "28/12c"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
