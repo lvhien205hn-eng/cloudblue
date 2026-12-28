@@ -44,6 +44,12 @@ jobs:
           path: android-app/app/build/outputs/apk/web/debug/*.apk
           retention-days: 3
 
+      - uses: actions/upload-artifact@v4          # 28/12 · #102: bản CH Play debug (Guard bỏ qua khi Api.PLAY) → cài thử được trên máy ảo (KHÔNG phát hành)
+        with:
+          name: apk-play-debug
+          path: android-app/app/build/outputs/apk/play/debug/*.apk
+          retention-days: 3
+
   proxy:                   # 22/11 · 🌐 proxy riêng từng Cloud Phone: cbproxy (Go, chạy trong máy Android) + phonectl + cpapi
     runs-on: ubuntu-latest
     steps:
@@ -125,6 +131,8 @@ jobs:
           python ..\.github\app-check\test_android_race.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_android_ime.py ..
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_clip_sync.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_android_2k.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
