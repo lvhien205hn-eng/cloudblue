@@ -13,6 +13,8 @@
    7. MUST · guard · số đời · VER 28/12a.
    8. 28/12b: máy chủ MuMu cài sẵn CAPTURE=scrcpy (setup.ps1 / may-moi.ps1) vẫn dùng bộ vẽ MuMu · thử card trừ thời gian bật ffmpeg ·
       admin thấy cách lấy hình (vm / nemu) · sua-tat-ca in dòng « cách lấy hình ».
+   9. 28/12c: máy chủ driver NVIDIA 466.77 (NVENC API 11.0) — FFmpeg 6.1.1 cần API 12.1 → NVENC chưa từng chạy. Driver báo cũ → tải FFmpeg 4.4
+      (API 11.0) CHỈ cho bộ nén NVENC · lỗi khác (không có card) → không tải · phiên khách không bao giờ chờ thử / tải · GeForce driver cũ 3 phiên.
    Chạy: python .github/win-check/test_2812a_nemu.py"""
 import ctypes, importlib.util, io, os, re, sys, tempfile, threading, time
 
@@ -180,9 +182,9 @@ ck("6c. ô xem trước vẫn lấy hình scrcpy (không chiếm phiên nén NVE
 mk = BS[BS.index("def make_source(name, fps=60):"):]; mk = mk[:mk.index("\nclass FakeSource")]
 ck("6d. make_source: nemu trước WGC / PrintWindow · chạy thử vẫn hình giả", mk.find("if SELFTEST or not WIN: return FakeSource(name)") < mk.find('if video_mode() == "nemu": return NemuSource(name, fps)') < mk.find("return WindowSource(name)"))
 bn = BS[BS.index("def _nemu_bench():"):]; bn = bn[:bn.index("\ndef nemu_lib(")]
-ck("6e. thử card trước khi dùng: 720×1280 rgba+vflip qua h264_nvenc 30 rồi 150 khung, < NEMU_BENCH_FPS (90) → không dùng",
+ck("6e. thử card trước khi dùng: 720×1280 rgba+vflip qua h264_nvenc 30 rồi 150 khung, < NEMU_BENCH_FPS (60) → không dùng",
    all(x in bn for x in ('"testsrc2=s=720x1280:r=60"', "run(30)", "run(150)", '"format=rgba,vflip"', '"h264_nvenc"', "fps < NEMU_BENCH_FPS", "ensure_ffmpeg()"))
-   and m.NEMU_BENCH_FPS == 90.0 and 0 < bn.find("pre = nvenc_preset()") < bn.find("t0 = time.perf_counter()"))
+   and m.NEMU_BENCH_FPS == 60.0 and 0 < bn.find("pre = nvenc_preset()") < bn.find("t0 = time.perf_counter()"))
 import types
 class _R:
     def __init__(s, rc): s.returncode, s.stderr = rc, b"No NVENC capable devices found"
@@ -195,17 +197,17 @@ def bench(start, per, rc=0, cpu=False):
     finally: m.subprocess, m.ALWAYS_CPU, m.ensure_ffmpeg, m.nvenc_preset = osp, ocpu, oen, opre
 b1 = bench(0.6, 0.002)
 ck("6f. Windows bật ffmpeg chậm (0,6 giây/lần) mà card nén nhanh (500 khung/giây) → ĐẠT (28/12a tính cả lúc bật → có thể trượt oan)", b1 == "", b1)
-b2 = bench(0.1, 0.016)
-ck("6g. card kẹt xung (~60 khung/giây) → không dùng, ghi rõ lý do", b2.startswith("card nén chậm (") and "cần ≥ 90" in b2, b2)
+b2 = bench(0.1, 0.025)
+ck("6g. card kẹt xung (~40 khung/giây) → không dùng, ghi rõ lý do", b2.startswith("card nén chậm (") and "cần ≥ 60" in b2, b2)
 b3 = bench(0.0, 0.0, rc=1); b4 = bench(0.0, 0.0, cpu=True)
 ck("6h. ffmpeg báo lỗi → « card không nén được » · STREAM_CPU=1 → không dùng", b3.startswith("card không nén được") and "NVENC" in b3 and b4.startswith("STREAM_CPU=1"), (b3, b4))
 
 # 7. MUST · guard · số đời · VER
 SUA, GUARD = rd("windows", "sua-tat-ca.py"), rd(".github", "guard", "check.py")
 gb = int(re.search(r"cb-gen: (\d+)", BS).group(1)); gs = int(re.search(r"cb-gen: (\d+)", SUA).group(1))
-ck("7a. số đời bluestream + sua-tat-ca ≥ 2026122802", gb >= 2026122802 and gs >= 2026122802, (gb, gs))
-ck("7b. VER ≥ 28/12b + nhật ký 28/12a + 28/12b", re.search(r'VER = "(?:28/12[b-z]|29/12[a-z]|3[01]/12[a-z])"', SUA) is not None and "#        28/12a — 🎞 #114" in SUA
-   and "#        28/12b — 🎞 #114 lượt 2" in SUA)
+ck("7a. số đời bluestream + sua-tat-ca ≥ 2026122803", gb >= 2026122803 and gs >= 2026122803, (gb, gs))
+ck("7b. VER ≥ 28/12b + nhật ký 28/12a + 28/12b", re.search(r'VER = "(?:28/12[c-z]|29/12[a-z]|3[01]/12[a-z])"', SUA) is not None and "#        28/12a — 🎞 #114" in SUA
+   and "#        28/12b — 🎞 #114 lượt 2" in SUA and "#        28/12c — 🎞 #114 lượt 3" in SUA)
 ADD = '"class NemuSource", "def nemu_lib(", "def nemu_acquire("'
 ck("7c. MUST sua-tat-ca + guard có NemuSource / nemu_lib / nemu_acquire (và các mục cũ)", all(x.count(ADD) == 1 and x.count('"def over_next(", "self._over_tick(n, key, bool(fm))"') == 1 for x in (SUA, GUARD)))
 ck("7d. giữ #205 + MUST cũ", all(x in BS for x in ("sess.last_rx = time.time()", "if time.time() - self.last_rx <= 15:", "def cmd_jar_ok(", "RTC_RS_CUT = ", "def _ask_key(", "def over_next(")))
@@ -216,6 +218,67 @@ lr = SUA[SUA.index("def log_report():"):]; lr = lr[:lr.index("\ndef disk_line(")
 ck("8b. sua-tat-ca in dòng « cách lấy hình » / « bộ vẽ MuMu » mới nhất", '"cách lấy hình:" in x or "bộ vẽ MuMu" in x' in lr)
 vm = BS[BS.index("def video_mode():"):]; vm = vm[:vm.index("\ndef make_source(")]
 ck("8c. nhánh CAPTURE=scrcpy của MuMu đứng TRƯỚC nhánh « ép scrcpy / gdi »", 0 < vm.find('elif c == "scrcpy" and NEMU_ON and (C.get("EMU") or "").strip().lower() == "mumu"') < vm.find('elif c in ("scrcpy", "gdi"): v = c'))
+# 9. 28/12c — FFmpeg cho NVENC
+class _RR:
+    def __init__(s, rc, err=b""): s.returncode, s.stderr = rc, err
+DRV = (b"[h264_nvenc @ 0000] Driver does not support the required nvenc API version. Required: 12.1 Found: 11.0\n"
+       b"[h264_nvenc @ 0000] The minimum required Nvidia driver for nvenc is 531.61 or newer\n[out#0/null @ 0000] Nothing was written into output file")
+def ffnv(beh, ff44_ok=True, on=True):
+    """beh: {đường_ffmpeg: (mã, stderr)} — chạy nvenc_ff() với ffmpeg giả."""
+    calls, dl = [], []
+    def run(cmd, **k):
+        calls.append(cmd[0]); rc, err = beh.get(cmd[0], (0, b"")); return _RR(rc, err)
+    sv = (m.subprocess, m.ensure_ffmpeg, m.ensure_ff44, m.FF44_ON, m.WIN, m.ALWAYS_CPU)
+    m.subprocess = types.SimpleNamespace(run=run); m.ensure_ffmpeg = lambda: None
+    m.ensure_ff44 = lambda: (dl.append(1), ff44_ok)[1]; m.FF44_ON = on; m.WIN = True; m.ALWAYS_CPU = False
+    m._FFNV.update(v=None, legacy=False, why="", retry=0.0)
+    try: return m.nvenc_ff(), dict(m._FFNV), calls, dl
+    finally: m.subprocess, m.ensure_ffmpeg, m.ensure_ff44, m.FF44_ON, m.WIN, m.ALWAYS_CPU = sv
+m.FF = "FF61"; m.FF44 = "FF44"
+v, st9, calls, dl = ffnv({"FF61": (1, DRV)})
+ck("9a. driver cũ (FFmpeg 6.1 báo API version / minimum driver) → tải + thử FFmpeg 4.4 → dùng 4.4 cho NVENC (legacy)", v == "FF44" and st9["legacy"] and dl == [1]
+   and calls == ["FF61", "FF44"] and st9["retry"] == 0.0, (v, st9, calls))
+ck("9b. … nhật ký ghi dòng lỗi CÓ ÍCH (driver), không phải « Nothing was written »", any("driver NVIDIA cũ" in x and "nvenc API version" in x for x in m.LOGS), m.LOGS[-3:])
+v, st9, calls, dl = ffnv({"FF61": (1, b"[h264_nvenc @ 0] Cannot load nvEncodeAPI64.dll\n[out#0/null @ 0] Nothing was written into output file")})
+ck("9c. máy không có card NVIDIA (lỗi khác) → KHÔNG tải 4.4, giữ 6.1, 10 phút sau thử lại", v == "FF61" and dl == [] and not st9["legacy"] and st9["retry"] > time.time() + 500, (v, st9, dl))
+v, st9, calls, dl = ffnv({"FF61": (0, b"")})
+ck("9d. card + driver mới chạy được 6.1 → giữ 6.1, không tải", v == "FF61" and dl == [] and calls == ["FF61"] and not st9["legacy"], (v, st9, calls))
+v, st9, calls, dl = ffnv({"FF61": (1, DRV)}, on=False)
+ck("9e. STREAM_FF44=0 → không tải 4.4", v == "FF61" and dl == [], (v, dl))
+v, st9, calls, dl = ffnv({"FF61": (1, DRV), "FF44": (1, b"[h264_nvenc @ 0] OpenEncodeSessionEx failed: out of memory (10)")})
+ck("9f. 4.4 cũng không chạy → giữ 6.1 (bộ nén tự lùi x264), 10 phút sau thử lại, lý do ghi cả 2", v == "FF61" and not st9["legacy"] and "FFmpeg 4.4:" in st9["why"] and st9["retry"] > 0, st9)
+# không chờ: khoá đang giữ (luồng nền đang tải) → trả bản đang có ngay
+m._FFNV.update(v=None, legacy=False, retry=0.0); m.WIN = True
+m._FFNV["lock"].acquire(); t0 = time.time()
+try: r9 = m.nvenc_ff(wait=False); pre9 = m.nvenc_preset()
+finally: m._FFNV["lock"].release()
+ck("9g. phiên khách lúc luồng nền đang thử / tải: nvenc_ff(wait=False) trả FFmpeg 6.1 ngay · preset p1 (chưa nhớ)", r9 == "FF61" and pre9 == "p1" and time.time() - t0 < 0.2 and m._NV_PRE["v"] is None, (r9, pre9, m._NV_PRE))
+m._FFNV.update(v="FF44", legacy=True, retry=0.0); m._NV_PRE.update(v="p4", retry=0.0)
+ce = m.Encoder(NSrc(), 720, 1280, 60, 3000, lambda *a: None)._cmd(5000)
+cx2 = m.Encoder(NSrc(), 720, 1280, 60, 3000, lambda *a: None, cpu=True)._cmd(5000)
+ck("9h. bộ nén NVENC chạy FFmpeg 4.4 · bộ nén x264 vẫn 6.1", ce[0] == "FF44" and "h264_nvenc" in ce and cx2[0] == "FF61" and "libx264" in cx2, (ce[0], cx2[0]))
+sl = m._NvencSlots(); m.C.pop("NVENC_MAX", None)
+got = [sl.take() for _ in range(5)]
+ck("9i. driver cũ (GeForce chỉ 3 phiên NVENC) → tối đa 3 bộ nén NVENC, phiên thứ 4 dùng x264", got == [True, True, True, False, False], got)
+m.C["NVENC_MAX"] = "5"; sl2 = m._NvencSlots(); got2 = [sl2.take() for _ in range(5)]; m.C.pop("NVENC_MAX", None)
+ck("9j. … ghi NVENC_MAX trong cloudphone.conf thì theo đó", got2 == [True] * 5, got2)
+m._FFNV.update(v=None, legacy=False, why="", retry=0.0); m._NV_PRE.update(v=None, retry=0.0)
+# video_mode lúc đang thử nền
+m._VMODE["v"] = None; m.C.clear(); m.C.update({"EMU": "mumu", "CAPTURE": "scrcpy"}); m.WIN = True; m.SELFTEST = False
+m._NEMU.update(ok=None); m._NEMU["lock"].acquire()
+try: vp = m.video_mode(); cached = m._VMODE["v"]
+finally: m._NEMU["lock"].release()
+ck("9k. phiên mở lúc luồng nền đang thử card / tải 4.4 → scrcpy, KHÔNG nhớ (phiên sau hỏi lại)", vp == "scrcpy" and cached is None, (vp, cached))
+m.C.clear()
+bt = BS[BS.index("        await asyncio.to_thread(ensure_ffmpeg)\n"):][:400]
+ck("9l. lúc bật dịch vụ: tải FFmpeg 6.1 xong mới chạy nền _boot_probe (không còn gọi video_mode() chặn vòng chính)",
+   'threading.Thread(target=_boot_probe, daemon=True, name="vmode").start()' in bt and "{_VMODE['v'] or 'đang thử (chạy nền)'}" in BS
+   and "        video_mode()                                     # ghi nhật ký" not in BS)
+bp = BS[BS.index("def _boot_probe():"):]; bp = bp[:bp.index("\ndef make_source(")]
+ck("9m. _boot_probe giữ khoá bộ vẽ MuMu suốt lúc thử NVENC rồi mới chọn cách lấy hình", bp.find('with _NEMU["lock"]:') < bp.find("nvenc_ff()") < bp.find("video_mode()"))
+ck("9n. FFmpeg 4.4 = bản chính thức Gyan 4.4 (NVENC API 11.0, driver ≥ 456.71) · tắt STREAM_FF44=0",
+   'FF44_URL = "https://github.com/GyanD/codexffmpeg/releases/download/4.4/ffmpeg-4.4-essentials_build.zip"' in BS
+   and 'FF44_ON = str(C.get("STREAM_FF44", "1"))' in BS)
 m.SELFTEST = SELF
 
 print(f"\n{OK} đạt · {FAIL} lỗi")
