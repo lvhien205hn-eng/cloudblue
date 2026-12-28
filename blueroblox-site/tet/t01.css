@@ -144,3 +144,110 @@ html.lite .tt01-hny,html.lite .tt01-hny-t,html.lite .tt01-hny-y,html.lite .tt01-
 html.tet-calm .tt01-hny,html.tet-calm .tt01-hny-t,html.tet-calm .tt01-hny-y,html.tet-calm .tt01-d{
 opacity:1!important;transform:none!important;
 }
+/* #97 (28/12): thẻ sản phẩm kiểu Phong Bao Lì Xì */
+html.tt01 #shop .m3-row .tt01-card-ic {
+  display: none !important;
+}
+
+/* Thân thẻ ánh kem ngà ấm, viền vàng kim tinh tế như bao lì xì cao cấp */
+html.tt01 #shop #grid > article.m3-row {
+  border: 0 !important;
+  background: linear-gradient(180deg, #fff5eb 0%, #ffffff 38%, #fffcf6 100%) !important;
+  box-shadow:
+    0 0 0 1.6px rgba(218, 162, 38, 0.92),
+    inset 0 0 0 1px rgba(185, 28, 28, 0.14),
+    0 24px 44px -22px rgba(130, 18, 22, 0.48) !important;
+}
+
+html.tt01[data-theme="light"] #shop #grid > article.m3-row {
+  border: 0 !important;
+  box-shadow:
+    0 0 0 1.6px rgba(196, 134, 18, 0.94),
+    inset 0 0 0 1px rgba(185, 28, 28, 0.14),
+    0 18px 34px -20px rgba(135, 34, 24, 0.36) !important;
+}
+
+/* Nắp phong bao đỏ hình chữ V phía sau .thumb */
+html.tt01 #shop .m3-row .tt01-flap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 126px;
+  border-radius: 24px 24px 0 0;
+  overflow: hidden;
+  z-index: 1;
+  pointer-events: none;
+}
+
+html.tt01 #shop .m3-row .tt01-flap svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Đảm bảo nội dung thẻ nổi trên nền */
+html.tt01 #shop .m3-row .thumb {
+  z-index: 5;
+  border: 4px solid #fff9eb;
+  box-shadow:
+    0 0 0 2.5px #dca428,
+    0 0 0 5px rgba(254, 240, 138, 0.32),
+    0 10px 20px -8px rgba(110, 12, 18, 0.45);
+}
+
+html.tt01 #shop .m3-row .thumb .hot {
+  border: 1px solid rgba(254, 226, 130, 0.8);
+  box-shadow: 0 6px 14px -6px rgba(95, 10, 14, 0.6);
+}
+
+/* Giá màu vàng ánh kim (độ tương phản cao trên nền sáng của thẻ) */
+html.tt01 #shop .m3-row .m3p .price {
+  color: #9c5b06;
+  background-image: linear-gradient(180deg, #c9800c 0%, #ecb126 26%, #945204 62%, #d48d14 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(255, 236, 172, 0.9));
+}
+
+/* Bóng bay → Phong bao lì xì treo (sắc đỏ–vàng hài hoà theo từng nhóm) */
+html.tt01 #shop .m3-row,
+html.tt01 #shop .m3-row.vps {
+  --bal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 176'%3E%3Cdefs%3E%3ClinearGradient id='env' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23dc2626'/%3E%3Cstop offset='1' stop-color='%23880b16'/%3E%3C/linearGradient%3E%3ClinearGradient id='flp' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ef4444'/%3E%3Cstop offset='1' stop-color='%23b91c1c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cline x1='60' y1='2' x2='60' y2='22' stroke='%23e5a920' stroke-width='2.4' stroke-linecap='round'/%3E%3Crect x='54' y='11' width='12' height='12' rx='2' transform='rotate(45 60 17)' fill='%23b91c1c' stroke='%23fde047' stroke-width='1.5'/%3E%3Crect x='25' y='24' width='70' height='100' rx='10' fill='url(%23env)' stroke='%23f5c443' stroke-width='2.4'/%3E%3Crect x='31' y='30' width='58' height='88' rx='6' fill='none' stroke='%23fde047' stroke-width='0.95' opacity='0.65'/%3E%3Cpath d='M26,34 Q60,64 94,34 L94,32 Q94,25 87,25 L33,25 Q26,25 26,32 Z' fill='url(%23flp)' stroke='%23fde047' stroke-width='1.8'/%3E%3Ccircle cx='60' cy='53' r='11.5' fill='%23f5c443' stroke='%2392400e' stroke-width='1.3'/%3E%3Ccircle cx='60' cy='53' r='8.2' fill='none' stroke='%2392400e' stroke-width='0.8'/%3E%3Crect x='56.2' y='49.2' width='7.6' height='7.6' fill='%23991b1b'/%3E%3Cpath d='M41,92 Q50,86 60,92 Q70,98 79,92' fill='none' stroke='%23fde047' stroke-width='1.4' stroke-linecap='round' opacity='0.82'/%3E%3Cpath d='M45,100 Q60,95 75,100' fill='none' stroke='%23fde047' stroke-width='1.1' stroke-linecap='round' opacity='0.65'/%3E%3Cline x1='60' y1='124' x2='60' y2='136' stroke='%23e5a920' stroke-width='2.2'/%3E%3Ccircle cx='60' cy='135' r='4.2' fill='%23fde047' stroke='%2392400e' stroke-width='1'/%3E%3Cpath d='M55.5,138 L52,167 M58,138 L56.5,171 M60,138 L60,173 M62,138 L63.5,171 M64.5,138 L68,167' stroke='%23dc2626' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M56.5,140 L54,164 M63.5,140 L66,164' stroke='%23fde047' stroke-width='1' stroke-linecap='round' opacity='0.85'/%3E%3C/svg%3E");
+}
+
+html.tt01 #shop .m3-row.cloud,
+html.tt01 #shop .m3-row.px {
+  --bal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 176'%3E%3Cdefs%3E%3ClinearGradient id='env' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23e0361a'/%3E%3Cstop offset='1' stop-color='%2394140d'/%3E%3C/linearGradient%3E%3ClinearGradient id='flp' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f2542d'/%3E%3Cstop offset='1' stop-color='%23c42514'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cline x1='60' y1='2' x2='60' y2='22' stroke='%23e5a920' stroke-width='2.4' stroke-linecap='round'/%3E%3Crect x='54' y='11' width='12' height='12' rx='2' transform='rotate(45 60 17)' fill='%23c42514' stroke='%23fde047' stroke-width='1.5'/%3E%3Crect x='25' y='24' width='70' height='100' rx='10' fill='url(%23env)' stroke='%23f5c443' stroke-width='2.4'/%3E%3Crect x='31' y='30' width='58' height='88' rx='6' fill='none' stroke='%23fde047' stroke-width='0.95' opacity='0.65'/%3E%3Cpath d='M26,34 Q60,64 94,34 L94,32 Q94,25 87,25 L33,25 Q26,25 26,32 Z' fill='url(%23flp)' stroke='%23fde047' stroke-width='1.8'/%3E%3Ccircle cx='60' cy='53' r='11.5' fill='%23f5c443' stroke='%2392400e' stroke-width='1.3'/%3E%3Crect x='56.2' y='49.2' width='7.6' height='7.6' fill='%2394140d'/%3E%3Crect x='48' y='83' width='24' height='24' rx='3' transform='rotate(45 60 95)' fill='none' stroke='%23fde047' stroke-width='1.3' opacity='0.8'/%3E%3Ccircle cx='60' cy='95' r='3.5' fill='%23fde047' opacity='0.85'/%3E%3Cline x1='60' y1='124' x2='60' y2='136' stroke='%23e5a920' stroke-width='2.2'/%3E%3Ccircle cx='60' cy='135' r='4.2' fill='%23fde047' stroke='%2392400e' stroke-width='1'/%3E%3Cpath d='M55.5,138 L52,167 M58,138 L56.5,171 M60,138 L60,173 M62,138 L63.5,171 M64.5,138 L68,167' stroke='%23dc2626' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M56.5,140 L54,164 M63.5,140 L66,164' stroke='%23fde047' stroke-width='1' stroke-linecap='round' opacity='0.85'/%3E%3C/svg%3E");
+}
+
+html.tt01 #shop .m3-row.real,
+html.tt01 #shop .m3-row.vm {
+  --bal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 176'%3E%3Cdefs%3E%3ClinearGradient id='env' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23b91324'/%3E%3Cstop offset='1' stop-color='%236c0714'/%3E%3C/linearGradient%3E%3ClinearGradient id='flp' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23dc2626'/%3E%3Cstop offset='1' stop-color='%23991b1b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cline x1='60' y1='2' x2='60' y2='22' stroke='%23eab308' stroke-width='2.4' stroke-linecap='round'/%3E%3Crect x='54' y='11' width='12' height='12' rx='2' transform='rotate(45 60 17)' fill='%23991b1b' stroke='%23fef08a' stroke-width='1.5'/%3E%3Crect x='25' y='24' width='70' height='100' rx='10' fill='url(%23env)' stroke='%23fde047' stroke-width='2.6'/%3E%3Crect x='31' y='30' width='58' height='88' rx='6' fill='none' stroke='%23fef08a' stroke-width='1' opacity='0.72'/%3E%3Cpath d='M26,34 Q60,64 94,34 L94,32 Q94,25 87,25 L33,25 Q26,25 26,32 Z' fill='url(%23flp)' stroke='%23fef08a' stroke-width='1.8'/%3E%3Ccircle cx='60' cy='53' r='12' fill='%23fde047' stroke='%23854d0e' stroke-width='1.3'/%3E%3Crect x='56' y='49' width='8' height='8' fill='%237f1d1d'/%3E%3Cpath d='M40,94 Q50,86 60,94 Q70,102 80,94' fill='none' stroke='%23fef08a' stroke-width='1.5' stroke-linecap='round' opacity='0.88'/%3E%3Cline x1='60' y1='124' x2='60' y2='136' stroke='%23eab308' stroke-width='2.2'/%3E%3Ccircle cx='60' cy='135' r='4.4' fill='%23fef08a' stroke='%23854d0e' stroke-width='1'/%3E%3Cpath d='M55.5,138 L52,167 M58,138 L56.5,171 M60,138 L60,173 M62,138 L63.5,171 M64.5,138 L68,167' stroke='%23b91324' stroke-width='2.1' stroke-linecap='round'/%3E%3Cpath d='M56.5,140 L54,164 M63.5,140 L66,164' stroke='%23fde047' stroke-width='1.1' stroke-linecap='round' opacity='0.9'/%3E%3C/svg%3E");
+}
+
+html.tt01 #shop .m3-row::before {
+  top: -136px;
+  width: 78px;
+  height: 116px;
+  margin-left: -39px;
+  filter: drop-shadow(0 0 12px rgba(245, 160, 50, 0.35)) drop-shadow(0 10px 10px rgba(0, 0, 0, 0.28));
+}
+
+html.tt01[data-theme="light"] #shop .m3-row::before {
+  filter: drop-shadow(0 8px 10px rgba(125, 22, 18, 0.28));
+}
+
+html.tt01 #shop .m3-row::after {
+  background:
+    linear-gradient(to top left, transparent calc(50% - 1px), #e3ad2c calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left/50% 100% no-repeat,
+    linear-gradient(to top right, transparent calc(50% - 1px), #e3ad2c calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right/50% 100% no-repeat;
+  filter: drop-shadow(0 1px 2px rgba(72, 34, 4, 0.42));
+}
+
+html.tt01[data-theme="light"] #shop .m3-row::after {
+  background:
+    linear-gradient(to top left, transparent calc(50% - 1px), #b87a10 calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left/50% 100% no-repeat,
+    linear-gradient(to top right, transparent calc(50% - 1px), #b87a10 calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right/50% 100% no-repeat;
+}

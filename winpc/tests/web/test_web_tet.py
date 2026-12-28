@@ -73,7 +73,7 @@ def ck(name, cond, extra=""):
 
 class Site:
     def __init__(self, br, html, vp=(1320, 820), path="/", settings=None, admin=False, guest=False,
-                 rpc_js="", lite=False, reduced_motion=False, wait=1800, extra_init_js=""):
+                 rpc_js="", lite=False, reduced_motion=False, wait=1800, extra_init_js="", product_list=None):
         self.errors = []
         self.tet_reqs = []
         self.tet_full_urls = []
@@ -81,12 +81,13 @@ class Site:
         if reduced_motion:
             ctx_kw["reduced_motion"] = "reduce"
         self.ctx = br.new_context(**ctx_kw)
+        prods = product_list if product_list is not None else [
+            {"id": "p-gpu", "cat": "vps", "name": "VPS GPU BLUE", "price": 360000,
+             "plans": [{"days": 7, "price": 360000}], "features": ["GTX 1080"], "hot": True, "sort": 1, "manual": True, "stock": 5}
+        ]
         db = {
             "settings": [{"id": 1, "data": settings or {}}],
-            "product_list": [
-                {"id": "p-gpu", "cat": "vps", "name": "VPS GPU BLUE", "price": 360000,
-                 "plans": [{"days": 7, "price": 360000}], "features": ["GTX 1080"], "hot": True, "sort": 1, "manual": True, "stock": 5}
-            ],
+            "product_list": prods,
             "products": [],
         }
         ls = {"br_lang": "vi", "br_theme": "light", "cb_rules_ok": "1"}
@@ -162,9 +163,9 @@ def main():
         csp = os.path.join(TET_DIR, k + ".css")
         if not os.path.isfile(jsp) or os.path.getsize(jsp) > 26 * 1024:
             size_bad.append((k + ".js", os.path.getsize(jsp) if os.path.isfile(jsp) else -1))
-        if not os.path.isfile(csp) or os.path.getsize(csp) > 10 * 1024:
+        if not os.path.isfile(csp) or os.path.getsize(csp) > 20 * 1024:   # #97: t01.css có thêm thẻ Phong Bao Lì Xì (3 hình SVG) ≈ 17 KB, gzip ≈ 4 KB
             size_bad.append((k + ".css", os.path.getsize(csp) if os.path.isfile(csp) else -1))
-    ck("2/2 tệp t01/t03 (.js ≤ 26 KB và .css ≤ 10 KB)", not size_bad, size_bad)
+    ck("2/2 tệp t01/t03 (.js ≤ 26 KB và .css ≤ 20 KB)", not size_bad, size_bad)
     tet_files = sorted(f for f in os.listdir(TET_DIR) if os.path.isfile(os.path.join(TET_DIR, f)))
     extra_tnn = [f for f in tet_files if re.match(r"^t\d+\.(css|js)$", f) and f not in ("t01.css", "t01.js", "t03.css", "t03.js")]
     img_dir = os.path.join(TET_DIR, "img")
@@ -286,9 +287,9 @@ def main():
             "T01 · Tết Âm lịch — Mai Vàng Pháo Hoa",
         ]
         list_ver = [u for u in s.tet_full_urls if "/tet/list.json" in u]
-        ck("Admin có subtab 🧧 Tết, #tet-theme đúng 2 mẫu [t03, t01] đúng nhãn, mặc định chọn t03, tải list.json?v=7 và bảng giải Lì xì",
+        ck("Admin có subtab 🧧 Tết, #tet-theme đúng 2 mẫu [t03, t01] đúng nhãn, mặc định chọn t03, tải list.json?v=8 và bảng giải Lì xì",
            adm["tab"] and adm["opts"] == ["t03", "t01"] and adm["labels"] == exp_labels and adm["val"] == "t03"
-           and len(list_ver) >= 1 and all("?v=7" in u for u in list_ver)
+           and len(list_ver) >= 1 and all("?v=8" in u for u in list_ver)
            and adm["prizes"] == 5 and "75%" in adm["sum"], (adm, list_ver))
         s.close()
 
@@ -363,7 +364,7 @@ def main():
         ck("tetCelebrate('topup', 100000) hiện đúng thiệp chúc + canvas rồi tự gỡ", "Chúc mừng năm mới" in c1["bn"] and "100.000" in c1["bn"] and c1["cv"] and not c2["bn"] and not c2["cv"], (c1, c2))
         s.close()
 
-        print("7. Cả 2 mẫu t01 & t03 (1440×900 & 390×844): chữ 2027 to, cờ 3:2 (t01), pháo hoa 1 canvas, mọi /tet/ mang ?v=7, không giao header/lì xì/logo, không tràn ngang")
+        print("7. Cả 2 mẫu t01 & t03 (1440×900 & 390×844): chữ 2027 to, cờ 3:2 (t01), pháo hoa 1 canvas, mọi /tet/ mang ?v=8, không giao header/lì xì/logo, không tràn ngang")
         lixi_on_rpc = "window.__FAKE_HOOK={tet_lixi_status:()=>({on:true,slots:6,lo:20,hi:40,opened:false,result:null})}"
         check_v2_js = """(arg) => {
             const cls = arg.cls, needFlag = arg.needFlag, needFw = arg.needFw, wantTop = !!arg.wantTop;
@@ -465,7 +466,7 @@ def main():
                 if need_fw and not st.get("fwOk"):
                     bad_fw.append((k, vp, st.get("fxCount"), st.get("fxIn"), st.get("fxTop"), st.get("fxTopOk")))
                 code_reqs = [u for u in s.tet_full_urls if "/tet/img/" not in u]
-                if not code_reqs or any("?v=7" not in u for u in code_reqs):
+                if not code_reqs or any("?v=8" not in u for u in code_reqs):
                     bad_ver.append((k, vp, code_reqs))
                 s.close()
         ck("2/2 mẫu (t01, t03) trên PC 1440×900: Chúc Mừng Năm Mới 2027 (số ≥60px, ≥1.8× chữ), không giao header/lì xì/logo, không lỗi", not bad2_pc, bad2_pc)
@@ -473,7 +474,7 @@ def main():
         ck("t01 (2 cỡ màn): có .tt01-flag hiện rõ, vải cờ tỉ lệ 3:2 (sai số ≤8%), không bị phần tử tt01-/logo đè lên", not bad_flag, bad_flag)
         ck("2/2 mẫu có pháo hoa (t01, t03 · 2 cỡ màn): đúng 1 canvas.ttNN-fx — PC trong .ttNN-layer (sau logo); ĐT ở lớp trên logo "
            "(.m3h-stage > .ttNN-fxtop, trùng khung, không nhận chuột)", not bad_fw, bad_fw)
-        ck("Mọi yêu cầu /tet/*.css|js|fx.js của t01 và t03 đều mang ?v=7", not bad_ver, bad_ver)
+        ck("Mọi yêu cầu /tet/*.css|js|fx.js của t01 và t03 đều mang ?v=8", not bad_ver, bad_ver)
 
         print("8. Chặn mã đã xoá (?tet_try=t12/petals/t02 & SITE.tet_theme='t12') + chế độ lite (t03) đứng yên, hiện rõ chữ + số, 0 rAF")
         bad_inv = []
@@ -701,6 +702,70 @@ def main():
         ck("T03 chế độ html.lite: cảnh Hồ Gươm vẫn hiện (opacity = 1)",
            lk_lite.get("found") and lk_lite.get("lite") and lk_lite.get("op") == 1
            and lk_lite.get("disp") != "none" and lk_lite.get("svgDisp") != "none" and lk_lite.get("h", 0) > 0, lk_lite)
+        s.close()
+
+        print("13. Thẻ sản phẩm T01 kiểu Phong Bao Lì Xì (#97) ở 1440×900: mỗi thẻ đúng 1 .tt01-flap, không .tt01-card-ic hiện ra, id SVG không trùng; T03 không có .tt01-flap")
+        multi_prods = [
+            {"id": "p-gpu", "cat": "vps", "name": "VPS GPU BLUE", "price": 360000,
+             "plans": [{"days": 7, "price": 360000}], "features": ["GTX 1080"], "hot": True, "sort": 1, "manual": True, "stock": 5},
+            {"id": "p-clone", "cat": "clone", "name": "Clone VIP", "price": 15000,
+             "plans": [], "features": ["Bao check"], "hot": False, "sort": 2, "manual": True, "stock": 10},
+            {"id": "p-vps2", "cat": "vps", "name": "VPS CPU PRO", "price": 180000,
+             "plans": [{"days": 30, "price": 180000}], "features": ["4 vCPU"], "hot": False, "sort": 3, "manual": True, "stock": 8},
+        ]
+        s = Site(br, html, vp=(1440, 900), path="/?tet_try=t01&petals=0", product_list=multi_prods, wait=1800)
+        flap_st = s.js("""() => {
+            const cards = [...document.querySelectorAll('#grid > article')];
+            const perCard = cards.map(card => {
+                const flaps = [...card.querySelectorAll('.tt01-flap')];
+                const f = flaps[0] || null;
+                const fcs = f ? getComputedStyle(f) : null;
+                const fr = f ? f.getBoundingClientRect() : null;
+                const visIc = [...card.querySelectorAll('.tt01-card-ic')].filter(ic => getComputedStyle(ic).display !== 'none').length;
+                const svgIds = f ? [...f.querySelectorAll('svg [id]')].map(n => n.id) : [];
+                const refIds = f ? [...f.querySelectorAll('svg [fill^="url(#"], svg [stroke^="url(#"]')].map(n => {
+                    const v = n.getAttribute('fill') && n.getAttribute('fill').startsWith('url(#')
+                        ? n.getAttribute('fill') : n.getAttribute('stroke');
+                    const m = /url\\(#([^)]+)\\)/.exec(v || '');
+                    return m ? m[1] : '';
+                }) : [];
+                const refsOk = refIds.length > 0 && refIds.every(id => svgIds.includes(id));
+                return {
+                    flaps: flaps.length,
+                    aria: f ? f.getAttribute('aria-hidden') === 'true' : false,
+                    peNone: fcs ? fcs.pointerEvents === 'none' : false,
+                    vis: !!(fcs && fr && fcs.display !== 'none' && fr.height > 0),
+                    visIc,
+                    svgIds,
+                    refsOk
+                };
+            });
+            const allIds = perCard.flatMap(c => c.svgIds);
+            return {
+                cardCount: cards.length,
+                perCard,
+                allIdsCount: allIds.length,
+                uniqueIdsCount: new Set(allIds).size
+            };
+        }""")
+        ck("T01 (1440×900): mỗi #grid > article có đúng 1 .tt01-flap (aria-hidden, pointer-events:none) và không còn .tt01-card-ic hiện ra",
+           flap_st["cardCount"] >= 3
+           and all(c["flaps"] == 1 and c["aria"] and c["peNone"] and c["vis"] and c["visIc"] == 0 for c in flap_st["perCard"])
+           and not s.errors, (flap_st, s.errors[:2]))
+        ck("T01 (1440×900): mỗi thẻ có các id SVG riêng không trùng nhau và mọi url(#…) khớp id trong thẻ",
+           flap_st["cardCount"] >= 3
+           and all(len(c["svgIds"]) == 3 and c["refsOk"] for c in flap_st["perCard"])
+           and flap_st["allIdsCount"] == flap_st["uniqueIdsCount"]
+           and flap_st["uniqueIdsCount"] == flap_st["cardCount"] * 3, flap_st)
+        s.close()
+
+        s = Site(br, html, vp=(1440, 900), path="/?tet_try=t03&petals=0", product_list=multi_prods, wait=1800)
+        t03_flap = s.js("""() => ({
+            cards: document.querySelectorAll('#grid > article').length,
+            flaps: document.querySelectorAll('#grid > article .tt01-flap').length
+        })""")
+        ck("T03 (1440×900): thẻ sản phẩm KHÔNG có .tt01-flap",
+           t03_flap["cards"] >= 3 and t03_flap["flaps"] == 0 and not s.errors, (t03_flap, s.errors[:2]))
         s.close()
 
         br.close()
