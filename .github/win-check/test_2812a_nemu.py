@@ -207,9 +207,9 @@ ck("6h. ffmpeg báo lỗi → « card không nén được » · STREAM_CPU=1 �
 # 7. MUST · guard · số đời · VER
 SUA, GUARD = rd("windows", "sua-tat-ca.py"), rd(".github", "guard", "check.py")
 gb = int(re.search(r"cb-gen: (\d+)", BS).group(1)); gs = int(re.search(r"cb-gen: (\d+)", SUA).group(1))
-ck("7a. số đời bluestream + sua-tat-ca ≥ 2026122805", gb >= 2026122805 and gs >= 2026122805, (gb, gs))
-ck("7b. VER ≥ 28/12b + nhật ký 28/12a + 28/12b", re.search(r'VER = "(?:28/12[e-z]|29/12[a-z]|3[01]/12[a-z])"', SUA) is not None and "#        28/12a — 🎞 #114" in SUA
-   and "#        28/12b — 🎞 #114 lượt 2" in SUA and "#        28/12c — 🎞 #114 lượt 3" in SUA and "#        28/12d — 🎞 #114 lượt 4" in SUA and "#        28/12e — 🎞 #114 lượt 5" in SUA)
+ck("7a. số đời bluestream + sua-tat-ca ≥ 2026122806", gb >= 2026122806 and gs >= 2026122806, (gb, gs))
+ck("7b. VER ≥ 28/12b + nhật ký 28/12a + 28/12b", re.search(r'VER = "(?:28/12[f-z]|29/12[a-z]|3[01]/12[a-z])"', SUA) is not None and "#        28/12a — 🎞 #114" in SUA
+   and "#        28/12b — 🎞 #114 lượt 2" in SUA and "#        28/12c — 🎞 #114 lượt 3" in SUA and "#        28/12d — 🎞 #114 lượt 4" in SUA and "#        28/12e — 🎞 #114 lượt 5" in SUA and "#        28/12f — 🎞 #114 lượt 6" in SUA)
 ADD = '"class NemuSource", "def nemu_lib(", "def nemu_acquire("'
 ck("7c. MUST sua-tat-ca + guard có NemuSource / nemu_lib / nemu_acquire (và các mục cũ)", all(x.count(ADD) == 1 and x.count('"def over_next(", "self._over_tick(n, key, bool(fm))"') == 1 for x in (SUA, GUARD)))
 ck("7d. giữ #205 + MUST cũ", all(x in BS for x in ("sess.last_rx = time.time()", "if time.time() - self.last_rx <= 15:", "def cmd_jar_ok(", "RTC_RS_CUT = ", "def _ask_key(", "def over_next(")))
@@ -322,6 +322,16 @@ def feed(sparse, bump):
     t.join(1); return e.proc.stdin.n
 fs0, fs1, fw0 = feed(True, False), feed(True, True), feed(False, False)
 ck("10e. bộ nạp: nguồn sparse không đổi → nạp 1 lần · đổi 10 lần/giây → ~10 · nguồn cửa sổ (không sparse) vẫn nạp lại đều như cũ (≥ 15)", fs0 == 1 and 8 <= fs1 <= 12 and fw0 >= 15, (fs0, fs1, fw0))
+# 11. 28/12f — đo trong máy chủ
+fk.static = False; m._NEMU["h"].clear()
+sz = m.make_source("cp_a", 30); sz.open(); time.sleep(0.3)
+fk.static = True; time.sleep(0.4)
+sz.mark_touch(); time.sleep(0.15); fk.static = False; time.sleep(0.3)
+dg = sz.diag(); sz.stop(); time.sleep(0.2)
+ck("11a. chạm (DOWN) → khung ĐỔI đầu tiên: t2f ≈ 150 ms (±80) · uf = khung đổi / giây", dg["t2f"] is not None and 70 <= dg["t2f"] <= 260 and dg["uf"] > 0, dg)
+ip = BS[BS.index("    def _input(self, t, p):"):][:900]
+ck("11b. _input: lệnh chạm DOWN (a == 0) báo NemuSource.mark_touch · thông số admin gồm diag()", 'if a == 0 and isinstance(getattr(self, "src", None), NemuSource): self.src.mark_touch()' in ip
+   and 'if isinstance(self.src, NemuSource): st.update(self.src.diag())' in BS)
 fd = BS[BS.index("    def _feed(self):"):]; fd = fd[:fd.index("    def _rtp(self):")]
 ck("10f. bộ nạp vừa nghỉ → nạp NGAY khung mới (không chờ / dồn nhịp cũ)", "if sparse and time.perf_counter() - nxt > step: nxt = time.perf_counter()" in fd)
 m.SELFTEST = SELF

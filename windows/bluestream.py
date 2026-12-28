@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122805 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122806 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -1687,6 +1687,17 @@ class NemuSource:
         except (TypeError, ValueError): self.fps = 60
         self.rate = self.fps; self.idx = None; self.h = 0; self.fw = self.fh = self.cw = self.ch = 0; self.err = ""
         self.sparse = NEMU_KEEP_S > 0; self._pub_t = 0.0; self.n_same = 0
+        self.chg = collections.deque(maxlen=240); self.t2f = collections.deque(maxlen=20); self._touch_t = 0.0   # 28/12f: đo trong máy chủ
+
+    def mark_touch(self):
+        """28/12f: khách vừa đặt ngón (lệnh chạm DOWN tới máy chủ) → đo tới khung ĐỔI đầu tiên (trễ máy ảo: Android vẽ + bộ vẽ MuMu + lấy khung)."""
+        if not self._touch_t: self._touch_t = time.perf_counter()
+
+    def diag(self):
+        """28/12f (chỉ admin): khung ĐỔI / giây trong 2 giây qua · chạm → khung đổi (ms, trung vị 20 lần gần nhất)."""
+        now = time.perf_counter(); n = sum(1 for t in self.chg if now - t <= 2.0)
+        t2 = sorted(self.t2f)
+        return {"uf": round(n / 2.0, 1), "t2f": (int(t2[len(t2) // 2]) if t2 else None)}
 
     def set_rate(self, fps):
         """Số khung / giây bộ nén cần (≤ FPS của máy) — lấy nhanh hơn chỉ tốn CPU."""
@@ -1752,10 +1763,16 @@ class NemuSource:
                     bad = 0; self.size_change = None
                     if (self.cw, self.ch) != (self.fw, self.fh): a = a[:self.ch, :self.cw].copy()
                     now = time.perf_counter()
-                    if (self.sparse and self.latest is not None and now - self._pub_t < NEMU_KEEP_S and _frame_same(a, self.latest)):
+                    same = self.sparse and self.latest is not None and _frame_same(a, self.latest)
+                    if same and now - self._pub_t < NEMU_KEEP_S:
                         self.n_same += 1                  # 28/12e: màn không đổi → không báo khung mới (bộ nén không nạp lại)
                     else:
                         self._pub_t = now
+                        if not same:
+                            self.chg.append(now)
+                            if self._touch_t:
+                                dt = now - self._touch_t; self._touch_t = 0.0
+                                if dt < 1.0: self.t2f.append(dt * 1000)
                         with self.cond:
                             self.latest = a; self.n += 1; self.cond.notify_all()
                 else:
@@ -7033,6 +7050,7 @@ class Session:
         c = self.ctl
         if t == C_TOUCH and len(p) >= 6:
             a, ptr, x, y = struct.unpack(">BBHH", p[:6]); c.touch(a, ptr, x, y)
+            if a == 0 and isinstance(getattr(self, "src", None), NemuSource): self.src.mark_touch()      # 28/12f: đo chạm → khung đổi trong máy chủ (admin)
             if a == 1 and self.ime_w: self._ime_kick(IME_DELAY)       # 12/12c · #112: nhấc tay → xem có ô nhập chữ vừa được chọn không
         elif t == C_KEY and len(p) >= 9:
             a, code, meta = struct.unpack(">BII", p[:9])
@@ -7278,6 +7296,7 @@ class Session:
                     if int(getattr(self.enc, "decl", 0) or 0) > 0: st["dfps"] = self.enc.decl   # 05/12b: số khung/giây đang khai cho bộ nén
                     if _VMODE["v"]: st["vm"] = _VMODE["v"] + ("/adb" if self.from_android and _VMODE["v"] != "scrcpy" else "") + ("·ff44" if _FFNV["legacy"] else "")   # 28/12b: cách lấy hình máy chủ (/adb = máy này lùi về scrcpy)
                     if _NEMU["why"]: st["nemu"] = str(_NEMU["why"])[:80]      # 28/12b: vì sao không dùng bộ vẽ MuMu
+                    if isinstance(self.src, NemuSource): st.update(self.src.diag())   # 28/12f: uf = khung ĐỔI / giây · t2f = chạm → khung đổi (ms, trong máy chủ)
                     if getattr(self, "aud", None) is not None or getattr(self, "aud_sent", 0) > a0:
                         st["au"] = round((self.aud_sent - a0) / dt, 1)       # 05/12c · H: gói tiếng/giây (giữ dạng số như 05/12c)
                     if getattr(self, "_sil_info", None):
