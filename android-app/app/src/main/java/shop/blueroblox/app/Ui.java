@@ -6,6 +6,7 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
@@ -264,13 +265,38 @@ public final class Ui {
         path.lineTo(b.right, b.bottom); path.lineTo(b.left, b.bottom); path.close(); p.setColor(color); cv.drawPath(path, p);
     }
 
+    /** 28/12 · #116 · Nền màn hình VẼ SẴN 1 LẦN vào ảnh (theo cỡ màn + kiểu Sáng / Tối, dùng chung mọi màn) → mỗi khung chỉ dán 1 ảnh.
+     *  Trước: mỗi khung Skia dựng lại 6 Path lớn (mây + sóng; Path.reset() đổi số đời nên không dùng lại bộ đệm) trên RenderThread
+     *  ~14 ms + GPU ~10 ms → đo trên S10: cuộn trang chủ 82 % khung trễ (27 ms/khung). Thiếu bộ nhớ làm ảnh → vẽ thẳng như cũ. */
+    abstract static class CachedBg extends Drawable {
+        private static Bitmap bmp; private static int bw, bh; private static Class<?> bk;
+        abstract void paint(Canvas cv, Rect b);
+        private static synchronized Bitmap cache(CachedBg d, int w, int h) {
+            if (bmp != null && bw == w && bh == h && bk == d.getClass()) return bmp;
+            try {
+                Bitmap n = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                d.paint(new Canvas(n), new Rect(0, 0, w, h));
+                bmp = n; bw = w; bh = h; bk = d.getClass();          // ảnh cũ để GC dọn (không recycle: khung đang vẽ có thể còn giữ)
+                return n;
+            } catch (OutOfMemoryError | RuntimeException e) { return null; }
+        }
+        @Override public final void draw(Canvas cv) {
+            Rect b = getBounds(); int w = b.width(), h = b.height(); if (w <= 0 || h <= 0) return;
+            Bitmap m = cache(this, w, h);
+            if (m != null) cv.drawBitmap(m, b.left, b.top, null); else paint(cv, b);
+        }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(ColorFilter cf) { }
+        @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+    }
+
     /** 03/12 · Nền "Trời xanh" của giao diện Sáng (đồng bộ web 3.27): trời chuyển màu, vài đám mây, 3 lớp sóng biển ở đáy màn.
      *  Vẽ bằng Path (không cần ảnh, nhẹ); đáy màn có thanh thẻ nổi nên sóng nằm ngay sau thanh đó. */
-    static final class Sky extends Drawable {
+    static final class Sky extends CachedBg {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
-        @Override public void draw(Canvas cv) {
-            Rect b = getBounds(); float w = b.width(), h = b.height(); if (w <= 0 || h <= 0) return;
+        @Override void paint(Canvas cv, Rect b) {
+            float w = b.width(), h = b.height(); if (w <= 0 || h <= 0) return;
             p.setColor(Color.WHITE);
             p.setShader(new LinearGradient(0, b.top, 0, b.bottom, new int[]{Color.rgb(191, 228, 255), Color.rgb(216, 238, 255), Color.rgb(230, 244, 255)},   // 12/12a: #BFE4FF → #D8EEFF → #E6F4FF (web)
                     new float[]{0f, .55f, 1f}, Shader.TileMode.CLAMP));
@@ -289,12 +315,12 @@ public final class Ui {
     }
 
     /** 23/12g (#15) · Nền "Đêm xanh" của giao diện Tối: trời đêm chuyển màu, 56 sao cố định, trăng có quầng, 3 đám mây mờ, 3 lớp sóng xanh đêm. */
-    static final class Night extends Drawable {
+    static final class Night extends CachedBg {
         private static final int[] STAR_COL = {Color.rgb(255, 255, 255), Color.rgb(223, 233, 255), Color.rgb(207, 224, 255)};   // #FFFFFF · #DFE9FF · #CFE0FF
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
-        @Override public void draw(Canvas cv) {
-            Rect b = getBounds(); float w = b.width(), h = b.height(); if (w <= 0 || h <= 0) return;
+        @Override void paint(Canvas cv, Rect b) {
+            float w = b.width(), h = b.height(); if (w <= 0 || h <= 0) return;
             p.setColor(Color.WHITE);
             p.setShader(new LinearGradient(0, b.top, 0, b.bottom,
                     new int[]{Color.rgb(6, 16, 42), Color.rgb(11, 28, 68), Color.rgb(10, 25, 60)},   // #06102A → #0B1C44 (0.55) → #0A193C
