@@ -7,6 +7,8 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
+import android.animation.ValueAnimator;
+import android.os.Build;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -119,11 +121,57 @@ final class Offers {
     }
 
     // ================================================================ 📣 dòng chữ chạy đầu trang
+    // 28/12 · #116: trước là TextView MARQUEE lặp vô hạn → app vẽ lại CẢ MÀN 60 khung/giây kể cả lúc đứng yên (S10: 311 khung / 5 giây,
+    // mở hộp khác cho dừng chữ → còn 5 khung) → cuộn giật, nóng máy, tốn pin. Nay chạy THEO LƯỢT: dòng ngắn đứng yên ~4 giây rồi mờ sang
+    // dòng sau · dòng dài trượt 1 lượt cho đọc hết, dừng ở cuối rồi sang dòng sau · cửa sổ không ở trước / view ẩn → nghỉ hẳn.
+    static final class Tick implements Runnable {
+        final TextView t; final List<String> items = new ArrayList<>(); int i = 0; ValueAnimator va; boolean posted;
+        final Runnable holdR = this::hold;
+        Tick(TextView t) { this.t = t; }
+        boolean idle() { return !posted && va == null; }
+        void kick(long ms) { t.removeCallbacks(this); posted = true; t.postDelayed(this, ms); }
+        void stop() { t.removeCallbacks(this); t.removeCallbacks(holdR); posted = false; ValueAnimator v = va; va = null; if (v != null) v.cancel(); t.animate().cancel(); t.setAlpha(1f); }
+        static boolean motionOn() { return Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled(); }
+        private boolean away() { return !t.isAttachedToWindow() || !t.isShown() || !t.hasWindowFocus(); }
+        /** Lượt kế: sang dòng sau (mờ dần) — 1 dòng duy nhất thì chỉ trượt lại từ đầu nếu dài. */
+        @Override public void run() {
+            posted = false;
+            if (items.isEmpty() || !t.isAttachedToWindow()) return;
+            if (away()) { kick(1500); return; }                                    // màn khác / hộp khác che → nghỉ, không vẽ
+            final int n = (i + 1) % items.size();
+            if (items.size() == 1 && t.getScrollX() == 0) { hold(); return; }
+            Runnable go = () -> { i = n; t.scrollTo(0, 0); String x = items.get(n); if (!x.contentEquals(t.getText())) t.setText(x); t.removeCallbacks(holdR); t.post(holdR); };
+            if (!motionOn()) { go.run(); return; }
+            t.animate().cancel();
+            t.animate().alpha(0f).setDuration(160).withEndAction(() -> { go.run(); t.animate().alpha(1f).setDuration(200).start(); }).start();
+        }
+        /** Dòng đang hiện: ngắn → đứng yên ~4 giây (1 dòng: đứng yên luôn) · dài → chờ 1,2 giây, trượt 1 lượt ~42 dp/giây, dừng cuối 1,8 giây. */
+        void hold() {
+            if (items.isEmpty() || !t.isAttachedToWindow()) return;
+            android.text.Layout l = t.getLayout(); int room = t.getWidth() - t.getTotalPaddingLeft() - t.getTotalPaddingRight();
+            if (l == null || room <= 0) { t.removeCallbacks(holdR); t.postDelayed(holdR, 500); return; }   // chưa đo xong chữ → đo lại
+            int o = Math.max(0, Math.round(l.getLineWidth(0) - room));
+            if (o <= Ui.dp(4) || !motionOn()) { if (items.size() > 1) kick(4200); else { t.removeCallbacks(this); posted = false; } return; }
+            ValueAnimator v = ValueAnimator.ofInt(0, o);
+            va = v;
+            v.setStartDelay(1200);
+            v.setDuration(Math.max(1500, (long) (o / (Ui.dp(1) * 42f) * 1000)));
+            v.setInterpolator(null);
+            v.addUpdateListener(an -> {
+                if (va != an) return;
+                if (away()) { va = null; an.cancel(); t.scrollTo(0, 0); kick(1500); return; }   // bị che giữa chừng → dừng hẳn
+                t.scrollTo((Integer) an.getAnimatedValue(), 0);
+            });
+            v.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator an) { if (va == an) { va = null; kick(1800); } }
+            });
+            v.start();
+        }
+    }
     static TextView ticker(MainActivity a) {
         TextView t = Ui.text(a, "", 13, Ui.LIGHT ? Color.rgb(122, 72, 0) : Color.rgb(255, 226, 150), true);
         t.setSingleLine(true);
-        t.setEllipsize(TextUtils.TruncateAt.MARQUEE);
-        t.setMarqueeRepeatLimit(-1);
+        t.setEllipsize(null);
         t.setHorizontallyScrolling(true);
         t.setFocusable(false);
         t.setPadding(Ui.dp(14), Ui.dp(7), Ui.dp(14), Ui.dp(7));
@@ -131,23 +179,31 @@ final class Offers {
         t.setContentDescription(Ui.L("Ưu đãi đang có — bấm để xem", "Current offers — tap to view"));
         t.setOnClickListener(v -> sheet(a));
         t.setVisibility(View.GONE);
+        final Tick tk = new Tick(t);
+        t.setTag(tk);
+        t.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) { if (!tk.items.isEmpty() && tk.idle()) tk.kick(600); }
+            @Override public void onViewDetachedFromWindow(View v) { tk.stop(); }
+        });
+        t.getViewTreeObserver().addOnWindowFocusChangeListener(f -> { if (f && !tk.items.isEmpty() && tk.idle()) tk.kick(400); });
         return t;
     }
     static void fillTicker(TextView t) {
         if (t == null) return;
         JSONObject p = on() ? pub : null; JSONArray tk = p == null ? null : p.optJSONArray("ticker");
-        StringBuilder one = new StringBuilder();
+        List<String> its = new ArrayList<>();
         for (int i = 0; tk != null && i < tk.length(); i++) {
             JSONObject x = tk.optJSONObject(i); String s = t(x);
-            if (!s.isEmpty()) one.append(one.length() > 0 ? "      •      " : "").append(s);
+            if (!s.isEmpty()) its.add(s);
         }
-        if (one.length() == 0) { t.setVisibility(View.GONE); return; }
-        StringBuilder all = new StringBuilder(one);
-        while (all.length() < 240) all.append("      •      ").append(one);      // đủ dài để chữ luôn chạy (màn ngang / máy tính bảng)
-        String s = all.toString();
-        if (!s.contentEquals(t.getText())) t.setText(s);
+        Tick k = t.getTag() instanceof Tick ? (Tick) t.getTag() : null;
+        if (its.isEmpty()) { if (k != null) { k.stop(); k.items.clear(); } t.setVisibility(View.GONE); return; }
         t.setVisibility(View.VISIBLE);
-        t.setSelected(true);                                                     // marquee chỉ chạy khi view "được chọn"
+        if (k == null) { t.setText(its.get(0)); return; }
+        if (k.items.equals(its)) return;                                         // nội dung không đổi → không chạy lại từ đầu
+        k.stop(); k.items.clear(); k.items.addAll(its); k.i = 0;
+        t.scrollTo(0, 0); t.setText(its.get(0));                                  // dòng đầu hiện NGAY
+        t.removeCallbacks(k.holdR); t.post(k.holdR);
     }
 
     // ================================================================ 2 ô ở trang "Máy của tôi": 🎬 Kiếm tiền · 🎁 Ưu đãi

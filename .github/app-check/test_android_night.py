@@ -98,14 +98,14 @@ def braces_balanced(src):
 
 print("1. Ui.bubbles() & bỏ nền bảng bong bóng cũ")
 bub = block(UI, "public static Drawable bubbles(Context c)")
-ck("có static final class Night extends Drawable", "static final class Night extends Drawable" in UI)
+ck("có static final class Night extends CachedBg (28/12 #116: CachedBg extends Drawable, vẽ sẵn vào ảnh)", "static final class Night extends CachedBg" in UI and "abstract static class CachedBg extends Drawable" in UI)
 ck("bubbles(Context c) trả LIGHT ? new Sky() : new Night()",
    bool(bub) and "LIGHT ? new Sky() : new Night()" in bub, bub)
 ck("không còn setTileModeXY và không còn biến bubbles kiểu BitmapDrawable",
    "setTileModeXY" not in UI and "BitmapDrawable bubbles" not in UI and "import android.graphics.drawable.BitmapDrawable;" not in UI)
 
 print("2. Ui.Night — số chuẩn khớp bản vẽ mẫu ve_thu_night.py")
-night = block(UI, "static final class Night extends Drawable")
+night = block(UI, "static final class Night extends CachedBg")
 ck("Night có đủ 3 màu nền #06102A / #0B1C44 / #0A193C",
    all(s in night for s in ("Color.rgb(6, 16, 42)", "Color.rgb(11, 28, 68)", "Color.rgb(10, 25, 60)")), night[:300])
 ck("Night dùng LCG hạt giống 2027, hằng 1103515245, 56 sao, KHÔNG Math.random / new Random(",
@@ -121,10 +121,14 @@ ck("Night có 3 đám mây màu #B9C8EE (185, 200, 238) với alpha 40 / 32 / 26
 ck("Night có 3 lớp sóng xanh đêm đúng màu và vị trí",
    all(s in night for s in ("Color.argb(120, 27, 90, 122)", "Color.rgb(19, 74, 102)", "Color.rgb(14, 58, 82)",
                             "h - u * 150", "h - u * 118", "h - u * 82")))
-ck("Night trả PixelFormat.OPAQUE", "PixelFormat.OPAQUE" in night)
+cbg = block(UI, "abstract static class CachedBg extends Drawable")
+ck("nền trả PixelFormat.OPAQUE (lớp CachedBg dùng chung)", "PixelFormat.OPAQUE" in cbg)
+ck("28/12 #116: CachedBg vẽ 1 lần vào Bitmap (theo cỡ + kiểu), mỗi khung chỉ drawBitmap · thiếu bộ nhớ → vẽ thẳng",
+   "Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)" in cbg and "cv.drawBitmap(m, b.left, b.top, null)" in cbg and "else paint(cv, b)" in cbg
+   and "OutOfMemoryError" in cbg and "bk == d.getClass()" in cbg and "recycle()" not in cbg, cbg[:400])
 
 print("3. Giữ nguyên Sky (Sáng) · chỗ gọi · cú pháp cân ngoặc")
-sky = block(UI, "static final class Sky extends Drawable")
+sky = block(UI, "static final class Sky extends CachedBg")
 ck("Sky giữ nguyên 3 màu nền trời và 3 màu sóng biển cũ",
    all(s in sky for s in ("Color.rgb(191, 228, 255)", "Color.rgb(216, 238, 255)", "Color.rgb(230, 244, 255)",
                           "Color.argb(140, 143, 216, 223)", "Color.rgb(159, 223, 230)", "Color.rgb(105, 191, 204)")))
