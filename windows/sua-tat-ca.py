@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122807 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122808 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        28/12h — 🎞 #114 lượt 8: 28/12g đòi mumu_dir.txt + mọi dòng máy có cổng → win82 lùi về scrcpy. Nay: không ghi EMU thì là MuMu trừ khi
+#                 có máy mang cổng kiểu MEmu / LDPlayer; máy nào mang cổng lạ thì riêng máy đó lấy hình scrcpy (không đoán số máy MuMu).
 #        28/12g — 🎞 #114 lượt 7: máy chủ MuMu mà cloudphone.conf KHÔNG ghi EMU (phonectl tự dò ra MuMu — win54, win83 …) vẫn bị kẹt scrcpy
 #                 (12–20 khung/giây) vì chỉ nhận EMU=mumu ghi rõ. Nay tự nhận MuMu khi phonectl đã ghi chỗ cài MuMu + mọi máy mang cổng adb
 #                 kiểu MuMu (16384 + 32·n) → dùng bộ vẽ MuMu + NVENC như win38. Đo S10 qua 4G (28/12): chạm → hình đổi ngang máy thật.
@@ -490,7 +492,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "28/12g"
+VER = "28/12h"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")

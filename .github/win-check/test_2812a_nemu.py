@@ -98,15 +98,15 @@ ck("1b. có WGC (22H2) → giữ quay cửa sổ", vmode({"EMU": "mumu"}, True, 
 ck("1c. STREAM_NEMU=0 → scrcpy như cũ", vmode({"EMU": "mumu", "STREAM_NEMU": "0"}, False, True) == "scrcpy")
 ck("1d. LDPlayer / MEmu / máy thật (EMU=none) → không dùng", vmode({"EMU": "ld"}, False, True) == "scrcpy" and vmode({"EMU": "memu"}, False, True) == "scrcpy"
    and vmode({"EMU": "none"}, False, True) == "scrcpy")
-ck("1e. thư viện không dùng được → scrcpy · CAPTURE=scrcpy ép scrcpy", vmode({"EMU": "mumu"}, False, False) == "scrcpy" and vmode({"CAPTURE": "scrcpy"}, False, True) == "scrcpy")
+ck("1e. thư viện không dùng được → scrcpy · CAPTURE=scrcpy + EMU=memu ép scrcpy", vmode({"EMU": "mumu"}, False, False) == "scrcpy" and vmode({"EMU": "memu", "CAPTURE": "scrcpy"}, False, True) == "scrcpy")
 ck("1f. CAPTURE=nemu ép dùng cả khi có WGC · lỗi → wgc", vmode({"CAPTURE": "nemu"}, True, True) == "nemu" and vmode({"CAPTURE": "nemu"}, True, False) == "wgc")
 ck("1g. 28/12b: EMU=mumu + CAPTURE=scrcpy (setup.ps1 ghi sẵn) → nemu, cả máy chủ có WGC", vmode({"EMU": "mumu", "CAPTURE": "scrcpy"}, False, True) == "nemu"
    and vmode({"EMU": "mumu", "CAPTURE": "scrcpy"}, True, True) == "nemu" and vmode({"EMU": " MuMu ", "CAPTURE": "Scrcpy"}, False, True) == "nemu")
-ck("1h. … STREAM_NEMU=0 / thư viện lỗi / EMU=ld / không ghi EMU / CAPTURE=gdi → giữ như cũ",
+ck("1h. … STREAM_NEMU=0 / thư viện lỗi / EMU=ld / EMU=memu / CAPTURE=gdi → giữ như cũ",
    vmode({"EMU": "mumu", "CAPTURE": "scrcpy", "STREAM_NEMU": "0"}, False, True) == "scrcpy" and vmode({"EMU": "mumu", "CAPTURE": "scrcpy"}, True, False) == "scrcpy"
-   and vmode({"EMU": "ld", "CAPTURE": "scrcpy"}, False, True) == "scrcpy" and vmode({"CAPTURE": "scrcpy"}, False, True) == "scrcpy"
+   and vmode({"EMU": "ld", "CAPTURE": "scrcpy"}, False, True) == "scrcpy" and vmode({"EMU": "memu", "CAPTURE": "scrcpy"}, False, True) == "scrcpy"
    and vmode({"EMU": "mumu", "CAPTURE": "gdi"}, False, True) == "gdi" and vmode({"EMU": "none", "CAPTURE": "scrcpy"}, False, True) == "scrcpy")
-# 12. 28/12g — conf không ghi EMU (phonectl tự dò MuMu) → tự nhận MuMu an toàn
+# 12. 28/12g/h — conf không ghi EMU (phonectl tự dò MuMu) → tự nhận MuMu an toàn (28/12h: nới cho win82)
 _B0, _PL0 = m.B, m.phones_local
 _td = tempfile.mkdtemp(); os.makedirs(os.path.join(_td, "redroid"), exist_ok=True); m.B = _td
 _MUMU_PH = {"cp_a": {"idx": 0, "port": 16384}, "cp_b": {"idx": 2, "port": 16384 + 64}}
@@ -117,22 +117,33 @@ def emu_case(conf, mumu_txt, phones):
     m.phones_local = lambda: phones
     m.C.clear(); m.C.update(conf)
     return m._emu_is_mumu()
-ck("12a. không ghi EMU + phonectl đã ghi chỗ cài MuMu + mọi máy cổng kiểu MuMu → là MuMu", emu_case({}, True, _MUMU_PH) is True)
-ck("12b. thiếu mumu_dir.txt / chưa có máy / phones.json chưa đọc được → KHÔNG coi là MuMu",
-   emu_case({}, False, _MUMU_PH) is False and emu_case({}, True, {}) is False and emu_case({}, True, None) is False)
-ck("12c. có 1 máy cổng kiểu MEmu (21503) / LDPlayer (5555) / cổng hỏng → KHÔNG (máy chủ MEmu cài sót MuMu không lấy nhầm hình)",
-   emu_case({}, True, dict(_MUMU_PH, cp_m={"port": 21503})) is False and emu_case({}, True, {"cp_l": {"port": 5555}}) is False
-   and emu_case({}, True, {"cp_z": {"port": "abc"}}) is False and emu_case({}, True, {"cp_y": {"port": 16384 + 5}}) is False)
+_MEMU_PH = {"cp_m": {"idx": 1, "port": 21503}}
+ck("12a. không ghi EMU + mọi máy cổng kiểu MuMu → là MuMu", emu_case({}, True, _MUMU_PH) is True)
+ck("12b. 28/12h (win82): thiếu mumu_dir.txt / chưa có máy / phones.json chưa đọc được / máy chưa ghi cổng / cổng 0 / cổng hỏng → VẪN là MuMu",
+   emu_case({}, False, _MUMU_PH) is True and emu_case({}, True, {}) is True and emu_case({}, False, None) is True
+   and emu_case({}, False, dict(_MUMU_PH, cp_q={}, cp_r={"idx": 7}, cp_s={"port": 0}, cp_t={"port": None}, cp_z={"port": "abc"})) is True)
+ck("12c. có 1 máy cổng kiểu MEmu (21503) / LDPlayer (5555) / lệch nhịp 32 → KHÔNG (máy chủ MEmu cài sót MuMu không lấy nhầm hình)",
+   emu_case({}, True, dict(_MUMU_PH, **_MEMU_PH)) is False and emu_case({}, True, {"cp_l": {"port": 5555}}) is False
+   and emu_case({}, True, {"cp_y": {"port": 16384 + 5}}) is False and emu_case({}, False, {"cp_l": {"port": "5555"}}) is False)
 ck("12d. conf ghi EMU thì theo conf: mumu → có · memu / ld / none → không (kể cả có mumu_dir.txt)",
    emu_case({"EMU": "mumu"}, False, {}) is True and emu_case({"EMU": "memu"}, True, _MUMU_PH) is False and emu_case({"EMU": "ld"}, True, _MUMU_PH) is False
    and emu_case({"EMU": "none"}, True, _MUMU_PH) is False)
-emu_case({}, True, _MUMU_PH)
-g1 = vmode({"CAPTURE": "scrcpy"}, False, True); emu_case({}, True, _MUMU_PH); g2 = vmode({}, False, True); emu_case({}, True, _MUMU_PH); g3 = vmode({"CAPTURE": "scrcpy"}, True, True)
-emu_case({}, True, _MUMU_PH); g4 = vmode({"CAPTURE": "scrcpy", "STREAM_NEMU": "0"}, False, True); emu_case({}, False, _MUMU_PH); g5 = vmode({"CAPTURE": "scrcpy"}, False, True)
+emu_case({}, False, _MUMU_PH)
+g1 = vmode({"CAPTURE": "scrcpy"}, False, True); emu_case({}, False, _MUMU_PH); g2 = vmode({}, False, True); emu_case({}, False, _MUMU_PH); g3 = vmode({"CAPTURE": "scrcpy"}, True, True)
+emu_case({}, True, _MUMU_PH); g4 = vmode({"CAPTURE": "scrcpy", "STREAM_NEMU": "0"}, False, True); emu_case({}, True, _MEMU_PH); g5 = vmode({"CAPTURE": "scrcpy"}, False, True)
 emu_case({}, True, _MUMU_PH); g6 = vmode({"CAPTURE": "scrcpy"}, False, False)
 ck("12e. video_mode: CAPTURE=scrcpy không ghi EMU (win54 / win83) → nemu · CAPTURE trống không WGC → nemu · có WGC + CAPTURE=scrcpy → nemu",
    (g1, g2, g3) == ("nemu", "nemu", "nemu"), (g1, g2, g3))
-ck("12f. … STREAM_NEMU=0 / không thấy MuMu / thư viện lỗi → giữ scrcpy", (g4, g5, g6) == ("scrcpy", "scrcpy", "scrcpy"), (g4, g5, g6))
+ck("12f. … STREAM_NEMU=0 / có máy cổng MEmu / thư viện lỗi → giữ scrcpy", (g4, g5, g6) == ("scrcpy", "scrcpy", "scrcpy"), (g4, g5, g6))
+emu_case({}, False, dict(_MUMU_PH, **_MEMU_PH, cp_q={})); g7 = vmode({}, False, True)
+emu_case({}, False, dict(_MUMU_PH, cp_q={})); g8 = vmode({}, False, True); g9 = vmode({"EMU": "memu"}, False, True)
+ck("12g. 28/12h: CAPTURE trống (win82) giữ điều kiện cũ: không ghi EMU → nemu kể cả có dòng máy lạ / chưa có cổng · EMU=memu → scrcpy",
+   (g7, g8, g9) == ("nemu", "nemu", "scrcpy"), (g7, g8, g9))
+m.phones_local = lambda: {"cp_m": {"idx": 1, "port": 21503}, "cp_n": {"idx": 2}, "cp_o": {"idx": 4, "port": "abc"}, "cp_p": {"port": 16384 + 32 * 6},
+                          "cp_l": {"idx": 0, "port": 5555}, "cp_k": {"idx": 3, "port": 16384 + 96}}
+ck("12h. 28/12h: từng máy — cổng MEmu / LDPlayer → không đoán số máy MuMu (máy đó dùng scrcpy) · thiếu / hỏng cổng → theo idx · cổng MuMu → như cũ",
+   (m.nemu_idx("cp_m"), m.nemu_idx("cp_l"), m.nemu_idx("cp_n"), m.nemu_idx("cp_o"), m.nemu_idx("cp_p"), m.nemu_idx("cp_k")) == (None, None, 2, 4, 6, 3),
+   [m.nemu_idx(k) for k in ("cp_m", "cp_l", "cp_n", "cp_o", "cp_p", "cp_k")])
 m.B, m.phones_local = _B0, _PL0
 m.nemu_lib = orig_nemu_lib; m.C.clear(); m.WIN = True
 

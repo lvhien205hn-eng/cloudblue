@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122807 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122808 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -1651,6 +1651,7 @@ def nemu_release(idx, h, bad=False):
 def nemu_idx(name):
     """Số máy MuMu của máy tên name (phones.json: idx · thiếu thì suy từ cổng adb 16384 + 32 × số máy). Không rõ → None."""
     rec = (phones_local() or {}).get(name) or {}
+    if _mumu_port(rec.get("port")) is False: return None          # 28/12h: máy mang cổng không phải kiểu MuMu → không đoán số máy MuMu
     try: return int(str(rec.get("idx")).strip())
     except (TypeError, ValueError): pass
     try:
@@ -1660,19 +1661,23 @@ def nemu_idx(name):
     return None
 
 
+def _mumu_port(p):
+    """28/12h: cổng adb kiểu MuMu (16384 + 32·n)? None = không ghi / không đọc được (không phải bằng chứng gì)."""
+    try: p = int(str(p).strip())
+    except (TypeError, ValueError): return None
+    if p <= 0: return None
+    return p >= 16384 and (p - 16384) % 32 == 0
+
+
 def _emu_is_mumu():
-    """28/12g · #114: máy chủ này chạy MuMu? conf ghi EMU thì theo conf. Không ghi (phonectl tự dò — win54 / win83 …) → chỉ coi là MuMu khi
-       phonectl đã ghi chỗ cài MuMu (redroid/mumu_dir.txt) VÀ mọi máy trong phones.json mang cổng adb kiểu MuMu (16384 + 32·n).
-       Chưa chắc → False (giữ scrcpy): máy chủ MEmu / LDPlayer có cài sót MuMu không bao giờ bị lấy nhầm hình máy MuMu khác."""
+    """28/12g/h · #114: máy chủ này chạy MuMu? conf ghi EMU thì theo conf. Không ghi (phonectl tự dò — win54 / win82 / win83 …) → là MuMu
+       trừ khi phones.json có máy mang cổng adb KHÔNG phải kiểu MuMu (MEmu 21503 + 10·n · LDPlayer 5555 + 2·n). 28/12g đòi thêm
+       redroid/mumu_dir.txt + mọi máy phải có cổng → win82 (có dòng máy chưa có cổng) bị lùi về scrcpy. Chặn nhầm máy ở từng máy:
+       nemu_idx() không trả số máy cho máy mang cổng lạ → máy đó lấy hình bằng scrcpy."""
     e = (C.get("EMU") or "").strip().lower()
     if e: return e == "mumu"
-    if not os.path.isfile(os.path.join(B, "redroid", "mumu_dir.txt")): return False
-    ph = phones_local()
-    if not ph: return False
-    for rec in ph.values():
-        try: port = int(rec.get("port") or 0)
-        except (TypeError, ValueError): return False
-        if port < 16384 or (port - 16384) % 32: return False
+    for rec in (phones_local() or {}).values():
+        if isinstance(rec, dict) and _mumu_port(rec.get("port")) is False: return False
     return True
 
 
@@ -1833,7 +1838,7 @@ def video_mode():
         elif emu_none(C): v = "scrcpy"
         elif c == "scrcpy" and NEMU_ON and _emu_is_mumu() and nemu_lib() is not None:
             v = "nemu"     # 28/12b · #114: cài máy chủ MuMu (setup.ps1 / may-moi.ps1) luôn ghi sẵn CAPTURE=scrcpy → vẫn dùng bộ vẽ MuMu; tắt: STREAM_NEMU=0
-                           # 28/12g: conf không ghi EMU (phonectl tự dò ra MuMu) cũng dùng — _emu_is_mumu()
+                           # 28/12g/h: conf không ghi EMU (phonectl tự dò ra MuMu) cũng dùng — _emu_is_mumu()
         elif c in ("scrcpy", "gdi"): v = c
         elif c == "nemu": v = "nemu" if nemu_lib() is not None else ("wgc" if wgc_ok() else "scrcpy")     # 28/12a: ép bộ vẽ MuMu (lỗi → như cũ)
         # 17/11a: máy chủ LDPlayer (EMU=ld) không ghi CAPTURE → lấy thẳng từ Android. Quay cửa sổ LDPlayer: quảng cáo LDPlayer lọt vào
@@ -1842,7 +1847,9 @@ def video_mode():
         else:
             v = "wgc" if wgc_ok() else "scrcpy"
             # 28/12a · #114: Windows không có WGC (10 1511) + máy chủ MuMu → lấy thẳng từ bộ vẽ MuMu + nén NVENC (trước: scrcpy nén phần mềm 12–20 khung/giây)
-            if (v == "scrcpy" and c != "wgc" and NEMU_ON and _emu_is_mumu()
+            # 28/12h: nhánh này giữ điều kiện cũ (EMU trống / mumu) — 28/12g đổi sang _emu_is_mumu() làm win82 lùi về scrcpy; máy mang cổng lạ
+            #         đã được nemu_idx() chặn riêng từng máy
+            if (v == "scrcpy" and c != "wgc" and NEMU_ON and (C.get("EMU") or "").strip().lower() in ("", "mumu")
                     and nemu_lib() is not None): v = "nemu"
         _VMODE["v"] = v
         log("cách lấy hình: " + {"wgc": "quay cửa sổ giả lập (Windows Graphics Capture)", "scrcpy": "lấy thẳng từ Android (scrcpy-server mã hoá H.264 trong máy)",
