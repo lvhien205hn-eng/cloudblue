@@ -371,6 +371,99 @@ with sync_playwright() as pw:
     ck("không lỗi trang (iPhone dọc)", not errs, errs)
     ctx.close()
 
+    # ===================== iPhone mở từ MH chính (standalone) + env=0 · web-3.88 · #99 =====================
+    print("— iPhone standalone (iOS 18, env=0, viewport 393×793 / screen 393×852) · web-3.88 · #99")
+    UA_IP18 = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
+    UA_AND = "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    IOS_STAT = """() => {
+      const st = getComputedStyle(document.getElementById('stage'));
+      const c = document.getElementById('cv').getBoundingClientRect();
+      const b = document.getElementById('ball').getBoundingClientRect();
+      const dbg = document.getElementById('iosdbg');
+      return {
+        ver: VER,
+        ios: document.documentElement.classList.contains('ios'),
+        rot: document.body.classList.contains('rot'),
+        ccw: document.body.classList.contains('ccw'),
+        bleed: document.body.classList.contains('bleed'),
+        iosTop: getComputedStyle(document.documentElement).getPropertyValue('--ios-top').trim(),
+        padL: parseFloat(st.paddingLeft) || 0,
+        padR: parseFloat(st.paddingRight) || 0,
+        cv: [Math.round(c.left), Math.round(c.top), Math.round(c.right), Math.round(c.bottom)],
+        ball: [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)],
+        dbgVis: !!dbg && !dbg.hidden && dbg.getClientRects().length > 0,
+        dbgFont: dbg ? getComputedStyle(dbg).fontSize : '',
+        dbgTxt: dbg ? dbg.textContent : ''
+      };
+    }"""
+
+    # (a) iPhone standalone=true, viewport 393×793, screen 393×852, máy cloud ngang (cw)
+    ctx = br.new_context(viewport={"width": 393, "height": 793}, screen={"width": 393, "height": 852},
+                         device_scale_factor=3, is_mobile=True, has_touch=True, locale="vi-VN", user_agent=UA_IP18)
+    ctx.route("**/*", guard)
+    ctx.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true}); try { localStorage.setItem('br_lang','vi'); localStorage.setItem('cb_fs','0'); localStorage.setItem('cb_a2hs_off','1'); } catch (e) {}")
+    page = ctx.new_page(); errs = []; page.on("pageerror", lambda e: errs.append(str(e)[:300]))
+    page.goto(URL); page.wait_for_timeout(900); page.evaluate(HOOK); page.evaluate(LIVE, [1280, 720]); page.wait_for_timeout(600)
+    st = page.evaluate(IOS_STAT)
+    ck("(a) iPhone standalone: body.rot bật", st["ios"] and st["rot"] and not st["ccw"], st)
+    ck("(a) iPhone standalone (screen 852, env=0): --ios-top = 59px", st["iosTop"] == "59px", st)
+    ck("(a) khoảng chừa trên vật lý (padding-left #stage khi cw) >= 59", st["padL"] >= 59, st)
+    ck("(a) hình (#cv) có top vật lý >= 59 và nằm trọn trong [0, 852]", st["cv"][1] >= 59 and st["cv"][1] >= 0 and st["cv"][3] <= 852, st)
+    ck("(a) nút tròn nổi nằm dưới thanh trạng thái (top >= 59) · không hiện #iosdbg khi thiếu tham số", st["ball"][1] >= 59 and not st["dbgVis"], st)
+    page.screenshot(path=os.path.join(SHOTS, "after-a.png"))
+    # đảo chiều ccw trên cùng cấu hình (a)
+    page.evaluate("() => { LCCW = true; fitApp(); }"); page.wait_for_timeout(300)
+    st_ccw = page.evaluate(IOS_STAT)
+    ck("(a) đảo chiều ccw: padding-right #stage >= 59, hình vẫn nằm trong [59, 852]", st_ccw["ccw"] and st_ccw["padR"] >= 59 and st_ccw["cv"][1] >= 59 and st_ccw["cv"][3] <= 852, st_ccw)
+    # nếu iOS báo env(safe-area-inset-top)=59 thật → --ios-top trở về 0px (không đè)
+    ctx.new_cdp_session(page).send("Emulation.setSafeAreaInsetsOverride", {"insets": {"top": 59, "bottom": 34, "left": 0, "right": 0}})
+    page.evaluate("() => { LCCW = false; fitApp(); }"); page.wait_for_timeout(300)
+    st_env = page.evaluate(IOS_STAT)
+    ck("(a) iPhone standalone nhưng env(safe-area-inset-top)=59 thật → --ios-top = 0px, hình vẫn tránh 59 px", st_env["iosTop"] == "0px" and st_env["padL"] >= 59 and st_env["cv"][1] >= 59, st_env)
+    ck("(a) không lỗi trang", not errs, errs)
+    ctx.close()
+
+    # (b) Cùng iPhone nhưng standalone=false (Safari): --ios-top = 0px, bố cục như cũ
+    ctx = br.new_context(viewport={"width": 393, "height": 793}, screen={"width": 393, "height": 852},
+                         device_scale_factor=3, is_mobile=True, has_touch=True, locale="vi-VN", user_agent=UA_IP18)
+    ctx.route("**/*", guard)
+    ctx.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>false}); try { localStorage.setItem('br_lang','vi'); localStorage.setItem('cb_fs','0'); localStorage.setItem('cb_a2hs_off','1'); } catch (e) {}")
+    page = ctx.new_page(); errs = []; page.on("pageerror", lambda e: errs.append(str(e)[:300]))
+    page.goto(URL); page.wait_for_timeout(900); page.evaluate(HOOK); page.evaluate(LIVE, [1280, 720]); page.wait_for_timeout(600)
+    st = page.evaluate(IOS_STAT)
+    ck("(b) iPhone Safari (standalone=false): --ios-top = 0px, bố cục như cũ (padding-left 0, hình từ y=0)",
+       st["ios"] and st["rot"] and st["iosTop"] == "0px" and st["padL"] == 0 and st["cv"] == [0, 0, 393, 793] and not errs, [st, errs])
+    ctx.close()
+
+    # (c) Android 412×915: không đổi gì so với trước (--ios-top 0, padding như cũ)
+    ctx = br.new_context(viewport={"width": 412, "height": 915}, screen={"width": 412, "height": 915},
+                         device_scale_factor=3, is_mobile=True, has_touch=True, locale="vi-VN", user_agent=UA_AND)
+    ctx.route("**/*", guard)
+    ctx.add_init_script("try { localStorage.setItem('br_lang','vi'); localStorage.setItem('cb_fs','0'); } catch (e) {}")
+    page = ctx.new_page(); errs = []; page.on("pageerror", lambda e: errs.append(str(e)[:300]))
+    page.goto(URL); page.wait_for_timeout(900); page.evaluate(HOOK); page.evaluate(LIVE, [1280, 720]); page.wait_for_timeout(600)
+    st = page.evaluate(IOS_STAT)
+    ck("(c) Android 412×915: không đổi (--ios-top 0px, padding 0, hình kín 412×915)",
+       not st["ios"] and st["rot"] and st["iosTop"] == "0px" and st["padL"] == 0 and st["cv"] == [0, 0, 412, 915] and not errs, [st, errs])
+    ctx.close()
+
+    # (d) ?iosdbg=1 hiện hộp số đo, có chữ VER, chạm vào để ẩn
+    ctx = br.new_context(viewport={"width": 393, "height": 793}, screen={"width": 393, "height": 852},
+                         device_scale_factor=3, is_mobile=True, has_touch=True, locale="vi-VN", user_agent=UA_IP18)
+    ctx.route("**/*", guard)
+    ctx.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true}); try { localStorage.setItem('br_lang','vi'); localStorage.setItem('cb_fs','0'); localStorage.setItem('cb_a2hs_off','1'); } catch (e) {}")
+    page = ctx.new_page(); errs = []; page.on("pageerror", lambda e: errs.append(str(e)[:300]))
+    page.goto(URL + "&iosdbg=1"); page.wait_for_timeout(900); page.evaluate(HOOK); page.evaluate(LIVE, [1280, 720]); page.wait_for_timeout(600)
+    st = page.evaluate(IOS_STAT)
+    ck("(d) ?iosdbg=1 hiện hộp số đo chữ 11px, có VER + số đo màn / env / --ios-top / rot",
+       st["dbgVis"] and st["dbgFont"] == "11px" and st["ver"] in st["dbgTxt"] and "sa=1" in st["dbgTxt"]
+       and "scr=393x852" in st["dbgTxt"] and "lvh=" in st["dbgTxt"] and "--ios-top=59px" in st["dbgTxt"] and "rot=1" in st["dbgTxt"], st)
+    page.screenshot(path=os.path.join(SHOTS, "after-a-iosdbg.png"))
+    tap(page, "#iosdbg")
+    page.evaluate("() => fitApp()"); page.wait_for_timeout(200)
+    ck("(d) chạm hộp ?iosdbg=1 → ẩn và giữ ẩn sau fitApp()", not page.evaluate(IOS_STAT)["dbgVis"] and not errs, errs)
+    ctx.close()
+
     # ===================== máy tính 1280×800 =====================
     print("— máy tính 1280×800 (chuột)")
     ctx = br.new_context(viewport={"width": 1280, "height": 800}, locale="vi-VN"); ctx.route("**/*", guard)
