@@ -192,10 +192,6 @@ else{
 var r=Math.random();
 x=r<0.35?w*(0.06+Math.random()*0.24):(r<0.70?w*(0.70+Math.random()*0.24):w*(0.36+Math.random()*0.28));
 }
-if(cfg.clipWin){
-var z=opts.zone||(Math.random()<0.4?'L':(Math.random()<0.75?'R':'C'));
-x=z==='L'?w*(0.05+Math.random()*0.10):(z==='R'?w*(0.85+Math.random()*0.10):w*(0.30+Math.random()*0.40));
-}
 var ty=fxTop?h*(0.40+Math.random()*0.26):(opts.ty!==undefined?opts.ty:h*(0.11+Math.random()*0.29));
 var dur=opts.dur||(0.75+Math.random()*0.30);
 var st=opts.style||styles[(idx++)%styles.length];
@@ -237,14 +233,6 @@ g:st==='willow'?(mob?54:92):(mob?34:60),sz:st==='willow'?2.3:(mob?(fxTop?2.4:2.2
 }
 function drawScene(c,w,h,mob){
 c.save();
-if(cfg.clipWin){
-c.beginPath();
-var sl=M.sl||94,sr=M.sr||94,bt=M.bt||128;
-c.rect(8,Math.max(bt*0.85,30),Math.max(24,sl-16),Math.max(40,h-bt*1.1-M.bb*0.9));
-c.rect(w-Math.max(24,sr-16)-8,Math.max(bt*0.85,30),Math.max(24,sr-16),Math.max(40,h-bt*1.1-M.bb*0.9));
-c.rect(sl*0.6,4,w-sl*0.6-sr*0.6,Math.max(24,bt-6));
-c.clip();
-}
 if(fxTop){
 c.globalCompositeOperation='source-over';c.fillStyle=cfg.under||'#6b0f1a';
 for(var i=0;i<parts.length;i++){
@@ -357,20 +345,7 @@ if(!noClear)c.clearRect(0,0,w,h);
 var mob=m.mob,r=Math.min(w,h)*0.17;
 var b1=[w*0.24,Math.max(24,h*0.26),cfg.firstStyle||styles[0],pals[0]];
 var b2=[w*0.79,Math.max(26,h*0.28),styles[1%styles.length],pals[1%pals.length]];
-if(cfg.clipWin){
-b1=[w*0.10,h*0.44,cfg.firstStyle||styles[0],pals[0]];
-b2=[w*0.90,h*0.44,styles[1%styles.length],pals[1%pals.length]];
-r=Math.min(w,h)*0.09;
-}
 c.save();
-if(cfg.clipWin){
-c.beginPath();
-var sl=M.sl||94,sr=M.sr||94,bt=M.bt||128;
-c.rect(8,Math.max(bt*0.85,30),Math.max(24,sl-16),Math.max(40,h-bt*1.1-M.bb*0.9));
-c.rect(w-Math.max(24,sr-16)-8,Math.max(bt*0.85,30),Math.max(24,sr-16),Math.max(40,h-bt*1.1-M.bb*0.9));
-c.rect(sl*0.6,4,w-sl*0.6-sr*0.6,Math.max(24,bt-6));
-c.clip();
-}
 c.globalCompositeOperation='lighter';
 [b1,b2].forEach(function(b){
 var bx=b[0],by=b[1],st=b[2],pl=b[3],n=mob?18:30;
@@ -410,16 +385,49 @@ var ctEl=document.getElementById('cat-title');
 if(ctEl&&typeof MutationObserver!=='undefined'){
 new MutationObserver(decTitle).observe(ctEl,{childList:true});
 }
+var flapSeq=0;
+function flapSvg(n){
+var bg=P+'fb'+n,au=P+'fa'+n,pt=P+'fp'+n;
+return '<svg viewBox="0 0 320 132" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">'+
+'<defs>'+
+'<linearGradient id="'+bg+'" x1="0" y1="0" x2="0" y2="1">'+
+'<stop offset="0" stop-color="#c81622"/>'+
+'<stop offset="0.62" stop-color="#a50f1b"/>'+
+'<stop offset="1" stop-color="#7c0914"/>'+
+'</linearGradient>'+
+'<linearGradient id="'+au+'" x1="0" y1="0" x2="1" y2="0">'+
+'<stop offset="0" stop-color="#d4951e"/>'+
+'<stop offset="0.5" stop-color="#fef08a"/>'+
+'<stop offset="1" stop-color="#d4951e"/>'+
+'</linearGradient>'+
+'<pattern id="'+pt+'" width="32" height="32" patternUnits="userSpaceOnUse">'+
+'<path d="M0,16 Q8,8 16,16 T32,16 M16,0 Q24,8 16,16 T16,32" fill="none" stroke="#fde047" stroke-width="0.85" opacity="0.24"/>'+
+'<circle cx="16" cy="16" r="2" fill="none" stroke="#fde047" stroke-width="0.7" opacity="0.24"/>'+
+'</pattern>'+
+'</defs>'+
+'<path d="M0,0 L320,0 L320,56 Q160,128 0,56 Z" fill="#6b0a12" opacity="0.2" transform="translate(0,4)"/>'+
+'<path d="M0,0 L320,0 L320,52 Q160,124 0,52 Z" fill="url(#'+bg+')"/>'+
+'<path d="M0,0 L320,0 L320,52 Q160,124 0,52 Z" fill="url(#'+pt+')"/>'+
+'<path d="M0,45 Q160,115 320,45" fill="none" stroke="#fde047" stroke-width="1" opacity="0.55"/>'+
+'<path d="M0,52 Q160,124 320,52" fill="none" stroke="url(#'+au+')" stroke-width="2.8"/>'+
+'<path d="M18,22 Q28,14 38,22 Q45,27 54,21 M16,31 Q26,26 36,32" fill="none" stroke="#fde047" stroke-width="1.4" stroke-linecap="round" opacity="0.68"/>'+
+'<path d="M302,22 Q292,14 282,22 Q275,27 266,21 M304,31 Q294,26 284,32" fill="none" stroke="#fde047" stroke-width="1.4" stroke-linecap="round" opacity="0.68"/>'+
+'</svg>';
+}
 function decCards(){
+if(dead||!H.classList.contains(P))return;
 document.querySelectorAll('#grid > article').forEach(function(card){
 if(card.dataset[P])return;
 card.dataset[P]='1';
-card.appendChild(el('div',P+'-card-ic',MINI_SVG));
+var f=el('div',P+'-flap',flapSvg(++flapSeq));
+card.insertBefore(f,card.firstChild);
 });
 }
 decCards();
 var gEl=document.getElementById('grid');
 if(gEl&&typeof MutationObserver!=='undefined'){
-new MutationObserver(decCards).observe(gEl,{childList:true});
+var moG=new MutationObserver(decCards);
+moG.observe(gEl,{childList:true});
+onClean(function(){moG.disconnect()});
 }
 })();
