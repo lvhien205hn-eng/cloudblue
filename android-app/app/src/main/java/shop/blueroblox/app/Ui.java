@@ -698,7 +698,12 @@ public final class Ui {
         String s = ua == null ? "" : ua.trim();
         if (s.isEmpty()) return L("Thiết bị không rõ", "Unknown device");
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("^BlueRobloxApp/([\\d.]+)").matcher(s);
-        if (m.find()) return "📱 " + L("App Android ", "Android app ") + m.group(1);
+        if (m.find()) {
+            // 28/12 · #106: bản CH Play gắn dấu " CBPlay" trong UA → nhãn riêng
+            if (java.util.regex.Pattern.compile("\\bCBPlay\\b").matcher(s).find())
+                return "▶️ " + L("App CH Play ", "Play Store app ") + m.group(1);
+            return "📱 " + L("App Android ", "Android app ") + m.group(1);
+        }
         m = java.util.regex.Pattern.compile("^BlueRobloxPC/([\\d.]+)").matcher(s);
         if (m.find()) return "💻 " + L("App máy tính ", "PC app ") + m.group(1);
         String lo = s.toLowerCase(Locale.US);

@@ -20,7 +20,8 @@ import com.google.android.play.core.install.model.UpdateAvailability;
  * Luật Google Play: app tải từ CH Play không được tự tải / cài APK, chỉ cập nhật bằng cơ chế của Google Play. Nên bản này:
  *  1) Hỏi Google Play xem có bản mới cho máy này không (thư viện In-App Updates).
  *  2) Có → hộp "Có bản cập nhật mới" (giống bản web) → bấm Cập nhật ngay → màn cập nhật của Google Play (tải, cài, mở lại app).
- *  3) App đã cũ (máy chủ báo APP_OUTDATED / thấp hơn mức admin đặt) → hộp "Bắt buộc cập nhật" không tắt được.
+ *  3) 28/12 · #106: App đã cũ → khi CH Play có bản mới và Api.mustUpdate() (APP_OUTDATED / thấp hơn min_app_play) thì hộp "Bắt buộc cập nhật" không tắt được;
+ *     nếu CH Play chưa có bản mới cho máy này thì chỉ khoá khi máy chủ đã chặn thật (Api.outdated / APP_OUTDATED).
  *  Ngoài ra CH Play tự cập nhật app theo cài đặt của điện thoại (mặc định bật).
  * Cùng tên lớp + cùng hàm check(Activity, boolean) với bản web (src/web) → MainActivity / ControlActivity không phải sửa.
  */
@@ -38,7 +39,7 @@ public final class Updater {
         lastCheck = now;
         final Context appCtx = a.getApplicationContext();
         Api.bg(() -> {
-            try { Api.site(); } catch (Exception ignored) { }          // bản tối thiểu admin đặt (settings.min_app_android)
+            try { Api.site(); } catch (Exception ignored) { }          // bản tối thiểu admin đặt (settings.min_app_play)
             try { RtcLink.refreshRemoteConfig(appCtx); } catch (Throwable ignored) { }   // 06/12b: công tắc đường UDP từ xa trong app.json
             return Boolean.TRUE;
         }, ok -> ask(a, manual), m -> ask(a, manual));
@@ -56,7 +57,7 @@ public final class Updater {
                 int av = info.updateAvailability();
                 if (av == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) { start(a, m, info); return; }   // đang cập nhật dở → mở lại màn cập nhật
                 if (av != UpdateAvailability.UPDATE_AVAILABLE) {
-                    if (forced) store(a, true);           // máy chủ bắt cập nhật mà CH Play chưa có bản mới cho máy này
+                    if (Api.outdated) store(a, true);          // 28/12 · #106: chỉ khoá khi MÁY CHỦ đã chặn (APP_OUTDATED); thấp hơn min_app_play mà CH Play chưa có bản mới → không khoá (không có gì để cập nhật)
                     else if (manual) Ui.toast(a, Ui.L("Bạn đang dùng bản mới nhất (v" + Api.version + ").", "You're on the latest version (v" + Api.version + ")."));
                     return;
                 }
