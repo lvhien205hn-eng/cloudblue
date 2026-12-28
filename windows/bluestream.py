@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122806 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122807 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -1660,6 +1660,22 @@ def nemu_idx(name):
     return None
 
 
+def _emu_is_mumu():
+    """28/12g · #114: máy chủ này chạy MuMu? conf ghi EMU thì theo conf. Không ghi (phonectl tự dò — win54 / win83 …) → chỉ coi là MuMu khi
+       phonectl đã ghi chỗ cài MuMu (redroid/mumu_dir.txt) VÀ mọi máy trong phones.json mang cổng adb kiểu MuMu (16384 + 32·n).
+       Chưa chắc → False (giữ scrcpy): máy chủ MEmu / LDPlayer có cài sót MuMu không bao giờ bị lấy nhầm hình máy MuMu khác."""
+    e = (C.get("EMU") or "").strip().lower()
+    if e: return e == "mumu"
+    if not os.path.isfile(os.path.join(B, "redroid", "mumu_dir.txt")): return False
+    ph = phones_local()
+    if not ph: return False
+    for rec in ph.values():
+        try: port = int(rec.get("port") or 0)
+        except (TypeError, ValueError): return False
+        if port < 16384 or (port - 16384) % 32: return False
+    return True
+
+
 def _frame_same(x, y):
     """28/12e: 2 khung giống hệt từng byte (so theo khối 8 byte — ~0,3 ms cho khung 720×1280)."""
     try:
@@ -1815,8 +1831,9 @@ def video_mode():
             return "scrcpy"        # 28/12c: luồng nền đang thử card / tải FFmpeg 4.4 → phiên này dùng scrcpy, KHÔNG nhớ (phiên sau hỏi lại)
         if SELFTEST or not WIN: v = "scrcpy" if c == "scrcpy" else "fake"
         elif emu_none(C): v = "scrcpy"
-        elif c == "scrcpy" and NEMU_ON and (C.get("EMU") or "").strip().lower() == "mumu" and nemu_lib() is not None:
+        elif c == "scrcpy" and NEMU_ON and _emu_is_mumu() and nemu_lib() is not None:
             v = "nemu"     # 28/12b · #114: cài máy chủ MuMu (setup.ps1 / may-moi.ps1) luôn ghi sẵn CAPTURE=scrcpy → vẫn dùng bộ vẽ MuMu; tắt: STREAM_NEMU=0
+                           # 28/12g: conf không ghi EMU (phonectl tự dò ra MuMu) cũng dùng — _emu_is_mumu()
         elif c in ("scrcpy", "gdi"): v = c
         elif c == "nemu": v = "nemu" if nemu_lib() is not None else ("wgc" if wgc_ok() else "scrcpy")     # 28/12a: ép bộ vẽ MuMu (lỗi → như cũ)
         # 17/11a: máy chủ LDPlayer (EMU=ld) không ghi CAPTURE → lấy thẳng từ Android. Quay cửa sổ LDPlayer: quảng cáo LDPlayer lọt vào
@@ -1825,7 +1842,7 @@ def video_mode():
         else:
             v = "wgc" if wgc_ok() else "scrcpy"
             # 28/12a · #114: Windows không có WGC (10 1511) + máy chủ MuMu → lấy thẳng từ bộ vẽ MuMu + nén NVENC (trước: scrcpy nén phần mềm 12–20 khung/giây)
-            if (v == "scrcpy" and c != "wgc" and NEMU_ON and (C.get("EMU") or "").strip().lower() in ("", "mumu")
+            if (v == "scrcpy" and c != "wgc" and NEMU_ON and _emu_is_mumu()
                     and nemu_lib() is not None): v = "nemu"
         _VMODE["v"] = v
         log("cách lấy hình: " + {"wgc": "quay cửa sổ giả lập (Windows Graphics Capture)", "scrcpy": "lấy thẳng từ Android (scrcpy-server mã hoá H.264 trong máy)",

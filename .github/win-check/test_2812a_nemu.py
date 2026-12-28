@@ -93,7 +93,7 @@ def vmode(conf, wgc, lib_ok, win=True):
 orig_nemu_lib = m.nemu_lib
 SELF = m.SELFTEST
 m.SELFTEST = False
-ck("1a. Windows 1511 (không WGC) + MuMu + thư viện được → nemu", vmode({"EMU": "mumu"}, False, True) == "nemu" and vmode({}, False, True) == "nemu")
+ck("1a. Windows 1511 (không WGC) + MuMu + thư viện được → nemu", vmode({"EMU": "mumu"}, False, True) == "nemu")
 ck("1b. có WGC (22H2) → giữ quay cửa sổ", vmode({"EMU": "mumu"}, True, True) == "wgc")
 ck("1c. STREAM_NEMU=0 → scrcpy như cũ", vmode({"EMU": "mumu", "STREAM_NEMU": "0"}, False, True) == "scrcpy")
 ck("1d. LDPlayer / MEmu / máy thật (EMU=none) → không dùng", vmode({"EMU": "ld"}, False, True) == "scrcpy" and vmode({"EMU": "memu"}, False, True) == "scrcpy"
@@ -106,6 +106,34 @@ ck("1h. … STREAM_NEMU=0 / thư viện lỗi / EMU=ld / không ghi EMU / CAPTUR
    vmode({"EMU": "mumu", "CAPTURE": "scrcpy", "STREAM_NEMU": "0"}, False, True) == "scrcpy" and vmode({"EMU": "mumu", "CAPTURE": "scrcpy"}, True, False) == "scrcpy"
    and vmode({"EMU": "ld", "CAPTURE": "scrcpy"}, False, True) == "scrcpy" and vmode({"CAPTURE": "scrcpy"}, False, True) == "scrcpy"
    and vmode({"EMU": "mumu", "CAPTURE": "gdi"}, False, True) == "gdi" and vmode({"EMU": "none", "CAPTURE": "scrcpy"}, False, True) == "scrcpy")
+# 12. 28/12g — conf không ghi EMU (phonectl tự dò MuMu) → tự nhận MuMu an toàn
+_B0, _PL0 = m.B, m.phones_local
+_td = tempfile.mkdtemp(); os.makedirs(os.path.join(_td, "redroid"), exist_ok=True); m.B = _td
+_MUMU_PH = {"cp_a": {"idx": 0, "port": 16384}, "cp_b": {"idx": 2, "port": 16384 + 64}}
+def emu_case(conf, mumu_txt, phones):
+    f = os.path.join(_td, "redroid", "mumu_dir.txt")
+    if mumu_txt: open(f, "w").write(r"D:\Program Files\Netease\MuMuPlayer")
+    elif os.path.exists(f): os.remove(f)
+    m.phones_local = lambda: phones
+    m.C.clear(); m.C.update(conf)
+    return m._emu_is_mumu()
+ck("12a. không ghi EMU + phonectl đã ghi chỗ cài MuMu + mọi máy cổng kiểu MuMu → là MuMu", emu_case({}, True, _MUMU_PH) is True)
+ck("12b. thiếu mumu_dir.txt / chưa có máy / phones.json chưa đọc được → KHÔNG coi là MuMu",
+   emu_case({}, False, _MUMU_PH) is False and emu_case({}, True, {}) is False and emu_case({}, True, None) is False)
+ck("12c. có 1 máy cổng kiểu MEmu (21503) / LDPlayer (5555) / cổng hỏng → KHÔNG (máy chủ MEmu cài sót MuMu không lấy nhầm hình)",
+   emu_case({}, True, dict(_MUMU_PH, cp_m={"port": 21503})) is False and emu_case({}, True, {"cp_l": {"port": 5555}}) is False
+   and emu_case({}, True, {"cp_z": {"port": "abc"}}) is False and emu_case({}, True, {"cp_y": {"port": 16384 + 5}}) is False)
+ck("12d. conf ghi EMU thì theo conf: mumu → có · memu / ld / none → không (kể cả có mumu_dir.txt)",
+   emu_case({"EMU": "mumu"}, False, {}) is True and emu_case({"EMU": "memu"}, True, _MUMU_PH) is False and emu_case({"EMU": "ld"}, True, _MUMU_PH) is False
+   and emu_case({"EMU": "none"}, True, _MUMU_PH) is False)
+emu_case({}, True, _MUMU_PH)
+g1 = vmode({"CAPTURE": "scrcpy"}, False, True); emu_case({}, True, _MUMU_PH); g2 = vmode({}, False, True); emu_case({}, True, _MUMU_PH); g3 = vmode({"CAPTURE": "scrcpy"}, True, True)
+emu_case({}, True, _MUMU_PH); g4 = vmode({"CAPTURE": "scrcpy", "STREAM_NEMU": "0"}, False, True); emu_case({}, False, _MUMU_PH); g5 = vmode({"CAPTURE": "scrcpy"}, False, True)
+emu_case({}, True, _MUMU_PH); g6 = vmode({"CAPTURE": "scrcpy"}, False, False)
+ck("12e. video_mode: CAPTURE=scrcpy không ghi EMU (win54 / win83) → nemu · CAPTURE trống không WGC → nemu · có WGC + CAPTURE=scrcpy → nemu",
+   (g1, g2, g3) == ("nemu", "nemu", "nemu"), (g1, g2, g3))
+ck("12f. … STREAM_NEMU=0 / không thấy MuMu / thư viện lỗi → giữ scrcpy", (g4, g5, g6) == ("scrcpy", "scrcpy", "scrcpy"), (g4, g5, g6))
+m.B, m.phones_local = _B0, _PL0
 m.nemu_lib = orig_nemu_lib; m.C.clear(); m.WIN = True
 
 # thư viện giả + số máy
@@ -219,7 +247,7 @@ ck("8a. thông số phiên (CHỈ admin): vm = cách lấy hình (/adb = máy n�
 lr = SUA[SUA.index("def log_report():"):]; lr = lr[:lr.index("\ndef disk_line(")]
 ck("8b. sua-tat-ca in dòng « cách lấy hình » / « bộ vẽ MuMu » mới nhất", '"cách lấy hình:" in x or "bộ vẽ MuMu" in x' in lr)
 vm = BS[BS.index("def video_mode():"):]; vm = vm[:vm.index("\ndef make_source(")]
-ck("8c. nhánh CAPTURE=scrcpy của MuMu đứng TRƯỚC nhánh « ép scrcpy / gdi »", 0 < vm.find('elif c == "scrcpy" and NEMU_ON and (C.get("EMU") or "").strip().lower() == "mumu"') < vm.find('elif c in ("scrcpy", "gdi"): v = c'))
+ck("8c. nhánh CAPTURE=scrcpy của MuMu đứng TRƯỚC nhánh « ép scrcpy / gdi »", 0 < vm.find('elif c == "scrcpy" and NEMU_ON and _emu_is_mumu()') < vm.find('elif c in ("scrcpy", "gdi"): v = c'))
 # 9. 28/12c — FFmpeg cho NVENC
 class _RR:
     def __init__(s, rc, err=b""): s.returncode, s.stderr = rc, err
