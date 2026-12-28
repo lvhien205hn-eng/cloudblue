@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122206 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122801 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -1448,6 +1448,233 @@ class GdiSource:
         with self.cond: self.cond.notify_all()
 
 
+
+# ================================================================ 28/12a · #114: lấy hình THẲNG từ bộ vẽ của MuMu (Windows cũ không có WGC)
+# Đo thật 28/12 (máy « Máy 6GB » win38, Windows 10 1511): không có WGC → máy MuMu chỉ lấy hình bằng scrcpy = bộ nén PHẦN MỀM trong máy ảo
+# (c2.android.avc.encoder) → lướt chỉ ra 12–20 khung/giây, chạm → hình ~160 ms; máy thật (nén phần cứng) cùng thao tác ra 60 khung/giây.
+# MuMu có sẵn thư viện external_renderer_ipc.dll (nemu_capture_display): đọc khung đã vẽ của máy ảo ~3–6 ms / khung, ra đủ 55–60 khung/giây
+# kể cả khi cửa sổ thu nhỏ / ẩn / đỗ ngoài màn hình → nén bằng card NVIDIA như đường quay cửa sổ (WGC). Lỗi ở máy nào → máy đó lấy hình bằng
+# scrcpy như cũ WGC_BAD_MIN phút. Chỉ máy chủ MuMu KHÔNG có WGC (Windows có WGC giữ quay cửa sổ). Tắt: STREAM_NEMU=0 · ép dùng: CAPTURE=nemu.
+NEMU_ON = str(C.get("STREAM_NEMU", "1")).strip().lower() not in ("0", "off", "false", "no")
+NEMU_DLL = "external_renderer_ipc.dll"
+NEMU_BENCH_S = max(1.0, _float_conf("STREAM_NEMU_BENCH_S", 3.0))     # card nén 90 khung 720×1280 quá chừng này giây (card kẹt xung) → không dùng
+NEMU_BIG_PX = 2_200_000                                                 # khung lớn hơn chừng này điểm ảnh (≈ 1080×2040) → lấy tối đa 30 khung/giây
+_NEMU = {"ok": None, "why": "", "dll": None, "root": "", "path": "", "lock": threading.Lock(), "h": {}}
+
+
+def _nemu_roots():
+    """Các thư mục cài MuMu có thể có (conf MUMU_DIR → chỗ phonectl dò được lần trước → chỗ cài mặc định)."""
+    out = [C.get("MUMU_DIR", ""), os.environ.get("MUMU_DIR", "")]
+    try:
+        with open(os.path.join(B, "redroid", "mumu_dir.txt"), encoding="utf-8") as f: out.append(f.read().strip())
+    except OSError: pass
+    for dr in ("C", "D", "E"):
+        for sub in (r"\Program Files\Netease\MuMuPlayer", r"\Program Files\Netease\MuMuPlayer-12.0", r"\Program Files\Netease\MuMu Player 12",
+                    r"\Program Files\MuMuPlayerGlobal-12.0", r"\Program Files\Netease\MuMuPlayerGlobal-12.0", r"\Program Files\Netease\MuMu"):
+            out.append(dr + ":" + sub)
+    res = []
+    for d in out:
+        d = (d or "").strip().strip('"').rstrip("\\/")
+        if d and os.path.basename(d).lower() in ("shell", "nx_main"): d = os.path.dirname(d)
+        if d and d not in res: res.append(d)
+    return res
+
+
+def _nemu_dll_in(root):
+    c = [os.path.join(root, "nx_main", "sdk", NEMU_DLL), os.path.join(root, "shell", "sdk", NEMU_DLL)]
+    try:
+        nd = os.path.join(root, "nx_device")
+        c += [os.path.join(nd, x, "shell", "sdk", NEMU_DLL) for x in sorted(os.listdir(nd), reverse=True)]
+    except OSError: pass
+    return next((x for x in c if os.path.isfile(x)), "")
+
+
+def _nemu_bench():
+    """Card NVIDIA nén đủ nhanh không: 90 khung 720×1280 RGBA (lật dọc như khung MuMu) phải xong ≤ NEMU_BENCH_S giây (gồm ~0,5 giây bật ffmpeg).
+       Card kẹt xung (win55 12/12: 139 MHz) nén chậm hơn MuMu vẽ → hình còn tệ hơn scrcpy. "" = đạt · khác = lý do không dùng."""
+    if ALWAYS_CPU: return "STREAM_CPU=1 (ép nén CPU)"
+    try:
+        ensure_ffmpeg()
+        t0 = time.perf_counter()
+        r = subprocess.run([FF, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=720x1280:r=60", "-frames:v", "90",
+                            "-vf", "format=rgba,vflip", "-c:v", "h264_nvenc", "-preset", nvenc_preset(), "-tune", "ull", "-zerolatency", "1",
+                            "-rc", "cbr", "-b:v", "3000k", "-f", "null", "-"], capture_output=True, timeout=40, creationflags=NOWIN)
+        dt = time.perf_counter() - t0
+        if r.returncode != 0: return "card không nén được: " + (r.stderr or b"").decode("utf-8", "replace").strip()[-120:]
+        if dt > NEMU_BENCH_S: return f"card nén chậm ({dt:.1f} giây / 90 khung)"
+        log(f"  bộ vẽ MuMu: card nén thử 90 khung 720×1280 hết {dt:.2f} giây")
+        return ""
+    except Exception as e:
+        return "thử nén lỗi " + repr(e)[:100]
+
+
+def nemu_lib():
+    """Thư viện lấy hình của MuMu (nạp + thử card 1 lần rồi nhớ). None = không dùng được (lý do: _NEMU["why"])."""
+    if _NEMU["ok"] is None:
+        with _NEMU["lock"]:
+            if _NEMU["ok"] is None:
+                ok, why = False, ""
+                try:
+                    dll = root = ""
+                    for r in _nemu_roots():
+                        dll = _nemu_dll_in(r)
+                        if dll: root = r; break
+                    if not WIN: why = "không phải Windows"
+                    elif not dll: why = "không thấy " + NEMU_DLL
+                    else:
+                        lib = ctypes.CDLL(dll)
+                        lib.nemu_connect.argtypes = [ctypes.c_wchar_p, ctypes.c_int]; lib.nemu_connect.restype = ctypes.c_int
+                        lib.nemu_disconnect.argtypes = [ctypes.c_int]; lib.nemu_disconnect.restype = None
+                        lib.nemu_capture_display.argtypes = [ctypes.c_int, ctypes.c_uint, ctypes.c_int, ctypes.POINTER(ctypes.c_int),
+                                                             ctypes.POINTER(ctypes.c_int), ctypes.c_void_p]
+                        lib.nemu_capture_display.restype = ctypes.c_int
+                        _NEMU.update(dll=lib, root=root, path=dll)
+                        why = _nemu_bench(); ok = not why
+                except Exception as e:
+                    ok, why = False, repr(e)[:160]
+                _NEMU.update(ok=ok, why=why)
+                log(f"✓ lấy hình MuMu thẳng từ bộ vẽ ({_NEMU['path']}) + nén NVENC" if ok else f"lấy hình MuMu từ bộ vẽ: không dùng ({why})")
+    return _NEMU["dll"] if _NEMU["ok"] else None
+
+
+def nemu_acquire(idx):
+    """Số nối tới máy MuMu số idx. Thư viện trả CÙNG số nối cho cùng 1 máy và ngắt 1 lần là mất cho mọi bên → dùng chung + đếm người dùng."""
+    lib = nemu_lib()
+    if lib is None: return 0
+    with _NEMU["lock"]:
+        e = _NEMU["h"].get(idx)
+        if e: e[1] += 1; return e[0]
+        try: h = int(lib.nemu_connect(_NEMU["root"], int(idx)) or 0)
+        except Exception: h = 0
+        if h: _NEMU["h"][idx] = [h, 1]
+        return h
+
+
+def nemu_release(idx, h, bad=False):
+    """Trả số nối. bad = nối đã hỏng (máy tắt / khởi động lại) → bỏ khỏi bảng (lần sau nối mới), không ngắt (bên khác còn giữ cùng số)."""
+    with _NEMU["lock"]:
+        e = _NEMU["h"].get(idx)
+        if not e or e[0] != h: return
+        e[1] -= 1
+        if bad: _NEMU["h"].pop(idx, None); return
+        if e[1] > 0: return
+        _NEMU["h"].pop(idx, None)
+    try: _NEMU["dll"].nemu_disconnect(h)
+    except Exception: pass
+
+
+def nemu_idx(name):
+    """Số máy MuMu của máy tên name (phones.json: idx · thiếu thì suy từ cổng adb 16384 + 32 × số máy). Không rõ → None."""
+    rec = (phones_local() or {}).get(name) or {}
+    try: return int(str(rec.get("idx")).strip())
+    except (TypeError, ValueError): pass
+    try:
+        p = int(rec.get("port") or 0)
+        if p >= 16384 and (p - 16384) % 32 == 0: return (p - 16384) // 32
+    except (TypeError, ValueError): pass
+    return None
+
+
+class NemuSource:
+    """28/12a · #114: KHUNG MỚI NHẤT lấy thẳng từ bộ vẽ của MuMu (nemu_capture_display) — cùng cách dùng như WindowSource / GdiSource.
+       Khung RGBA, hàng DƯỚI cùng trước → bộ nén nhận thẳng rgba + lật dọc (pix_fmt / vflip) — không tốn đổi màu trên CPU."""
+    pix_fmt = "rgba"; vflip = True
+
+    def __init__(self, name, fps=60):
+        self.name, self.latest, self.n, self.size_change = name, None, 0, None
+        self.cond = threading.Condition(); self.stopping = False; self.closed = False
+        try: self.fps = max(5, min(int(fps or 60), 60))
+        except (TypeError, ValueError): self.fps = 60
+        self.rate = self.fps; self.idx = None; self.h = 0; self.fw = self.fh = self.cw = self.ch = 0; self.err = ""
+
+    def set_rate(self, fps):
+        """Số khung / giây bộ nén cần (≤ FPS của máy) — lấy nhanh hơn chỉ tốn CPU."""
+        try: self.rate = max(5, min(int(fps or self.fps), self.fps))
+        except (TypeError, ValueError): pass
+
+    def open(self):
+        import numpy as np
+        self.np = np
+        lib = nemu_lib()
+        if lib is None: raise CaptureBlocked("không dùng được bộ vẽ MuMu (" + (_NEMU["why"] or "?") + ")")
+        idx = nemu_idx(self.name)
+        if idx is None: raise CaptureBlocked("không rõ số máy MuMu của " + self.name)
+        h = nemu_acquire(idx)
+        if not h: raise CapGone("OFFLINE", "Máy đang tắt hoặc đang khởi động lại — chờ ít giây rồi mở lại.")
+        self.idx, self.h = idx, h
+        w, hh = ctypes.c_int(), ctypes.c_int()
+        try: r = lib.nemu_capture_display(h, 0, 0, ctypes.byref(w), ctypes.byref(hh), None)
+        except Exception as e: r, self.err = -1, repr(e)[:80]
+        if r != 0 or w.value < 64 or hh.value < 64:      # máy đang tắt / đang khởi động lại (đo: mã 1, 0×0) → như cửa sổ đóng: Android chưa lên
+            self.h = 0; nemu_release(idx, h, bad=True)   # thì báo khách chờ, Android đã chạy mà bộ vẽ không trả hình → scrcpy (WGC_BAD_MIN)
+            raise CapGone("OFFLINE", "Máy đang tắt hoặc đang khởi động lại — chờ ít giây rồi mở lại.")
+        self.fw, self.fh = w.value, hh.value
+        self.cw, self.ch = self.fw & ~1, self.fh & ~1
+        if self.fw * self.fh > NEMU_BIG_PX:              # máy 1440×2560 / 1080×2400: khung 10–15 MB → tối đa 30 khung/giây (cách cũ 2K ~18)
+            self.fps = min(self.fps, 30); self.rate = min(self.rate, self.fps)
+        threading.Thread(target=self._run, daemon=True).start()
+        t0 = time.time()
+        with self.cond:
+            while self.latest is None and time.time() - t0 < 4 and not self.closed and not self.stopping:
+                self.cond.wait(0.2)
+        if self.latest is None:
+            stopping = self.stopping
+            self.stop()
+            if stopping: raise Deny("OFFLINE", MSG_NOWIN)
+            raise CaptureBlocked("bộ vẽ MuMu không ra khung" + (f" ({self.err})" if self.err else ""))
+        if _is_black(self.latest):                      # như WGC: đen 2 giây liền → lấy hình thẳng từ Android (đen thật thì scrcpy cũng ra đen)
+            t2 = time.time()
+            with self.cond:
+                while _is_black(self.latest) and time.time() - t2 < 2.0 and not self.closed and not self.stopping:
+                    self.cond.wait(0.25)
+            if _is_black(self.latest) and not self.closed and not self.stopping:
+                self.stop()
+                raise CaptureBlocked("bộ vẽ MuMu chỉ ra hình đen")
+        return self.cw, self.ch
+
+    def _run(self):
+        lib, np = _NEMU["dll"], self.np
+        w, hh = ctypes.c_int(), ctypes.c_int(); bad = 0; size = self.fw * self.fh * 4
+        try:
+            while not self.stopping:
+                t0 = time.perf_counter()
+                a = np.empty((self.fh, self.fw, 4), np.uint8)
+                try: r = lib.nemu_capture_display(self.h, 0, size, ctypes.byref(w), ctypes.byref(hh), a.ctypes.data)
+                except Exception as e: r, self.err = -1, repr(e)[:80]
+                if r == 0 and (w.value, hh.value) == (self.fw, self.fh):
+                    bad = 0; self.size_change = None
+                    if (self.cw, self.ch) != (self.fw, self.fh): a = a[:self.ch, :self.cw].copy()
+                    with self.cond:
+                        self.latest = a; self.n += 1; self.cond.notify_all()
+                else:
+                    if r != 0:
+                        try: r2 = lib.nemu_capture_display(self.h, 0, 0, ctypes.byref(w), ctypes.byref(hh), None)
+                        except Exception: r2 = -1
+                    else: r2 = 0
+                    if r2 == 0 and w.value >= 64 and hh.value >= 64 and (w.value, hh.value) != (self.fw, self.fh):
+                        self.size_change = (w.value, hh.value, time.time()); time.sleep(0.1); continue   # xoay máy → phiên bật lại bộ lấy hình
+                    bad += 1
+                    if bad >= 10:                       # ~0,5 giây liền lỗi (máy tắt / khởi động lại / MuMu đóng nối) → phiên mở lại
+                        if not self.err: self.err = f"mã {r}"
+                        self.closed = True; break
+                    time.sleep(0.05); continue
+                d = 1.0 / max(self.rate, 1) - (time.perf_counter() - t0)
+                if d > 0: time.sleep(d)
+        except Exception as e:
+            if not self.stopping: log(f"  {self.name}: lỗi lấy hình bộ vẽ MuMu: {e!r}"); self.closed = True
+        finally:
+            h, self.h = self.h, 0
+            if h: nemu_release(self.idx, h, bad=self.closed and not self.stopping)
+            with self.cond: self.cond.notify_all()
+
+    def resized(self):
+        s = self.size_change
+        return bool(s and time.time() - s[2] < 2 and abs(s[0] - self.fw) + abs(s[1] - self.fh) > 6)
+
+    def stop(self):
+        self.stopping = True                            # luồng lấy hình tự trả số nối khi thoát (finally)
+        with self.cond: self.cond.notify_all()
+
 _VMODE = {"v": None}
 def video_mode():
     """Cách lấy hình: wgc (Windows Graphics Capture, Windows 10 1903+) · scrcpy (lấy THẲNG từ Android) · gdi (PrintWindow) · fake (chạy thử).
@@ -1457,12 +1684,18 @@ def video_mode():
         if SELFTEST or not WIN: v = "scrcpy" if c == "scrcpy" else "fake"
         elif emu_none(C): v = "scrcpy"
         elif c in ("scrcpy", "gdi"): v = c
+        elif c == "nemu": v = "nemu" if nemu_lib() is not None else ("wgc" if wgc_ok() else "scrcpy")     # 28/12a: ép bộ vẽ MuMu (lỗi → như cũ)
         # 17/11a: máy chủ LDPlayer (EMU=ld) không ghi CAPTURE → lấy thẳng từ Android. Quay cửa sổ LDPlayer: quảng cáo LDPlayer lọt vào
         # hình của khách (win1 13/11) + Windows có thể đóng phiên quay ngay → khách mở máy chỉ thấy OFFLINE (win8 17/11). Ép quay cửa sổ: CAPTURE=wgc
         elif c != "wgc" and (C.get("EMU") or "").strip().lower() == "ld": v = "scrcpy"
-        else: v = "wgc" if wgc_ok() else "scrcpy"
+        else:
+            v = "wgc" if wgc_ok() else "scrcpy"
+            # 28/12a · #114: Windows không có WGC (10 1511) + máy chủ MuMu → lấy thẳng từ bộ vẽ MuMu + nén NVENC (trước: scrcpy nén phần mềm 12–20 khung/giây)
+            if (v == "scrcpy" and c != "wgc" and NEMU_ON and (C.get("EMU") or "").strip().lower() in ("", "mumu")
+                    and nemu_lib() is not None): v = "nemu"
         _VMODE["v"] = v
         log("cách lấy hình: " + {"wgc": "quay cửa sổ giả lập (Windows Graphics Capture)", "scrcpy": "lấy thẳng từ Android (scrcpy-server mã hoá H.264 trong máy)",
+                                  "nemu": "lấy thẳng từ bộ vẽ MuMu (external_renderer_ipc) + nén NVENC",
                                   "gdi": "quay cửa sổ bằng PrintWindow", "fake": "hình giả (chạy thử)"}[v])
     return _VMODE["v"]
 
@@ -1471,6 +1704,7 @@ def make_source(name, fps=60):
     """Bộ quay hình cho 1 máy: Windows Graphics Capture (Windows 10 1903+) · PrintWindow (Windows cũ) · hình giả (chạy thử)."""
     if emu_none(C): raise RuntimeError("EMU=none: không quay cửa sổ giả lập (máy thật dùng scrcpy)")
     if SELFTEST or not WIN: return FakeSource(name)
+    if video_mode() == "nemu": return NemuSource(name, fps)          # 28/12a · #114
     return WindowSource(name) if wgc_ok() else GdiSource(name, fps)
 
 
@@ -1555,8 +1789,8 @@ class Encoder:
     def _cmd(self, rtp_port):
         sw, sh, fps, k = self.src.cw, self.src.ch, self.fps, self.kbps
         cmd = [FF, "-hide_banner", "-loglevel", "error", "-y",
-               "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{sw}x{sh}", "-framerate", str(fps), "-i", "-"]
-        vf = []
+               "-f", "rawvideo", "-pix_fmt", getattr(self.src, "pix_fmt", "bgra"), "-s", f"{sw}x{sh}", "-framerate", str(fps), "-i", "-"]
+        vf = ["vflip"] if getattr(self.src, "vflip", False) else []      # 28/12a: khung bộ vẽ MuMu (NemuSource) hàng dưới cùng trước
         if (self.ow, self.oh) != (sw, sh): vf.append(f"scale={self.ow}:{self.oh}:flags=area")      # 16/11c: area (trước fast_bilinear) → chữ nét, ít răng cưa khi cuộn
         gop = str(max(int(fps * KEY_S * key_every(k)), 15))     # khung khoá mỗi ~1 giây (bitrate rất thấp: 2 giây): mạng chập chờn → hình hồi lại nhanh
         buf = f"{max(int(k * VBV_S) if VBV_S > 0 else k * 6 // max(fps, 1), min(250, max(96, k // 2)))}k"   # bộ đệm ~6 khung — nhỏ = ít trễ (STREAM_VBV_S để thử to hơn)
@@ -5744,6 +5978,7 @@ class Session:
             if self.closed: src.stop(); raise Closed()
         old_enc = self.enc
         ow, oh, fps, kbps = self._dims()
+        if hasattr(self.src, "set_rate"): self.src.set_rate(fps)       # 28/12a: bộ vẽ MuMu chỉ lấy đúng số khung bộ nén cần
         self.gen += 1; g = self.gen
         enc = Encoder(self.src, ow, oh, fps, kbps, lambda d, k, c, p: self._on_au(g, d, k, c, p), cpu=cpu)
         self.enc = enc
@@ -6772,7 +7007,7 @@ class Session:
                         log(f"  {self.name}: xoay màn hình → phát lại")
                     else: log(f"  {self.name}: cửa sổ máy đóng/mở lại → quay lại")
                     await self.restart_video(size_msg=True); continue
-                if isinstance(self.src, WindowSource):         # cửa sổ ngừng ra hình giữa chừng (giả lập thôi vẽ) → app thấy hình đứng → lấy hình từ Android
+                if isinstance(self.src, (WindowSource, NemuSource)):   # cửa sổ / bộ vẽ MuMu ngừng ra hình giữa chừng → app thấy hình đứng → lấy hình từ Android
                     if self.src.n != self._wn: self._wn, self._wn_t = self.src.n, time.time()
                     elif time.time() - self._wn_t > 5 and time.time() - self.last_restart > 5:
                         log(f"  {self.name}: cửa sổ giả lập ngừng ra hình 5 giây → lấy hình thẳng từ Android (scrcpy)")
@@ -6873,7 +7108,7 @@ class Session:
                 st = {"fps": round((self.sent - s0) / dt, 1), "kbps": int((self.bytes - b0) * 8 / dt / 1000), "drop": self.drop,
                       "enc": self._enc_name(), "q": self.cur_q, "w": self.vw, "h": self.vh, "lag": self.lag_ms}
                 # 17/12a · #203: đo tụt khung phía MÁY CHỦ (chỉ xét phiên đang chuyển động / WGC và mạng khách không nghẽn)
-                is_wgc = isinstance(getattr(self, "src", None), WindowSource)
+                is_wgc = isinstance(getattr(self, "src", None), (WindowSource, NemuSource))
                 net_ok = (time.time() - float(getattr(self, "last_cong", 0.0) or 0.0) > 10.0) and (self.lag_ms < 250) and (float((self.rtc_st or {}).get("loss") or 0) < 0.05)
                 tgt_fps = max(15, min(int(self.fps or 30), 30))
                 self._lag_active = (not self.is_preview) and net_ok and (is_wgc or efps_now >= 3.0)
