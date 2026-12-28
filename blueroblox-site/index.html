@@ -4696,7 +4696,9 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <div class="hint full">App máy tính (Windows) và app Android có phiên bản <b>thấp hơn</b> bản tối thiểu dưới đây sẽ <b>không mở máy, không thuê / gia hạn / mua được</b> cho tới khi khách cập nhật bản mới. <b>Để trống = tắt</b> (không ép). Web trên trình duyệt không bị ảnh hưởng.</div>
         <label>💻 App PC (Windows) tối thiểu — VD 1.14<span class="amrow"><input id="am-pc" maxlength="16" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Để trống = không ép"><button class="btn ghost sm" type="button" id="am-pc-get">Lấy bản mới nhất</button></span></label>
         <label>📱 App Android tối thiểu — VD 1.45<span class="amrow"><input id="am-and" maxlength="16" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Để trống = không ép"><button class="btn ghost sm" type="button" id="am-and-get">Lấy bản mới nhất</button></span></label>
+        <label>▶️ App CH Play tối thiểu — VD 1.248<span class="amrow"><input id="am-play" maxlength="16" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Để trống = không ép"><button class="btn ghost sm" type="button" id="am-play-get">Lấy bản đang phát</button></span></label>
         <div class="hint full">"Lấy bản mới nhất" đọc số phiên bản đang phát hành (/download/pc.json, /download/app.json) — chỉ đặt bản tối thiểu khi bản đó <b>đã có trên trang tải</b>, nếu không khách không có bản nào để cập nhật.</div>
+        <div class="hint full" id="am-play-note"></div>
         <div class="acts full"><button class="btn" type="button" id="am-save">Lưu bản tối thiểu</button><span class="hint" id="am-msg"></span></div>
       </div>
       </div>
@@ -6705,6 +6707,7 @@ function uaLabel(ua) {
   const s = String(ua || "").trim();
   if (!s) return L("Thiết bị không rõ", "Unknown device");
   let m = /^BlueRobloxApp\/([\d.]+)/.exec(s);
+  if (m && /\bCBPlay\b/.test(s)) return "▶️ " + L("App CH Play ", "Play Store app ") + m[1];
   if (m) return "📱 " + L("App Android ", "Android app ") + m[1];
   m = /^BlueRobloxPC\/([\d.]+)/.exec(s);
   if (m) return "💻 " + L("App máy tính ", "PC app ") + m[1];
@@ -16231,20 +16234,54 @@ $("pr-tbl") && ($("pr-tbl").onclick = e => {
   else if (a === "uses") busy(b, () => prUses(c));
 });
 
-/* ===================== ADMIN: ÉP CẬP NHẬT APP (settings.min_app_pc / min_app_android — SQL v23) ===================== */
-const AM_F = [["am-pc", "min_app_pc", "pc", "PC (Windows)"], ["am-and", "min_app_android", "app", "Android"]];
+/* ===================== ADMIN: ÉP CẬP NHẬT APP (settings.min_app_pc / min_app_android / min_app_play — SQL v23 / v125) ===================== */
+const AM_F = [["am-pc", "min_app_pc", "pc", "PC (Windows)"], ["am-and", "min_app_android", "app", "Android"], ["am-play", "min_app_play", "chplay", "CH Play"]];
 const amVer = v => /^\d+(\.\d+)*$/.test(v);
 function amCmp(a, b) {        // so phiên bản giống máy chủ (_ver_lt): so từng số, thiếu số = 0 ("1.14" = "1.14.0")
   const x = a.split(".").map(Number), y = b.split(".").map(Number);
   for (let i = 0; i < Math.max(x.length, y.length); i++) { const p = x[i] || 0, q = y[i] || 0; if (p !== q) return p < q ? -1 : 1; }
   return 0;
 }
-async function amLatest(kind) {   // bản mới nhất đang phát hành: /download/pc.json · /download/app.json (field "version")
+let amPlayCache = { v: "", at: 0 };
+async function amPlayLive() {   // bản CH Play đang phát từ RPC admin_play_track (nhớ 60 giây)
+  if (amPlayCache.v && Date.now() - amPlayCache.at < 60000) return amPlayCache.v;
+  const { data, error } = await sb.rpc("admin_play_track");
+  if (error) throw new Error(errMsg(error));
+  const rel = String((data && data.data && data.data.closed && data.data.closed.release) || "");
+  const m = /\((\d+(?:\.\d+)+)\)/.exec(rel);
+  const v = m ? m[1] : "";
+  if (!amVer(v)) throw new Error("chưa đọc được bản CH Play đang phát (xem cloudblue.vn/chplay.html)");
+  amPlayCache = { v, at: Date.now() };
+  return v;
+}
+function amPlayLegacy(pv) {     // CH Play còn là bản cũ chưa gửi CBPlay → vẫn đọc min_app_android
+  const s = String(pv || "").trim();
+  if (!s || !amVer(s)) return false;
+  const from = String((SITE && SITE.play_ua_from) || "").trim();
+  if (!from || !amVer(from)) return true;
+  return amCmp(s, from) < 0;
+}
+async function amLatest(kind) {   // bản mới nhất đang phát hành: /download/pc.json · /download/app.json · CH Play (admin_play_track)
+  if (kind === "chplay") return amPlayLive();
   const r = await fetch(`/download/${kind}.json?t=${Date.now()}`, { cache: "no-store" });
   if (!r.ok) throw new Error("HTTP " + r.status);
   const j = (await r.json()) || {}, v = String(j.ver || j.version || "").trim();      // app.json: "ver" = số bản gọn
   if (!amVer(v)) throw new Error("file không có số phiên bản hợp lệ");
   return v;
+}
+function amHeldNote() {
+  const held = SITE && SITE.min_app_android_held;
+  if (held && held.want && SITE.min_app_android === held.play)
+    return ` · Máy chủ giữ Android ở ${held.play} (muốn ${held.want}) vì app CH Play đang phát ${held.play}.`;
+  return "";
+}
+function amPlayNote() {
+  const el = $("am-play-note"); if (!el || !isAdmin()) return;
+  amPlayLive().then(pv => {
+    el.textContent = `▶️ CH Play đang phát: ${pv}` + (amPlayLegacy(pv)
+      ? ` — bản cũ vẫn đọc « Android tối thiểu » nên ô Android tối đa ${pv}.`
+      : " — bản CH Play đã tách riêng, ô Android không ảnh hưởng CH Play.");
+  }, () => { el.textContent = ""; });
 }
 let amCheckAt = 0;
 async function amCheck(force) {                    // bản tối thiểu đang lưu > bản đang phát hành → cảnh báo đỏ (renderAlerts)
@@ -16254,32 +16291,78 @@ async function amCheck(force) {                    // bản tối thiểu đang 
     const v = String(SITE[k] || "").trim(); if (!v || !amVer(v)) continue;
     try { const lv = await amLatest(kind); if (amCmp(v, lv) > 0) out.push([nm, v, lv]); } catch (e) {}
   }
+  const av = String(SITE.min_app_android || "").trim();
+  if (av && amVer(av)) {
+    try {
+      const pv = await amPlayLive();
+      if (amPlayLegacy(pv) && amCmp(av, pv) > 0) out.push(["Android (đang khoá cả app CH Play " + pv + ")", SITE.min_app_android, pv]);
+    } catch (e) {}
+  }
   AM_BAD = out;
 }
-function amFill(force) { for (const [id, k] of AM_F) { const el = $(id); if (el && (force || !el.dataset.dirty)) el.value = SITE[k] || ""; } }
+function amFill(force) {
+  for (const [id, k] of AM_F) { const el = $(id); if (el && (force || !el.dataset.dirty)) el.value = SITE[k] || ""; }
+  const msgEl = $("am-msg");
+  if (msgEl) {
+    const heldTxt = amHeldNote();
+    if (heldTxt) {
+      const base = msgEl.textContent.replace(/\s*·\s*Máy chủ giữ Android ở.*$/, "").trim();
+      msgEl.textContent = base ? base + heldTxt : heldTxt.trim();
+    } else if (/^\s*·\s*Máy chủ giữ Android ở/.test(msgEl.textContent)) {
+      msgEl.textContent = "";
+    }
+  }
+  amPlayNote();
+}
 AM_F.forEach(([id, , kind, nm]) => {
   const el = $(id), b = $(id + "-get"); if (!el || !b) return;
   el.addEventListener("input", () => { el.dataset.dirty = "1"; });
   b.onclick = () => busy(b, async () => {
-    try { const v = await amLatest(kind); el.value = v; el.dataset.dirty = "1"; toast(`App ${nm}: bản mới nhất ${v} — bấm "Lưu bản tối thiểu" để áp dụng.`); }
-    catch (e) { toast(`Không lấy được bản mới nhất của app ${nm}: ${(e && e.message) || e}`, 1); }
+    try {
+      const v = await amLatest(kind);
+      if (kind === "app") {
+        let pv = ""; try { pv = await amPlayLive(); } catch (e) {}
+        if (pv && amPlayLegacy(pv) && amCmp(v, pv) > 0) {
+          el.value = pv; el.dataset.dirty = "1";
+          toast(`App Android: bản web mới nhất ${v}, nhưng app CH Play đang phát ${pv} vẫn đọc mức này → điền ${pv} để không khoá khách CH Play. Bấm "Lưu bản tối thiểu" để áp dụng.`);
+          return;
+        }
+      }
+      el.value = v; el.dataset.dirty = "1";
+      toast(kind === "chplay"
+        ? `App ${nm}: bản đang phát ${v} — bấm "Lưu bản tối thiểu" để áp dụng.`
+        : `App ${nm}: bản mới nhất ${v} — bấm "Lưu bản tối thiểu" để áp dụng.`);
+    } catch (e) { toast(`Không lấy được ${kind === "chplay" ? "bản đang phát" : "bản mới nhất"} của app ${nm}: ${(e && e.message) || e}`, 1); }
   });
 });
 $("am-save") && ($("am-save").onclick = () => busy($("am-save"), async () => {
   const vals = AM_F.map(([id]) => $(id).value.trim());
   if (vals.some(v => v && !amVer(v))) return toast("Phiên bản phải dạng số, VD 1.14 (để trống = không ép).", 1);
   const warn = [];
-  for (let i = 0; i < AM_F.length; i++) if (vals[i]) { try { const lv = await amLatest(AM_F[i][2]); if (amCmp(vals[i], lv) > 0) warn.push(`• App ${AM_F[i][3]}: tối thiểu ${vals[i]} > bản mới nhất ${lv}`); } catch (e) {} }
+  for (let i = 0; i < AM_F.length; i++) if (vals[i]) { try { const lv = await amLatest(AM_F[i][2]); if (amCmp(vals[i], lv) > 0) warn.push(`• App ${AM_F[i][3]}: tối thiểu ${vals[i]} > ${AM_F[i][2] === "chplay" ? "bản đang phát" : "bản mới nhất"} ${lv}`); } catch (e) {} }
   if (warn.length) {                               // không có bản nào để khách cập nhật lên → MỌI khách dùng app đó bị chặn → không cho lưu
     $("am-msg").textContent = "✗ Chưa lưu — " + warn.map(w => w.replace(/^• /, "")).join(" · ");
     return toast("Không lưu: bản tối thiểu cao hơn bản đang phát hành — mọi khách dùng app đó sẽ bị chặn mà không có bản để cập nhật.\n" + warn.join("\n") + "\nBấm \"Lấy bản mới nhất\" để điền đúng số.", 1);
   }
   try { const { data, error } = await sb.from("settings").select("data").eq("id", 1).maybeSingle(); if (!error && data && data.data) SITE = { ...DEF_SITE, ...data.data }; } catch (e) {}   // đọc lại trước khi ghi → không đè thay đổi khác
+  if (vals[1]) {
+    let pv = ""; try { pv = await amPlayLive(); } catch (e) {}
+    if (pv && amPlayLegacy(pv) && amCmp(vals[1], pv) > 0) {
+      $("am-msg").textContent = `✗ Chưa lưu — Android tối thiểu ${vals[1]} cao hơn bản CH Play đang phát ${pv}`;
+      return toast(`Không lưu: app CH Play đang phát ${pv} (bản cũ, vẫn đọc mức Android) — đặt ${vals[1]} sẽ khoá HẾT khách CH Play mà CH Play không có bản mới để cập nhật. Đặt tối đa ${pv}. Muốn ép bản web cao hơn: đưa bản mới lên CH Play, chờ Google duyệt rồi đặt lại.`, 1);
+    }
+  }
   const before = SITE;
-  await saveSettings({ min_app_pc: vals[0], min_app_android: vals[1] }, null, vals[0] || vals[1] ? "Đã lưu — app bản cũ hơn phải cập nhật mới mở máy / mua được." : "Đã tắt ép cập nhật app.");
-  if (SITE !== before) { AM_F.forEach(([id]) => { delete $(id).dataset.dirty; }); amFill(true); $("am-msg").textContent = "✓ Đã lưu lúc " + new Date().toLocaleTimeString("vi-VN"); try { await amCheck(true); renderAlerts(); } catch (e) {} }
+  await saveSettings({ min_app_pc: vals[0], min_app_android: vals[1], min_app_play: vals[2] }, null, vals[0] || vals[1] || vals[2] ? "Đã lưu — app bản cũ hơn phải cập nhật mới mở máy / mua được." : "Đã tắt ép cập nhật app.");
+  if (SITE !== before) {
+    try { const { data, error } = await sb.from("settings").select("data").eq("id", 1).maybeSingle(); if (!error && data && data.data) SITE = { ...DEF_SITE, ...data.data }; } catch (e) {}
+    AM_F.forEach(([id]) => { delete $(id).dataset.dirty; }); amFill(true);
+    $("am-msg").textContent = "✓ Đã lưu lúc " + new Date().toLocaleTimeString("vi-VN") + amHeldNote();
+    try { await amCheck(true); renderAlerts(); } catch (e) {}
+  }
 }));
 { const _lc23 = loadCloudAdm; loadCloudAdm = async function () { const r = await _lc23.apply(this, arguments); try { amFill(); } catch (e) {} return r; }; }
+SUB_HOOK["site:app"] = (f => () => { try { f && f(); } catch (e) {} try { amFill(); } catch (e) {} })(SUB_HOOK["site:app"]);
 
 /* ===================== ADMIN: 🔁 LƯỢT ĐỔI MÁY / 24 GIỜ (settings.switch_limit — SQL v67 _switch_limit(); các khoá cũ switch_day / switch_per_phone / switch_max đã không còn hàm nào đọc) ===================== */
 const SWL_F = [["swl-lim", "switch_limit"]];

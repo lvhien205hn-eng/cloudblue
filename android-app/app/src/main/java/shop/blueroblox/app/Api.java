@@ -53,7 +53,8 @@ public final class Api {
         JSONObject d = a.length() > 0 ? a.getJSONObject(0).optJSONObject("data") : null;
         if (d == null) d = new JSONObject();
         setWeb(d.optString("web", null));
-        minAndroid = d.optString("min_app_android", "").trim();
+        // 28/12 · #106: bản CH Play đọc mức riêng min_app_play (admin › 📲 Ứng dụng › « App CH Play tối thiểu »); thiếu khoá = không ép
+        minAndroid = d.optString(PLAY ? "min_app_play" : "min_app_android", "").trim();
         tiers = d.optJSONArray("cp_tiers");                 // 🎴 thẻ gói cấu hình (admin chỉnh trên web)
         siteData = d;                                       // 21/11f · bảo trì riêng VPS GPU (pc_maint) + kênh liên hệ shop (linkDc / linkTg / linkZl)
         siteOk = true;
@@ -102,7 +103,7 @@ public final class Api {
     private static SharedPreferences prefs;
 
     public static String access = "", refresh = "", uid = "", email = "", version = "1";
-    /** Máy chủ báo app đã cũ (lỗi APP_OUTDATED) → bắt buộc cập nhật. minAndroid = bản tối thiểu admin đặt (settings.data.min_app_android). */
+    /** Máy chủ báo app đã cũ (lỗi APP_OUTDATED) → bắt buộc cập nhật. minAndroid = bản tối thiểu admin đặt: settings.data.min_app_android (bản web) hoặc settings.data.min_app_play (bản CH Play). */
     public static volatile boolean outdated = false;
     public static volatile String minAndroid = "";
     /** 🎴 Thẻ gói cấu hình (settings.data.cp_tiers) — null = dùng 5 gói mặc định. */
@@ -147,6 +148,9 @@ public final class Api {
 
     /** Trang chính sách: bản CH Play mở trang riêng (quyền riêng tư + điều khoản, không có chỗ mua hàng). */
     public static String policyUrl() { return PLAY ? WEB + "/privacy.html" : WEB + "/#policy"; }
+
+    /** 28/12 · #106: User-Agent gửi máy chủ. Bản CH Play thêm " CBPlay" sau số bản → cổng máy chủ (_req_gate) so với settings.min_app_play thay vì min_app_android. Giữ đầu "BlueRobloxApp/<số>" để mọi chỗ đọc UA cũ vẫn đúng. */
+    public static String ua() { return "BlueRobloxApp/" + version + (PLAY ? " CBPlay" : ""); }
 
     /** Mã thiết bị gửi kèm mọi yêu cầu lên Supabase (header x-cb-dev, SQL v29): nhiều tài khoản trên CÙNG 1 máy là bot gác nhận ra
      *  (chống cày Blue bằng tài khoản clone). Là bản BĂM của Android ID (không gửi mã gốc), chỉ dùng để chống gian lận. */
@@ -401,7 +405,7 @@ public final class Api {
         c.setReadTimeout(120000);
         c.setRequestMethod(method);
         c.setRequestProperty("Accept", "application/json");
-        c.setRequestProperty("User-Agent", "BlueRobloxApp/" + version);
+        c.setRequestProperty("User-Agent", ua());
         if (DEV != null && url.startsWith(SB)) c.setRequestProperty("x-cb-dev", DEV);       // chỉ gửi cho Supabase
         if (headers != null) for (String[] h : headers) if (h[1] != null) c.setRequestProperty(h[0], h[1]);
         if (body != null) {
@@ -535,7 +539,7 @@ public final class Api {
             c.setReadTimeout(4000);
             c.setRequestMethod("POST");
             c.setRequestProperty("Accept", "application/json");
-            c.setRequestProperty("User-Agent", "BlueRobloxApp/" + version);
+            c.setRequestProperty("User-Agent", ua());
             c.setRequestProperty("apikey", KEY);
             c.setRequestProperty("Authorization", "Bearer " + tok);
             c.setDoOutput(true);
@@ -859,7 +863,7 @@ public final class Api {
         c.setRequestMethod(method);
         c.setRequestProperty("Accept", "application/json");
         c.setRequestProperty("Connection", "close");
-        c.setRequestProperty("User-Agent", "BlueRobloxApp/" + version);
+        c.setRequestProperty("User-Agent", ua());
         if (headers != null) for (String[] h : headers) if (h[1] != null) c.setRequestProperty(h[0], h[1]);
         if (body != null) {
             c.setDoOutput(true);
