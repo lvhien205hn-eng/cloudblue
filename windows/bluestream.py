@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122804 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122805 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -1534,6 +1534,7 @@ NEMU_ON = str(C.get("STREAM_NEMU", "1")).strip().lower() not in ("0", "off", "fa
 NEMU_DLL = "external_renderer_ipc.dll"
 NEMU_BENCH_FPS = max(5.0, _float_conf("STREAM_NEMU_BENCH_FPS", 60.0))  # 28/12b: card nén 720×1280 chậm hơn chừng này khung/giây (card kẹt xung) → không dùng
 NEMU_OVER = max(1.0, min(_float_conf("STREAM_NEMU_OVER", 2.0), 4.0))   # 28/12d: lấy khung nhanh gấp chừng này số khung bộ nén cần (≤ 60/giây) → khung đưa đi mới hơn ≤ 1 nhịp
+NEMU_KEEP_S = max(0.0, min(_float_conf("STREAM_NEMU_KEEP_S", 0.1), 1.0))   # 28/12e: màn đứng yên → chỉ gửi lại khung cũ mỗi chừng này giây (như scrcpy 100 ms); 0 = gửi đều như 28/12d
 NEMU_BIG_PX = 2_200_000                                                 # khung lớn hơn chừng này điểm ảnh (≈ 1080×2040) → lấy tối đa 30 khung/giây
 _NEMU = {"ok": None, "why": "", "dll": None, "root": "", "path": "", "lock": threading.Lock(), "h": {}}
 
@@ -1659,9 +1660,24 @@ def nemu_idx(name):
     return None
 
 
+def _frame_same(x, y):
+    """28/12e: 2 khung giống hệt từng byte (so theo khối 8 byte — ~0,3 ms cho khung 720×1280)."""
+    try:
+        if x.shape != y.shape: return False
+        if x.nbytes % 8 == 0 and x.flags.c_contiguous and y.flags.c_contiguous:
+            import numpy as np
+            return bool(np.array_equal(x.reshape(-1).view(np.uint64), y.reshape(-1).view(np.uint64)))
+        import numpy as np
+        return bool(np.array_equal(x, y))
+    except Exception:
+        return False
+
+
 class NemuSource:
     """28/12a · #114: KHUNG MỚI NHẤT lấy thẳng từ bộ vẽ của MuMu (nemu_capture_display) — cùng cách dùng như WindowSource / GdiSource.
-       Khung RGBA, hàng DƯỚI cùng trước → bộ nén nhận thẳng rgba + lật dọc (pix_fmt / vflip) — không tốn đổi màu trên CPU."""
+       Khung RGBA, hàng DƯỚI cùng trước → bộ nén nhận thẳng rgba + lật dọc (pix_fmt / vflip) — không tốn đổi màu trên CPU.
+       28/12e: sparse — chỉ báo khung mới khi màn ĐỔI (đứng yên: nhắc lại mỗi NEMU_KEEP_S) → bộ nén không nạp lại khung cũ đều đặn
+       (28/12c–d: màn đứng yên vẫn ~3 Mbps → mạng yếu bị hạ hình, 4G tốn dữ liệu, chạm → hình chậm hơn)."""
     pix_fmt = "rgba"; vflip = True
 
     def __init__(self, name, fps=60):
@@ -1670,6 +1686,7 @@ class NemuSource:
         try: self.fps = max(5, min(int(fps or 60), 60))
         except (TypeError, ValueError): self.fps = 60
         self.rate = self.fps; self.idx = None; self.h = 0; self.fw = self.fh = self.cw = self.ch = 0; self.err = ""
+        self.sparse = NEMU_KEEP_S > 0; self._pub_t = 0.0; self.n_same = 0
 
     def set_rate(self, fps):
         """Số khung / giây bộ nén cần (≤ FPS của máy) — lấy nhanh hơn chỉ tốn CPU."""
@@ -1734,8 +1751,13 @@ class NemuSource:
                 if r == 0 and (w.value, hh.value) == (self.fw, self.fh):
                     bad = 0; self.size_change = None
                     if (self.cw, self.ch) != (self.fw, self.fh): a = a[:self.ch, :self.cw].copy()
-                    with self.cond:
-                        self.latest = a; self.n += 1; self.cond.notify_all()
+                    now = time.perf_counter()
+                    if (self.sparse and self.latest is not None and now - self._pub_t < NEMU_KEEP_S and _frame_same(a, self.latest)):
+                        self.n_same += 1                  # 28/12e: màn không đổi → không báo khung mới (bộ nén không nạp lại)
+                    else:
+                        self._pub_t = now
+                        with self.cond:
+                            self.latest = a; self.n += 1; self.cond.notify_all()
                 else:
                     if r != 0:
                         try: r2 = lib.nemu_capture_display(self.h, 0, 0, ctypes.byref(w), ctypes.byref(hh), None)
@@ -1950,14 +1972,17 @@ class Encoder:
     def _feed(self):
         """Gửi đều đặn KHUNG MỚI NHẤT vào bộ nén (không xếp hàng khung cũ → không trễ dồn)."""
         step = 1.0 / self.fps; nxt = time.perf_counter(); last_n = -1; src = self.src; p = self.proc
+        sparse = bool(getattr(src, "sparse", False))
         try:
             while self.alive and p.poll() is None:
                 with src.cond:
                     if src.n == last_n and not src.stopping: src.cond.wait(step)
+                    if sparse and src.n == last_n and not src.stopping: continue    # 28/12e: nguồn chỉ báo khi màn đổi → không nạp lại khung cũ
                     buf, last_n = src.latest, src.n
                 if buf is None or src.stopping: 
                     if src.stopping: break
                     continue
+                if sparse and time.perf_counter() - nxt > step: nxt = time.perf_counter()     # vừa nghỉ (màn đứng yên) → nạp NGAY, không dồn khung
                 mv = memoryview(buf).cast("B")
                 while mv:
                     n = p.stdin.write(mv)

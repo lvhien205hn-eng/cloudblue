@@ -52,7 +52,7 @@ def load():
 class FakeNemu:
     """Thư viện MuMu giả: nemu_connect trả CÙNG số cho cùng máy (như thật), ngắt 1 lần là số đó chết với mọi bên."""
     def __init__(s, w=720, h=1280):
-        s.w, s.h = w, h; s.live = {}; s.next = 1; s.conn = 0; s.disc = 0; s.fail = False; s.off = set(); s.calls = 0
+        s.w, s.h = w, h; s.live = {}; s.next = 1; s.conn = 0; s.disc = 0; s.fail = False; s.off = set(); s.calls = 0; s.static = False
         s.lock = threading.Lock()
 
     def nemu_connect(s, root, idx):
@@ -72,7 +72,7 @@ class FakeNemu:
         if not size or ptr is None: return 0
         need = s.w * s.h * 4
         if size < need: return 3
-        ctypes.memset(ptr, 0x40 + (s.calls % 64), need)      # khung không đen, đổi theo lần gọi
+        ctypes.memset(ptr, 0x55 if s.static else 0x40 + (s.calls % 64), need)      # khung không đen, đổi theo lần gọi (static: màn đứng yên)
         return 0
 
 
@@ -207,9 +207,9 @@ ck("6h. ffmpeg báo lỗi → « card không nén được » · STREAM_CPU=1 �
 # 7. MUST · guard · số đời · VER
 SUA, GUARD = rd("windows", "sua-tat-ca.py"), rd(".github", "guard", "check.py")
 gb = int(re.search(r"cb-gen: (\d+)", BS).group(1)); gs = int(re.search(r"cb-gen: (\d+)", SUA).group(1))
-ck("7a. số đời bluestream + sua-tat-ca ≥ 2026122804", gb >= 2026122804 and gs >= 2026122804, (gb, gs))
-ck("7b. VER ≥ 28/12b + nhật ký 28/12a + 28/12b", re.search(r'VER = "(?:28/12[d-z]|29/12[a-z]|3[01]/12[a-z])"', SUA) is not None and "#        28/12a — 🎞 #114" in SUA
-   and "#        28/12b — 🎞 #114 lượt 2" in SUA and "#        28/12c — 🎞 #114 lượt 3" in SUA and "#        28/12d — 🎞 #114 lượt 4" in SUA)
+ck("7a. số đời bluestream + sua-tat-ca ≥ 2026122805", gb >= 2026122805 and gs >= 2026122805, (gb, gs))
+ck("7b. VER ≥ 28/12b + nhật ký 28/12a + 28/12b", re.search(r'VER = "(?:28/12[e-z]|29/12[a-z]|3[01]/12[a-z])"', SUA) is not None and "#        28/12a — 🎞 #114" in SUA
+   and "#        28/12b — 🎞 #114 lượt 2" in SUA and "#        28/12c — 🎞 #114 lượt 3" in SUA and "#        28/12d — 🎞 #114 lượt 4" in SUA and "#        28/12e — 🎞 #114 lượt 5" in SUA)
 ADD = '"class NemuSource", "def nemu_lib(", "def nemu_acquire("'
 ck("7c. MUST sua-tat-ca + guard có NemuSource / nemu_lib / nemu_acquire (và các mục cũ)", all(x.count(ADD) == 1 and x.count('"def over_next(", "self._over_tick(n, key, bool(fm))"') == 1 for x in (SUA, GUARD)))
 ck("7d. giữ #205 + MUST cũ", all(x in BS for x in ("sess.last_rx = time.time()", "if time.time() - self.last_rx <= 15:", "def cmd_jar_ok(", "RTC_RS_CUT = ", "def _ask_key(", "def over_next(")))
@@ -284,6 +284,46 @@ ck("9n. FFmpeg 4.4 = bản chính thức Gyan 4.4 (NVENC API 11.0, driver ≥ 45
 rn = BS[BS.index("    def _run(self):\n        lib, np = _NEMU[\"dll\"], self.np"):]; rn = rn[:rn.index("    def resized(self):")]
 ck("9o. 28/12d: vòng lấy khung nhịp theo cap_rate() (không còn theo rate) · tắt STREAM_NEMU_OVER", "d = 1.0 / max(self.cap_rate(), 1)" in rn and "1.0 / max(self.rate, 1)" not in rn
    and 'NEMU_OVER = max(1.0, min(_float_conf("STREAM_NEMU_OVER", 2.0), 4.0))' in BS)
+# 10. 28/12e — màn đứng yên không nạp lại khung cũ
+m._NEMU.update(ok=True, why="", dll=fk, root=r"X:\MuMu", path="fake"); m._NEMU["h"].clear(); fk.fail = False; fk.off.clear(); fk.w, fk.h = 720, 1280
+m._VMODE["v"] = "nemu"; m.SELFTEST = False; m.WIN = True
+fk.static = True
+sx = m.make_source("cp_a", 30); sx.open(); sx.set_rate(30)
+n0, s0 = sx.n, sx.n_same; time.sleep(1.0); rs, rsame = sx.n - n0, sx.n_same - s0
+ck("10a. màn đứng yên → chỉ nhắc lại ~10 khung/giây (NEMU_KEEP_S 0,1), còn lại bỏ (n_same)", sx.sparse and 6 <= rs <= 13 and rsame >= 30, (rs, rsame))
+fk.static = False; n0 = sx.n; time.sleep(1.0); rc = sx.n - n0
+ck("10b. màn đổi liên tục → báo đủ nhịp lấy khung (~60/giây với máy 30 FPS)", 45 <= rc <= 66, rc)
+sx.stop(); time.sleep(0.2)
+okeep = m.NEMU_KEEP_S; m.NEMU_KEEP_S = 0.0; sy = m.NemuSource("cp_a", 30); m.NEMU_KEEP_S = okeep
+ck("10c. STREAM_NEMU_KEEP_S=0 → không sparse (nạp đều như 28/12d)", sy.sparse is False)
+ck("10d. so khung theo khối 8 byte: giống / khác / khác cỡ", m._frame_same(*(lambda a: (a, a.copy()))(__import__("numpy").full((8, 8, 4), 7, "uint8")))
+   and not m._frame_same(__import__("numpy").zeros((8, 8, 4), "uint8"), __import__("numpy").ones((8, 8, 4), "uint8"))
+   and not m._frame_same(__import__("numpy").zeros((8, 8, 4), "uint8"), __import__("numpy").zeros((8, 4, 4), "uint8")))
+class _Pipe:
+    def __init__(s): s.n = 0
+    def write(s, mv): s.n += 1; return len(mv)
+class _Proc:
+    def __init__(s): s.stdin = _Pipe()
+    def poll(s): return None
+class _FSrc:
+    def __init__(s, sparse):
+        import numpy as np
+        s.sparse = sparse; s.latest = np.zeros((4, 4, 4), np.uint8); s.n = 1; s.stopping = False; s.cond = threading.Condition(); s.cw, s.ch = 4, 4
+def feed(sparse, bump):
+    src = _FSrc(sparse); e = m.Encoder(src, 4, 4, 30, 500, lambda *a: None); e.proc = _Proc(); e.alive = True
+    t = threading.Thread(target=e._feed, daemon=True); t.start()
+    t0 = time.time()
+    while time.time() - t0 < 1.0:
+        time.sleep(0.1)
+        if bump:
+            with src.cond: src.n += 1; src.cond.notify_all()
+    e.alive = False; src.stopping = True
+    with src.cond: src.cond.notify_all()
+    t.join(1); return e.proc.stdin.n
+fs0, fs1, fw0 = feed(True, False), feed(True, True), feed(False, False)
+ck("10e. bộ nạp: nguồn sparse không đổi → nạp 1 lần · đổi 10 lần/giây → ~10 · nguồn cửa sổ (không sparse) vẫn nạp lại đều như cũ (≥ 15)", fs0 == 1 and 8 <= fs1 <= 12 and fw0 >= 15, (fs0, fs1, fw0))
+fd = BS[BS.index("    def _feed(self):"):]; fd = fd[:fd.index("    def _rtp(self):")]
+ck("10f. bộ nạp vừa nghỉ → nạp NGAY khung mới (không chờ / dồn nhịp cũ)", "if sparse and time.perf_counter() - nxt > step: nxt = time.perf_counter()" in fd)
 m.SELFTEST = SELF
 
 print(f"\n{OK} đạt · {FAIL} lỗi")
