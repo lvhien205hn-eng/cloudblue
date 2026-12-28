@@ -119,7 +119,9 @@ ck("2b. make_source ở chế độ nemu → NemuSource (pix_fmt rgba · vflip)"
 w, h = s1.open()
 ck("2c. mở → đúng cỡ màn Android 720×1280 · có khung", (w, h) == (720, 1280) and s1.latest is not None and s1.latest.shape == (1280, 720, 4))
 s1.set_rate(20); n0 = s1.n; time.sleep(1.0); r20 = s1.n - n0
-s1.set_rate(200); ck("2d. set_rate: 20 khung/giây → ~20 (±6) · trần = FPS máy (60)", 14 <= r20 <= 26 and s1.rate == 60, (r20, s1.rate))
+s1.set_rate(200); ck("2d. set_rate 20 → bộ nén 20 · 28/12d lấy khung gấp đôi ~40 (±10) · trần = FPS máy (60), lấy khung ≤ 60", 30 <= r20 <= 50 and s1.rate == 60 and s1.cap_rate() == 60, (r20, s1.rate, s1.cap_rate()))
+s1.set_rate(30); c30 = s1.cap_rate(); m.NEMU_OVER = 1.0; c30o = s1.cap_rate(); m.NEMU_OVER = 2.0; s1.set_rate(60)
+ck("2d2. 28/12d: máy 30 FPS → lấy 60 lần/giây (khung đưa đi mới hơn) · STREAM_NEMU_OVER=1 → 30 như 28/12c", c30 == 60 and c30o == 30, (c30, c30o))
 s2 = m.make_source("cp_a", 30); s2.open()
 ck("3a. 2 phiên cùng máy → 1 lần nối, đếm 2 người dùng", fk.conn == 1 and m._NEMU["h"].get(3, [0, 0])[1] == 2, (fk.conn, m._NEMU["h"]))
 s1.stop(); time.sleep(0.3)
@@ -132,7 +134,7 @@ ck("2f. xoay lại → hết resized()", not s2.resized())
 s2.stop(); time.sleep(0.3)
 fk.w, fk.h = 1440, 2560; sb = m.make_source("cp_b", 60); sb.open()
 ck("2h. máy 1440×2560 (khung ~15 MB) → lấy tối đa 30 khung/giây", sb.fps == 30 and sb.rate == 30 and (sb.cw, sb.ch) == (1440, 2560), (sb.fps, sb.rate))
-sb.set_rate(60); ck("2i. … set_rate(60) vẫn ≤ 30", sb.rate == 30, sb.rate)
+sb.set_rate(60); ck("2i. … set_rate(60) vẫn ≤ 30 · khung lớn KHÔNG lấy gấp đôi (cap_rate 30)", sb.rate == 30 and sb.cap_rate() == 30, (sb.rate, sb.cap_rate()))
 sb.stop(); fk.w, fk.h = 720, 1280; time.sleep(0.3)
 ck("3c. tắt phiên cuối → ngắt đúng 1 lần / máy (máy 3 + máy 5 của bài 2h), bảng số nối trống", fk.disc == 2 and not m._NEMU["h"], (fk.disc, m._NEMU["h"]))
 s3 = m.make_source("cp_a", 60); s3.open(); fk.fail = True
@@ -205,9 +207,9 @@ ck("6h. ffmpeg báo lỗi → « card không nén được » · STREAM_CPU=1 �
 # 7. MUST · guard · số đời · VER
 SUA, GUARD = rd("windows", "sua-tat-ca.py"), rd(".github", "guard", "check.py")
 gb = int(re.search(r"cb-gen: (\d+)", BS).group(1)); gs = int(re.search(r"cb-gen: (\d+)", SUA).group(1))
-ck("7a. số đời bluestream + sua-tat-ca ≥ 2026122803", gb >= 2026122803 and gs >= 2026122803, (gb, gs))
-ck("7b. VER ≥ 28/12b + nhật ký 28/12a + 28/12b", re.search(r'VER = "(?:28/12[c-z]|29/12[a-z]|3[01]/12[a-z])"', SUA) is not None and "#        28/12a — 🎞 #114" in SUA
-   and "#        28/12b — 🎞 #114 lượt 2" in SUA and "#        28/12c — 🎞 #114 lượt 3" in SUA)
+ck("7a. số đời bluestream + sua-tat-ca ≥ 2026122804", gb >= 2026122804 and gs >= 2026122804, (gb, gs))
+ck("7b. VER ≥ 28/12b + nhật ký 28/12a + 28/12b", re.search(r'VER = "(?:28/12[d-z]|29/12[a-z]|3[01]/12[a-z])"', SUA) is not None and "#        28/12a — 🎞 #114" in SUA
+   and "#        28/12b — 🎞 #114 lượt 2" in SUA and "#        28/12c — 🎞 #114 lượt 3" in SUA and "#        28/12d — 🎞 #114 lượt 4" in SUA)
 ADD = '"class NemuSource", "def nemu_lib(", "def nemu_acquire("'
 ck("7c. MUST sua-tat-ca + guard có NemuSource / nemu_lib / nemu_acquire (và các mục cũ)", all(x.count(ADD) == 1 and x.count('"def over_next(", "self._over_tick(n, key, bool(fm))"') == 1 for x in (SUA, GUARD)))
 ck("7d. giữ #205 + MUST cũ", all(x in BS for x in ("sess.last_rx = time.time()", "if time.time() - self.last_rx <= 15:", "def cmd_jar_ok(", "RTC_RS_CUT = ", "def _ask_key(", "def over_next(")))
@@ -279,6 +281,9 @@ ck("9m. _boot_probe giữ khoá bộ vẽ MuMu suốt lúc thử NVENC rồi m�
 ck("9n. FFmpeg 4.4 = bản chính thức Gyan 4.4 (NVENC API 11.0, driver ≥ 456.71) · tắt STREAM_FF44=0",
    'FF44_URL = "https://github.com/GyanD/codexffmpeg/releases/download/4.4/ffmpeg-4.4-essentials_build.zip"' in BS
    and 'FF44_ON = str(C.get("STREAM_FF44", "1"))' in BS)
+rn = BS[BS.index("    def _run(self):\n        lib, np = _NEMU[\"dll\"], self.np"):]; rn = rn[:rn.index("    def resized(self):")]
+ck("9o. 28/12d: vòng lấy khung nhịp theo cap_rate() (không còn theo rate) · tắt STREAM_NEMU_OVER", "d = 1.0 / max(self.cap_rate(), 1)" in rn and "1.0 / max(self.rate, 1)" not in rn
+   and 'NEMU_OVER = max(1.0, min(_float_conf("STREAM_NEMU_OVER", 2.0), 4.0))' in BS)
 m.SELFTEST = SELF
 
 print(f"\n{OK} đạt · {FAIL} lỗi")

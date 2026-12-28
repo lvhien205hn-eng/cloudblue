@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122803 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122804 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -1533,6 +1533,7 @@ class GdiSource:
 NEMU_ON = str(C.get("STREAM_NEMU", "1")).strip().lower() not in ("0", "off", "false", "no")
 NEMU_DLL = "external_renderer_ipc.dll"
 NEMU_BENCH_FPS = max(5.0, _float_conf("STREAM_NEMU_BENCH_FPS", 60.0))  # 28/12b: card nén 720×1280 chậm hơn chừng này khung/giây (card kẹt xung) → không dùng
+NEMU_OVER = max(1.0, min(_float_conf("STREAM_NEMU_OVER", 2.0), 4.0))   # 28/12d: lấy khung nhanh gấp chừng này số khung bộ nén cần (≤ 60/giây) → khung đưa đi mới hơn ≤ 1 nhịp
 NEMU_BIG_PX = 2_200_000                                                 # khung lớn hơn chừng này điểm ảnh (≈ 1080×2040) → lấy tối đa 30 khung/giây
 _NEMU = {"ok": None, "why": "", "dll": None, "root": "", "path": "", "lock": threading.Lock(), "h": {}}
 
@@ -1675,6 +1676,12 @@ class NemuSource:
         try: self.rate = max(5, min(int(fps or self.fps), self.fps))
         except (TypeError, ValueError): pass
 
+    def cap_rate(self):
+        """28/12d: số lần lấy khung / giây. Bộ nén nạp đều `rate` khung, lấy gấp NEMU_OVER lần (≤ 60) → khung nạp vào cũ tối đa ~1/(2·rate) giây
+           thay vì 1/rate (đo win38: chạm → hình chậm hơn máy thật ~40 ms). Khung lớn (> NEMU_BIG_PX) giữ đúng `rate` (mỗi lần chụp ~15 MB)."""
+        if self.fw * self.fh > NEMU_BIG_PX: return self.rate
+        return max(self.rate, min(60, int(round(self.rate * NEMU_OVER))))
+
     def open(self):
         import numpy as np
         self.np = np
@@ -1741,7 +1748,7 @@ class NemuSource:
                         if not self.err: self.err = f"mã {r}"
                         self.closed = True; break
                     time.sleep(0.05); continue
-                d = 1.0 / max(self.rate, 1) - (time.perf_counter() - t0)
+                d = 1.0 / max(self.cap_rate(), 1) - (time.perf_counter() - t0)
                 if d > 0: time.sleep(d)
         except Exception as e:
             if not self.stopping: log(f"  {self.name}: lỗi lấy hình bộ vẽ MuMu: {e!r}"); self.closed = True
