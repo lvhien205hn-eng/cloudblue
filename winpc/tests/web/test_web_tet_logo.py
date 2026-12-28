@@ -171,13 +171,13 @@ def main():
     ck("tet/logo-tet-180.png là PNG 180×180", sz180 == (180, 180), sz180)
     save_m = re.search(r'\$\("tet-save"\).*?saveSettings\(\{([^}]*)\}', html, re.S)
     save_obj = save_m.group(1) if save_m else ""
-    ck('index.html có id="tet-logo", tet_logo: trong saveSettings của tet-save, function tetLogoOn và const TET_VER = "9"',
+    ck('index.html có id="tet-logo", tet_logo: trong saveSettings của tet-save, function tetLogoOn và const TET_VER = "10"',
        'id="tet-logo"' in html
        and "tet_logo:" in save_obj
        and "function tetLogoOn" in html
-       and 'const TET_VER = "9"' in html,
+       and 'const TET_VER = "10"' in html,
        {"has_id": 'id="tet-logo"' in html, "save_obj": save_obj[:200],
-        "has_fn": "function tetLogoOn" in html, "has_ver": 'const TET_VER = "9"' in html})
+        "has_fn": "function tetLogoOn" in html, "has_ver": 'const TET_VER = "10"' in html})
 
     with sync_playwright() as pw:
         br = pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])

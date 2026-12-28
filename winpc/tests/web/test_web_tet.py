@@ -73,7 +73,7 @@ def ck(name, cond, extra=""):
 
 class Site:
     def __init__(self, br, html, vp=(1320, 820), path="/", settings=None, admin=False, guest=False,
-                 rpc_js="", lite=False, reduced_motion=False, wait=1800, extra_init_js="", product_list=None):
+                 rpc_js="", lite=False, reduced_motion=False, wait=1800, extra_init_js="", product_list=None, theme="light"):
         self.errors = []
         self.tet_reqs = []
         self.tet_full_urls = []
@@ -90,7 +90,7 @@ class Site:
             "product_list": prods,
             "products": [],
         }
-        ls = {"br_lang": "vi", "br_theme": "light", "cb_rules_ok": "1"}
+        ls = {"br_lang": "vi", "br_theme": theme, "cb_rules_ok": "1"}
         if lite:
             ls["br_lite"] = "1"
         init_cfg = {"admin": None if guest else admin, "db": db}
@@ -163,9 +163,9 @@ def main():
         csp = os.path.join(TET_DIR, k + ".css")
         if not os.path.isfile(jsp) or os.path.getsize(jsp) > 26 * 1024:
             size_bad.append((k + ".js", os.path.getsize(jsp) if os.path.isfile(jsp) else -1))
-        if not os.path.isfile(csp) or os.path.getsize(csp) > 28 * 1024:   # #98: t01/t03.css có thêm thẻ Phong Bao Lì Xì + menu trái lì xì
+        if not os.path.isfile(csp) or os.path.getsize(csp) > 32 * 1024:   # #99 hộp mua hàng
             size_bad.append((k + ".css", os.path.getsize(csp) if os.path.isfile(csp) else -1))
-    ck("2/2 tệp t01/t03 (.js ≤ 26 KB và .css ≤ 28 KB)", not size_bad, size_bad)
+    ck("2/2 tệp t01/t03 (.js ≤ 26 KB và .css ≤ 32 KB)", not size_bad, size_bad)
     tet_files = sorted(f for f in os.listdir(TET_DIR) if os.path.isfile(os.path.join(TET_DIR, f)))
     extra_tnn = [f for f in tet_files if re.match(r"^t\d+\.(css|js)$", f) and f not in ("t01.css", "t01.js", "t03.css", "t03.js")]
     img_dir = os.path.join(TET_DIR, "img")
@@ -287,9 +287,9 @@ def main():
             "T01 · Tết Âm lịch — Mai Vàng Pháo Hoa",
         ]
         list_ver = [u for u in s.tet_full_urls if "/tet/list.json" in u]
-        ck("Admin có subtab 🧧 Tết, #tet-theme đúng 2 mẫu [t03, t01] đúng nhãn, mặc định chọn t03, tải list.json?v=9 và bảng giải Lì xì",
+        ck("Admin có subtab 🧧 Tết, #tet-theme đúng 2 mẫu [t03, t01] đúng nhãn, mặc định chọn t03, tải list.json?v=10 và bảng giải Lì xì",
            adm["tab"] and adm["opts"] == ["t03", "t01"] and adm["labels"] == exp_labels and adm["val"] == "t03"
-           and len(list_ver) >= 1 and all("?v=9" in u for u in list_ver)
+           and len(list_ver) >= 1 and all("?v=10" in u for u in list_ver)
            and adm["prizes"] == 5 and "75%" in adm["sum"], (adm, list_ver))
         s.close()
 
@@ -364,7 +364,7 @@ def main():
         ck("tetCelebrate('topup', 100000) hiện đúng thiệp chúc + canvas rồi tự gỡ", "Chúc mừng năm mới" in c1["bn"] and "100.000" in c1["bn"] and c1["cv"] and not c2["bn"] and not c2["cv"], (c1, c2))
         s.close()
 
-        print("7. Cả 2 mẫu t01 & t03 (1440×900 & 390×844): chữ 2027 to, cờ 3:2 (t01), pháo hoa 1 canvas, mọi /tet/ mang ?v=9, không giao header/lì xì/logo, không tràn ngang")
+        print("7. Cả 2 mẫu t01 & t03 (1440×900 & 390×844): chữ 2027 to, cờ 3:2 (t01), pháo hoa 1 canvas, mọi /tet/ mang ?v=10, không giao header/lì xì/logo, không tràn ngang")
         lixi_on_rpc = "window.__FAKE_HOOK={tet_lixi_status:()=>({on:true,slots:6,lo:20,hi:40,opened:false,result:null})}"
         check_v2_js = """(arg) => {
             const cls = arg.cls, needFlag = arg.needFlag, needFw = arg.needFw, wantTop = !!arg.wantTop;
@@ -466,7 +466,7 @@ def main():
                 if need_fw and not st.get("fwOk"):
                     bad_fw.append((k, vp, st.get("fxCount"), st.get("fxIn"), st.get("fxTop"), st.get("fxTopOk")))
                 code_reqs = [u for u in s.tet_full_urls if "/tet/img/" not in u]
-                if not code_reqs or any("?v=9" not in u for u in code_reqs):
+                if not code_reqs or any("?v=10" not in u for u in code_reqs):
                     bad_ver.append((k, vp, code_reqs))
                 s.close()
         ck("2/2 mẫu (t01, t03) trên PC 1440×900: Chúc Mừng Năm Mới 2027 (số ≥60px, ≥1.8× chữ), không giao header/lì xì/logo, không lỗi", not bad2_pc, bad2_pc)
@@ -474,7 +474,7 @@ def main():
         ck("t01 (2 cỡ màn): có .tt01-flag hiện rõ, vải cờ tỉ lệ 3:2 (sai số ≤8%), không bị phần tử tt01-/logo đè lên", not bad_flag, bad_flag)
         ck("2/2 mẫu có pháo hoa (t01, t03 · 2 cỡ màn): đúng 1 canvas.ttNN-fx — PC trong .ttNN-layer (sau logo); ĐT ở lớp trên logo "
            "(.m3h-stage > .ttNN-fxtop, trùng khung, không nhận chuột)", not bad_fw, bad_fw)
-        ck("Mọi yêu cầu /tet/*.css|js|fx.js của t01 và t03 đều mang ?v=9", not bad_ver, bad_ver)
+        ck("Mọi yêu cầu /tet/*.css|js|fx.js của t01 và t03 đều mang ?v=10", not bad_ver, bad_ver)
 
         print("8. Chặn mã đã xoá (?tet_try=t12/petals/t02 & SITE.tet_theme='t12') + chế độ lite (t03) đứng yên, hiện rõ chữ + số, 0 rAF")
         bad_inv = []
@@ -795,6 +795,95 @@ def main():
         ck("Không bật Tết (1440×900): header.top nav a.on KHÔNG phải màu đỏ",
            nav_off.get("found") and not nav_off.get("isRed") and not s.errors, (nav_off, s.errors[:2]))
         s.close()
+
+        print("14. Hộp thoại Phong Bao Lì Xì (#99): t01 & t03 mở #modal và #topup có viền vàng / nền đỏ (Tối & Sáng), nắp ::before, không tràn ngang 390px, trừ #lwheel; tắt Tết giữ nền gốc")
+        dlg_probe_js = """(ids) => {
+            const parseRgb = (s) => {
+                const m = /rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)/.exec(s || '');
+                return m ? [+m[1], +m[2], +m[3]] : null;
+            };
+            const isGold = (s) => {
+                const c = parseRgb(s);
+                return !!c && c[0] >= 170 && c[1] >= 115 && c[2] <= 95 && c[0] > c[2] * 2;
+            };
+            const isRed = (s) => {
+                const c = parseRgb(s);
+                return !!c && c[0] >= 65 && c[0] > c[1] * 2 && c[0] > c[2] * 1.6;
+            };
+            const out = {};
+            for (const id of ids) {
+                const m = document.getElementById(id);
+                const d = m && m.querySelector('.dlg');
+                if (!m || !d) { out[id] = { found: false }; continue; }
+                m.hidden = false;
+                const cs = getComputedStyle(d);
+                const bf = getComputedStyle(d, '::before');
+                const ov = document.documentElement.scrollWidth > window.innerWidth;
+                out[id] = {
+                    found: true,
+                    bg: cs.backgroundColor,
+                    bgImg: cs.backgroundImage,
+                    bd: cs.borderTopColor,
+                    isGoldBd: isGold(cs.borderTopColor),
+                    isRedBg: isRed(cs.backgroundColor),
+                    bfContent: bf.content,
+                    bfH: parseFloat(bf.height) || 0,
+                    bfPe: bf.pointerEvents,
+                    ov
+                };
+                m.hidden = true;
+            }
+            return out;
+        }"""
+        base_dlg = {}
+        for th in ("dark", "light"):
+            s = Site(br, html, vp=(1440, 900), settings={"tet_on": False}, theme=th, wait=1400)
+            base_dlg[th] = s.js(dlg_probe_js, ["modal", "topup", "lwheel"])
+            s.close()
+
+        for k in THEMES:
+            lbl = k.upper()
+            s_dk = Site(br, html, vp=(1440, 900), path=f"/?tet_try={k}&petals=0", theme="dark", wait=1600)
+            dk = s_dk.js(dlg_probe_js, ["modal", "topup", "lwheel"])
+            dk_ok = all(
+                dk[mid].get("found")
+                and dk[mid]["isRedBg"] and dk[mid]["isGoldBd"]
+                and dk[mid]["bg"] != base_dlg["dark"][mid]["bg"]
+                and dk[mid]["bgImg"] != base_dlg["dark"][mid]["bgImg"]
+                and dk[mid]["bfContent"] not in ("none", "") and dk[mid]["bfH"] >= 24 and dk[mid]["bfPe"] == "none"
+                for mid in ("modal", "topup")
+            ) and not dk["lwheel"]["isRedBg"] and not dk["lwheel"]["isGoldBd"] and not s_dk.errors
+            ck(f"{lbl} bản Tối (1440×900): #modal & #topup có nền đỏ + viền vàng khác bản gốc, nắp ::before tồn tại; #lwheel giữ nguyên", dk_ok, (dk, s_dk.errors[:2]))
+            s_dk.close()
+
+            s_lt = Site(br, html, vp=(1440, 900), path=f"/?tet_try={k}&petals=0", theme="light", wait=1600)
+            lt = s_lt.js(dlg_probe_js, ["modal", "topup"])
+            lt_ok = all(
+                lt[mid].get("found")
+                and lt[mid]["isGoldBd"]
+                and lt[mid]["bgImg"] != base_dlg["light"][mid]["bgImg"]
+                and lt[mid]["bd"] != base_dlg["light"][mid]["bd"]
+                and lt[mid]["bfContent"] not in ("none", "") and lt[mid]["bfH"] >= 24 and lt[mid]["bfPe"] == "none"
+                for mid in ("modal", "topup")
+            ) and not s_lt.errors
+            ck(f"{lbl} bản Sáng (1440×900): #modal & #topup có nền phong bao + viền vàng khác bản gốc, nắp ::before tồn tại", lt_ok, (lt, s_lt.errors[:2]))
+            s_lt.close()
+
+            s_mb = Site(br, html, vp=(390, 844), path=f"/?tet_try={k}&petals=0", theme="dark", wait=1600)
+            mb = s_mb.js(dlg_probe_js, ["modal", "topup"])
+            mb_ok = all(
+                mb[mid].get("found") and mb[mid]["isRedBg"] and mb[mid]["isGoldBd"]
+                and mb[mid]["bfH"] >= 20 and not mb[mid]["ov"]
+                for mid in ("modal", "topup")
+            ) and not s_mb.errors
+            ck(f"{lbl} ĐT 390×844: mở #modal & #topup không tràn ngang, nắp ::before tồn tại", mb_ok, (mb, s_mb.errors[:2]))
+            s_mb.close()
+
+        off_ok = all(
+            not base_dlg[th][mid]["isRedBg"] and not base_dlg[th][mid]["isGoldBd"]
+            for th in ("dark", "light") for mid in ("modal", "topup")
+        )
+        ck("Tết TẮT (Tối & Sáng): #modal & #topup giữ đúng nền gốc (không đỏ, không viền vàng)", off_ok, base_dlg)
 
         br.close()
     print(f"\n{OK}/{OK + FAIL} đạt")
