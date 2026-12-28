@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122805 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122806 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        28/12f — 🎞 #114 lượt 6: thông số phiên admin thêm uf (khung ĐỔI thật / giây của máy ảo) + t2f (chạm tới máy chủ → khung đổi, ms) để
+#                 tách trễ do máy ảo (Android vẽ + bộ vẽ MuMu) với trễ do nén / mạng. Đo 28/12e: lướt chỉ 15–26 khung đổi / giây ở máy 30 FPS.
 #        28/12e — 🎞 #114 lượt 5: đo 28/12d trên win38 — màn ĐỨNG YÊN mà đường bộ vẽ MuMu vẫn phát đều ~3 Mbps (nạp lại khung cũ 30 lần/giây,
 #                 khung khoá ~127 KB mỗi giây) → mạng yếu bị hạ hình 576×1024 / 899 kbps, chạm → hình chậm hơn, 4G tốn dữ liệu. Nay như scrcpy:
 #                 chỉ nạp khung khi màn ĐỔI (so từng byte ~0,3 ms), đứng yên thì nhắc lại 1 khung mỗi 0,1 giây. Tắt: STREAM_NEMU_KEEP_S=0.
@@ -485,7 +487,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "28/12e"
+VER = "28/12f"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
