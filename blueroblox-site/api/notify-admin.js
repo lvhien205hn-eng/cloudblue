@@ -63,6 +63,8 @@ module.exports = async (req, res) => {
   if (req.query && req.query.pc === "1") return require("./_pc-notify")(req, res);
   // 27/11h · /api/px-check (🔎 kiểm tra proxy cho khách) cũng đi đường này: ?px=1 → _px-check.js
   if (req.query && req.query.px === "1") return require("./_px-check")(req, res);
+  // 28/12 · #107 /api/chplay-release (⬆ đưa bản .aab mới lên CH Play, chỉ admin): ?cr=1 → _chplay-release.js
+  if (req.query && req.query.cr === "1") return require("./_chplay-release")(req, res);
   if (req.method !== "POST") return res.status(405).json({ error: "method" });
   if (!(await rateLimit(req, "notify-admin", 30, 60))) return res.status(429).json({ error: "slow" });
   const b = body(req) || {};

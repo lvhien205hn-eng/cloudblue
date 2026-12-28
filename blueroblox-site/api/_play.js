@@ -64,4 +64,4 @@ async function gp(path, opt = {}) {
 
 const productPath = (product, token) => `/purchases/products/${encodeURIComponent(product)}/tokens/${encodeURIComponent(token)}`;
 
-module.exports = { PKG, sha256, acctHash, packAmount, gp, productPath };
+module.exports = { PKG, sha256, acctHash, packAmount, gp, accessToken, productPath };

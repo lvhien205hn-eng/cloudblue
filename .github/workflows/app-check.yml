@@ -122,6 +122,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_web_play_min.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_chplay_release.py ..
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_and12_default.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_noel_vps_app.py ..

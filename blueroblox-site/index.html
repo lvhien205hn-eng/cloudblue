@@ -4700,6 +4700,16 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <div class="hint full">"Lấy bản mới nhất" đọc số phiên bản đang phát hành (/download/pc.json, /download/app.json) — chỉ đặt bản tối thiểu khi bản đó <b>đã có trên trang tải</b>, nếu không khách không có bản nào để cập nhật.</div>
         <div class="hint full" id="am-play-note"></div>
         <div class="acts full"><button class="btn" type="button" id="am-save">Lưu bản tối thiểu</button><span class="hint" id="am-msg"></span></div>
+        <!-- 28/12 · #107: tự đẩy bản .aab mới lên Google Play từ trang quản trị -->
+        <div class="full" id="cr-box" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line,rgba(128,128,128,.25))">
+          <div style="font-size:14px;font-weight:700;margin-bottom:6px">⬆ Cập nhật app CH Play (tự đẩy lên Google Play)</div>
+          <div class="hint" id="cr-info" style="margin-bottom:8px">Đang kiểm tra bản dựng CH Play…</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
+            <select id="cr-track" style="min-width:220px"><option value="alpha" selected>Thử nghiệm kín (Alpha)</option><option value="production">Chính thức (Production)</option></select>
+            <input id="cr-note" maxlength="480" autocomplete="off" placeholder="Có gì mới (tuỳ chọn)" style="flex:1;min-width:200px">
+          </div>
+          <div class="acts"><button class="btn" type="button" id="cr-go" disabled>⬆ Đưa bản … lên CH Play</button><button class="btn ghost sm" type="button" id="cr-reload">Tải lại</button><span class="hint" id="cr-msg"></span></div>
+        </div>
       </div>
       </div>
       <div class="subpane" data-sub="promo35" hidden>
@@ -16363,6 +16373,128 @@ $("am-save") && ($("am-save").onclick = () => busy($("am-save"), async () => {
 }));
 { const _lc23 = loadCloudAdm; loadCloudAdm = async function () { const r = await _lc23.apply(this, arguments); try { amFill(); } catch (e) {} return r; }; }
 SUB_HOOK["site:app"] = (f => () => { try { f && f(); } catch (e) {} try { amFill(); } catch (e) {} })(SUB_HOOK["site:app"]);
+
+/* ===================== ADMIN: ⬆ TỰ ĐẨY APP CH PLAY LÊN GOOGLE PLAY (28/12 · #107) ===================== */
+let crState = null;
+async function crApi(payload) {
+  let token = "";
+  try { const { data } = await sb.auth.getSession(); token = (data && data.session && data.session.access_token) || ""; } catch (e) {}
+  try {
+    const h = { "Content-Type": "application/json" };
+    if (token) h.Authorization = "Bearer " + token;
+    const r = await fetch("/api/chplay-release", { method: "POST", headers: h, body: JSON.stringify(payload || {}) });
+    return await r.json().catch(() => ({ ok: false, error: "SERVER" }));
+  } catch (e) {
+    return { ok: false, error: "NET" };
+  }
+}
+function crErrMsg(j) {
+  const c = String((j && j.error) || "");
+  if (c === "NOT_ADMIN") return "Tài khoản chưa đủ quyền admin (hoặc cần xác minh 2 bước).";
+  if (c === "SLOW_DOWN") return "Bấm quá nhiều, chờ 1 giờ";
+  if (c === "BUILT_CHANGED") return "Bản dựng vừa đổi — bấm Tải lại";
+  if (c === "ALREADY_ON_PLAY") return "Bản này đã có trên Google Play rồi.";
+  if (c === "PROD_LOCKED") return "Kênh Chính thức (Production) chưa mở khoá.";
+  if (c === "AAB_BAD") return "Không tải được file .aab hợp lệ từ GitHub Release.";
+  if (c === "PLAY_NO_PERMISSION") return "Tài khoản dịch vụ chưa có quyền phát hành: Play Console › Người dùng và quyền › tài khoản dịch vụ › cấp quyền « Phát hành ứng dụng lên kênh thử nghiệm » (+ « Phát hành lên kênh chính thức »)";
+  if (c === "PLAY_NOT_SETUP") return "Chưa cài biến PLAY_SA_JSON trên Vercel.";
+  if (c === "PLAY_ERR") return "Lỗi Google Play" + (j && j.detail ? ": " + j.detail : "");
+  if (c === "NET") return "Lỗi mạng — không kết nối được máy chủ.";
+  if (c === "SERVER") return "Lỗi máy chủ — thử lại sau.";
+  return c ? "Lỗi: " + c : "Lỗi không xác định.";
+}
+function crFmtAt(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || isNaN(d.getTime())) return "";
+  const p = n => String(n).padStart(2, "0");
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function crTrackMax(tracks, track) {
+  const t = (Array.isArray(tracks) ? tracks : []).find(x => x && x.track === track);
+  if (!t || !Array.isArray(t.releases)) return 0;
+  let best = 0;
+  for (const r of t.releases) {
+    for (const vc of (r && Array.isArray(r.versionCodes) ? r.versionCodes : [])) {
+      const n = parseInt(vc, 10);
+      if (Number.isFinite(n) && n > best) best = n;
+    }
+  }
+  return best;
+}
+function crRenderBtn() {
+  const sel = $("cr-track"), btn = $("cr-go");
+  if (!sel || !btn) return;
+  const optProd = sel.querySelector('option[value="production"]');
+  const locked = !!(crState && crState.prod_locked);
+  if (optProd) {
+    optProd.disabled = locked;
+    optProd.textContent = locked ? "Chính thức (Production) — chưa mở" : "Chính thức (Production)";
+  }
+  if (locked && sel.value === "production") sel.value = "alpha";
+  const built = crState && crState.built;
+  if (!built) {
+    btn.disabled = true;
+    btn.textContent = "⬆ Đưa bản … lên CH Play";
+    return;
+  }
+  const mc = crTrackMax(crState.tracks, sel.value);
+  if (mc >= built.code) {
+    btn.disabled = true;
+    btn.textContent = `✓ CH Play đã có bản ${built.ver}`;
+  } else {
+    btn.disabled = false;
+    btn.textContent = `⬆ Đưa bản ${built.ver} lên CH Play`;
+  }
+}
+async function crLoad() {
+  if (!isAdmin() || !$("cr-box")) return;
+  const infoEl = $("cr-info");
+  if (infoEl) infoEl.textContent = "Đang tải thông tin bản CH Play…";
+  const j = await crApi({ do: "info" });
+  if (!j || !j.ok) {
+    crState = null;
+    if (infoEl) infoEl.textContent = crErrMsg(j);
+    crRenderBtn();
+    return;
+  }
+  crState = j;
+  const bTxt = j.built
+    ? `Bản CH Play đã dựng: ${j.built.ver}${j.built.at ? " (" + crFmtAt(j.built.at) + ")" : ""}`
+    : "Chưa thấy bản CH Play đã dựng";
+  const lTxt = (j.live && j.live.alpha) ? j.live.alpha : "chưa rõ";
+  let line = `${bTxt} · Đang phát (thử kín): ${lTxt}`;
+  if (j.play_err) line += " · ⚠️ " + crErrMsg({ error: j.play_err, detail: j.detail });
+  if (infoEl) infoEl.textContent = line;
+  crRenderBtn();
+}
+$("cr-track") && ($("cr-track").onchange = crRenderBtn);
+$("cr-reload") && ($("cr-reload").onclick = () => busy($("cr-reload"), crLoad));
+$("cr-go") && ($("cr-go").onclick = async () => {
+  if (!isAdmin() || !crState || !crState.built) return;
+  const sel = $("cr-track"), btn = $("cr-go"), msgEl = $("cr-msg");
+  const track = sel && sel.value === "production" ? "production" : "alpha";
+  const trackName = track === "production" ? "Chính thức (Production)" : "Thử nghiệm kín (Alpha)";
+  const ver = crState.built.ver;
+  if (!confirm(`Đưa bản ${ver} lên CH Play (${trackName})? Google sẽ xét duyệt (thường vài phút – vài giờ) rồi khách tự nhận cập nhật.`)) return;
+  const note = (($("cr-note") && $("cr-note").value) || "").trim().slice(0, 480);
+  await busy(btn, async () => {
+    if (msgEl) msgEl.textContent = "Đang tải .aab và đẩy lên Google Play…";
+    const j = await crApi({ do: "release", track, expect: ver, note });
+    if (j && j.ok) {
+      const okTxt = `✓ Đã gửi bản ${j.ver || ver} lên CH Play — chờ Google duyệt` + (j.need_send ? " · Vào Play Console bấm « Gửi để xem xét »" : "");
+      if (msgEl) msgEl.textContent = okTxt;
+      toast(okTxt);
+      if ($("cr-note")) $("cr-note").value = "";
+      await crLoad();
+    } else {
+      const errTxt = crErrMsg(j);
+      if (msgEl) msgEl.textContent = "✗ " + errTxt;
+      toast(errTxt, 1);
+    }
+  });
+  crRenderBtn();
+});
+SUB_HOOK["site:app"] = (f => () => { try { f && f(); } catch (e) {} try { if (isAdmin()) crLoad(); } catch (e) {} })(SUB_HOOK["site:app"]);
 
 /* ===================== ADMIN: 🔁 LƯỢT ĐỔI MÁY / 24 GIỜ (settings.switch_limit — SQL v67 _switch_limit(); các khoá cũ switch_day / switch_per_phone / switch_max đã không còn hàm nào đọc) ===================== */
 const SWL_F = [["swl-lim", "switch_limit"]];
