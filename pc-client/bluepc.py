@@ -1656,6 +1656,7 @@ class Viewer:
         self.swr_confirm = None; self.swr_snap_anim = None
         self.swr_last_go = 0.0; self.swr_wheel_t = 0.0; self.swr_list_t = 0.0; self.swr_loading = False
         self.swr_alt_pg = set()
+        self._clip_in = ""; self._clip_out = ""; self._clip_t = 0.0
         # 05/12c · H: âm thanh Opus từ máy (âm lượng 0–100% + tắt tiếng, lưu trong prefs)
         self.audio_on = prefs().get("audio_on", True) is not False
         self.audio_vol = max(0, min(100, int(num(prefs().get("audio_vol", 80)))))
@@ -1785,6 +1786,10 @@ class Viewer:
                     except (TypeError, ValueError): pass
                 if self.rtc is not None and self.cli is not None:  # 06/12a: máy chủ có đường UDP → mở song song, đủ 3 khung mới chuyển
                     self.rtc.start(self.cli, want=bool(d.get("rtc")))
+            try:
+                import pygame
+                if pygame.key.get_focused(): self._clip_sync_in()
+            except Exception: pass
         elif k == "size":
             self._reset_decoder(); self._post()        # máy xoay / đổi cỡ: cửa sổ tự xoay theo khi có khung hình mới (run)
             if isinstance(d, dict) and d.get("w") and d.get("h"):     # 04/12d: lưu hướng mới vào wor_<pid>
@@ -1793,6 +1798,7 @@ class Viewer:
                     if not self.pc: self._save_wor(w, h)
                 except (TypeError, ValueError): pass
         elif k == "clip":
+            self._clip_in = (d or "").replace("\r\n", "\n").replace("\r", "\n")
             clip_put(d)
             if d:
                 pv = d.replace("\r", " ").replace("\n", " ").strip()
@@ -2584,7 +2590,9 @@ class Viewer:
         elif name == "shot": self._shot()
         elif name == "paste" and c:
             t = clip_get()
-            if t: c.clip_set(t, True)
+            if t:
+                self._clip_out = t.replace("\r\n", "\n").replace("\r", "\n")
+                c.clip_set(t, True)
         elif name == "copy" and c:
             c.cmd("getclip")
             self._say(L("⏳ Đang lấy nội dung đã copy từ máy ra máy tính…", "⏳ Fetching clipboard from phone to PC…"), 2.5)
@@ -2676,6 +2684,27 @@ class Viewer:
 
     def _say(self, text, secs=3.0, action=None):
         self.notice = (str(text), time.time() + secs, action); self._post()
+
+    def _clip_sync_in(self):
+        """Tự đưa chữ vừa copy trên máy tính vào bộ nhớ copy của máy cloud (chỉ đặt, không dán) khi quay lại cửa sổ."""
+        try:
+            if prefs().get("clipsync", True) is False: return
+            now = time.monotonic()
+            if self._clip_t and now - self._clip_t < 1.0: return
+            c = self._cx()
+            if not c: return
+            self._clip_t = now
+            t = (clip_get() or "").replace("\r\n", "\n").replace("\r", "\n")
+            if not t.strip() or len(t) > 16000 or t == self._clip_in or t == self._clip_out: return
+            self._clip_out = t
+            c.clip_set(t, False)
+            self._say("📋 " + (
+                L("Đã đưa chữ bạn vừa copy vào máy — chuột phải → Dán hoặc Ctrl+V", "Your copied text is on the PC — right-click → Paste or Ctrl+V")
+                if self.pc else
+                L("Đã đưa chữ bạn vừa copy vào máy — giữ tay vào ô nhập trong máy → Dán (hoặc Ctrl+V)", "Your copied text is on the phone — press and hold a text field → Paste (or Ctrl+V)")
+            ), 3)
+        except Exception:
+            pass
 
     def _rotate(self, to=None):
         """XOAY: khoá màn máy ngang / dọc qua cổng công cụ (mọi máy chủ đều có, xoay chắc chắn — không tự quay về như lệnh xoay cũ);
@@ -3163,8 +3192,10 @@ class Viewer:
         swr_r = self._swr_input(e, pygame)
         if swr_r is not None: return swr_r
         c = self._cx(); t = e.type
-        if t == getattr(pygame, "WINDOWFOCUSGAINED", -2) and self.docked and self.dock is not None:   # 17/11e: máy này nhận bàn phím → app tô viền ô này
-            self._act_t = time.time(); self.dock.send("act"); return False
+        if t == getattr(pygame, "WINDOWFOCUSGAINED", -2):
+            self._clip_sync_in()
+            if self.docked and self.dock is not None:   # 17/11e: máy này nhận bàn phím → app tô viền ô này
+                self._act_t = time.time(); self.dock.send("act"); return False
         if self.pc and t == getattr(pygame, "WINDOWFOCUSLOST", -3):          # rời cửa sổ giữa chừng → nhả hết phím / nút chuột đang giữ (không kẹt bên máy PC)
             self._pc_release(c); return False
         if t == pygame.MOUSEMOTION:
@@ -3287,7 +3318,9 @@ class Viewer:
             if mods & pygame.KMOD_CTRL and e.key == pygame.K_v and not (mods & pygame.KMOD_ALT):   # Ctrl+V → dán chữ của máy mình sang máy PC
                 if down:                                                                     # 23/11b: Ctrl+Shift+V (Konsole…) → máy bấm đúng Ctrl+Shift+V
                     txt = clip_get()
-                    if txt: c.clip_set(txt, 2 if mods & pygame.KMOD_SHIFT else True)
+                    if txt:
+                        self._clip_out = txt.replace("\r\n", "\n").replace("\r", "\n")
+                        c.clip_set(txt, 2 if mods & pygame.KMOD_SHIFT else True)
                 return False
             if self.pck is None: self.pck = pc_keymap(pygame)
             code = self.pck.get(e.key)
@@ -3310,7 +3343,9 @@ class Viewer:
             if mods & pygame.KMOD_CTRL and e.key == pygame.K_v:
                 if down:
                     txt = clip_get()
-                    if txt: c.clip_set(txt, True)
+                    if txt:
+                        self._clip_out = txt.replace("\r\n", "\n").replace("\r", "\n")
+                        c.clip_set(txt, True)
                 return False
             if (mods & pygame.KMOD_CTRL) and (mods & pygame.KMOD_SHIFT) and e.key == pygame.K_c:
                 if down:

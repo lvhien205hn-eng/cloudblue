@@ -4,6 +4,7 @@ import android.widget.ScrollView;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
@@ -156,6 +157,10 @@ public class ControlActivity extends Activity {
     // 14/12j · #159: nhớ nội dung clipboard lấy ra từ máy + ô hiện hộp "Copy từ máy"
     private String lastPhoneClip = "";
     private long clipWantAt = 0L;
+    private boolean clipSyncOn;
+    private long clipSeenTs = -1L;
+    private String clipPushed = "";
+    private final Runnable clipSyncRun = this::clipSyncIn;
     private EditText clipOutBox;
     private TextView clipOutHint;
     // Dải vuốt chuyển máy ở mép TRÁI (giống web PR #157)
@@ -226,6 +231,7 @@ public class ControlActivity extends Activity {
         showStats = pref.getBoolean("stats", false);
         autoRot = pref.getBoolean("auto_rot", true);
         swrOn = pref.getBoolean("swr_on", true);
+        clipSyncOn = pref.getBoolean("clipsync", true);
         StreamPool.init(this);                                       // 04/12d · theo dõi nền/hiện cho bể giữ kết nối
         keepOn = StreamPool.isEnabled(this);
 
@@ -577,8 +583,17 @@ public class ControlActivity extends Activity {
         h.removeCallbacks(kbPoll);
         h.removeCallbacks(netTick);
         h.removeCallbacks(swrPoll);
+        h.removeCallbacks(clipSyncRun);
         if (isChangingConfigurations()) stopStream();                // 04/12d · rời màn / ra nền → đậu vào StreamPool giữ 5 phút
         else parkStream();
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            h.removeCallbacks(clipSyncRun);
+            h.postDelayed(clipSyncRun, 250);
+        }
     }
 
     @Override protected void onDestroy() {
@@ -792,6 +807,10 @@ public class ControlActivity extends Activity {
                 h.removeCallbacks(kbPoll);
             }
             if (!pc && rtc != null && client != null) rtc.onWelcome(client, w);   // 06/12a: WELCOME có "rtc":1 → mở đường UDP song song
+            if (hasWindowFocus()) {
+                h.removeCallbacks(clipSyncRun);
+                h.postDelayed(clipSyncRun, 700);
+            }
             if (stats.getVisibility() == View.VISIBLE) {
                 String line = direct ? Ui.L("trực tiếp", "direct") : Ui.L("trung chuyển", "relay");   // 28/11: không nêu nhà cung cấp
                 if (!pc && rtc != null) line += "\n" + rtc.statusLine();
@@ -1299,7 +1318,13 @@ public class ControlActivity extends Activity {
         clipWantAt = 0L;
         try {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Cloud Phone", text));
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("Cloud Phone", text));
+                if (Build.VERSION.SDK_INT >= 26) {
+                    ClipDescription d = cm.getPrimaryClipDescription();
+                    if (d != null) clipSeenTs = d.getTimestamp();
+                }
+            }
         } catch (Exception ignored) { }
         if (clipOutBox != null) {
             try {
@@ -1320,6 +1345,34 @@ public class ControlActivity extends Activity {
     private boolean ownClip(String t) {
         Long at = sentClips.get(t);
         return at != null && SystemClock.uptimeMillis() - at < 15000;
+    }
+
+    /** Tự đẩy chữ khách vừa copy trên điện thoại vào bộ nhớ copy của máy cloud (chỉ đặt, không dán) khi quay lại màn điều khiển. */
+    private void clipSyncIn() {
+        if (!clipSyncOn || client == null || !client.isLive() || !hasWindowFocus()) return;
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm == null) return;
+            ClipDescription d = cm.getPrimaryClipDescription();
+            if (d == null) return;
+            long ts = Build.VERSION.SDK_INT >= 26 ? d.getTimestamp() : 0L;
+            if (ts != 0 && ts == clipSeenTs) return;
+            clipSeenTs = ts;
+            if (!d.hasMimeType("text/*")) return;
+            ClipData cd = cm.getPrimaryClip();
+            if (cd == null || cd.getItemCount() <= 0) return;
+            CharSequence cs = cd.getItemAt(0).coerceToText(this);
+            if (cs == null) return;
+            String text = cs.toString().replace("\r\n", "\n").replace("\r", "\n");
+            if (text.trim().isEmpty() || text.length() > 16000) return;
+            if (text.equals(lastPhoneClip) || text.equals(clipPushed) || ownClip(text)) return;
+            clipPushed = text;
+            rememberClip(text);
+            client.clipSet(text, false);
+            Ui.toast(this, pc
+                    ? Ui.L("📋 Đã đưa chữ bạn vừa copy vào máy — chuột phải → Dán hoặc Ctrl+V", "📋 Your copied text is now on the PC — right-click → Paste or Ctrl+V")
+                    : Ui.L("📋 Đã đưa chữ bạn vừa copy vào máy — giữ tay vào ô nhập trong máy → Dán", "📋 Your copied text is now on the phone — press and hold a text field → Paste"));
+        } catch (Exception ignored) { }
     }
 
     private boolean live() {
@@ -1584,6 +1637,7 @@ public class ControlActivity extends Activity {
                 {"kbfab", "🔘", Ui.L("Nút ⌨️ nổi", "Floating ⌨️"), TX, (Runnable) this::toggleKbFab, kf},
                 {"paste", "📋", Ui.L("Dán chữ vào máy", "Paste into PC"), TX, (Runnable) this::pasteFromPhone, null},
                 {"copyin", "📄", Ui.L("Copy từ máy", "Copy out"), TX, (Runnable) this::copyFromPhone, null},
+                {"clipsync", "🔁", Ui.L("Tự chuyển chữ đã copy: " + (clipSyncOn ? "BẬT" : "TẮT"), "Auto clipboard: " + (clipSyncOn ? "ON" : "OFF")), TX, (Runnable) this::toggleClipSync, clipSyncOn},
                 {"typetx", "📝", Ui.L("Gõ chữ", "Type text"), TX, (Runnable) this::typeText, null},
                 {"quality", "✨", Ui.L("Chất lượng · FPS", "Quality · FPS"), SC, (Runnable) this::pickQuality, null},
                 {"stats", "📊", Ui.L("Thông số", "Stats"), NE, (Runnable) this::toggleStats, showStats},
@@ -1607,6 +1661,7 @@ public class ControlActivity extends Activity {
                 {"kbauto", "⌨️", Ui.L("Chạm ô chữ là hiện bàn phím", "Auto keyboard on text fields"), TX, (Runnable) this::toggleKbAuto, ka},
                 {"paste", "📋", Ui.L("Dán chữ vào máy", "Paste into phone"), TX, (Runnable) this::pasteFromPhone, null},
                 {"copyin", "📄", Ui.L("Copy từ máy", "Copy out"), TX, (Runnable) this::copyFromPhone, null},
+                {"clipsync", "🔁", Ui.L("Tự chuyển chữ đã copy: " + (clipSyncOn ? "BẬT" : "TẮT"), "Auto clipboard: " + (clipSyncOn ? "ON" : "OFF")), TX, (Runnable) this::toggleClipSync, clipSyncOn},
                 {"typetx", "📝", Ui.L("Gõ chữ", "Type text"), TX, (Runnable) this::typeText, null},
                 {"web", "🌐", Ui.L("Mở web", "Open link"), FI, (Runnable) this::openUrl, null},
                 {"apkfile", "📦", Ui.L("Cài APK", "Install APK"), FI, (Runnable) this::pickApk, null},
@@ -1968,9 +2023,11 @@ public class ControlActivity extends Activity {
     /** Dán chữ vào máy ảo (giữ được chữ có dấu): đặt bộ nhớ copy của máy + dán luôn (CLIP_SET paste = 1). */
     private void pasteText(String text) {
         if (!live()) return;
+        clipPushed = text;
         rememberClip(text);
         client.clipSet(text, true);
-        Ui.toast(this, Ui.L("Đang dán vào máy…", "Pasting…"));
+        String pv = text.length() > 40 ? text.substring(0, 40) + "…" : text;
+        Ui.toast(this, Ui.L("📋 Đã dán: “" + pv + "”", "📋 Pasted: “" + pv + "”"));
     }
 
     /** "Dán chữ vào máy": lấy chữ trong bộ nhớ copy của điện thoại dán sang máy cloud. */
@@ -2545,6 +2602,16 @@ public class ControlActivity extends Activity {
         Ui.toast(this, keepOn
                 ? Ui.L("Đã bật: Giữ kết nối máy vừa rời 5 phút.", "Keep recently left phones connected (5 min): ON.")
                 : Ui.L("Đã tắt: Giữ kết nối máy vừa rời 5 phút.", "Keep recently left phones connected (5 min): OFF."));
+    }
+
+    private void toggleClipSync() {
+        clipSyncOn = !clipSyncOn;
+        pref.edit().putBoolean("clipsync", clipSyncOn).apply();
+        Ui.toast(this, clipSyncOn
+                ? Ui.L("Bật: copy ở điện thoại bạn → giữ ô nhập trong máy → Dán là ra đúng chữ đó. Copy trong máy tự chép ra điện thoại bạn.",
+                       "On: text you copy is sent to the phone automatically.")
+                : Ui.L("Đã tắt tự chuyển chữ đã copy (vẫn dùng được nút Dán chữ / Copy từ máy).",
+                       "Off: auto clipboard sync disabled (you can still use Paste / Copy out)."));
     }
 
     private final Runnable swrPoll = new Runnable() {
