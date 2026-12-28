@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122801 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122802 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -1457,7 +1457,7 @@ class GdiSource:
 # scrcpy như cũ WGC_BAD_MIN phút. Chỉ máy chủ MuMu KHÔNG có WGC (Windows có WGC giữ quay cửa sổ). Tắt: STREAM_NEMU=0 · ép dùng: CAPTURE=nemu.
 NEMU_ON = str(C.get("STREAM_NEMU", "1")).strip().lower() not in ("0", "off", "false", "no")
 NEMU_DLL = "external_renderer_ipc.dll"
-NEMU_BENCH_S = max(1.0, _float_conf("STREAM_NEMU_BENCH_S", 3.0))     # card nén 90 khung 720×1280 quá chừng này giây (card kẹt xung) → không dùng
+NEMU_BENCH_FPS = max(5.0, _float_conf("STREAM_NEMU_BENCH_FPS", 90.0))  # 28/12b: card nén 720×1280 chậm hơn chừng này khung/giây (card kẹt xung) → không dùng
 NEMU_BIG_PX = 2_200_000                                                 # khung lớn hơn chừng này điểm ảnh (≈ 1080×2040) → lấy tối đa 30 khung/giây
 _NEMU = {"ok": None, "why": "", "dll": None, "root": "", "path": "", "lock": threading.Lock(), "h": {}}
 
@@ -1490,19 +1490,26 @@ def _nemu_dll_in(root):
 
 
 def _nemu_bench():
-    """Card NVIDIA nén đủ nhanh không: 90 khung 720×1280 RGBA (lật dọc như khung MuMu) phải xong ≤ NEMU_BENCH_S giây (gồm ~0,5 giây bật ffmpeg).
+    """Card NVIDIA nén đủ nhanh không: nén thử 30 rồi 150 khung 720×1280 RGBA (lật dọc như khung MuMu), lấy hiệu 2 lần → tốc độ nén thật,
+       không tính thời gian bật ffmpeg (Windows 10 1511 bật chậm). Phải ≥ NEMU_BENCH_FPS khung/giây.
        Card kẹt xung (win55 12/12: 139 MHz) nén chậm hơn MuMu vẽ → hình còn tệ hơn scrcpy. "" = đạt · khác = lý do không dùng."""
     if ALWAYS_CPU: return "STREAM_CPU=1 (ép nén CPU)"
     try:
         ensure_ffmpeg()
-        t0 = time.perf_counter()
-        r = subprocess.run([FF, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=720x1280:r=60", "-frames:v", "90",
-                            "-vf", "format=rgba,vflip", "-c:v", "h264_nvenc", "-preset", nvenc_preset(), "-tune", "ull", "-zerolatency", "1",
-                            "-rc", "cbr", "-b:v", "3000k", "-f", "null", "-"], capture_output=True, timeout=40, creationflags=NOWIN)
-        dt = time.perf_counter() - t0
+        pre = nvenc_preset()                               # 28/12b: hỏi preset TRƯỚC khi bấm giờ (lần đầu ffmpeg chạy thử riêng)
+        def run(n):
+            t0 = time.perf_counter()
+            r = subprocess.run([FF, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=720x1280:r=60", "-frames:v", str(n),
+                                "-vf", "format=rgba,vflip", "-c:v", "h264_nvenc", "-preset", pre, "-tune", "ull", "-zerolatency", "1",
+                                "-rc", "cbr", "-b:v", "3000k", "-f", "null", "-"], capture_output=True, timeout=60, creationflags=NOWIN)
+            return time.perf_counter() - t0, r
+        t1, r = run(30)
         if r.returncode != 0: return "card không nén được: " + (r.stderr or b"").decode("utf-8", "replace").strip()[-120:]
-        if dt > NEMU_BENCH_S: return f"card nén chậm ({dt:.1f} giây / 90 khung)"
-        log(f"  bộ vẽ MuMu: card nén thử 90 khung 720×1280 hết {dt:.2f} giây")
+        t2, r = run(150)
+        if r.returncode != 0: return "card không nén được: " + (r.stderr or b"").decode("utf-8", "replace").strip()[-120:]
+        fps = 120.0 / max(t2 - t1, 0.001)
+        if fps < NEMU_BENCH_FPS: return f"card nén chậm ({fps:.0f} khung/giây 720×1280, cần ≥ {NEMU_BENCH_FPS:.0f})"
+        log(f"  bộ vẽ MuMu: card nén thử 720×1280 được {min(fps, 9999):.0f} khung/giây (bật ffmpeg {t1:.2f} giây)")
         return ""
     except Exception as e:
         return "thử nén lỗi " + repr(e)[:100]
@@ -1683,6 +1690,8 @@ def video_mode():
         c = (C.get("CAPTURE") or "").strip().lower()
         if SELFTEST or not WIN: v = "scrcpy" if c == "scrcpy" else "fake"
         elif emu_none(C): v = "scrcpy"
+        elif c == "scrcpy" and NEMU_ON and (C.get("EMU") or "").strip().lower() == "mumu" and nemu_lib() is not None:
+            v = "nemu"     # 28/12b · #114: cài máy chủ MuMu (setup.ps1 / may-moi.ps1) luôn ghi sẵn CAPTURE=scrcpy → vẫn dùng bộ vẽ MuMu; tắt: STREAM_NEMU=0
         elif c in ("scrcpy", "gdi"): v = c
         elif c == "nemu": v = "nemu" if nemu_lib() is not None else ("wgc" if wgc_ok() else "scrcpy")     # 28/12a: ép bộ vẽ MuMu (lỗi → như cũ)
         # 17/11a: máy chủ LDPlayer (EMU=ld) không ghi CAPTURE → lấy thẳng từ Android. Quay cửa sổ LDPlayer: quảng cáo LDPlayer lọt vào
@@ -7140,6 +7149,8 @@ class Session:
                     if float(getattr(self.enc, "_over", 1.0) or 1.0) < 1.0: st["ovr"] = round(self.enc._over, 2)   # 22/12f: hệ số bù bộ nén phát vượt mức
                     st["rs"] = self.n_restart; st["rk"] = self.n_keyfix   # số lần bật lại bộ nén · trong đó vì chờ khung khoá
                     if int(getattr(self.enc, "decl", 0) or 0) > 0: st["dfps"] = self.enc.decl   # 05/12b: số khung/giây đang khai cho bộ nén
+                    if _VMODE["v"]: st["vm"] = _VMODE["v"] + ("/adb" if self.from_android and _VMODE["v"] != "scrcpy" else "")   # 28/12b: cách lấy hình máy chủ (/adb = máy này lùi về scrcpy)
+                    if _NEMU["why"]: st["nemu"] = str(_NEMU["why"])[:80]      # 28/12b: vì sao không dùng bộ vẽ MuMu
                     if getattr(self, "aud", None) is not None or getattr(self, "aud_sent", 0) > a0:
                         st["au"] = round((self.aud_sent - a0) / dt, 1)       # 05/12c · H: gói tiếng/giây (giữ dạng số như 05/12c)
                     if getattr(self, "_sil_info", None):
