@@ -76,6 +76,10 @@ ck("_play.js export accessToken", bool(m_exp) and "accessToken" in m_exp.group(0
 
 ck('index.html có đủ phần tử #cr-go, #cr-track, #cr-info',
    'id="cr-go"' in src_idx and 'id="cr-track"' in src_idx and 'id="cr-info"' in src_idx)
+# 28/12 · #107: id của khối mới KHÔNG được trùng id có sẵn trong trang ($(id) chỉ lấy phần tử đầu tiên)
+for _id in ("cr-box", "cr-info", "cr-track", "crp-note", "cr-go", "cr-reload", "cr-msg"):
+    ck("id #" + _id + " chỉ có 1 lần trong index.html", src_idx.count('id="' + _id + '"') == 1, src_idx.count('id="' + _id + '"'))
+ck('ô « Có gì mới » đọc đúng #crp-note', '$("crp-note").value' in src_idx and '$("cr-note").value' not in src_idx)
 ck('index.html gọi "/api/chplay-release"', '"/api/chplay-release"' in src_idx)
 ck("index.html có xác nhận confirm(...) trước khi đẩy",
    re.search(r"confirm\s*\(\s*`Đưa bản ", src_idx) is not None)

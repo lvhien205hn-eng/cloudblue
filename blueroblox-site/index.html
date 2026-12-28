@@ -4706,7 +4706,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
           <div class="hint" id="cr-info" style="margin-bottom:8px">Đang kiểm tra bản dựng CH Play…</div>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
             <select id="cr-track" style="min-width:220px"><option value="alpha" selected>Thử nghiệm kín (Alpha)</option><option value="production">Chính thức (Production)</option></select>
-            <input id="cr-note" maxlength="480" autocomplete="off" placeholder="Có gì mới (tuỳ chọn)" style="flex:1;min-width:200px">
+            <input id="crp-note" maxlength="480" autocomplete="off" placeholder="Có gì mới (tuỳ chọn)" style="flex:1;min-width:200px">
           </div>
           <div class="acts"><button class="btn" type="button" id="cr-go" disabled>⬆ Đưa bản … lên CH Play</button><button class="btn ghost sm" type="button" id="cr-reload">Tải lại</button><span class="hint" id="cr-msg"></span></div>
         </div>
@@ -16476,7 +16476,7 @@ $("cr-go") && ($("cr-go").onclick = async () => {
   const trackName = track === "production" ? "Chính thức (Production)" : "Thử nghiệm kín (Alpha)";
   const ver = crState.built.ver;
   if (!confirm(`Đưa bản ${ver} lên CH Play (${trackName})? Google sẽ xét duyệt (thường vài phút – vài giờ) rồi khách tự nhận cập nhật.`)) return;
-  const note = (($("cr-note") && $("cr-note").value) || "").trim().slice(0, 480);
+  const note = (($("crp-note") && $("crp-note").value) || "").trim().slice(0, 480);
   await busy(btn, async () => {
     if (msgEl) msgEl.textContent = "Đang tải .aab và đẩy lên Google Play…";
     const j = await crApi({ do: "release", track, expect: ver, note });
@@ -16484,7 +16484,7 @@ $("cr-go") && ($("cr-go").onclick = async () => {
       const okTxt = `✓ Đã gửi bản ${j.ver || ver} lên CH Play — chờ Google duyệt` + (j.need_send ? " · Vào Play Console bấm « Gửi để xem xét »" : "");
       if (msgEl) msgEl.textContent = okTxt;
       toast(okTxt);
-      if ($("cr-note")) $("cr-note").value = "";
+      if ($("crp-note")) $("crp-note").value = "";
       await crLoad();
     } else {
       const errTxt = crErrMsg(j);
