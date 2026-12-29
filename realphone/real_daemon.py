@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026123004 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4797,6 +4797,7 @@ REAL_VSYNC = REAL_AUTO and _f("REAL_VSYNC", 1) > 0          # 21/12r1 · #392: n
 REAL_ADBWD = REAL_AUTO and _f("REAL_ADBWD", 1) > 0          # 21/12r4 · #39: canh adbd treo khi Box chuyển USB → LAN (realadbwd.py). REAL_ADBWD=0 tắt
 REAL_WEB = REAL_AUTO and _f("REAL_WEB", 1) > 0              # 21/12r8 · #48 #49: tự lấy & cập nhật WebView + Chrome cho máy thật (realweb.py). REAL_WEB=0 tắt
 REAL_CLONE = REAL_AUTO and _f("REAL_CLONE", 1) > 0          # 29/12r1 · #129: tự chữa bản clone không chạy trên bo Samsung đã root (realclone.py). REAL_CLONE=0 tắt
+REAL_WIN_TACH = REAL_AUTO and _f("REAL_WIN_TACH", 1) > 0    # 30/12r4 · #133: tự tách tab cửa sổ nhỏ chung ngăn (đứng hình) trên Android 10. REAL_WIN_TACH=0 tắt
 REAL_PERF_PCT = int(max(50, min(100, _f("REAL_PERF_PCT", 85))))
 REAL_NOBAT_PCT = int(max(45, min(100, _f("REAL_NOBAT_PCT", 60))))   # 21/12r9 · #52 #53: trần CPU/GPU cho bo không pin trong Box (tránh sụt áp khi chạy nặng)
 REAL_PAGE_LOCK = _f("REAL_PAGE_LOCK", 1) > 0                        # 23/12r1 · #19: khoá trang Cài đặt làm mất kết nối (Ethernet/USB/Dev/Reset). REAL_PAGE_LOCK=0 để tắt
@@ -5256,6 +5257,27 @@ def _real_power_publish(d, sr, st):
     except Exception as e:
         print(f"[máy thật] {real_short(sr)}: nguồn: chưa ghi được lên web: {str(e)[:120]}", flush=True)
 
+def real_win_heal(d, sr):
+    """30/12r4 · #133: 10 phút 1 lần (cùng lượt kiểm cbguard) — máy Android 10 đang có 2 tab cửa sổ nhỏ chung 1 ngăn (mở từ bản cũ) thì chỉ 1 tab chạy, tab kia
+    đứng hình → tách mỗi tab 1 ngăn (realtools.win_tach: ~1 giây, app không khởi động lại, đúng chỗ + cỡ cũ). Máy không có tab chung ngăn: chỉ 1 lệnh đọc.
+    Không bao giờ ném lỗi. REAL_WIN_TACH=0 tắt."""
+    if not REAL_WIN_TACH: return None
+    bad = _rl.setdefault("win_bad", {})
+    if time.time() < bad.get(sr, 0.0): return None
+    try:
+        import realtools as _rt
+        def sh(cmd, timeout=30):
+            c, o, e = real_adb(sr, "shell", cmd, timeout=timeout); return (o or "") + (e or "")
+        r = _rt.win_tach(sh)
+        if r is None: return None
+        if not r["ok"]: bad[sr] = time.time() + 3600
+        print(f"[máy thật] 🗗 {real_short(sr)}: tab nhỏ chung ngăn — đã tách {len(r['ids'])} tab" + ("" if r["ok"] else " · chưa hết (1 giờ sau thử lại)"), flush=True)
+        return r
+    except Exception as e:
+        bad[sr] = time.time() + 3600
+        print(f"[máy thật] ⚠ {real_short(sr)}: tách tab nhỏ: {str(e)[:120]}", flush=True)
+        return None
+
 def real_clone_heal(d, sr):
     """29/12r1 · #129: 10 phút 1 lần (cùng lượt kiểm cbguard) — máy có bản clone mà hồ sơ chưa chạy (kiểu cũ bị Knox chặn trên bo đã mở khoá,
     hoặc Android vừa dừng) → tự chữa bằng realclone: chưa có dữ liệu thì làm lại, có dữ liệu thì giữ nguyên + bật.
@@ -5297,6 +5319,7 @@ def real_guard_job(d, sr):
                 _real_power_publish(d, sr, st)
         except Exception as e:
             print(f"[máy thật] ⚠ {real_short(sr)}: đọc trạng thái nguồn: {str(e)[:120]}", flush=True)
+    real_win_heal(d, sr)
     real_clone_heal(d, sr)
     return ok
 
@@ -6324,16 +6347,20 @@ def _real_run_sec(d, sr, sh_fn, rbc, rented=False):
 # ---------------------------------------------------------------------------
 REAL_BLOCK_GUARD_POLL_S = 2
 REAL_BLOCK_GUARD_PKG_EVERY = 10   # 10 × 2s = ~20s so pm list packages -3
+REAL_BLOCK_GUARD_ROUNDS = 300     # 30/12r4 · #133: mỗi vòng canh sống tối đa 300 nhịp (~12 phút) rồi mở lượt mới
+# 30/12r4 · #133: mỗi lần dịch vụ khởi động lại, tiến trình adb.exe cũ ở lại trên máy chủ và vẫn nghe → vòng canh cũ trên điện thoại chạy MÃI (đo S9+: 6 bản
+# cùng chạy, mỗi bản ~6 % một nhân CPU, có bản 7 giờ). Nay vòng mới tắt hết vòng cũ (adb.exe cũ tự thoát theo), hết hạn thì tự dừng, mất đầu nghe cũng dừng.
 _REAL_BLOCK_GUARD_SH = (
-    "i=0; while true; do "
+    "for p in $(pgrep -f '@@PKGS_BEGI[N]' 2>/dev/null); do [ \"$p\" = \"$$\" ] || kill $p 2>/dev/null; done; "
+    "i=0; while [ $i -lt " + str(REAL_BLOCK_GUARD_ROUNDS) + " ]; do "
     "t=$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity'); "
-    "echo \"@@TOP=$t\"; "
+    "echo \"@@TOP=$t\" || exit 0; "
     "i=$((i+1)); "
     "if [ $((i % 10)) -eq 0 ] || [ $i -eq 1 ]; then "
     "echo '@@PKGS_BEGIN'; pm list packages -3 2>/dev/null; echo '@@PKGS_END'; "
     "fi; "
     "sleep 2; "
-    "done"
+    "done; echo '@@HET'"
 )
 
 
@@ -6410,7 +6437,7 @@ def real_block_guard(sr, label_ref, stop_ev):
         kw = {"stdout": subprocess.PIPE, "stderr": subprocess.DEVNULL, "stdin": subprocess.DEVNULL}
         if WIN:
             kw["creationflags"] = 0x08000000
-        proc = None
+        proc, het = None, False
         try:
             proc = subprocess.Popen(["adb", "-s", tgt, "shell", _REAL_BLOCK_GUARD_SH], **kw)
             _rl.setdefault("blk_guard_procs", {})[sr] = proc
@@ -6423,6 +6450,9 @@ def real_block_guard(sr, label_ref, stop_ev):
                 ln = raw_ln.decode("utf-8", "replace").strip()
                 if not ln:
                     continue
+                if ln == "@@HET":                                   # 30/12r4: hết hạn đều đặn → mở lượt mới ngay, không nghỉ 5 giây như khi rớt kết nối
+                    het = True
+                    break
                 if _real_block_guard_busy(sr):
                     break
                 if not _rbm.applies_to_device(real_block_cfg(), sr):
@@ -6463,7 +6493,7 @@ def real_block_guard(sr, label_ref, stop_ev):
                     try: proc.kill()
                     except Exception: pass
         if not stop_ev.is_set():
-            stop_ev.wait(5.0)
+            stop_ev.wait(0.2 if het else 5.0)
 
 
 def _real_block_guard_sync(seen, devs):

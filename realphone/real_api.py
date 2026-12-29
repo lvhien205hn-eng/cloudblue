@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026123001 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026123004 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -3283,7 +3283,14 @@ def win_fit(g, b):
 def win_move_p(sh, t, sdk, sleep=time.sleep):
     """Android 7–10: app khai báo KHÔNG đổi cỡ (nhiều game) không mở thẳng vào cửa sổ nổi được (Android 9 chỉ xét khai báo của app, bỏ qua
        force_resizable; Android 10 không đổi chế độ tab đang chạy) → chuyển NGUYÊN TAB sang khối cửa sổ nổi (am stack move-task, app không
-       khởi động lại). Chưa có khối cửa sổ nổi → mở tạm Cài đặt ở cửa sổ nổi để Android tạo khối, chuyển xong thì đóng Cài đặt."""
+       khởi động lại). Chưa có khối cửa sổ nổi → mở tạm Cài đặt ở cửa sổ nổi để Android tạo khối, chuyển xong thì đóng Cài đặt.
+       30/12r4 · #133 · Android 10: chỉ app TRÊN CÙNG của mỗi khối được chạy → chuyển vào khối của tab nhỏ khác là 2 tab thay nhau ĐỨNG HÌNH.
+       Nay mỗi tab 1 khối riêng (realtools.win_tach_move), không bao giờ dùng chung khối có sẵn."""
+    if sdk == 29 and hasattr(realtools, "win_tach_move"):
+        now = next((x for x in win_tasks(sh("am stack list 2>&1", 15), sdk) if x["id"] == t["id"]), None)
+        if now and now["mode"] == "freeform": return now       # máy bận: lệnh thu nhỏ trước đó vừa ăn muộn → tab đã có khối riêng
+        if t["pkg"] != realtools.WIN_TACH_APP: realtools.win_tach_move(sh, [t["id"]])
+        return win_wait(sh, t["id"], "freeform", sdk, tries=6)
     free = lambda: next((x["sid"] for x in win_tasks(sh("am stack list 2>&1", 15), sdk) if x["mode"] == "freeform" and x["disp"] == 0), None)
     sid, helper = free(), False
     if sid is None:
@@ -3294,6 +3301,17 @@ def win_move_p(sh, t, sdk, sleep=time.sleep):
     sh(f"am stack move-task {int(t['id'])} {int(sid)} true 2>&1", 15)
     if helper: sh("am force-stop com.android.settings", 15)
     return win_wait(sh, t["id"], "freeform", sdk, tries=6)
+
+
+def win_own(sh):
+    """30/12r4 · #133: sau mỗi việc xếp tab trên máy thật Android 10 — còn 2 tab chung 1 khối thì tách ra (tab chung khối thay nhau đứng hình)."""
+    if not hasattr(realtools, "win_tach"): return None
+    try:
+        r = realtools.win_tach(sh)
+        if r: log("tách tab chung ngăn", r)
+        return r
+    except Exception as e:
+        log("tách tab chung ngăn lỗi", str(e)[:200]); return None
 
 
 def win_to(sh, t, mode, sdk, sleep=time.sleep, back=None):
@@ -3885,7 +3903,7 @@ def win_run(sh, do, sleep=time.sleep, inst=None, memo=None):
     wins = win_std(st, "freeform")
     if do == "list":
         return 200, {"n": len(wins), "sdk": sdk, "free": st["free"], "screen": [st["geo"]["w"], st["geo"]["h"]],
-                     "tabs": [{"id": t["id"], "pkg": t["pkg"], "user": t["user"], "b": list(t["b"]), "vis": t["vis"]} for t in wins]}
+                     "tabs": [{"id": t["id"], "pkg": t["pkg"], "user": t["user"], "b": list(t["b"]), "vis": t["vis"], "sid": t["sid"]} for t in wins]}
     ui_new = False
     if not win_conf_ok(st):
         sh(win_conf_sh(sdk), 15)                                       # đặt đúng kiểu của bản Android (≤ 12L: ép đổi cỡ · 13+: Android thu nhỏ hình)
@@ -6719,7 +6737,10 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": "Thiếu việc cần làm (thu nhỏ / sắp xếp / phóng to / mở lại vừa khung / to hơn / nhỏ hơn / màn ngang rộng)."})
             with WIN_LOCKS_L: lk = WIN_LOCKS.setdefault(port_key(port), threading.Lock())
             if not lk.acquire(timeout=40): return self.send_json(409, {"error": "Đang xếp tab của máy này, đợi vài giây."})
-            try: code, j = win_run(lambda c, t=30: out(shell(port, c, t)), do, inst=lambda: rot_install(port), memo=WIN_MEMO.setdefault(port_key(port), {}))
+            wsh = lambda c, t=30: out(shell(port, c, t))
+            try:
+                code, j = win_run(wsh, do, inst=lambda: rot_install(port), memo=WIN_MEMO.setdefault(port_key(port), {}))
+                if code == 200 and do != "list" and isinstance(port, RealSerial): win_own(wsh)      # 30/12r4 · #133
             finally: lk.release()
             return self.send_json(code, j)
 

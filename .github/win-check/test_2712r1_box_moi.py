@@ -321,7 +321,7 @@ def test_10_sua_may_that_and_cbgen():
     assert _gen_of(SUA_SRC) >= 2026122701, f"sua-may-that.py cb-gen < 2026122701: {_gen_of(SUA_SRC)}"
 
     sua = _load_sua()
-    assert sua.VER in ("27/12r1", "29/12r1", "29/12r2", "30/12r1", "30/12r2", "30/12r3"), f"sua-may-that.py VER phải là '27/12r1', got {sua.VER!r}"
+    assert sua.VER in ("27/12r1", "29/12r1", "29/12r2", "30/12r1", "30/12r2", "30/12r3", "30/12r4"), f"sua-may-that.py VER phải là '27/12r1', got {sua.VER!r}"
     must_cd = sua.MUST.get("cloudphoned.py", ())
     assert "def real_net_hold_plan(" in must_cd, "MUST['cloudphoned.py'] thiếu def real_net_hold_plan("
     assert "def _box_auto_boxes(" in must_cd, "MUST['cloudphoned.py'] thiếu def _box_auto_boxes("
