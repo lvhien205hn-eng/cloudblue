@@ -4,8 +4,14 @@
 <meta charset="utf-8">
 <script>/* #69 · 26/12: tab đang mở trang điều khiển máy (play.html rút thanh địa chỉ còn "cloudblue.vn") bị tải lại / tiến-lùi → mở lại đúng máy đó. Không đổi giao diện trang chủ. */try{var s=history.state;if(s&&typeof s.cbPlay==="string"&&/^(\?[\w=&%.-]{1,300})?$/.test(s.cbPlay))location.replace("/play.html"+s.cbPlay)}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>CloudBlue – Điện thoại đám mây & VPS GPU</title>
-<meta name="description" content="CloudBlue: thuê điện thoại Android đám mây chạy 24/7, VPS GPU và clone giá rẻ, giao tự động, nạp tiền tự động qua ngân hàng.">
+<title>CloudBlue – Thuê điện thoại đám mây, máy thật, VPS GPU, VPS và proxy theo ngày</title>
+<meta name="description" content="Thuê điện thoại đám mây Android chạy 24/7, điện thoại Samsung thật, VPS GPU, VPS và proxy dân cư Việt Nam, trả tiền theo ngày. Rent cloud phones, real phones, GPU PCs and VPS by the day.">
+<link rel="canonical" href="https://cloudblue.vn/">
+<meta property="og:type" content="website"><meta property="og:site_name" content="CloudBlue"><meta property="og:url" content="https://cloudblue.vn/">
+<meta property="og:title" content="CloudBlue – Thuê máy từ xa, trả tiền theo ngày · Rent cloud phones &amp; PCs by the day">
+<meta property="og:description" content="Thuê điện thoại đám mây Android chạy 24/7, điện thoại Samsung thật, VPS GPU, VPS và proxy dân cư Việt Nam, trả tiền theo ngày. Rent cloud phones, real phones, GPU PCs and VPS by the day.">
+<meta property="og:image" content="https://cloudblue.vn/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -549,6 +555,7 @@ h1 em::after{background:linear-gradient(90deg,rgba(143,208,255,0),#8fd0ff 15%,#f
 /* ===== Máy VPS ===== */
 .vmi{background:rgba(6,10,28,.55);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:8px}
 .vmi .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+html .vmi>.top,html[data-theme] .vmi>.top{position:static;z-index:auto;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-bottom:0;box-shadow:none}.vmi>.top::after{content:none}
 .vmi .nm{font-weight:700;font-size:15px}.vmi .nm small{display:block;color:var(--muted);font-weight:400;font-size:12.5px;margin-top:2px}
 .vmi .exp{font-size:12.5px;color:var(--muted);font-family:var(--mono)}
 .vpill{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap;border:1px solid}
@@ -5729,13 +5736,15 @@ const rate = () => +SITE.rate || 25000;
 var NF_VI = (() => { try { return new Intl.NumberFormat("vi-VN"); } catch (e) { return { format: v => Number(v).toLocaleString("vi-VN") }; } })();   // tạo 1 lần: toLocaleString mỗi lần gọi rất chậm khi vẽ bảng dài (điện thoại)
 const fmt = v => cur === "VND" ? NF_VI.format(Math.round(v)) + "đ" : "$" + (v / rate()).toFixed(2);
 const vnd = v => NF_VI.format(Math.round(+v || 0)) + "đ";
+const dN = n => n + " " + L("ngày", +n === 1 ? "day" : "days");          // 1 day · 2 days (tiếng Việt vẫn « N ngày »)
+const fmtU = v => cur === "VND" ? vnd(v) : "$" + (+((+v || 0) / rate()).toFixed(4));          // 29/12 · #128: đơn giá nhỏ (350đ = $0.014) khi xem bằng USD
 // supabase-js chỉ gửi truy vấn khi được .then / await → bọc để gửi NGAY, các truy vấn chạy song song thật (không chờ nhau)
 function sbGo(q) { return q && typeof q.then === "function" ? new Promise((ok, no) => q.then(ok, no)) : Promise.resolve(q); }
 const catName = id => (CATS.find(c => c.id === id) || { name: id }).name;
 const ago = t => { const s = (Date.now() - new Date(t).getTime()) / 1000, en = (typeof LANG !== "undefined" && LANG === "en"); if (s < 60) return en ? "just now" : "vừa xong"; if (s < 3600) return Math.floor(s / 60) + (en ? " min ago" : " phút trước"); if (s < 86400) return Math.floor(s / 3600) + (en ? " h ago" : " giờ trước"); return new Date(t).toLocaleString(en ? "en-GB" : "vi-VN"); };
 const show = (id, on = true) => { $(id).hidden = !on; };
 /* ---------- song ngữ VI/EN ---------- */
-let LANG = "en"; try { const _sv = localStorage.getItem("br_lang"); if (_sv) LANG = _sv === "vi" ? "vi" : "en"; } catch (e) {}
+let LANG = "en"; try { const _q = /[?&]lang=(vi|en)\b/i.exec(location.search); if (_q) LANG = _q[1].toLowerCase(); const _sv = _q ? "" : localStorage.getItem("br_lang"); if (_sv) LANG = _sv === "vi" ? "vi" : "en"; if (_q) localStorage.setItem("br_lang", LANG); } catch (e) {}   // 29/12 · #128: ?lang=vi | en trên đường dẫn = chọn sẵn ngôn ngữ (video, bài viết dẫn về)
 const EN = {
   rail_h:"24/7 support", vn_t:"Vietnamese brand · servers in Vietnam", cb_tag:"VIETNAM CLOUD PHONE",
   products:"Products", m3_rent:"Rent a phone", f_price:"Rent from", f_and:"Android", f_srv:"Servers", f_srv_v:"Vietnam", f_users:"Signed up", f_buyers:"Bought",
@@ -6201,7 +6210,7 @@ function m3Plans(p, pl, s) {
   const many = pl.some(x => r2(pd(x)) !== low), off = s === 0 ? " disabled" : "";        // nhiều gói cùng rẻ nhất / ngày → gắn nhãn cả các gói đó; mọi gói bằng nhau → không gắn
   return `<div class="m3-plans">${pl.map(x => { const d = pd(x), sv = base > 0 ? Math.round((1 - d / base) * 100) : 0, bst = many && r2(d) === low;
     return `<button type="button" class="m3-plan${bst ? " best" : ""}" data-buy="${esc(p.id)}" data-days="${+x.days}"${off}>${bst ? `<i class="tag">${L("Rẻ nhất", "Best value")}</i>` : ""}`
-      + `<b>${+x.days} ${L("ngày", "days")}</b><span class="pp">${esc(fmt(cv(+x.price)))}</span><small>${esc(fmt(d))}/${L("ngày", "day")}${sv >= 1 ? ` · <em>−${sv}%</em>` : ""}</small></button>`; }).join("")}</div>`;
+      + `<b>${dN(+x.days)}</b><span class="pp">${esc(fmt(cv(+x.price)))}</span><small>${esc(fmt(d))}/${L("ngày", "day")}${sv >= 1 ? ` · <em>−${sv}%</em>` : ""}</small></button>`; }).join("")}</div>`;
 }
 function m3RowProd(p) {
   const st = m3Stock(p), pl = plansOf(p), s = +p.stock || 0, fe = pFeats(p), qk = prodQdKey(p), qb = qk ? qdBest(qk) : null, xk = qk || "prod:" + p.id;
@@ -6452,7 +6461,7 @@ function planTxt(p, x) {   // 11/12m (#95): VPS GPU — gói ngày hiện giá �
 function renderPlans() {
   const p = selP(), pl = p ? plansOf(p) : [];
   show("m-plans-box", pl.length > 0);
-  $("m-plans").innerHTML = pl.map(x => `<button type="button" data-d="${x.days}" class="${+x.days === +selDays ? "on" : ""}"><b>${x.days} ${L("ngày", "days")}</b><small>${planTxt(p, x)}</small></button>`).join("");
+  $("m-plans").innerHTML = pl.map(x => `<button type="button" data-d="${x.days}" class="${+x.days === +selDays ? "on" : ""}"><b>${dN(x.days)}</b><small>${planTxt(p, x)}</small></button>`).join("");
 }
 $("m-plans").onclick = e => { const b = e.target.closest("button"); if (!b) return; selDays = +b.dataset.d; renderPlans(); upd(); };
 const buyQty = p => Math.max(1, Math.min(+p.stock || 1, Math.floor(+$("m-qty").value || 1)));
@@ -6885,11 +6894,16 @@ if ($("btn-sec")) $("btn-sec").onclick = () => acctSec();
 
 /* ---------- nạp tiền ---------- */
 let topMethod = "bank", topPre = 0, cryptoCoin = "usdttrc20";
+// 29/12 · #128: khách xem English mà trình duyệt / múi giờ không phải Việt Nam → không dùng được QR ngân hàng Việt Nam, mở sẵn tab Crypto (vẫn đổi tab được)
+const topAbroad = () => { if (LANG !== "en") return false; try { return !/^vi\b/i.test(navigator.language || "") && !/Ho_Chi_Minh|Saigon/.test(Intl.DateTimeFormat().resolvedOptions().timeZone || ""); } catch (e) { return false; } };
+const topM = v => LANG === "en" && topMethod === "usdt" ? "$" + (+((+v || 0) / rate()).toFixed(2)) : vnd(v);
 const USDT_MIN_USD = 10, LTC_MIN_USD = 1;
 const coinMin = () => cryptoCoin === "ltc" ? LTC_MIN_USD : USDT_MIN_USD;
 const coinName = () => cryptoCoin === "ltc" ? "LTC" : "USDT";
 function setTopMethod(m) { topMethod = m; $("tp-m-bank").classList.toggle("on", m === "bank"); $("tp-m-usdt").classList.toggle("on", m === "usdt");
   show("tp-coin", m === "usdt"); show("tp-cnote", m === "usdt"); i18nCrypto();
+  if (LANG === "en" && $("tp-title")) $("tp-title").textContent = m === "usdt" ? "Top up with USDT or Litecoin" : EN.topup_title;
+  try { cbTopOffers(); } catch (e) {}
   renderAmts(m);
   show("tp-step1"); show("tp-step2", false); show("tp-crypto", false); $("tp-err").textContent = ""; clearInterval(pollT); }
 $("tp-m-bank").onclick = () => setTopMethod("bank");
@@ -6921,14 +6935,14 @@ function i18nCrypto() {
 function openTopup(pre) {
   if (!profile) { openAuth("login"); toast(L("Đăng nhập để nạp tiền.", "Log in to top up."), 1); return; }
   topPre = +pre || 0;
-  setTopMethod("bank"); show("topup"); lwLoad(); try { cbTopOffers(); promoLoad(); } catch (e) {}
+  setTopMethod(topAbroad() ? "usdt" : "bank"); show("topup"); lwLoad(); try { cbTopOffers(); promoLoad(); } catch (e) {}
 }
 function markAmt() { document.querySelectorAll("#tp-amts button").forEach(b => b.classList.toggle("on", +b.dataset.v === +$("tp-amt").value)); }
 function convHint() {
   let el = $("tp-conv");
   if (!el) { el = document.createElement("div"); el.id = "tp-conv"; el.style.cssText = "font-size:13px;color:#9fb0d0;margin-top:2px"; const lb = $("tp-amt").closest("label"); if (lb && lb.parentNode) lb.parentNode.insertBefore(el, lb.nextSibling); }
   const v = +$("tp-amt").value || 0;
-  if (topMethod === "usdt") el.textContent = v ? "\u2248 " + vnd(Math.round(v * rate())) + " " + t("sẽ cộng vào số dư", "will_credit") : "";
+  if (topMethod === "usdt") el.textContent = v ? "\u2248 " + fmt(Math.round(v * rate())) + " " + t("sẽ cộng vào số dư", "will_credit") : "";
   else el.textContent = v ? "\u2248 $" + (v / rate()).toFixed(2) : "";
   lwAmtHint(); try { cbAmtHint(); } catch (e) {}
 }
@@ -7277,7 +7291,7 @@ function lwRules() {
     + `<p>💳 ${esc(L(`Mỗi lệnh nạp thành công từ ${vnd(w.min)} trong thời gian chương trình: cứ ${vnd(w.per)} = ${sp} lượt quay (ví dụ nạp ${vnd(w.per * 2.5)} = ${2 * sp} lượt). Tính nạp ngân hàng và crypto; nạp qua Google Play không tính lượt.`,
         `Each successful top-up of ${vnd(w.min)}+ during the event: every ${vnd(w.per)} = ${sp} spin${sp > 1 ? "s" : ""} (e.g. ${vnd(w.per * 2.5)} = ${2 * sp}). Bank and crypto top-ups count; Google Play top-ups don't.`))}</p>`
     + (+w.price > 0 ? `<p>➕ ${esc(L(`Mua lượt: ${vnd(w.price)}/lượt, trừ vào số dư${w.need_topup ? `, dành cho tài khoản đã nạp từ ${vnd(w.min)} trong chương trình` : ""}${+w.buy_max > 0 ? `, tối đa ${w.buy_max} lượt mua + vé/ngày` : ""}.${w.paid_max ? ` Lượt mua chỉ trúng mã ${lwPcts(w.paid_pcts)}; mã lớn hơn có ở lượt nạp tiền${lwLuckyInfo() ? " và vé may mắn" : ""}.` : ""} Luôn hỏi lại trước khi trừ tiền.`,
-        `Buy a spin: ${vnd(w.price)} each from your balance${w.need_topup ? `, for accounts that topped up ${vnd(w.min)}+ during the event` : ""}${+w.buy_max > 0 ? `, up to ${w.buy_max} spins + tickets per day` : ""}.${w.paid_max ? ` Bought spins only win ${lwPcts(w.paid_pcts)} codes; bigger codes come from top-up spins${lwLuckyInfo() ? " and lucky tickets" : ""}.` : ""} You're always asked before paying.`))}</p>` : "")
+        `Buy a spin: ${vnd(w.price)} each from your balance${w.need_topup ? `, for accounts that topped up ${fmt(w.min)}+ during the event` : ""}${+w.buy_max > 0 ? `, up to ${w.buy_max} spins + tickets per day` : ""}.${w.paid_max ? ` Bought spins only win ${lwPcts(w.paid_pcts)} codes; bigger codes come from top-up spins${lwLuckyInfo() ? " and lucky tickets" : ""}.` : ""} You're always asked before paying.`))}</p>` : "")
     + (() => { const lk = lwLuckyInfo(); if (!lk) return "";
         const odds = lk.pool.slice().sort((a, b) => b.pct - a.pct).map(p => L(`mã ${p.pct}%: ${lwRate(p.rate)}%`, `${p.pct}% code: ${lwRate(p.rate)}%`)).join(" · ");
         return `<p>🍀 ${esc(L(`Vé may mắn: ${vnd(lk.price)}/vé = 1 lượt quay riêng (không dùng lượt miễn phí), trừ vào số dư. Tỷ lệ công khai: ${odds}. Mã từ vé không giới hạn số lượng.`,
@@ -10102,7 +10116,7 @@ function openRenew(id) {
   rnMachine = m; const pl = renewPlans(m);
   rnDays = (pl.find(x => +x.days === +m.plan_days) || pl[0]).days;
   $("rn-name").textContent = "🖥 " + m.machine_name + " · " + m.product_name;
-  $("rn-plans").innerHTML = pl.map(x => `<button type="button" data-d="${x.days}" class="${+x.days === +rnDays ? "on" : ""}"><b>${x.days} ${L("ngày", "days")}</b><small>${fmt(cv(+x.price))}</small></button>`).join("");
+  $("rn-plans").innerHTML = pl.map(x => `<button type="button" data-d="${x.days}" class="${+x.days === +rnDays ? "on" : ""}"><b>${dN(x.days)}</b><small>${fmt(cv(+x.price))}</small></button>`).join("");
   prmReset("vren"); renewUpd(); show("renewdlg");
 }
 prmDef("vren", { inp: "rn-promo", out: "rn-pres", scope: () => "vps_renew", upd: () => renewUpd(),
@@ -11358,7 +11372,7 @@ async function openCpOrder(wantFree, wantTest) {
   $("cp-fps-x").min = p.min_fps; $("cp-fps-x").max = p.max_fps;
   $("cp-ram-x").max = cpP().max_ram; $("cp-cpu-x").max = cpP().max_cpu; $("cp-days-x").max = p.max_days;
   $("cp-res").value = "";
-  $("cp-rate").innerHTML = `Đơn giá: <b>${vnd(p.price_ram_gb_day)}</b> / 1GB RAM / ngày · <b>${vnd(p.price_cpu_day)}</b> / 1 nhân CPU / ngày`;
+  $("cp-rate").innerHTML = `Đơn giá: <b>${fmtU(p.price_ram_gb_day)}</b> / 1GB RAM / ngày · <b>${fmtU(p.price_cpu_day)}</b> / 1 nhân CPU / ngày`;
   $("cp-lim").textContent = `Cho phép: RAM ${p.min_ram}–${p.max_ram} GB · CPU ${p.min_cpu}–${p.max_cpu} nhân · ${p.min_days}–${p.max_days} ngày · ${p.min_fps}–${p.max_fps} FPS`;
   $("cp-err").textContent = ""; prmReset("cpn"); cpOrderUpd(); show("cporderdlg");
 }
@@ -11391,14 +11405,14 @@ function cpOrderUpd() {
   { const qel = $("cp-qd"); if (qel) { const qh = qdOrderHintHtml("cp", cpSel.qty || 1, price, fmt); qel.innerHTML = qh; qel.hidden = !qh; } }
   prmChanged("cpn"); const pay0 = prmPrice("cpn", afterQd);        // có mã giảm giá đúng cho cấu hình này → tổng sau giảm
   const bu = blueRow("cp-bluebox", "cpn", bad ? 0 : pay0, !!bad), pay = pay0 - bu;     // 💎 trả bằng Blue → phần còn lại trừ số dư
-  $("cp-calc").textContent = `(${cpSel.ram}GB×${vnd(p.price_ram_gb_day)} + ${cpSel.cpu} nhân×${vnd(p.price_cpu_day)}) × ${cpSel.days} ngày` + (isCtv() ? ` − ${ctvPct()}% CTV` : "") + (cpSel.qty > 1 ? ` × ${cpSel.qty} máy` : "");
+  $("cp-calc").textContent = `(${cpSel.ram}GB×${fmtU(p.price_ram_gb_day)} + ${cpSel.cpu} nhân×${fmtU(p.price_cpu_day)}) × ${cpSel.days} ngày` + (isCtv() ? ` − ${ctvPct()}% CTV` : "") + (cpSel.qty > 1 ? ` × ${cpSel.qty} máy` : "");
   $("cp-total").innerHTML = bad ? "—" : prmTot(pay, price);
   $("cp-bal").textContent = profile ? fmt(profile.balance) : "—";
   $("cp-err").textContent = bad || (profile && profile.balance < pay ? L("Số dư không đủ. Cần nạp thêm ", "Need ") + fmt(pay - profile.balance) + "." : "");
   $("cp-obuy").textContent = !bad && profile && profile.balance < pay ? L("Nạp tiền", "Top up") : pay <= 0 && bu > 0 ? L("💎 Thuê bằng Blue", "💎 Rent with Blue") : L("Thanh toán & tạo máy", "Pay & create phone");
   const low = cpSel.ram < 4 || cpSel.cpu < 4;
   $("cp-lim").innerHTML = (low ? `<span class="cpwarn">⚠️ ${L("Cấu hình này <b>chưa đủ chơi game 3D</b> (cần tối thiểu 4GB · 4 nhân). Phù hợp treo app, game nhẹ.", "This setup is <b>not enough for 3D games</b> (min 4GB · 4 cores). Fine for apps and light games.")}</span><br>` : "")
-    + `${L("Cho phép", "Allowed")}: RAM ${p.min_ram}–${p.max_ram} GB · CPU ${p.min_cpu}–${p.max_cpu} ${L("nhân", "cores")} · ${p.min_days}–${p.max_days} ${L("ngày", "days")} · ${p.min_fps}–${p.max_fps} FPS`;
+    + `${L("Cho phép", "Allowed")}: RAM ${p.min_ram}–${p.max_ram} GB · CPU ${p.min_cpu}–${p.max_cpu} ${L("nhân", "cores")} · ${p.min_days}–${dN(p.max_days)} · ${p.min_fps}–${p.max_fps} FPS`;
 }
 async function cpBuy() {
   const bad = cpCheck(); if (bad) { $("cp-err").textContent = bad; return; }
@@ -11489,7 +11503,7 @@ async function cpRenew(id) {      // hộp gia hạn: chọn số ngày + ô mã
     $("crn-total").innerHTML = okD() ? prmTot(pay, cost) : "—";
     $("crn-bal").textContent = fmt(bal);
     $("crn-err").textContent = !okD() ? L(`Số ngày phải từ 1 đến ${maxD}.`, `Days must be 1–${maxD}.`) : bal < pay ? L("Số dư không đủ. Cần nạp thêm ", "Not enough balance. Top up ") + fmt(pay - bal) + "." : "";
-    $("crn-go").textContent = okD() && bal < pay ? L("Nạp tiền", "Top up") : L("Gia hạn", "Renew") + (okD() ? ` +${days} ${L("ngày", "days")}` : "");
+    $("crn-go").textContent = okD() && bal < pay ? L("Nạp tiền", "Top up") : L("Gia hạn", "Renew") + (okD() ? ` +${dN(days)}` : "");
   };
   const go = async () => {
     if (going) return; going = true;
@@ -11510,7 +11524,7 @@ async function cpRenew(id) {      // hộp gia hạn: chọn số ngày + ô mã
     <div class="hint">📱 <b>${esc(p.name)}</b> · Android ${esc(p.android || "9")} · ${p.ram}GB · ${p.cpu} ${L("nhân", "cores")}${cpPaidTag(p)}${p.expires_at ? ` · ${L("hết hạn", "expires")} ${new Date(p.expires_at).toLocaleString(LANG === "en" ? "en-GB" : "vi-VN")}` : ""}</div>
     ${cpPaidTag(p) ? (() => { const q = cpPaid(p), fa = cpFullAnd(p).map(x => "Android " + x).join(" / "); return `<div class="swnote">⚠️ ${L(`Máy đang <b>tạm chạy ${p.ram}GB · ${p.cpu} nhân</b> (đã mua ${q.ram}GB · ${q.cpu} nhân). Gia hạn bây giờ tính theo cấu hình đang chạy và <b>cấu hình đã mua hạ còn ${p.ram}GB · ${p.cpu} nhân</b>.${fa ? ` Muốn giữ ${q.ram}GB · ${q.cpu} nhân: đổi sang ${fa} trước rồi hãy gia hạn.` : ""}`, `This phone <b>temporarily runs ${p.ram}GB · ${p.cpu} cores</b> (you bought ${q.ram}GB · ${q.cpu} cores). Renewing now is priced on the running config and <b>your bought config drops to ${p.ram}GB · ${p.cpu} cores</b>.${fa ? ` To keep ${q.ram}GB · ${q.cpu} cores, switch to ${fa} first, then renew.` : ""}`)}</div>`; })() : ""}
     <label>${L("Gia hạn thêm", "Add")}</label>
-    <div class="upchips">${opts.map(v => `<button type="button" class="${v === days ? "on" : ""}" data-crd="${v}">${v} ${L("ngày", "days")}</button>`).join("")}</div>
+    <div class="upchips">${opts.map(v => `<button type="button" class="${v === days ? "on" : ""}" data-crd="${v}">${dN(v)}</button>`).join("")}</div>
     <input class="in" id="crn-x" type="number" min="1" max="${maxD}" step="1" inputmode="numeric" placeholder="${esc(L(`Hoặc tự nhập số ngày (1–${maxD})`, `Or type the number of days (1–${maxD})`))}">
     <div class="sum"><span>${L("Đơn giá", "Price")}</span><span>${fmt(per)} / ${L("ngày", "day")}</span></div>
     ${prmRowHtml("cren")}
@@ -17477,6 +17491,8 @@ function cpTiers(src) {
   return a.filter(t => t && t.on !== false && +t.ram > 0 && +t.cpu > 0 && String(t.name || "").trim()).slice(0, 8);
 }
 const cptColor = t => CPT_COLORS[t.color] || (/^#[0-9a-f]{6}$/i.test(t.color || "") ? t.color : CPT_COLORS.blue);
+const CPT_EN = { "Treo game ~2D": "Idle 2D games", "Treo game -2D": "Idle 2D games", "🔥 Bán chạy": "🔥 Popular", "⭐ Đề xuất": "⭐ Recommended" };       // chữ admin gõ tiếng Việt không dấu / chưa có bản English
+const cptT = v => LANG === "en" ? (CPT_EN[String(v || "").trim()] || v) : v;
 const cptQty = () => (typeof cpSel === "object" && cpSel && cpSel.qty) || 1;
 function cpTierAnds(t) {            // bản Android chạy được gói này (đủ trần RAM / nhân) + còn chỗ không
   const m = cpAndMap(), q = cptQty();
@@ -17499,11 +17515,11 @@ function cpTierCard(t) {
   return `<div class="cpt${on ? " on" : ""}" style="--t:${cptColor(t)}" data-tier="${esc(String(t.id))}" role="listitem">
     ${t.badge ? `<span class="cpt-badge">${esc(t.badge)}</span>` : ""}
     <div class="cpt-h"><span class="cpt-ic" aria-hidden="true">${esc(t.icon || "📱")}</span><b class="cpt-n">${esc(t.name)}</b></div>
-    <p class="cpt-tag">${esc(LANG === "en" && t.en ? t.en : t.vi || "")}</p>
+    <p class="cpt-tag">${esc(cptT(LANG === "en" && t.en ? t.en : t.vi || ""))}</p>
     <div class="cpt-spec"><span><i aria-hidden="true">⚙️</i><b>${+t.cpu}</b>${L("nhân", "cores")}</span><span><i aria-hidden="true">🧠</i><b>${+t.ram}GB</b>RAM</span><span><i aria-hidden="true">🎞️</i><b>${+t.fps || 30}</b>FPS</span></div>
     <div class="cpt-sec"><small>Android</small><div class="cpt-and">${cptAndHtml(t)}</div></div>
     ${fit.length ? `<ul class="cpt-fit">${fit.slice(0, 3).map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
-    <div class="cpt-foot"><div class="cpt-price">${qdb ? `<span>${L("từ", "from")} </span>` : ""}<b>${vnd(perLow)}</b><span> / ${L("ngày", "day")}</span><small>≈ ${vnd(perLow * 30)} / 30 ${L("ngày", "days")}</small>${qdBadgeHtml("cp", 1)}</div>
+    <div class="cpt-foot"><div class="cpt-price">${qdb ? `<span>${L("từ", "from")} </span>` : ""}<b>${fmt(perLow)}</b><span> / ${L("ngày", "day")}</span><small>≈ ${fmt(perLow * 30)} / 30 ${L("ngày", "days")}</small>${qdBadgeHtml("cp", 1)}</div>
       <button type="button" class="cpt-btn" aria-pressed="${on}">${on ? "✓ " + L("Đã chọn", "Selected") : L("Chọn gói này", "Choose")}</button></div>
   </div>`;
 }
@@ -17686,11 +17702,11 @@ cpTierCard = function (t0) {                  // thẻ gói gọn: tên · công
   const ands = cpTierAnds(t0), part = ands.length < cpAndList().length || ands.some(a => a.why);   // chỉ hiện dòng Android khi gói KHÔNG chạy đủ mọi bản
   return `<div class="cpt${on ? " on" : ""}" style="--t:${cptColor(t)}" data-tier="${esc(String(t.id))}" role="listitem">
     ${t.badge ? `<span class="cpt-badge">${esc(t.badge)}</span>` : ""}
-    <div class="cpt-h"><span class="cpt-ic" aria-hidden="true">${esc(t.icon || "📱")}</span><span class="cpt-nt"><b class="cpt-n">${esc(t.name)}</b><span class="cpt-tag">${esc(LANG === "en" && t.en ? t.en : t.vi || "")}</span></span></div>
+    <div class="cpt-h"><span class="cpt-ic" aria-hidden="true">${esc(t.icon || "📱")}</span><span class="cpt-nt"><b class="cpt-n">${esc(t.name)}</b><span class="cpt-tag">${esc(cptT(LANG === "en" && t.en ? t.en : t.vi || ""))}</span></span></div>
     <div class="cpt-spec"><span><b>${+t.cpu}</b> ${L("nhân", "cores")}</span><span><b>${+t.ram}GB</b> RAM</span><span><b>${+t.fps || 30}</b> FPS</span></div>
     ${part ? `<div class="cpt-sec"><small>Android</small><div class="cpt-and">${cptAndHtml(t0)}</div></div>` : ""}
     ${fit.length ? `<ul class="cpt-fit">${fit.slice(0, 2).map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
-    <div class="cpt-foot"><div class="cpt-price"><b>${vnd(per)}</b><span> / ${L("ngày", "day")}</span><small>≈ ${vnd(per * 30)} / 30 ${L("ngày", "days")}</small></div>
+    <div class="cpt-foot"><div class="cpt-price"><b>${fmt(per)}</b><span> / ${L("ngày", "day")}</span><small>≈ ${fmt(per * 30)} / 30 ${L("ngày", "days")}</small></div>
       <button type="button" class="cpt-btn" aria-pressed="${on}">${on ? "✓ " + L("Đã chọn", "Selected") : L("Chọn gói", "Choose")}</button></div>
   </div>`;
 };
@@ -17843,14 +17859,14 @@ function cbBarGo() { const m = $("freebar").dataset.mode; if (m === "promo") ope
 function cbFreeText(p) {
   const need = cbNeed(), h = cbFreeDur(p);
   return L(`🎁 Dùng thử cloud phone MIỄN PHÍ ${h}${need ? ` — tài khoản đã nạp từ ${vnd(need)}` : ""} (tối đa ${p.free_max_ram}GB RAM · ${p.free_max_cpu} nhân${cbFreeAndTxt(p)}). Bấm để nhận máy!`,
-           `🎁 Try a cloud phone FREE for ${h}${need ? ` — for accounts that topped up ${vnd(need)}+` : ""} (up to ${p.free_max_ram}GB RAM · ${p.free_max_cpu} cores${cbFreeAndTxt(p)}). Tap to claim!`);
+           `🎁 Try a cloud phone FREE for ${h}${need ? ` — for accounts that topped up ${fmt(need)}+` : ""} (up to ${p.free_max_ram}GB RAM · ${p.free_max_cpu} cores${cbFreeAndTxt(p)}). Tap to claim!`);
 }
 
 /* ----- 📱 dùng thử: chữ trong hộp Thuê máy ----- */
 function cbTrialSmall(p) {
   const need = cbNeed(), h = cbFreeDur(p);
   return L(`Tối đa ${p.free_max_ram}GB RAM · ${p.free_max_cpu} nhân${cbFreeAndTxt(p)} · mỗi tài khoản 1 máy${need ? ` · dành cho tài khoản đã nạp 1 lần từ ${vnd(need)}` : ""}. Hết ${h} (tính từ lúc máy chạy) máy và dữ liệu tự xoá, không gia hạn được — muốn dùng tiếp thì thuê máy.${isAdmin() ? " <b style=\"color:#8fd0ff\">(Admin: không giới hạn)</b>" : ""}`,
-           `Up to ${p.free_max_ram}GB RAM · ${p.free_max_cpu} cores${cbFreeAndTxt(p)} · 1 per account${need ? ` · for accounts that topped up ${vnd(need)}+ at once` : ""}. After ${h} (from when it starts) the phone and its data are deleted; it can't be renewed.`);
+           `Up to ${p.free_max_ram}GB RAM · ${p.free_max_cpu} cores${cbFreeAndTxt(p)} · 1 per account${need ? ` · for accounts that topped up ${fmt(need)}+ at once` : ""}. After ${h} (from when it starts) the phone and its data are deleted; it can't be renewed.`);
 }
 function cbFreeBtn(p) { return cbHours(p) > 0 ? L("🎁 Nhận máy dùng thử", "🎁 Get trial phone") : L("🎁 Nhận máy miễn phí", "🎁 Get free phone"); }
 function cbFreeName(p) { return cbHours(p) > 0 ? L("Máy dùng thử", "Trial phone") : L("Máy miễn phí", "Free phone"); }
@@ -17867,13 +17883,13 @@ function cbTrialLock() {
   const tr = PMY && PMY.trial, need = cbNeed();
   if (isAdmin() || !tr) return "";
   if (tr.used) return `<div class="cb-lock">✓ ${esc(L("Bạn đã dùng thử 1 máy rồi — tắt công tắc để thuê máy trả phí.", "You've already used your free trial — switch off to rent a paid phone."))}</div>`;
-  if (!tr.ok && need > 0) return `<div class="cb-lock">🔒 ${esc(L(`Nạp 1 lần từ ${vnd(need)} để mở dùng thử miễn phí.`, `Top up ${vnd(need)}+ once to unlock the free trial.`))} <button class="btn sm" type="button" data-cbtop="${need}">${esc(L(`Nạp ${vnd(need)}`, `Top up ${vnd(need)}`))}</button></div>`;
+  if (!tr.ok && need > 0) return `<div class="cb-lock">🔒 ${esc(L(`Nạp 1 lần từ ${vnd(need)} để mở dùng thử miễn phí.`, `Top up ${fmt(need)}+ once to unlock the free trial.`))} <button class="btn sm" type="button" data-cbtop="${need}">${esc(L(`Nạp ${vnd(need)}`, `Top up ${fmt(need)}`))}</button></div>`;
   return "";
 }
 function cbTrialErr() {
   const tr = PMY && PMY.trial; if (isAdmin() || !tr) return "";
   if (tr.used) return L("Mỗi tài khoản chỉ được dùng thử 1 máy miễn phí.", "Only 1 free trial phone per account.");
-  if (!tr.ok && cbNeed() > 0) return L(`Dùng thử miễn phí dành cho tài khoản đã nạp 1 lần từ ${vnd(cbNeed())}.`, `Free trials are for accounts that topped up ${vnd(cbNeed())}+ at once.`);
+  if (!tr.ok && cbNeed() > 0) return L(`Dùng thử miễn phí dành cho tài khoản đã nạp 1 lần từ ${vnd(cbNeed())}.`, `Free trials are for accounts that topped up ${fmt(cbNeed())}+ at once.`);
   return "";
 }
 function cbPhoneTag(p) { return +p.trial_hours > 0 ? L(`Dùng thử ${+p.trial_hours} giờ`, `${+p.trial_hours}h trial`) : L("Miễn phí", "Free"); }
@@ -17885,15 +17901,15 @@ function cbTopOffers() {
   if (tc && Array.isArray(tc.levels) && tc.levels.length) {
     const got = PMY && PMY.topup_got, mine = PMY && (PMY.codes || []).find(c => c.src === "topup" && c.usable);
     rows.push(`<div class="cbo-row"><span class="ic" aria-hidden="true">💰</span><div><b>${esc(L("Nạp 1 lần — nhận 1 mã giảm giá cloud phone", "Top up once — get a cloud phone discount code"))}</b>
-      <div class="cbo-lv">${tc.levels.map(x => `<button type="button" data-cbamt="${+x.min}">${esc(L(`Từ ${vnd(x.min)}`, `${vnd(x.min)}+`))} → <b>${esc(L(`mã ${x.pct}%`, `${x.pct}% off`))}</b></button>`).join("")}</div>
+      <div class="cbo-lv">${tc.levels.map(x => `<button type="button" data-cbamt="${+x.min}">${esc(L(`Từ ${vnd(x.min)}`, `${topM(x.min)}+`))} → <b>${esc(L(`mã ${x.pct}%`, `${x.pct}% off`))}</b></button>`).join("")}</div>
       <small>${esc(L(`Mỗi tài khoản nhận 1 mã (mức cao nhất của lần nạp) · dùng 1 lần · hạn ${tc.days} ngày${+tc.max ? ` · giảm tối đa ${vnd(tc.max)}` : ""} · chỉ cho cloud phone (thuê / gia hạn / nâng cấp).`,
-                         `One code per account (highest level reached in one top-up) · single use · valid ${tc.days} days${+tc.max ? ` · up to ${vnd(tc.max)} off` : ""} · cloud phones only (rent / renew / upgrade).`))}</small>
+                         `One code per account (highest level reached in one top-up) · single use · valid ${tc.days} days${+tc.max ? ` · up to ${topM(tc.max)} off` : ""} · cloud phones only (rent / renew / upgrade).`))}</small>
       ${mine ? `<div class="cbo-got">🎫 ${esc(L("Mã của bạn:", "Your code:"))} <code>${esc(mine.code)}</code> −${+mine.pct}%</div>` : got ? `<div class="cbo-got">✓ ${esc(L("Bạn đã nhận mã ưu đãi nạp đợt này.", "You've already received this round's top-up code."))}</div>` : ""}</div></div>`);
   }
   if (tr && +tr.need > 0 && freeLive(CPpricing) && !(PMY && PMY.trial && PMY.trial.used)) {
     const ok = PMY && PMY.trial && PMY.trial.ok;
     rows.push(`<div class="cbo-row"><span class="ic" aria-hidden="true">📱</span><div><b>${esc(ok ? L(`Bạn được dùng thử 1 cloud phone ${cbFreeDur(CPpricing)} miễn phí`, `You can try a cloud phone free for ${cbFreeDur(CPpricing)}`)
-                                                                   : L(`Nạp 1 lần từ ${vnd(tr.need)} → dùng thử 1 cloud phone ${cbFreeDur(CPpricing)} miễn phí`, `Top up ${vnd(tr.need)}+ once → try a cloud phone free for ${cbFreeDur(CPpricing)}`))}</b>
+                                                                   : L(`Nạp 1 lần từ ${vnd(tr.need)} → dùng thử 1 cloud phone ${cbFreeDur(CPpricing)} miễn phí`, `Top up ${topM(tr.need)}+ once → try a cloud phone free for ${cbFreeDur(CPpricing)}`))}</b>
       <small>${esc(L("Mỗi tài khoản 1 máy · nạp xong mở Thuê máy, bật “Dùng thử miễn phí”.", "One per account · after topping up, open Rent and switch on “Free trial”."))}</small>
       ${ok ? `<button class="btn ghost sm" type="button" data-cbgo="trial">${esc(L("Nhận máy dùng thử", "Get trial phone"))}</button>` : ""}</div></div>`);
   }
@@ -18042,7 +18058,7 @@ function cbOffersRender() {
     const tr = P.trial, my = PMY && PMY.trial, need = +tr.need || 0;
     const act = !profile ? `<button class="btn ghost sm" type="button" data-cbgo="login">${esc(L("Đăng nhập", "Log in"))}</button>`
       : my && my.used ? `<span class="pill">✓ ${esc(L("Đã dùng thử", "Trial used"))}</span>`
-      : my && !my.ok && need > 0 ? `<button class="btn sm" type="button" data-cbtop="${need}">${esc(L(`Nạp ${vnd(need)}`, `Top up ${vnd(need)}`))}</button>`
+      : my && !my.ok && need > 0 ? `<button class="btn sm" type="button" data-cbtop="${need}">${esc(L(`Nạp ${vnd(need)}`, `Top up ${fmt(need)}`))}</button>`
       : `<button class="btn sm" type="button" data-cbgo="trial">${esc(L("Nhận máy dùng thử", "Get trial phone"))}</button>`;
     sec.push(cbCard("📱", L(`Dùng thử cloud phone ${cbFreeDur(CPpricing)} miễn phí`, `Free ${cbFreeDur(CPpricing)} cloud phone trial`),
       `<p>${esc(L(`${need > 0 ? `Dành cho tài khoản đã nạp 1 lần từ ${vnd(need)}. ` : ""}Mỗi tài khoản 1 máy (tối đa ${tr.ram}GB RAM · ${tr.cpu} nhân). Hết giờ, máy và dữ liệu tự xoá — muốn dùng tiếp thì thuê máy.`,
@@ -18162,7 +18178,7 @@ document.addEventListener("click", e => {
   const tp = t.closest("[data-cbtop]");
   if (tp) { ["cbofr", "cbcre"].forEach(id => { const m = $(id); if (m) m.hidden = true; }); try { show("cporderdlg", false); } catch (er) {} openTopup(+tp.dataset.cbtop || 0); return; }
   const am = t.closest("[data-cbamt]");
-  if (am) { $("tp-amt").value = am.dataset.cbamt; try { markAmt(); convHint(); } catch (er) {} return; }
+  if (am) { $("tp-amt").value = topMethod === "usdt" ? Math.max(coinMin(), Math.ceil(+am.dataset.cbamt / rate())) : am.dataset.cbamt; try { markAmt(); convHint(); } catch (er) {} return; }
   const cp = t.closest("[data-cbcopy]");
   if (cp) { const c = cp.dataset.cbcopy; (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject()).then(() => toast(L("Đã chép mã " + c, "Copied " + c)), () => toast(c)); return; }
   const pk = t.closest("[data-cbpick]");
@@ -18188,7 +18204,7 @@ document.addEventListener("click", e => {
 
 /* ----- lỗi mới (chữ có số lấy theo cài đặt hiện tại) ----- */
 Object.defineProperty(ERR, "FREE_NEED_TOPUP", { enumerable: true, configurable: true, get: () => `Dùng thử miễn phí dành cho tài khoản đã nạp 1 lần từ ${vnd(cbNeed() || 50000)} — nạp xong quay lại nhận máy nhé.` });
-Object.defineProperty(ERR_EN, "FREE_NEED_TOPUP", { enumerable: true, configurable: true, get: () => `Free trials are for accounts that topped up ${vnd(cbNeed() || 50000)}+ at once — top up, then come back.` });
+Object.defineProperty(ERR_EN, "FREE_NEED_TOPUP", { enumerable: true, configurable: true, get: () => `Free trials are for accounts that topped up ${fmt(cbNeed() || 50000)}+ at once — top up, then come back.` });
 Object.defineProperty(ERR, "PROMO_DAY_LIMIT", { enumerable: true, configurable: true, get: () => `Mỗi tài khoản chỉ dùng tối đa ${+(PROMO && PROMO.day_limit) || 2} mã giảm giá mỗi ngày — hôm nay bạn đã dùng đủ, mai dùng tiếp nhé.` });
 Object.defineProperty(ERR_EN, "PROMO_DAY_LIMIT", { enumerable: true, configurable: true, get: () => `Each account can use up to ${+(PROMO && PROMO.day_limit) || 2} discount codes per day — you've reached today's limit.` });
 Object.assign(ERR, {
@@ -19370,6 +19386,16 @@ function srvEn(s, job, fb) {
    Đổi lại Tiếng Việt → trả nguyên chữ cũ. Bỏ qua: ô nhập, vùng [data-noi18n], script/style. */
 const I18X = {
 "🤝 Đăng ký CTV": "🤝 Become a reseller",
+"🔄 Tự động gia hạn": "🔄 Auto-renew",
+"Tự trừ số dư ví trước khi hết hạn (cần nạp tiền sẵn)": "Auto-deduct from wallet before expiry (requires balance)",
+"Chạy 24/7 kể cả khi tắt máy tính": "Runs 24/7 even when your PC is off",
+"Game nhẹ · treo cả ngày GAME 2D": "Light 2D games · all-day idle",
+"Game 2D, nhàn rỗi, cờ, bài": "2D, idle, card & board games",
+"Treo game nhẹ ổn định": "Stable for light games",
+"1 tab game, đồ hoạ thấp": "1 game tab, low graphics",
+"Gói VIP MAX": "VIP MAX",
+"CÂN GAME NẶNG": "For heavy games",
+"🌐 MẠNG 1000 MBPS": "🌐 1000 MBPS NETWORK",
 "🤝 CTV chờ duyệt": "🤝 Reseller pending",
 "Language / Ngôn ngữ": "Language",
 "Sáng / Tối": "Light / Dark",
@@ -19457,7 +19483,7 @@ const I18X = {
 const I18X_KEEP = new Set(["Tiếng Việt"]);
 const I18X_NUM = [[/^(\d+) ngày$/, m => m[1] === "1" ? "1 day" : m[1] + " days"], [/^(\d+) máy$/, m => m[1] === "1" ? "1 phone" : m[1] + " phones"],
   [/^(\d+) phút$/, m => m[1] + " min"], [/^(\d+) giờ$/, m => m[1] + (m[1] === "1" ? " hour" : " hours")], [/^(\d+) nhân$/, m => m[1] + (m[1] === "1" ? " core" : " cores")],
-  [/^(\d+) giây$/, m => m[1] + " s"]];
+  [/^(\d+) giây$/, m => m[1] + " s"], [/^Số ngày phải từ (\d+) đến (\d+)\.$/, m => `Choose ${m[1]} to ${m[2]} days.`]];
 const I18X_TOK = [[/^Cho phép: /, "Allowed: "], [/(\d+)–(\d+) nhân\b/g, "$1–$2 cores"], [/(\d+)–(\d+) ngày\b/g, "$1–$2 days"], [/(\d+) nhân\b/g, (a, d) => d + (d === "1" ? " core" : " cores")], [/(\d+) ngày\b/g, (a, d) => d + (d === "1" ? " day" : " days")],
   [/(\d+) máy\b/g, (a, d) => d + (d === "1" ? " phone" : " phones")], [/(\d+) phút\b/g, "$1 min"], [/(\d+) giờ/g, (a, d) => d + (d === "1" ? " hour" : " hours")],
   [/(\d+) giây/g, "$1 s"], [/ · Hết hạn /g, " · Expires "], [/^Hết hạn: /, "Expires: "], [/\bcòn\b/g, "left"]];
@@ -20886,7 +20912,7 @@ header.top nav a#nav-vm{cursor:pointer}
   function done(r, p, days, tot) {
     const osn = S((A(O(PC.info).os).find(o => o.id === PC.os) || {}).name, 60) || S(PC.os, 20), u = me() || {};
     const code = r.order ? "BR-" + String(r.order).replace(/-/g, "").slice(0, 8).toUpperCase() : "";
-    const label = S(p && p.name, 80) + (days ? ` · ${days} ${L("ngày", "days")}` : "");
+    const label = S(p && p.name, 80) + (days ? ` · ${dN(days)}` : "");
     PC.w = { rental: +r.rental || null, pc: S(r.pc, 40), name: S(r.name, 40), t0: Date.now(), label, osn, code, order: S(r.order, 60), user: S(u.username || u.email, 60),
              tot: +tot || 0, poll: 0, late: false, st: r.state === "active" ? (r.reinstall ? "inst" : "run") : "wait", lin: isLin(PC.os) };
     PC.w.at = dtv(new Date(PC.w.t0));
@@ -21116,7 +21142,7 @@ header.top nav a#nav-vm{cursor:pointer}
     ].join("");
     return `<div class="m3m-card pcs-card${st[0] === "run" ? " run" : ""}${soon || st[0] === "exp" || st[0] === "wait" || pw || instOff ? " soon" : ""}">
       <div class="m3m-top"><span class="pill${st[0] === "run" ? " ok" : st[0] === "exp" || st[0] === "warn" ? " bad" : ""}">${esc(st[1])}</span>${pc.code ? `<span class="pill">№ ${esc(S(pc.code, 24))}</span>` : ""}</div>
-      <b class="m3m-nm">${esc(S(it.label, 40) || S(pc.name, 40) || L("VPS GPU", "GPU VPS"))}${O(PC.mine).rename === true && it.state === "active" && pc.id ? `<button type="button" class="m3m-ren" data-pcsren="${esc(S(pc.id, 40))}" title="${esc(L("Đổi tên máy", "Rename machine"))}" aria-label="${esc(L("Đổi tên máy", "Rename machine"))}">✏️</button>` : ""}${S(it.label, 40) && S(pc.name, 40) ? `<small>${esc(S(pc.name, 30))}</small>` : it.days ? `<small>${+it.days} ${L("ngày", "days")}</small>` : ""}</b>
+      <b class="m3m-nm">${esc(S(it.label, 40) || S(pc.name, 40) || L("VPS GPU", "GPU VPS"))}${O(PC.mine).rename === true && it.state === "active" && pc.id ? `<button type="button" class="m3m-ren" data-pcsren="${esc(S(pc.id, 40))}" title="${esc(L("Đổi tên máy", "Rename machine"))}" aria-label="${esc(L("Đổi tên máy", "Rename machine"))}">✏️</button>` : ""}${S(it.label, 40) && S(pc.name, 40) ? `<small>${esc(S(pc.name, 30))}</small>` : it.days ? `<small>${dN(+it.days)}</small>` : ""}</b>
       <small class="m3m-spec">${esc(spec)}</small>
       ${st[2] ? `<div class="pcs-st${st[0] === "exp" || st[0] === "warn" ? " bad" : st[0] === "off" || pw ? " warn" : ""}">${esc(st[2])}${st[0] === "warn" && S(O(pc.last_job).msg, 120) ? " — " + esc(S(O(pc.last_job).msg, 120)) : ""}</div>` : ""}
       ${st[0] === "end" && T(it.hide_at) !== null ? `<div class="hint pcs-hide">🕒 ${L("Thẻ này tự ẩn lúc", "This card disappears at")} ${hm(T(it.hide_at))}</div>` : ""}
@@ -21309,7 +21335,7 @@ header.top nav a#nav-vm{cursor:pointer}
     const pl = plansOf(p); PC.rnid = id; PC.rdays = +(pl[0] || {}).days || 0;
     dlg(`<h3 style="margin:0">⏱ ${L("Gia hạn VPS GPU", "Renew GPU VPS")}</h3>
       <div class="hint">${L("Máy", "Machine")} <b>${esc(S(O(it.pc).name, 40))}</b> · ${L("hết hạn", "expires")} ${esc(new Date(T(it.until) || Date.now()).toLocaleString())}</div>
-      <div class="vps-opts">${pl.map(x => `<button type="button" data-pcsplan="${+x.days}" class="${+x.days === PC.rdays ? "on" : ""}"><b>+${+x.days} ${L("ngày", "days")}</b><small>${fmt(+x.price)}</small></button>`).join("")}</div>
+      <div class="vps-opts">${pl.map(x => `<button type="button" data-pcsplan="${+x.days}" class="${+x.days === PC.rdays ? "on" : ""}"><b>+${dN(+x.days)}</b><small>${fmt(+x.price)}</small></button>`).join("")}</div>
       <div class="hint" id="pcs-rn-sum"></div><div class="err" id="pcs-rn-err"></div>
       <div class="acts"><button class="btn ghost" type="button" data-pcsx="1">${L("Huỷ", "Cancel")}</button><button class="btn" type="button" data-pcsrnew="1">${L("Gia hạn", "Renew")}</button></div>`);
     renewSum();
@@ -22300,7 +22326,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (k.charAt(0) === "u") upQuote(); else if (VM.b) buyPaint();
   }
   const ics2 = (cores, ramMb, disk) => `<span class="vms-ics"><span class="vms-ic"><i>⚙️</i>${N(cores)} vCPU</span><span class="vms-ic"><i>🧠</i>${gb(ramMb)} RAM</span>${disk ? `<span class="vms-ic"><i>💾</i>SSD NVMe ${N(disk)} GB</span>` : ""}</span>`;
-  const osKey = n => { const x = shortOs(n); const m = /^(Server|\d+)\s+(.+)$/i.exec(x); return m && !/^\d+$/.test(m[1]) ? ["Windows " + m[1], m[2]] : ["Windows", x]; };
+  const osKey = n => { const x = shortOs(n); const m = /^(Server|\d+)\s+(.+)$/i.exec(x); return m && !/^\d+$/.test(m[1]) ? ["Windows " + m[1], m[2]] : [/ubuntu|debian|linux|centos|cachyos/i.test(x) ? "Linux" : "Windows", x]; };
   function buyPaint() {
     const I = O(VM.info), p = A(I.plans).find(x => x.id === VM.b.plan); if (!p) return;
     const cu = VM.b.cust && custOn(), ram = cu ? N(VM.b.cr) * 1024 : N(p.ram_mb), disk = cu ? N(VM.b.cd) : Math.max(N(p.disk_gb), N(VM.b.disk));
@@ -22330,13 +22356,13 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const pd = x => vmX(x.price) / Math.max(1, N(x.days)), prs = ds.map(d => ({ days: d, price: vmC(cu ? custPrice(d) : planPrice(p, d)) })), base = prs.length ? pd(prs[0]) : 0;   // 11/12m (#95): CTV + 🎄 Noel như app
     $i("vms-days").innerHTML = prs.map(x => { const sv = base > 0 ? Math.round((1 - pd(x) / base) * 100) : 0, on = N(x.days) === VM.b.days;
       return `<button type="button" data-vmdays="${N(x.days)}" class="vmb-d${on ? " on" : ""}" aria-pressed="${on}">
-        <b>${on ? "✓ " : ""}${N(x.days)} ${L("ngày", "days")}</b><span>${money(vmX(x.price))}</span>${prs.length > 1 ? `<small class="pd">${money(pd(x))}/${L("ngày", "day")}</small>` : ""}${sv >= 1 ? `<i class="sv">−${sv}%</i>` : ""}</button>`; }).join("");
+        <b>${on ? "✓ " : ""}${dN(N(x.days))}</b><span>${money(vmX(x.price))}</span>${prs.length > 1 ? `<small class="pd">${money(pd(x))}/${L("ngày", "day")}</small>` : ""}${sv >= 1 ? `<i class="sv">−${sv}%</i>` : ""}</button>`; }).join("");
     const pr = prs.find(x => N(x.days) === VM.b.days), u = me(), img = os.find(i => i.id === VM.b.image);
     const spec = cu ? `🛠 ${N(VM.b.cc)} vCPU · ${N(VM.b.cr)} GB RAM · SSD NVMe ${N(VM.b.cd)} GB` : `${esc(S(p.name, 40))}${disk > N(p.disk_gb) ? ` + ${disk - N(p.disk_gb)} GB ${L("ổ", "disk")} (SSD NVMe ${disk} GB${disk <= planInc(p) ? " · " + L("miễn phí", "free")
         : planInc(p) > N(p.disk_gb) ? ` · ${L("tính tiền", "charged")} ${disk - planInc(p)} GB` : ""})` : ""}`;
     const xp = pr && typeof xsPct === "function" ? xsPct("vm") : 0, payV = pr ? (xp ? xsApply(N(pr.price), "vm") : N(pr.price)) : 0;   // 07/12 · 🎄 Noel
     const lack = u && pr ? payV - N(u.balance) : 0;
-    $i("vms-sum").innerHTML = pr ? `<div class="vmb-line">${spec}${img ? " · " + esc(shortOs(img.name)) : ""} · ${N(pr.days)} ${L("ngày", "days")}</div>
+    $i("vms-sum").innerHTML = pr ? `<div class="vmb-line">${spec}${img ? " · " + esc(shortOs(img.name)) : ""} · ${dN(N(pr.days))}</div>
         ${xp ? `<div class="qd-hit xs">🎄 ${esc(L(`Giảm giá Noel ${xp}%`, `Christmas sale ${xp}% off`))}: −${esc(money(N(pr.price) - payV))}</div>` : ""}
         <div class="vmb-tot"><span>${L("Tổng", "Total")}</span><b>${xp ? `<s style="opacity:.55;font-weight:500;margin-right:6px">${money(pr.price)}</s>` : ""}${money(payV)}</b></div>${typeof qdRentNote === "function" ? qdRentNote("vm") : ""}
         ${u ? `<div class="hint">${L("Số dư", "Balance")} ${money(u.balance)}${typeof isCtv === "function" && isCtv() ? ` · CTV −${ctvPct()}%` : ""}${lack > 0 ? ` · <span class="vmb-lack">${L("thiếu", "short by")} ${money(lack)} — ${L("bấm Thanh toán để nạp", "press Pay to top up")}</span>` : ""}</div>` : ""}`
@@ -22599,7 +22625,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   }
   function renewPaint() {
     const v = vOf(VM.n.id); if (!v) return;
-    $i("vms-rn-days").innerHTML = A(v.prices).map(x => `<button type="button" data-vmrndays="${N(x.days)}" class="${N(x.days) === VM.n.days ? "on" : ""}" aria-pressed="${N(x.days) === VM.n.days}"><b>+${N(x.days)} ${L("ngày", "days")}</b><small>${money(x.price)}</small></button>`).join("");
+    $i("vms-rn-days").innerHTML = A(v.prices).map(x => `<button type="button" data-vmrndays="${N(x.days)}" class="${N(x.days) === VM.n.days ? "on" : ""}" aria-pressed="${N(x.days) === VM.n.days}"><b>+${dN(N(x.days))}</b><small>${money(x.price)}</small></button>`).join("");
     const pr = A(v.prices).find(x => N(x.days) === VM.n.days), u = me();
     const base = Math.max(T(v.until) || Date.now(), Date.now()), to = pr ? new Date(base + N(pr.days) * 864e5).toISOString() : null;
     $i("vms-rn-sum").innerHTML = pr ? `${L("Tổng", "Total")}: <b>${money(pr.price)}</b> · ${L("hạn mới", "new expiry")} ${dt(to)}${u ? ` <span class="hint">· ${L("số dư", "balance")} ${money(u.balance)}</span>` : ""}` : "";
@@ -23697,12 +23723,12 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       return `<button type="button" class="pxb-opt${k === b.k ? " on" : ""}" data-pxk="${k}"><b>${KN(k)}</b><small>${st > 0 ? L("còn hàng", "in stock") : L("tạm hết", "sold out")}</small></button>`; }).join(""));
     box("pxb-s", sharesOf(b.k).map(s => { const st = stockOf(b.k, s), lo0 = Math.min(...daysOf(b.k, s).map(d => N(prOf(b.k, s)[String(d)]) / d)), lo = typeof qdLow === "function" ? qdLow(lo0, "px") : lo0;
       return `<button type="button" class="pxb-opt${s === b.s ? " on" : ""}" data-pxs="${s}"${st > 0 || isAdm() ? "" : " disabled"}><b>${esc(SN(s))}</b><small>${st > 0 ? L("còn " + st, st + " left") : L("hết", "sold out")} · ${esc(money(lo))}/${L("ngày", "day")}</small></button>`; }).join(""));
-    box("pxb-d", ds.map(d => `<button type="button" class="pxb-opt${d === b.d ? " on" : ""}" data-pxd="${d}"><b>${d === 30 ? L("1 tháng", "1 month") : d + " " + L("ngày", "days")}</b><small>${esc(money(prOf(b.k, b.s)[String(d)]))}</small></button>`).join(""));
+    box("pxb-d", ds.map(d => `<button type="button" class="pxb-opt${d === b.d ? " on" : ""}" data-pxd="${d}"><b>${d === 30 ? L("1 tháng", "1 month") : dN(d)}</b><small>${esc(money(prOf(b.k, b.s)[String(d)]))}</small></button>`).join(""));
     const q = $i("pxb-q"); if (q) { q.max = String(mx); if (document.activeElement !== q) q.value = String(b.q); }
     box("pxb-qn", esc(L(`tối đa ${mx}`, `max ${mx}`)));
     const unit = N(prOf(b.k, b.s)[String(b.d)]), sub0 = unit * b.q, tot = typeof qdApply === "function" ? qdApply(sub0, "px", b.q) : sub0;
     const qel = $i("pxb-qd"); if (qel) { const qh = typeof qdOrderHintHtml === "function" ? qdOrderHintHtml("px", b.q, sub0, money) : ""; qel.innerHTML = qh; qel.hidden = !qh; }
-    box("pxb-sum-t", esc(`${KN(b.k)} · ${SN(b.s)} · ${b.d} ${L("ngày", "days")} × ${b.q}`));
+    box("pxb-sum-t", esc(`${KN(b.k)} · ${SN(b.s)} · ${dN(b.d)} × ${b.q}`));
     box("pxb-sum", tot < sub0 ? `<s class="oldp">${esc(money(sub0))}</s>${esc(money(tot))}` : esc(money(tot)));
     const pay = $i("pxb-pay"); if (pay) pay.disabled = !(stockOf(b.k, b.s) >= b.q || isAdm());
   }
@@ -23866,7 +23892,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     PX.r = { id: N(x.id), d: ds.includes(30) ? 30 : ds[ds.length - 1] };
     dlg(`<h3>⏱ ${L("Gia hạn", "Renew")} ${esc(S(x.label, 40) || "Proxy #" + N(x.id))}</h3>
       <div class="hint">${esc(KN(x.kind) + " · " + SN(x.share) + " · " + lineOf(x))}</div>
-      <div class="pxb-opts" id="pxr-d">${ds.map(d => `<button type="button" class="pxb-opt${d === PX.r.d ? " on" : ""}" data-pxrd="${d}"><b>${d === 30 ? L("1 tháng", "1 month") : d + " " + L("ngày", "days")}</b><small>${esc(money(O(x.prices)[String(d)]))}</small></button>`).join("")}</div>
+      <div class="pxb-opts" id="pxr-d">${ds.map(d => `<button type="button" class="pxb-opt${d === PX.r.d ? " on" : ""}" data-pxrd="${d}"><b>${d === 30 ? L("1 tháng", "1 month") : dN(d)}</b><small>${esc(money(O(x.prices)[String(d)]))}</small></button>`).join("")}</div>
       <label class="vmb-promo"><span aria-hidden="true">🏷️</span><input class="in" id="pxr-promo" maxlength="40" autocomplete="off" spellcheck="false" placeholder="${esc(L("Mã giảm giá (nếu có)", "Promo code (optional)"))}"></label>
       <div class="err" id="pxd-err"></div>
       <div class="acts"><button class="btn ghost" type="button" data-pxx="1">${L("Huỷ", "Cancel")}</button><button class="btn" type="button" id="pxr-go">💳 ${L("Gia hạn", "Renew")}</button></div>`);
@@ -24924,21 +24950,21 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         return `${esc(L(`Gói ${days} ngày`, `${days}-day package`))} · ${fmt(cv(u.total))}${qx}`;
       }
       if (u.kind === "short") {
-        return `${days} ${L("ngày", "days")} × ${fmt(cv(u.unitDay))} <small style="opacity:.85">(${esc(L(`thuê dưới ${u.splitDays} ngày`, `under ${u.splitDays} days`))})</small>${qx}`;
+        return `${dN(days)} × ${fmt(cv(u.unitDay))} <small style="opacity:.85">(${esc(L(`thuê dưới ${u.splitDays} ngày`, `under ${u.splitDays} days`))})</small>${qx}`;
       }
       if (u.pct > 0) {
-        return `${days} ${L("ngày", "days")} × ${fmt(cv(u.unitDay))} − ${u.pct}% <small style="color:var(--ok,#16a34a);font-weight:700">(${esc(L(`thuê từ ${u.tierDays} ngày`, `from ${u.tierDays} days`))})</small>${qx}`;
+        return `${dN(days)} × ${fmt(cv(u.unitDay))} − ${u.pct}% <small style="color:var(--ok,#16a34a);font-weight:700">(${esc(L(`thuê từ ${u.tierDays} ngày`, `from ${u.tierDays} days`))})</small>${qx}`;
       }
-      return `${days} ${L("ngày", "days")} × ${fmt(cv(u.unitDay))} <small style="opacity:.85">(${esc(L(`thuê từ ${u.splitDays} ngày`, `from ${u.splitDays} days`))})</small>${qx}`;
+      return `${dN(days)} × ${fmt(cv(u.unitDay))} <small style="opacity:.85">(${esc(L(`thuê từ ${u.splitDays} ngày`, `from ${u.splitDays} days`))})</small>${qx}`;
     }
     const v4 = dpV104();
     if (u.kind === "pkg") {
       return `${fmt(cv(u.total))} <small style="opacity:.85">(${esc(v4 ? L(`Giá gói ${days} ngày`, `${days}-day package`) : L(`giá mặc định ${days} ngày`, `fixed ${days}-day price`))}${v4 ? ` · ≈ ${fmt(cv(Math.round(u.perDay)))}/${L("ngày", "day")}` : ""})</small>${qx}`;
     }
     if (u.pct > 0) {
-      return `${fmt(cv(Math.round(u.perDay)))}/${L("ngày", "day")} × ${days} ${L("ngày", "days")}${qx} <small style="color:var(--ok,#16a34a);font-weight:700">(${esc(L(`Đã giảm ${u.pct}% vì thuê ≥ ${u.tierDays} ngày`, `${u.pct}% off for ≥ ${u.tierDays} days`))})</small>`;
+      return `${fmt(cv(Math.round(u.perDay)))}/${L("ngày", "day")} × ${dN(days)}${qx} <small style="color:var(--ok,#16a34a);font-weight:700">(${esc(L(`Đã giảm ${u.pct}% vì thuê ≥ ${u.tierDays} ngày`, `${u.pct}% off for ≥ ${u.tierDays} days`))})</small>`;
     }
-    return `${fmt(cv(u.perDay))} × ${days} ${L("ngày", "days")}${qx}`;
+    return `${fmt(cv(u.perDay))} × ${dN(days)}${qx}`;
   };
   const lowDayMeta = () => {
     const ms = models();
@@ -25402,7 +25428,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       $i("rlr-bal").textContent = fmt(bal);
       $i("rlr-err").textContent = minErr ? minErr : !okD() ? L(`Số ngày phải từ 1 đến ${mx}.`, `Days must be 1–${mx}.`) : bal < pay ? L("Số dư không đủ. Cần nạp thêm ", "Not enough balance. Top up ") + fmt(pay - bal) + "." : "";
       $i("rlr-go").disabled = !okD();
-      $i("rlr-go").textContent = okD() && bal < pay ? L("Nạp thêm tiền", "Top up") : L("Gia hạn", "Renew") + (okD() ? ` +${days} ${L("ngày", "days")} · ${fmt(pay)}` : "");
+      $i("rlr-go").textContent = okD() && bal < pay ? L("Nạp thêm tiền", "Top up") : L("Gia hạn", "Renew") + (okD() ? ` +${dN(days)} · ${fmt(pay)}` : "");
     };
     const go = async () => {
       if (going || !okD()) return sum(); going = true;
@@ -25432,7 +25458,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
             : u.pct > 0
               ? ` <span style="display:inline-block;background:var(--ok,#16a34a);color:#fff;border-radius:999px;padding:0 5px;font-size:10px;margin-left:2px">−${u.pct}%</span>`
               : "";
-          return `<button type="button" data-rld="${d}" class="${d === days ? "on" : ""}">${d} ${L("ngày", "days")}${showP ? ` · ${esc(fmt(cv(u.total)))}` : ""}${badge}</button>`;
+          return `<button type="button" data-rld="${d}" class="${d === days ? "on" : ""}">${dN(d)}${showP ? ` · ${esc(fmt(cv(u.total)))}` : ""}${badge}</button>`;
         }).join("");
       })()}</div>
       ${(() => {
