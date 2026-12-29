@@ -10477,7 +10477,7 @@ async function loadStats(force) {
 $("st-reload") && ($("st-reload").onclick = () => loadStats(true));
 
 /* ===== 📊 DOANH THU THEO DỊCH VỤ (SQL v71): thuê mới · gia hạn · nâng cấp · hoàn tiền của từng dịch vụ + từng lần khách trả tiền ===== */
-const RSV_SVC = [["cp", "📱 ĐT đám mây"], ["real", "📲 Máy thật"], ["pc", "🖥 VPS GPU"], ["vm", "⚡ VPS NVMe"], ["vps", "💻 VPS khác"], ["shop", "🛒 Cửa hàng"]];
+const RSV_SVC = [["cp", "📱 ĐT đám mây"], ["real", "📲 Máy thật"], ["pc", "🖥 VPS GPU"], ["vm", "⚡ VPS NVMe"], ["px", "🌐 Proxy"], ["vps", "💻 VPS khác"], ["shop", "🛒 Cửa hàng"]];
 const RSV_PER = [["today", "Hôm nay"], ["d7", "7 ngày"], ["month", "Tháng này"], ["prev", "Tháng trước"], ["all", "Từ trước tới nay"]];
 const RSV_KIND = { new: "🆕 Thuê mới", renew: "🔁 Gia hạn", upgrade: "⬆️ Nâng cấp", switch: "🤖 Đổi Android", refund: "↩️ Hoàn tiền", other: "Khác" };
 const RSL_KINDS = [["renew", "🔁 Gia hạn"], ["new", "🆕 Thuê mới"], ["upgrade", "⬆️ Nâng cấp"], ["refund", "↩️ Hoàn tiền"], ["", "Tất cả"]];
@@ -10517,7 +10517,7 @@ function rsvDraw() {
       + `<td class="num">${cell(sum(svc, ["new"]))}</td><td class="num">${cell(sum(svc, ["renew"]))}</td><td class="num">${cell(sum(svc, ["upgrade", "switch", "other"]))}</td>`
       + `<td class="num">${cell(sum(svc, ["refund"]))}</td><td class="num">${t.n ? `<b>${vnd(t.a)}</b>` : '<span class="hint">—</span>'}</td></tr>`;
   };
-  tb.innerHTML = RSV_SVC.filter(([k]) => k === "cp" || seen.has(k)).map(([k, t]) => line(k, t)).join("") + line(null, "<b>Tổng</b>", "rev-tot");
+  tb.innerHTML = RSV_SVC.filter(([k]) => k === "cp" || k === "px" || seen.has(k)).map(([k, t]) => line(k, t)).join("") + line(null, "<b>Tổng</b>", "rev-tot");
   $("rsv-msg").textContent = RSV.at ? "cập nhật " + new Date(RSV.at).toLocaleTimeString("vi-VN") : "";
 }
 async function rslLoad(reset) {
@@ -19645,7 +19645,8 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
     const DEF = {
       pc: { watt: 350, hours: 24, days: 30, price: 3000, kwh_real: 0, count_override: 0, extra: 0 },
       vm: { watt: 250, hours: 24, days: 30, price: 3000, kwh_real: 0, count_override: 0, extra: 0 },
-      real: { watt: 180, hours: 24, days: 30, price: 3000, kwh_real: 0, count_override: 0, extra: 0 }
+      real: { watt: 180, hours: 24, days: 30, price: 3000, kwh_real: 0, count_override: 0, extra: 0 },
+      px: { watt: 0, hours: 24, days: 30, price: 3000, kwh_real: 0, count_override: 0, extra: 0 }
     };
     const allCfg = () => {
       let ls = {}; try { ls = JSON.parse(localStorage.getItem(LS_K) || "{}") || {}; } catch (e) {}
@@ -19653,7 +19654,8 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
       return {
         pc: Object.assign({}, DEF.pc, ls.pc || {}, sc.pc || {}),
         vm: Object.assign({}, DEF.vm, ls.vm || {}, sc.vm || {}),
-        real: Object.assign({}, DEF.real, ls.real || {}, sc.real || {})
+        real: Object.assign({}, DEF.real, ls.real || {}, sc.real || {}),
+        px: Object.assign({}, DEF.px, ls.px || {}, sc.px || {})
       };
     };
     const num = (v, d) => { const n = Number(v); return isFinite(n) && n >= 0 ? n : d; };
@@ -19699,6 +19701,7 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
           <button class="btn sm" type="button" id="${pfx}-save">💾 Lưu chi phí điện</button>
         </div>
         <div class="hint" style="margin-top:6px">Mặc định tự tính theo số máy đang hoạt động × công suất (W) × giờ × ngày. Nếu có đồng hồ điện riêng, nhập thẳng <b>kWh công tơ tháng</b> để tính chính xác 100%.</div>
+        ${opts.note ? `<div class="hint" style="margin-top:4px">${esc(opts.note)}</div>` : ""}
       </div>`;
       const read = () => ({
         watt: num($i(pfx + "-watt").value, DEF[key].watt),
@@ -19715,13 +19718,14 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
         $i(pfx + "-kwh").textContent = `⚡ Điện: ${cur.kwh.toFixed(1)} kWh (${cur.kwhReal > 0 ? "đo công tơ" : `${cur.cnt} × ${cur.watt}W`})${cur.extra ? ` + phụ ${fmtD(cur.extra)}` : ""}`;
         const ne = $i(pfx + "-net"); ne.textContent = fmtD(n2); ne.style.color = n2 >= 0 ? "var(--ok,#16a34a)" : "var(--bad,#ef4444)";
       };
-      ["watt", "cnt", "hrs", "days", "price", "real", "extra"].forEach(f => { const el = $i(pfx + "-" + f); if (el) el.oninput = repaint; });
+      ["watt", "cnt", "hrs", "days", "price", "real", "extra"].forEach(f => { const el = $i(pfx + "-" + f); if (el) el.oninput = () => { box.dataset.dirty = "1"; repaint(); }; });
       const sbBtn = $i(pfx + "-save");
       if (sbBtn) sbBtn.onclick = async () => {
         const nextAll = allCfg(); nextAll[key] = read();
         try { localStorage.setItem(LS_K, JSON.stringify(nextAll)); } catch (e) {}
         if (typeof saveSettings === "function") await saveSettings({ elec_cost: nextAll }, sbBtn, "Đã lưu cấu hình chi phí điện.");
         else toast("Đã lưu chi phí điện trên trình duyệt.");
+        delete box.dataset.dirty;
         repaint();
       };
     }
@@ -23513,11 +23517,12 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
 .pxa-blklock .in{width:80px;padding:5px 6px}
 .m3-row.px .vms-adm{display:block;font-size:12.5px;font-weight:700;margin:2px 0}
 .pxa-mmsg{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px}
-.pxa-mmsg .in{flex:1 1 280px}
-.pxa{display:grid;gap:14px}
+.pxa-mmsg .in{flex:1 1 220px;min-width:0}
+.pxa{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.pxa>*,.pxa .vma-sec,.pxa .vma-sec>*,.pxa .pxa-host,.pxa details{min-width:0}
 .pxa h4{margin:0 0 8px;font-size:15px}
 .pxa .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.pxa-tbl{overflow:auto}
+.pxa-tbl{overflow:auto;max-width:100%}
 .pxa-tbl table{border-collapse:collapse;width:100%}
 .pxa-tbl th,.pxa-tbl td{padding:5px 6px;border-bottom:1px solid var(--line2);text-align:left;font-size:13px;white-space:nowrap}
 .pxa-tbl input.in{width:96px;padding:5px 6px}
@@ -23545,7 +23550,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
 .pxc-tbl .pill{font-size:11px;padding:1px 6px}
 .m3-row.px .m3-box .pxc-rowbtn{margin-top:6px}
 .pxa-hintbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.pxa-hintbar>div{flex:1 1 320px;margin:0}
+.pxa-hintbar>div{flex:1 1 220px;min-width:0;margin:0}
 @media (max-width:640px){.pxc-cols{grid-template-columns:1fr}}
 </style>
 <script>
@@ -23592,7 +23597,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   const em = e => { const m = String((e && (e.message || e.error_description)) || e || ""); for (const k in ERR) if (m.includes(k)) return L(ERR[k][0], ERR[k][1]);
     try { return errMsg(e); } catch (x) { return m || L("Lỗi không rõ.", "Unknown error."); } };
   const maskEm = e => { const s = S(e, 80).trim(), i = s.indexOf("@"); if (i < 1) return s; return s.slice(0, Math.min(2, i)) + "***" + s.slice(i); };
-  const PX = window.PXSHOP = { info: null, infoAt: 0, mine: null, mineAt: 0, adm: null, admAt: 0, abuse: null, abMiss: false, rotMiss: false, uid: undefined, b: null, miss: false };
+  const PX = window.PXSHOP = { info: null, infoAt: 0, mine: null, mineAt: 0, adm: null, admAt: 0, rev: null, revAt: 0, revErr: "", revBusy: false, revOpen: false, abuse: null, abMiss: false, rotMiss: false, uid: undefined, b: null, miss: false };
   const rpc = (fn, args) => sb.rpc(fn, args || {});
   const copy = (txt, msg) => { try { navigator.clipboard.writeText(txt).then(() => toast(msg || L("Đã chép.", "Copied.")), () => toast(L("Không chép được — bôi đen rồi chép tay.", "Copy failed."))); }
     catch (e) { toast(L("Không chép được — bôi đen rồi chép tay.", "Copy failed.")); } };
@@ -23716,6 +23721,18 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   }
 
   // ================================================================ KHÁCH: Proxy của bạn
+  function mineItems() {                                              // #123: hết hạn quá giờ giữ (delete_at) thì tự biến mất, kể cả khi chưa tải lại được danh sách
+    const now = Date.now(), out = [];
+    for (const raw of A(O(PX.mine).items)) {
+      if (!raw || typeof raw !== "object") continue;
+      const u = T(raw.until);
+      const x = !raw.expired && u !== null && u <= now ? Object.assign({}, raw, { expired: true }) : raw;
+      const d = T(x.delete_at);
+      if (x.expired && d !== null && d <= now) continue;
+      out.push(x);
+    }
+    return out;
+  }
   async function mine(force) {
     if (!me()) { PX.mine = null; mineRender(); return; }
     if (!force && PX.mine && Date.now() - PX.mineAt < 20000) { mineRender(); return; }
@@ -23781,7 +23798,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         : `<button type="button" class="px-line" data-pxcp="${id}" title="${esc(L("Bấm để chép — dán vào phần mềm / trình duyệt / app, chọn SOCKS5 hoặc HTTP đều được", "Tap to copy — works as SOCKS5 or HTTP"))}"><code>${esc(lineOf(x))}</code></button>`}
       <small class="m3m-spec">${esc((ip ? L("IP ra: ", "Exit IP: ") + ip : L("IP ra: đang cập nhật…", "Exit IP: updating…")) + " · SOCKS5 · HTTP")}</small>
       ${locked ? `<div class="pcs-st bad px-lockmsg">${S(x.lock_reason, 200) ? `<b>${esc(S(x.lock_reason, 200))}</b><br>` : ""}${esc(L("Proxy bị khoá do truy cập trang cờ bạc / lừa đảo. Liên hệ hỗ trợ nếu bị nhầm.", "This proxy is locked for accessing gambling / scam sites. Contact support if this was a mistake."))}</div>`
-        : x.expired ? `<div class="pcs-st bad">${esc(L(`Gia hạn trước ${dt(x.delete_at)} để giữ IP + tài khoản.`, `Renew before ${dt(x.delete_at)} to keep this IP.`))}</div>`
+        : x.expired ? `<div class="pcs-st bad">${esc(L(`Gia hạn trước ${dt(x.delete_at)} để giữ IP + tài khoản — quá giờ này proxy tự gỡ khỏi đây.`, `Renew before ${dt(x.delete_at)} to keep this IP — after that it is removed from this list.`))}</div>`
         : ms !== null ? `<div class="m3m-exp${soon ? " warn" : ""}">${L("Còn", "")} <b data-cd="${esc(S(x.until, 40))}">${typeof cdText === "function" ? cdText(x.until) : dt(x.until)}</b>${L("", " left")}</div>` : ""}
       ${rotRow}
       ${locked ? "" : `<div class="m3m-acts">${x.expired ? renew("")
@@ -23790,7 +23807,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   }
   function mineRender() {
     const s = mineBox(); if (!s) return;
-    const M = O(PX.mine), it = A(M.items);
+    const M = O(PX.mine), it = mineItems();
     s.hidden = !me() || !it.length;
     const run = it.filter(x => !x.expired && !x.locked).length, lck = it.filter(x => x.locked).length, exp = it.filter(x => !x.locked && x.expired).length;
     const soon = it.filter(x => !x.expired && !x.locked && T(x.until) !== null && T(x.until) - Date.now() < 864e5).length;
@@ -23837,7 +23854,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   }
   function navPx() {                                                  // menu bên: "Proxy của tôi" → kéo tới khung Proxy của bạn (chưa có thì mở hộp mua)
     const a = $i("nav-px"), b = $i("px-nav-badge"); if (!a) return;
-    const n = me() ? A(O(PX.mine).items).length : 0; a.hidden = !(me() && (n > 0 || rowOn()));
+    const n = me() ? mineItems().length : 0; a.hidden = !(me() && (n > 0 || rowOn()));
     if (b) { b.hidden = n < 1; b.textContent = n > 0 ? String(n) : ""; }
     if (!a.dataset.on) { a.dataset.on = "1"; a.addEventListener("click", e => { e.preventDefault();
       const s = $i("px-mine"); if (s && !s.hidden) { try { s.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (x) {} return; }
@@ -24009,9 +24026,72 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   }
 
   // ================================================================ ADMIN: Máy cho thuê › 🌐 Proxy
+  async function revLoad(force) {
+    if (!isAdm() || PX.revBusy) return;
+    if (!force && PX.rev && Date.now() - PX.revAt < 60000) { paintRev(); return; }
+    PX.revBusy = true; PX.revErr = ""; paintRev();
+    try {
+      const { data, error } = await rpc("px_admin_revenue", { p_months: 6 });
+      if (error) {
+        if (missing(error)) { PX.rev = null; PX.revErr = "Chưa chạy SQL v126 — chưa tách được doanh thu proxy."; }
+        else PX.revErr = em(error);
+      } else if (data && typeof data === "object") {
+        PX.rev = O(data); PX.revAt = Date.now(); PX.revErr = "";
+      } else {
+        PX.rev = null; PX.revErr = "Chưa có dữ liệu doanh thu proxy.";
+      }
+    } catch (e) {
+      PX.revErr = em(e);
+    } finally {
+      PX.revBusy = false; paintRev();
+    }
+  }
+  const inpIn = el => { const a = document.activeElement; return !!(el && a && el.contains(a) && a.matches("input,textarea,select")); };   // đang gõ trong khung el
+  function paintRev() {                                               // SQL v126 · 💰 doanh thu proxy: ô số · mới / gia hạn · theo tháng · theo loại · lượt gần đây
+    const box = $i("pxa-rev"); if (!box) return;
+    const oldDet = $i("pxa-rev-det"); if (oldDet) PX.revOpen = !!oldDet.open;
+    const hd = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><h4 style="margin:0">💰 Doanh thu proxy <span class="hint" style="font-weight:400">(tiền khách thật trả — không tính tài khoản admin, tài khoản thử và proxy tặng 0đ)</span></h4><button class="btn ghost sm" type="button" id="pxa-rev-reload"${PX.revBusy ? " disabled" : ""}>⟳ Cập nhật</button></div>`;
+    if (PX.revBusy && !PX.rev) { box.innerHTML = hd + `<div class="hint">Đang tính doanh thu proxy…</div>`; return; }
+    if (PX.revErr && !PX.rev) { box.innerHTML = hd + `<div class="hint">${esc(PX.revErr)}</div>`; return; }
+    if (!PX.rev) { box.innerHTML = hd + `<div class="hint">Đang tính doanh thu proxy…</div>`; return; }
+    const r = O(PX.rev);
+    const tile = (val, lbl, sub, hot) => `<div style="padding:8px 10px;border-radius:10px;border:1px solid ${hot ? "rgba(37,99,235,.45)" : "rgba(120,150,210,.22)"};background:${hot ? "rgba(37,99,235,.09)" : "rgba(120,150,210,.05)"};min-width:0"><b style="display:block;font-size:15px">${esc(val)}</b><span class="hint" style="display:block">${esc(lbl)}${sub ? " · " + esc(sub) : ""}</span></div>`;
+    const fmtYm = m => { const p = S(m, 16).split("-"); return p.length === 2 && /^\d+$/.test(p[1]) ? `T${+p[1]}/${p[0]}` : S(m, 16); };
+    const ms = A(r.months), bt = A(r.by_type), rec = A(r.recent);
+    const tMonths = ms.length ? `<div class="pxa-tbl" style="margin-top:8px"><table><thead><tr><th>Tháng</th><th>Thuê mới</th><th>Gia hạn</th><th>Lượt</th><th>Tổng</th></tr></thead><tbody>${ms.map(x => `<tr><td><b>${esc(fmtYm(x.month))}</b>${x.closed === false ? ' <span class="hint">(đang tính)</span>' : ""}</td><td>${esc(money(x.new_amt))}</td><td>${esc(money(x.renew_amt))}</td><td>${N(x.n)}</td><td><b>${esc(money(x.amt))}</b></td></tr>`).join("")}</tbody></table></div>` : "";
+    const tType = bt.length ? `<div class="pxa-tbl" style="margin-top:8px"><table><thead><tr><th>Loại</th><th>Kiểu</th><th>Lượt</th><th>Số proxy</th><th>Tháng này</th><th>Tổng</th></tr></thead><tbody>${bt.map(x => `<tr><td><b>${esc(KN(S(x.kind, 8)))}</b></td><td>${esc(SN(x.share))}</td><td>${N(x.n)}</td><td>${N(x.px)}</td><td>${esc(money(x.month))}</td><td><b>${esc(money(x.total))}</b></td></tr>`).join("")}</tbody></table></div>` : "";
+    const tRec = rec.length ? `<div class="pxa-tbl" style="margin-top:8px"><table><thead><tr><th>Lúc</th><th>Khách</th><th>Loại</th><th>Proxy</th><th>Số ngày</th><th>Tiền</th></tr></thead><tbody>${rec.slice(0, 15).map(x => `<tr><td>${esc(dt(x.at))}</td><td><b>${esc(S(x.user, 80) || "?")}</b></td><td>${S(x.kind, 16) === "renew" ? "🔁 Gia hạn" : "🆕 Thuê mới"}</td><td>${esc(S(x.item, 120))}</td><td>${x.days != null ? N(x.days) : "—"}</td><td><b>${esc(money(x.amt))}</b></td></tr>`).join("")}</tbody></table></div>` : "";
+    const det = (tMonths || tType || tRec) ? `<details id="pxa-rev-det"${PX.revOpen ? " open" : ""} style="margin-top:4px"><summary class="hint" style="cursor:pointer">📊 Chi tiết theo tháng · theo loại proxy · lượt trả tiền gần đây</summary>${tMonths}${tType}${tRec}</details>` : "";
+    const sumLine = `<div class="hint">🆕 Thuê mới: <b>${esc(money(r.new_amt))}</b> (${N(r.new_n)} lượt · ${N(r.px_sold)} proxy) · 🔁 Gia hạn: <b>${esc(money(r.renew_amt))}</b> (${N(r.renew_n)} lượt)`
+      + (N(r.gift_n) > 0 ? ` · 🎁 Tặng 0đ: ${N(r.gift_n)} proxy` : "")
+      + (N(r.skip_n) > 0 ? ` · 🧪 Admin / tài khoản thử mua: ${N(r.skip_n)} lượt, ${esc(money(r.skip_amt))} (không tính)` : "")
+      + `</div>`
+      + (N(r.total_n) === 0 ? `<div class="hint">Chưa có khách nào trả tiền mua proxy.</div>` : "");
+    box.innerHTML = hd
+      + (PX.revErr ? `<div class="err">${esc(PX.revErr)}</div>` : "")
+      + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">`
+      + tile(money(r.today), "Hôm nay", N(r.today_n) > 0 ? `${N(r.today_n)} lượt` : "", false)
+      + tile(money(r.month), "Tháng này", N(r.month_n) > 0 ? `${N(r.month_n)} lượt` : "", true)
+      + tile(money(r.prev), "Tháng trước", N(r.prev_n) > 0 ? `${N(r.prev_n)} lượt` : "", false)
+      + tile(money(r.total), "Từ trước tới nay", N(r.total_n) > 0 ? `${N(r.total_n)} lượt` : "", false)
+      + `</div>` + sumLine + det;
+    const el = $i("pxa-elec");
+    if (el && !inpIn(el) && el.dataset.dirty !== "1" && window.CB_ELEC) {
+      const hs = A(O(PX.adm).hosts);
+      window.CB_ELEC.render("pxa-elec", "px", {
+        label: "Proxy dân cư",
+        unitLabel: "máy chủ proxy đang chạy",
+        activeCount: hs.filter(h => h && h.online && h.px).length,
+        totalCount: hs.filter(h => h && h.px).length,
+        revCash: N(r.month),
+        note: "Máy chủ proxy dùng chung với VPS ảo hoá nên tiền điện đã tính ở thẻ đó → để 0 W. Tiền cước mạng (modem) hằng tháng thì điền vào « Chi phí khác / tháng »."
+      });
+    }
+  }
   async function admLoad(force) {
     if (!isAdm()) return;
-    if (!force && PX.adm && Date.now() - PX.admAt < 10000) return admRender();
+    if (!force && PX.adm && Date.now() - PX.admAt < 10000) { revLoad(false); return admRender(); }
+    revLoad(false);
     try {
       const [stRes, abRes] = await Promise.all([
         Promise.resolve(rpc("px_admin_state")),
@@ -24083,12 +24163,15 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (!PX.adm) { box.innerHTML = PX.admErr ? `<div class="note">⚠️ ${esc(PX.admErr)}</div>` : `<div class="hint">${L("Đang tải…", "Loading…")}</div>`; return; }
     const typing = !!(document.activeElement && document.activeElement.id === "pxa-mmsg");
     const blkTyping = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest("#pxa-blk"));
-    if ((box.dataset.dirty === "1" || box.dataset.bdirty === "1" || typing || blkTyping) && box.querySelector("#pxa-set")) { if (!typing) paintTop(); paintHosts(); paintList(); paintBlock(); paintAbuse(); return; }       // đang sửa ô → chỉ vẽ lại phần số liệu
+    const elecEl = $i("pxa-elec"), elecTyping = inpIn(elecEl);
+    if ((box.dataset.dirty === "1" || box.dataset.bdirty === "1" || typing || blkTyping || elecTyping) && box.querySelector("#pxa-set")) { if (!typing) paintTop(); paintRev(); paintHosts(); paintList(); paintBlock(); paintAbuse(); return; }       // đang sửa ô → chỉ vẽ lại phần số liệu
+    const oldDet = $i("pxa-rev-det"); if (oldDet) PX.revOpen = !!oldDet.open;
     const ds = daysList(s.prices).length ? daysList(s.prices) : [1, 7, 30];
     const priceRow = (k, sh) => `<tr><td><b>${KN(k)}</b> · ${esc(SN(sh))}</td>${ds.map(dd => `<td><input class="in" type="number" min="0" step="1000" inputmode="numeric" data-pxpr="${k}|${sh}|${dd}" value="${N(O(O(O(s.prices)[k])[String(sh)])[String(dd)]) || ""}" placeholder="—"></td>`).join("")}<td class="hint">${N(O(st[k])[String(sh)])}</td></tr>`;
     box.innerHTML = `<div class="pxa">
       ${PX.admErr ? `<div class="note">⚠️ ${esc(PX.admErr)}</div>` : ""}
       <div id="pxa-top">${topHtml(d)}</div>
+      <div class="vma-sec" id="pxa-rev"></div><div id="pxa-elec"></div>
       <div class="vma-sec" id="pxa-set"><h4>⚙ ${L("Cài đặt bán", "Settings")}</h4>
         <div class="grid3">
           <label>${L("Cổng ngoài (modem chuyển về máy chủ cổng 8899 — máy chủ cbhost 27/12b tự mở bằng UPnP nếu modem cho)", "Public port (modem forwards to host port 8899 — cbhost 27/12b auto-opens via UPnP if supported)")}<input class="in" type="number" id="pxa-port" min="1" max="65535" value="${N(s.pub_port) || 8899}"></label>
@@ -24097,7 +24180,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           <label>${L("Số ô IPv6 bán mỗi máy chủ", "IPv6 slots per host")}<input class="in" type="number" id="pxa-v6" min="0" max="4000" value="${N(s.v6_units)}"></label>
           <label>${L("Mua tối đa / lần", "Max per order")}<input class="in" type="number" id="pxa-qty" min="1" max="200" value="${N(s.max_qty)}"></label>
           <label>${L("Kết nối cùng lúc / proxy", "Connections per proxy")}<input class="in" type="number" id="pxa-conns" min="1" max="2000" value="${N(s.max_conns)}"></label>
-          <label>${L("Giữ IP sau hết hạn (giờ)", "Hold after expiry (h)")}<input class="in" type="number" id="pxa-grace" min="0" max="720" value="${N(s.grace_h)}"></label></div>
+          <label>${L("Giữ IP sau hết hạn (giờ) — quá giờ này proxy tự biến mất ở trang khách, ô nhả ra bán lại", "Hold after expiry (h) — then it disappears and the slot is resold")}<input class="in" type="number" id="pxa-grace" min="0" max="720" value="${N(s.grace_h)}"></label></div>
         <label class="chk"><input type="checkbox" id="pxa-fb4"${s.fb4 ? " checked" : ""}> ${L("Proxy IPv6: web chỉ có IPv4 thì đi IPv4 chung của nhà (tắt = không vào được web đó)", "IPv6 proxies may fall back to the shared IPv4")}</label>
         <label class="chk"><input type="checkbox" id="pxa-sale4"${s.sale4 ? " checked" : ""}> ${L("Mọi phiên PPPoE (IPv4) dành để bán — máy nội bộ đi IPv4 chung", "All PPPoE sessions are for sale")}</label>
         <label>${L("Ghi chú cho khách (hiện trong hộp mua)", "Note for buyers")}<input class="in" id="pxa-note" maxlength="500" value="${esc(S(s.note, 500))}"></label>
@@ -24119,7 +24202,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <label>${L("Số lượng", "Quantity")}<input class="in" type="number" id="pxa-gq" min="1" max="200" value="1"></label></div>
         <div class="vma-bar" style="margin:0"><button class="btn sm" type="button" id="pxa-give">🎁 ${L("Tặng", "Give")}</button><span class="err" id="pxa-gerr"></span></div></div></div>`;
     delete box.dataset.dirty; delete box.dataset.bdirty;
-    paintHosts(); paintList(); paintBlock(); paintAbuse();
+    if (elecEl && elecEl.dataset.dirty === "1") $i("pxa-elec").replaceWith(elecEl);
+    paintRev(); paintHosts(); paintList(); paintBlock(); paintAbuse();
   }
   function paintHosts() {
     const el = $i("pxa-hosts"); if (!el) return;
@@ -24293,8 +24377,9 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   // ================================================================ sự kiện
   document.addEventListener("click", e => {
     const t = e.target; if (!t || !t.closest) return;
-    const b = t.closest("[data-pxset],[data-pxchk],[data-pxchk2],#pxc-go,[data-pxcm],[data-pxccp],[data-pxbuy],[data-pxk],[data-pxs],[data-pxd],[data-pxq],#pxb-pay,[data-pxcp],[data-pxrot],[data-pxrotcfg],#pxrt-go,[data-pxrenew],[data-pxrd],#pxr-go,[data-pxlabel],#pxl-go,[data-pxppp],#pxp-go,#pxa-save,#pxb-save,[data-pxlock],[data-pxact],#pxa-give");
+    const b = t.closest("[data-pxset],[data-pxchk],[data-pxchk2],#pxc-go,[data-pxcm],[data-pxccp],[data-pxbuy],[data-pxk],[data-pxs],[data-pxd],[data-pxq],#pxb-pay,[data-pxcp],[data-pxrot],[data-pxrotcfg],#pxrt-go,[data-pxrenew],[data-pxrd],#pxr-go,[data-pxlabel],#pxl-go,[data-pxppp],#pxp-go,#pxa-rev-reload,#pxa-save,#pxb-save,[data-pxlock],[data-pxact],#pxa-give");
     if (!b) return;
+    if (b.id === "pxa-rev-reload") return void revLoad(true);
     if (b.dataset.pxset) return void admToggle(b);
     if (b.dataset.pxchk !== undefined) { e.preventDefault(); e.stopPropagation(); const v = b.dataset.pxchk;
       if (v === "*") return chkOpen("", false);
@@ -24336,6 +24421,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (t.id === "pxa-mmsg") { PX.mmsg = t.value; return; }
     if (t.closest && t.closest("#pxa-set")) { const bx = $i("pxa"); if (bx) bx.dataset.dirty = "1"; }
     if (t.closest && t.closest("#pxa-blk")) { const bx = $i("pxa"); if (bx) bx.dataset.bdirty = "1"; }
+    if (t.closest && t.closest("#pxa-elec")) { const el = $i("pxa-elec"); if (el) el.dataset.dirty = "1"; }
   });
   document.addEventListener("change", e => {
     const t = e.target; if (!t || !t.closest) return;
@@ -24347,7 +24433,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   function auth() {
     const u = me(), uid = u ? u.id + (isAdm() ? ":a" : ":u") : null;
     if (uid === PX.uid) return;
-    PX.uid = uid; PX.mine = null; PX.adm = null; PX.abuse = null; PX.abMiss = false; PX.rotMiss = false; PX.b = null; closeDlg();
+    PX.uid = uid; PX.mine = null; PX.adm = null; PX.rev = null; PX.revAt = 0; PX.revErr = ""; PX.revBusy = false; PX.revOpen = false; PX.abuse = null; PX.abMiss = false; PX.rotMiss = false; PX.b = null; closeDlg();
     info(true).then(shopRender); mine(true);
   }
   if (typeof renderUser === "function") { const _ru = renderUser; renderUser = function () { const r = _ru.apply(this, arguments); try { auth(); } catch (e) {} return r; }; }
