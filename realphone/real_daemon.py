@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122701 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4796,6 +4796,7 @@ REAL_GUARD = REAL_AUTO and _f("REAL_GUARD", 1) > 0
 REAL_VSYNC = REAL_AUTO and _f("REAL_VSYNC", 1) > 0          # 21/12r1 · #392: nhịp quét 60 Hz cho bo Box không có tấm nền (realvsync.py). REAL_VSYNC=0 tắt
 REAL_ADBWD = REAL_AUTO and _f("REAL_ADBWD", 1) > 0          # 21/12r4 · #39: canh adbd treo khi Box chuyển USB → LAN (realadbwd.py). REAL_ADBWD=0 tắt
 REAL_WEB = REAL_AUTO and _f("REAL_WEB", 1) > 0              # 21/12r8 · #48 #49: tự lấy & cập nhật WebView + Chrome cho máy thật (realweb.py). REAL_WEB=0 tắt
+REAL_CLONE = REAL_AUTO and _f("REAL_CLONE", 1) > 0          # 29/12r1 · #129: tự chữa bản clone không chạy trên bo Samsung đã root (realclone.py). REAL_CLONE=0 tắt
 REAL_PERF_PCT = int(max(50, min(100, _f("REAL_PERF_PCT", 85))))
 REAL_NOBAT_PCT = int(max(45, min(100, _f("REAL_NOBAT_PCT", 60))))   # 21/12r9 · #52 #53: trần CPU/GPU cho bo không pin trong Box (tránh sụt áp khi chạy nặng)
 REAL_PAGE_LOCK = _f("REAL_PAGE_LOCK", 1) > 0                        # 23/12r1 · #19: khoá trang Cài đặt làm mất kết nối (Ethernet/USB/Dev/Reset). REAL_PAGE_LOCK=0 để tắt
@@ -5255,6 +5256,35 @@ def _real_power_publish(d, sr, st):
     except Exception as e:
         print(f"[máy thật] {real_short(sr)}: nguồn: chưa ghi được lên web: {str(e)[:120]}", flush=True)
 
+def real_clone_heal(d, sr):
+    """29/12r1 · #129: 10 phút 1 lần (cùng lượt kiểm cbguard) — máy có bản clone mà hồ sơ chưa chạy (kiểu cũ bị Knox chặn trên bo đã mở khoá,
+    hoặc Android vừa dừng) → tự chữa bằng realclone: chưa có dữ liệu thì làm lại, có dữ liệu thì giữ nguyên + bật.
+    Máy không có bản clone: chỉ 1 lệnh đọc. Không bao giờ ném lỗi."""
+    if not REAL_CLONE: return None
+    st = _rl.setdefault("clone_st", {}).setdefault(sr, {"bad": 0.0, "wait": 0})
+    if time.time() < st["bad"]: return None
+    try:
+        import realclone as RC
+        def sh(cmd, timeout=30):
+            c, o, e = real_adb(sr, "shell", cmd, timeout=timeout); return c, (o or "") + (e or "")
+        if not RC.need_fix(sh(RC.IDLE_SH, 20)[1]):
+            st["wait"] = 0; return None
+        if not RC.cap(sh(RC.CAP_SH, 20)[1]):
+            st["bad"] = time.time() + 6 * 3600; return None          # máy chưa root / Android khác 9–10 → cách này không áp dụng
+        if _real_viewed(sr, 120) and st["wait"] < 2:
+            st["wait"] += 1; return None                             # khách đang dùng máy → dời tối đa 2 lượt (~20 phút)
+        st["wait"] = 0
+        r = RC.run(sh, "fix")
+        if r["busy"]: return r
+        if not r["ok"]: st["bad"] = time.time() + 3600
+        print(f"[máy thật] 🧬 {real_short(sr)}: bản clone — làm lại {r['redo']}, bật {r['fixed']}, đang chạy {sum(1 for x in r['users'] if x['run'])}/{len(r['users'])}"
+              + ("" if r["ok"] else f" · chưa xong: {r['why'] or 'mất kết nối giữa chừng'} (1 giờ sau thử lại)"), flush=True)
+        return r
+    except Exception as e:
+        st["bad"] = time.time() + 3600
+        print(f"[máy thật] ⚠ {real_short(sr)}: chữa bản clone: {str(e)[:120]}", flush=True)
+        return None
+
 def real_guard_job(d, sr):
     """21/12r9 · #52 #53: kiểm / cài cbguard + đọc trạng thái nguồn (bo không pin / sụt áp) và đẩy lên web."""
     dv = real_devobj(sr)
@@ -5267,6 +5297,7 @@ def real_guard_job(d, sr):
                 _real_power_publish(d, sr, st)
         except Exception as e:
             print(f"[máy thật] ⚠ {real_short(sr)}: đọc trạng thái nguồn: {str(e)[:120]}", flush=True)
+    real_clone_heal(d, sr)
     return ok
 
 # 21/12r1 + 21/12r9 · #392 #34: bo trong Box không có tấm nền → Android đói nhịp quét → chạm trễ 0,3–1 giây → tự cài nhịp 60 Hz (realvsync.py).
