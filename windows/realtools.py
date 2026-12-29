@@ -189,7 +189,7 @@ WIN_TACH_SH = (
     "/taskId=/{if (f && index($0,\": " + WIN_TACH_APP + "/\")) {print s; exit}}'; }; "
     "for t in @IDS@; do am force-stop $S; "
     "am start --user 0 --display 0 --windowingMode 5 -a android.settings.SETTINGS >/dev/null 2>&1; "
-    "e=$((SECONDS+12)); n=; while [ -z \"$n\" ] && [ $SECONDS -lt $e ]; do n=$(N); [ -n \"$n\" ] || sleep 0.1; done; "
+    "e=$(($(date +%s)+12)); n=; while [ -z \"$n\" ] && [ $(date +%s) -lt $e ]; do n=$(N); [ -n \"$n\" ] || sleep 0.1; done; "
     "if [ -n \"$n\" ]; then echo \"TACH $t $n $(am stack move-task $t $n true 2>&1 | head -n 1 | cut -c1-90)\"; else echo \"TACH_HONG $t\"; fi; done; "
     "am force-stop $S; for t in @FOCUS@; do am task focus $t >/dev/null 2>&1; done; echo TACH_XONG")
 
