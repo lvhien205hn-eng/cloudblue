@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122901
+# cb-gen: 2026122902
 """realclone.py — 🧬 Clone tab cho máy thật Samsung đã root (Android 9 / 10). #129 · 29/12/2026.
 
 Vì sao trước đây bấm bản clone chỉ hiện « Bản clone đang khởi động » mãi:
@@ -22,7 +22,7 @@ An toàn: chỉ đụng hồ sơ tên CloneTab*, không đụng người dùng 0
 import base64
 import re
 
-REALCLONE_VER = "29.12v1"
+REALCLONE_VER = "29.12v2"
 CLONE_MAX = 3                       # Android 10 chạy cùng lúc tối đa 4 người dùng = máy chính + 3 hồ sơ
 FLAG_DUAL = 0x20000000
 FLAG_INIT = 0x10
@@ -33,7 +33,15 @@ _PKG_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$")
 # app không cần trong bản clone, ngoài các app shop đã tắt sẵn ở máy chính
 SKIP = ("flipboard.boxer.app", "com.android.hotwordenrollment.okgoogle", "com.android.hotwordenrollment.xgoogle",
         "com.android.traceur", "com.android.dynsystem", "com.facebook.appmanager", "com.facebook.services", "com.facebook.system",
-        "com.microsoft.skydrive", "com.linkedin.android")
+        "com.microsoft.skydrive", "com.linkedin.android",
+        # 29.12v2: app phụ của Samsung cứ tự chạy trong mỗi bản clone (đo trên S9+: 36 → 14 tiến trình ngay sau khi tạo) — máy chính vẫn dùng bình thường
+        "com.osp.app.signin", "com.samsung.android.mobileservice", "com.samsung.android.scloud", "com.samsung.android.themestore",
+        "com.samsung.android.stickercenter", "com.samsung.android.app.simplesharing", "com.samsung.android.beaconmanager", "com.samsung.android.app.routines",
+        "com.samsung.android.forest", "com.samsung.android.wellbeing", "com.samsung.android.visionintelligence", "com.samsung.android.smartcallprovider",
+        "com.samsung.android.rlc", "com.skms.android.agent", "com.sec.enterprise.knox.shareddevice.keyguard", "com.sec.location.nsflp2",
+        "com.samsung.android.app.cocktailbarservice", "com.samsung.android.app.appsedge", "com.samsung.android.app.sbrowseredge", "com.sec.android.app.desktoplauncher",
+        "com.samsung.android.game.gamehome", "com.samsung.android.game.gametools", "com.sec.android.app.kidshome", "com.samsung.android.kidsinstaller",
+        "com.sec.android.daemonapp", "com.sec.android.easyMover.Agent", "com.sec.android.easyonehand", "com.sec.android.app.myfiles", "com.android.printspooler")
 
 # máy có root + Samsung + Android 9 / 10 thì in « CB_CLONE_OK »
 CAP_SH = ("S=$(getprop ro.build.version.sdk); case \"$S\" in 28|29) ;; *) S= ;; esac; "
