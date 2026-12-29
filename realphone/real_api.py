@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122801 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -461,6 +461,13 @@ try:
     import real_block
 except Exception:
     real_block = None
+try:                                                # 29/12r1 · #129: 🧬 clone cho máy thật Samsung đã root (Knox chặn hồ sơ Công việc kiểu thường)
+    for _rcd in (os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "realphone")):
+        if os.path.isfile(os.path.join(_rcd, "realclone.py")) and _rcd not in sys.path:
+            sys.path.insert(0, _rcd)
+    import realclone
+except Exception:
+    realclone = None
 try:
     for _rpd in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "windows"), os.path.dirname(os.path.abspath(__file__))):
         if os.path.isfile(os.path.join(_rpd, "realphone.py")) and _rpd not in sys.path:
@@ -1961,6 +1968,9 @@ def pm_clone_users(port, tries=3):
     return None
 
 
+REAL_APPS_HIDE = {"com.tqz.appinf", "vn.cloudblue.xoay", "com.samsung.android.multistar", "com.sec.android.app.kidshome", "com.sec.android.easyMover"}
+
+
 def apps_get(port):
     """GET /apps → (mã, json). Rỗng sạch → {"apps": []}; rỗng mà có chữ (lỗi adb / Exception / Failure …) → 503 PM_BUSY."""
     pk, raw = pm_pkgs3(port)
@@ -1969,6 +1979,7 @@ def apps_get(port):
         return 503, {"error": PM_BUSY}
     off = set(l.split(":", 1)[1].strip() for l in out(shell(port, "pm list packages -3 -d", 30)).splitlines() if l.startswith("package:"))
     hide = off | getattr(realtools, "_ROOT_LIST_HIDE", set()) | getattr(realtools, "_ROOTALL_SKIP", set())      # 20/12r1: app đã ẩn + công cụ shop → không bày cho khách
+    if isinstance(port, RealSerial): hide |= REAL_APPS_HIDE                    # 29/12r1 · #129: đồ nghề của Box + app phụ của Samsung
     return 200, {"apps": sorted(k for k in pk if k != BR_PKG and k not in hide)}
 
 
@@ -2045,9 +2056,45 @@ def clone_warn(ram, n):
             f"Mở chạy cùng lúc nhiều hơn → máy có thể đứng, văng game hoặc tự khởi động lại (Nâng cấp RAM để chạy nhiều bản).")
 
 
+# ---------------- 29/12r1 · #129 · CLONE TRÊN MÁY THẬT (realclone.py) ----------------
+# Bo Samsung đã mở khoá: Knox chặn khởi động hồ sơ « Công việc » thường → bản clone tạo được mà bấm mãi « đang khởi động ».
+_rcl = {"cap": {}, "lk": threading.Lock(), "per": {}}
+REAL_CLONE_BUSY = "Máy đang tạo / sửa bản clone — đợi khoảng 1 phút rồi bấm lại."
+
+
+def real_clone_cap(port):
+    """Số bản clone tối đa của máy thật này theo realclone (0 = không thuộc loại đó → đi đường cũ). Nhớ 10 phút."""
+    if realclone is None or not isinstance(port, RealSerial): return 0
+    sr = str(port); t, v = _rcl["cap"].get(sr, (0, 0))
+    if v and time.time() - t < 600: return v
+    try: v = realclone.cap(out(shell(port, realclone.CAP_SH, 20)))
+    except Exception: v = 0
+    if v: _rcl["cap"][sr] = (time.time(), v)
+    return v
+
+
+def real_clone_do(port, do, n=1, pkg="", wait=0):
+    """1 việc clone trên máy thật; mỗi máy 1 việc một lúc. None = đang bận việc clone khác."""
+    with _rcl["lk"]: lk = _rcl["per"].setdefault(str(port), threading.Lock())
+    if not lk.acquire(timeout=max(0, wait)) if wait else not lk.acquire(False): return None
+    try:
+        r = realclone.run(lambda c, t: (0, out(shell(port, c, t))), do, n, pkg)
+        if do != "list": log("clone máy thật", do, n, pkg, port, json.dumps(r, ensure_ascii=False)[:600])
+        return None if r["busy"] else r
+    finally: lk.release()
+
+
+def real_clone_wake(port, wait=0):
+    """Có hồ sơ clone chưa chạy → chữa (kiểu cũ chưa có dữ liệu thì làm lại, có dữ liệu thì giữ + bật). True = đã chạy lượt chữa."""
+    if not real_clone_cap(port) or not realclone.need_fix(out(shell(port, realclone.IDLE_SH, 20))): return False
+    return real_clone_do(port, "fix", wait=wait) is not None
+
+
 def clone_cap(port):
     """10/12p · số bản clone tối đa Android trong máy cho tạo: Android 12 (sdk 31–32) chỉ 1 hồ sơ managed + 1 hồ sơ CLONE = 2
     (trừ máy có gói chỉnh BlueRobloxMultiClone), Android 11 trở xuống 1, còn lại CLONE_MAX."""
+    rc = real_clone_cap(port)
+    if rc: return rc                                       # 29/12r1 · #129: máy thật Samsung Android 9 / 10 đã root → 3 bản
     o = out(shell(port, "getprop ro.build.version.sdk; [ -f /system/overlay/BlueRobloxMultiClone.apk ] && echo MC", 15)).split()
     if "MC" in o: return CLONE_MAX
     try: sdk = int(o[0]) if o else 0
@@ -6470,11 +6517,16 @@ class H(BaseHTTPRequestHandler):
                 code, j = clone_counts(port)
                 if code != 200: return self.send_json(code, j)
                 if is_memu(port) and j["counts"]: threading.Thread(target=clone_icons, args=(port,), daemon=True).start()   # máy cũ đã clone → thêm biểu tượng
+                if j["profile"] and isinstance(port, RealSerial): threading.Thread(target=real_clone_wake, args=(port,), daemon=True).start()   # 29/12r1 · #129
                 ram = float(p.get("ram") or 0) if not p.get("real_device") else 0
                 return self.send_json(200, dict(j, max=clone_cap(port), ram=ram, safe=clone_safe(ram) if ram > 0 else None))
             b = self.jbody(); pkg = str(b.get("pkg") or "")
             if not PKG.match(pkg): return self.send_json(400, {"error": "Tên ứng dụng không hợp lệ."})
             if b.get("remove"):
+                if real_clone_cap(port):                       # 29/12r1 · #129: gỡ app + bỏ luôn hồ sơ trống cho nhẹ máy
+                    r = real_clone_do(port, "drop", 1, pkg, wait=20)
+                    if r is None: return self.send_json(409, {"error": REAL_CLONE_BUSY})
+                    if r["end"]: return self.send_json(200, {"ok": True, "msg": "Đã bỏ các bản clone."})
                 for l in out(shell(port, LU, 20)).splitlines():
                     if len(l.split()) == 2: shell(port, f"pm uninstall --user {l.split()[1]} {shlex.quote(pkg)}", 60)
                 if is_memu(port): clone_icons(port)
@@ -6482,6 +6534,7 @@ class H(BaseHTTPRequestHandler):
             if b.get("open"):                  # MỞ bản clone số i (màn hình chính của máy có thể không có tab Công việc)
                 try: i = max(1, int(b.get("open")))
                 except (TypeError, ValueError): i = 1
+                real_clone_wake(port, wait=60)                 # 29/12r1 · #129: hồ sơ chưa chạy → chữa trước (mã hồ sơ có thể đổi) rồi mới mở
                 q = shlex.quote(pkg); us = []
                 for l in out(shell(port, LU, 20)).splitlines():
                     if len(l.split()) != 2: continue
@@ -6553,7 +6606,24 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": f"Máy này chỉ đủ chạy {memu_cap} bản clone cho mượt (mỗi bản cần +3GB RAM, +2 nhân). "
                                                      "Chọn ít bản hơn, hoặc bấm Nâng cấp RAM/CPU."})
             jid = new_job(me["uid"], f"Clone {pkg} ×{n}")
+            def work_real(j, cap_):
+                """29/12r1 · #129: tạo bản clone trên máy thật Samsung đã root."""
+                k = min(n, cap_)
+                JOBS[j]["msg"] = f"Đang tạo {k} bản clone (mỗi bản ~40 giây)…"
+                r = real_clone_do(port, "make", k, pkg, wait=120)
+                if r is None: raise RuntimeError(REAL_CLONE_BUSY)
+                if r["nopkg"]: raise RuntimeError("Máy chưa cài app này — cài bản chính trước rồi mới clone.")
+                if r["done"] < 1 or not any(x["run"] for x in r["users"]):
+                    raise RuntimeError("Chưa tạo được bản clone — bấm Khởi động lại máy rồi Clone lại; vẫn lỗi thì báo hỗ trợ.")
+                clone_wait_ready(port)
+                nm, dn = clone_app_name(pkg), r["done"]
+                more = "" if dn >= k else f" (mới được {dn}/{k} bản — bấm tạo thêm lần nữa để đủ)"
+                tip = " Mở cùng lúc nhiều game nặng thì bản nằm dưới có thể phải tải lại khi mở ra." if dn > 1 else ""
+                return (f"✅ Đã có {dn} bản clone{more}! Trên màn hình chính của máy có biểu tượng '{nm}' đánh số 1, 2… — bấm vào là mở "
+                        "(hoặc ▶ Mở trong Clone tab)." + tip)
             def work(j):
+                rcap = real_clone_cap(port)
+                if rcap: return work_real(j, rcap)
                 JOBS[j]["msg"] = f"Đang tạo {n} bản clone (mỗi bản ~20 giây)…"
                 if p.get("real_device"):
                     shell(port, "su -c 'setprop fw.max_users 10; setprop fw.show_multiuserui 1' >/dev/null 2>&1; true", 15)
