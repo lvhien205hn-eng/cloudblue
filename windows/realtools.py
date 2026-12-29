@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122108
+# cb-gen: 2026123004
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -143,12 +143,19 @@ def write_real_fps_hint(path: str, pid: str, fps: int):
 # ---------------------------------------------------------------------------
 
 def install_pkg_direct(adb_fn, path: str, name: str, tmp_dir: str, timeout: int = 900) -> str:
-    """05/12 · Cài trực tiếp .apk hoặc gói nhiều phần (.apks/.xapk/.apkm) bằng `adb install` / `install-multiple`."""
-    if name.lower().endswith(".apk"):
+    """05/12 · Cài trực tiếp .apk hoặc gói nhiều phần (.apks/.xapk/.apkm) bằng `adb install` / `install-multiple`.
+    30/12r4 · #133: adb chỉ nhận tệp có đuôi .apk / .apex — tệp khách tải lên nằm ở « ….part » nên trước đây LẦN NÀO cũng hỏng
+    (« filename doesn't end .apk or .apex ») → đặt thêm tên app.apk trong thư mục tạm rồi mới cài."""
+    if name.lower().endswith(".apk") and path.lower().endswith((".apk", ".apex")):
         return adb_fn(["install", "-r", "-g", path], timeout)
     os.makedirs(tmp_dir, exist_ok=True)
     d = tempfile.mkdtemp(prefix="realpkg_", dir=tmp_dir)
     try:
+        if name.lower().endswith(".apk"):
+            f = os.path.join(d, "app.apk")
+            try: os.link(path, f)                               # cùng ổ đĩa: chỉ thêm tên, không chép lại tệp nặng
+            except OSError: shutil.copyfile(path, f)
+            return adb_fn(["install", "-r", "-g", f], timeout)
         with zipfile.ZipFile(path) as z:
             names = [n for n in z.namelist() if n.lower().endswith(".apk") and "/" not in n.strip("/")]
             if not names:
@@ -163,6 +170,82 @@ def install_pkg_direct(adb_fn, path: str, name: str, tmp_dir: str, timeout: int 
         raise RuntimeError("File gói hỏng hoặc bị mã hoá.")
     finally:
         shutil.rmtree(d, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
+# 30/12r4 · #133 — MỖI TAB CỬA SỔ NHỎ MỘT NGĂN RIÊNG (Android 10)
+# Khách mở 3 tab cùng 1 game thì 2 tab chạy, 1 tab đứng hình; bấm vào tab đứng thì nó chạy lại nhưng tab khác đứng. Gốc: Android 10 chỉ cho app TRÊN CÙNG
+# của mỗi ngăn (stack) chạy, mà lúc máy bận, cách thu nhỏ dự phòng (cpapi.win_move_p) dời tab vào ngăn của tab nhỏ có sẵn → 2 tab chung 1 ngăn, thay
+# nhau PAUSED. Android 10 không có lệnh « tạo ngăn trống » → mở tạm Cài đặt ở cửa sổ nổi (Android tạo ngăn mới cho nó), dời tab vào ngăn đó rồi đóng
+# Cài đặt. Đo trên S9+: 0,84 giây, game không khởi động lại, đúng chỗ + đúng cỡ cũ, cả 3 tab RESUMED.
+# ---------------------------------------------------------------------------
+WIN_TACH_SDK = 29
+WIN_TACH_APP = "com.android.settings"
+_WT_STACK = re.compile(r"^\s*Stack id=(-?\d+) .*\bdisplayId=(-?\d+)")
+_WT_TASK = re.compile(r"^\s*taskId=(\d+): ([^\s/]+)")
+WIN_TACH_SH = (
+    "exec </dev/null; S=" + WIN_TACH_APP + "; "
+    "N() { am stack list 2>/dev/null | awk '/^ *Stack id=/{s=$2; sub(\"id=\",\"\",s); f=0} /mWindowingMode=freeform/{f=1} "
+    "/taskId=/{if (f && index($0,\": " + WIN_TACH_APP + "/\")) {print s; exit}}'; }; "
+    "for t in @IDS@; do am force-stop $S; "
+    "am start --user 0 --display 0 --windowingMode 5 -a android.settings.SETTINGS >/dev/null 2>&1; "
+    "e=$((SECONDS+12)); n=; while [ -z \"$n\" ] && [ $SECONDS -lt $e ]; do n=$(N); [ -n \"$n\" ] || sleep 0.1; done; "
+    "if [ -n \"$n\" ]; then echo \"TACH $t $n $(am stack move-task $t $n true 2>&1 | head -n 1 | cut -c1-90)\"; else echo \"TACH_HONG $t\"; fi; done; "
+    "am force-stop $S; for t in @FOCUS@; do am task focus $t >/dev/null 2>&1; done; echo TACH_XONG")
+
+
+def win_tach_plan(text, force=False):
+    """Hàm thuần: chữ của `am stack list` (Android 10) → (các tab phải dời sang ngăn riêng, các tab đưa lên lại sau đó cho đúng thứ tự cũ).
+    Ngăn có ≥ 2 tab: giữ tab dưới cùng, dời các tab còn lại từ dưới lên. App đang trên cùng không phải cửa sổ nhỏ (màn chính / app toàn màn đang che) →
+    không làm lúc này (([], [])) vì dời tab sẽ kéo các cửa sổ lên đè màn khách đang xem; force=True bỏ qua điều kiện đó (dùng để kiểm lại)."""
+    ks = []
+    for line in (text or "").splitlines():
+        m = _WT_STACK.match(line)
+        if m:
+            ks.append({"disp": int(m.group(2)), "mode": "", "type": "", "t": []}); continue
+        if not ks: continue
+        k = ks[-1]
+        for f, rx in (("mode", r"\bmWindowingMode=([\w-]+)"), ("type", r"\bmActivityType=([\w-]+)")):
+            x = None if k[f] else re.search(rx, line)
+            if x: k[f] = x.group(1)
+        x = _WT_TASK.match(line)
+        if x: k["t"].append((int(x.group(1)), x.group(2)))      # trong 1 ngăn Android in tab dưới trước
+    ks = [k for k in ks if k["disp"] == 0 and k["t"] and k["mode"] != "pinned"]
+    if not ks or not (force or ks[0]["mode"] == "freeform"): return [], []
+    order, moves = [], []                                       # order: từ dưới lên trên
+    for k in reversed(ks):
+        if k["mode"] != "freeform" or k["type"] not in ("standard", ""): continue
+        ids = [i for i, p in k["t"] if p != WIN_TACH_APP]       # Cài đặt là đồ nghề dùng để tách, tự đóng sau khi xong → không tính
+        order += ids; moves += ids[1:]
+    if not moves: return [], []
+    now = [i for i in order if i not in moves] + moves          # thứ tự ngay sau khi dời → đưa lên lại ít tab nhất mà ra đúng thứ tự cũ
+    cut = next(n for n in range(len(order), -1, -1) if [i for i in now if i not in order[n:]] == order[:n])
+    return moves, order[cut:]
+
+
+def win_tach_cmd(ids, focus=()):
+    """Lệnh chạy trên máy: dời từng tab trong ids sang ngăn riêng, rồi đưa các tab trong focus lên lại theo thứ tự (hàm thuần)."""
+    j = lambda x: " ".join(str(int(i)) for i in x)
+    return WIN_TACH_SH.replace("@IDS@", j(ids)).replace("@FOCUS@", j(focus))
+
+
+def win_tach_move(sh, ids, focus=()):
+    """Dời các tab ids (cửa sổ nhỏ hoặc toàn màn) sang ngăn cửa sổ nổi riêng. sh(lệnh, giây) → chữ. Trả các số tab đã dời được."""
+    ids = [int(i) for i in ids]
+    if not ids: return []
+    o = sh(win_tach_cmd(ids, focus), 30 + 20 * len(ids)) or ""
+    return [int(m.group(1)) for m in re.finditer(r"^TACH (\d+) \d+ ?(.*)$", o, re.M) if not re.search(r"(?i)error|exception|unknown", m.group(2))]
+
+
+def win_tach(sh):
+    """Máy Android 10 đang có tab nhỏ chung ngăn → tách mỗi tab 1 ngăn. Không có gì phải tách / Android khác → None (chỉ 1 lệnh đọc).
+    Trả {"ids": tab đã dời, "ok": hết tab chung ngăn chưa}."""
+    o = sh("getprop ro.build.version.sdk; am stack list 2>&1", 20) or ""
+    if (o.strip().splitlines() or [""])[0].strip() != str(WIN_TACH_SDK): return None
+    ids, focus = win_tach_plan(o)
+    if not ids: return None
+    done = win_tach_move(sh, ids, focus)
+    return {"ids": done, "ok": not win_tach_plan(sh("am stack list 2>&1", 20), force=True)[0]}
 
 
 # ---------------------------------------------------------------------------
