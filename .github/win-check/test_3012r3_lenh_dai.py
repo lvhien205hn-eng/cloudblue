@@ -66,6 +66,8 @@ try:
         open(m.d + "/boot_id", "w", newline="\n").write("boot-2\n"); rc, o = m.sh(pc.TUNE_ASK_SH); ck("máy khởi động lại → hỏi lại", "CB_TUNE_NEED" in o, o)
         m.sh("date +%s > /data/local/tmp/.cb_tune_ask"); rc, o = m.sh(pc.TUNE_ASK_SH); ck("vừa thử trong 1 giờ → không hỏi dồn", "CB_TUNE_NEED" not in o, o)
         os.remove(m.d + "/boot_id"); os.remove(m.d + "/.cb_tune_ask"); rc, o = m.sh(pc.TUNE_ASK_SH); ck("không đọc được boot_id → không hỏi", "CB_TUNE_NEED" not in o, o); m.dong()
+    ck("làm bù trên máy đang mở không đổi cỡ chữ (app khỏi vẽ lại), mọi lệnh khác giữ nguyên", "font_scale" in pc.TUNE and "font_scale" not in pc.TUNE_LIVE and 120 < len(pc.TUNE) - len(pc.TUNE_LIVE) < 260
+       and all(x in pc.TUNE_LIVE for x in ("fw.max_users 8", "deviceidle disable", "enable_freeform_support 1", "am start-user", "chmod 666 /dev/tun", pc.TUNED_SH)), len(pc.TUNE) - len(pc.TUNE_LIVE))
     ck("TUNE ghi dấu, PERM_SH hỏi dấu", pc.TUNED_SH in pc.TUNE and pc.TUNE_ASK_SH in pc.PERM_SH and pc.TUNE_ASK_SH not in pc.TUNE)
 
     goi = []
@@ -74,18 +76,18 @@ try:
             c = a[-1]; goi.append(c); return subprocess.CompletedProcess(a, 0, tra(c), "")
         return f
     adb_goc = pc.adb; pc._HEAL_T0 = __import__("time").time()
-    kq = lambda c: ("CB_TUNE_NEED\nCBKEEP_NEED\n" if c == pc.PERM_SH else "CBKEEP_NEED\n" if pc.TUNE in c else "CBKEEP_OK\n" if "echo CBKEEP_OK" in c else "")
+    kq = lambda c: ("CB_TUNE_NEED\nCBKEEP_NEED\n" if c == pc.PERM_SH else "CBKEEP_NEED\n" if pc.TUNE in c or pc.TUNE_LIVE in c else "CBKEEP_OK\n" if "echo CBKEEP_OK" in c else "")
     pc.adb = adb_gia(kq)
     with contextlib.redirect_stdout(io.StringIO()): pc.grant_perms("may1", 16384)
-    ck("grant_perms: PERM_SH → TUNE bù (ghi mốc giờ trước) → gửi cbkeep 1 lần", goi[0] == pc.PERM_SH and goi[1].startswith("date +%s > /data/local/tmp/.cb_tune_ask; ") and goi[1].endswith(pc.TUNE)
+    ck("grant_perms: PERM_SH → TUNE bù (ghi mốc giờ trước) → gửi cbkeep 1 lần", goi[0] == pc.PERM_SH and goi[1].startswith("date +%s > /data/local/tmp/.cb_tune_ask; ") and goi[1].endswith(pc.TUNE_LIVE)
        and len(goi) == 2 + len(lenh) and "echo CBKEEP_OK" in goi[-1], [x[:60] for x in goi])
     goi.clear()
     with contextlib.redirect_stdout(io.StringIO()): pc.grant_perms("may1", 16384, heal=False)
-    ck("heal=False (đường vừa bật máy, sắp chạy tune) → không TUNE 2 lần", not any(pc.TUNE in x for x in goi), [x[:60] for x in goi])
+    ck("heal=False (đường vừa bật máy, sắp chạy tune) → không TUNE 2 lần", not any(pc.TUNE in x or pc.TUNE_LIVE in x for x in goi), [x[:60] for x in goi])
     goi.clear(); pc.adb = adb_gia(lambda c: ""); pc.grant_perms("may1", 16384); ck("máy đủ rồi → đúng 1 lệnh như trước", goi == [pc.PERM_SH], [x[:60] for x in goi])
     goi.clear(); pc._HEAL_T0 -= 200; pc.adb = adb_gia(kq)
     with contextlib.redirect_stdout(io.StringIO()): pc.grant_perms("may1", 16384)
-    ck("lượt perms đã chạy quá 150 giây → để lượt sau mới tối ưu bù (không quá 300 giây)", not any(pc.TUNE in x for x in goi), [x[:60] for x in goi]); pc._HEAL_T0 += 200
+    ck("lượt perms đã chạy quá 150 giây → để lượt sau mới tối ưu bù (không quá 300 giây)", not any(pc.TUNE in x or pc.TUNE_LIVE in x for x in goi), [x[:60] for x in goi]); pc._HEAL_T0 += 200
     goi.clear(); pc.android_ready = lambda *a, **k: True
     pc.adb = adb_gia(lambda c: "0.5\nLITE\n" if "animator_duration_scale; [" in c else kq(c))
     ck("tune(): TUNE → gửi cbkeep nếu máy đòi → kiểm đã ăn", pc.tune("may1", 16384) is True and goi[0] == pc.TUNE and "echo CBKEEP_OK" in goi[len(lenh)] and len(goi) == len(lenh) + 2, [x[:60] for x in goi])

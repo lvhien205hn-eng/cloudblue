@@ -2519,6 +2519,8 @@ TUNE_ASK_SH = ("_bi=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null); _ta=$(ca
                "[ -n \"$_bi\" ] && [ \"$(cat /data/local/tmp/.cb_tuned 2>/dev/null)\" != \"$_bi\" ] && [ $(( $(date +%s) - _ta )) -gt 3600 ] && echo CB_TUNE_NEED; true")
 TUNE += "; " + TUNED_SH + "; " + KEEP_SH
 PERM_SH += "; " + TUNE_ASK_SH + "; " + KEEP_SH
+# Bản làm bù cho máy khách ĐANG MỞ: bỏ lệnh đưa cỡ chữ về 1.0 (đổi cỡ chữ làm app đang mở vẽ lại từ đầu) — lần bật máy sau TUNE vẫn sửa như cũ.
+TUNE_LIVE = re.sub(r'fs=\$\(settings get system font_scale .*?esac; ', '', TUNE, count=1, flags=re.S)
 
 def android_ready(port, wait=120):
     """Android SẴN SÀNG THẬT (dịch vụ settings + package chạy) — sys.boot_completed vẫn = 1 khi giao diện đang khởi động lại
@@ -2553,7 +2555,7 @@ def grant_perms(name, port=None, heal=True):
     try:
         o = adb("-s", s_, "shell", PERM_SH, timeout=60).stdout or ""
         if heal and "CB_TUNE_NEED" in o and time.time() - _HEAL_T0 < 150:       # máy bật từ lúc TUNE còn bị từ chối → tối ưu bù (lượt perms tối đa 300 giây)
-            o += adb("-s", s_, "shell", "date +%s > /data/local/tmp/.cb_tune_ask; " + TUNE, timeout=90).stdout or ""
+            o += adb("-s", s_, "shell", "date +%s > /data/local/tmp/.cb_tune_ask; " + TUNE_LIVE, timeout=90).stdout or ""
             print(f"   ⚙ {name}: tối ưu bù sau khi bật máy", flush=True)
         if "CBKEEP_NEED" in o: keep_put(port)
     except Exception: pass
