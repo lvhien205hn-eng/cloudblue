@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026123001 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026123002 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        30/12r2 — 🔕 #132 HỘP GOOGLE PLAY KHÔNG CÒN TỰ HIỆN KHI KHÁCH KHÔNG MỞ GAME (cbkeep v5): Android bật ngầm tiến trình của app để chạy việc nền / nhận tin, lúc đó
+#                 mức ưu tiên y như app đang mở; app tự tắt thì cbkeep tưởng khách đang chơi bị văng rồi mở app lên đè màn. Nay xem thêm trạng thái tiến trình (procState): chỉ app
+#                 khách ĐANG THẤY trên màn mới được mở lại. Áp dụng cả cloud phone nhiều tab.
 #        30/12r1 — 🔁 #131/#132 APP KHÔNG CÒN TỰ BẬT LÊN SAU KHI KHÁCH ĐÓNG (cbkeep v4): Samsung Android 10 ghi sự kiện « app chết » thêm 1 ô, cbkeep v1–v3 đọc
 #                 nhầm nên app nào chết ngầm cũng bị coi là đang mở rồi bật lên đè màn khách; « Đóng tất cả » 5 app thì 4 app tự mở lại. Nay đọc đúng ô oomAdj, nhớ mọi app
 #                 vừa đóng; game tự thoát sau hộp « Tải ứng dụng này xuống từ Play » (Petit Planet…) không bị mở lại 3 lần. App đang mở bị văng thật vẫn tự mở lại.
@@ -488,7 +491,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "30/12r1"
+VER = "30/12r2"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -539,7 +542,7 @@ MUST = {"cpapi.py": ("def real_clone_do(", "realnet.box_net_check(", "def real_s
         "bluestream.py": ("def _over_tick(", "sess.last_rx = time.time()", "def rtc_ev(", "def rtc_mob(", "def rtc_capk(", "if time.time() - self.last_rx <= 15:", "def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "REAL_RECENTS_HEAL_SH", "def recents(", "def real_touch_screen(", "def resolve_real_lan_target(", "def hr_us(", "class PtsMap", "class TsGrid", "def _rtc_fall_mem(", "DIMS_UP_LAG_S = ", "RTC_RS_CUT = "),
         "cloudphoned.py": ("def real_clone_heal(", "def real_net_hold_plan(", "def _box_auto_boxes(", "def real_bat_pin(", "def real_guard_job(", "def _real_power_publish(", "def real_web_fix(", "def real_adbwd_fix(", "def real_vsync_fix(", "def vs_gate(", "def real_gfix_stage(", "def _real_gfix_run(", "def _real_gsf_update(", "def _real_run_sec(", "def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def real_do_pif(", "def real_files_apk(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(", "def real_keep_idle_ok(", "def real_merge_info_cert(", "def real_block_guard(", "def check_real_cpapi_on_startup(", "def _tcpip_arm_pick(", "def _box_auto_state(", "def _box_fast_loop(", "def _usb_topo_refresh("),
         "panel.py": ("def ask_identity(", "def handoff_admin(", "def real_integrity_az(", "def real_lan_az(", "--post-update"),
-        "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan(", "crash_hold() {", "own_stop() {", "kill_recent() {"),
+        "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan(", "crash_hold() {", "own_stop() {", "kill_recent() {", "on_screen() {"),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
         "vnrelay.py": ('VNRELAY_VER = "', "def udp_port(", "def lan_ipv4(", "def home_lan_ip(", "def connect_addr("),
         "vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
@@ -551,7 +554,7 @@ MUST = {"cpapi.py": ("def real_clone_do(", "realnet.box_net_check(", "def real_s
         "realweb.py": ("def installed(", "def store_get(", "def harvest(", "def need(", "def idle_ok(", "def apply("),
         "realnet.py": ("def parse_dhcp(", "def judge(", "def listen(", "def box_net_check("),
         "real_block.py": ("def scan_sec(", "def normalize_cfg(", "def check_package(", "def inspect_apk_file(", "def scan_and_remove(", "def apply_private_dns(", "def keep_and_reenable_apps(", "def parse_top_pkg(", "def guard_decide("),
-        "realphone.py": ("def battery_pin_plan(", "def parse_power_state(", "def parse_preload_pkgs(", "def is_factory_first_install(", "def detect_factory_base_pkgs(", "def hide_icons(", "def oem_reboot_block(", "def read_gsf(", "def ensure_gsfid(", "def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity(", "def _remove_accounts_ui(", "def parse_account_auth_pkgs(", "def pif_prop_fetch(", "def hide_magisk_manager(", "def ensure_apk_installer(", "APK_INSTALLER_KEEP", "def sai_apk_fetch(", "def root_supported_hw(", "def parse_cmdline_hw(", "def zygisk_assistant_fetch(", "def magisk_apk_fetch(", "def game_stability_cmds(", "def game_anticheat_hardening_cmds(", "def parse_deep_diag(", "def tricky_store_fetch(", "def install_keep(", "crash_hold() {", "own_stop() {", "kill_recent() {"),
+        "realphone.py": ("def battery_pin_plan(", "def parse_power_state(", "def parse_preload_pkgs(", "def is_factory_first_install(", "def detect_factory_base_pkgs(", "def hide_icons(", "def oem_reboot_block(", "def read_gsf(", "def ensure_gsfid(", "def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity(", "def _remove_accounts_ui(", "def parse_account_auth_pkgs(", "def pif_prop_fetch(", "def hide_magisk_manager(", "def ensure_apk_installer(", "APK_INSTALLER_KEEP", "def sai_apk_fetch(", "def root_supported_hw(", "def parse_cmdline_hw(", "def zygisk_assistant_fetch(", "def magisk_apk_fetch(", "def game_stability_cmds(", "def game_anticheat_hardening_cmds(", "def parse_deep_diag(", "def tricky_store_fetch(", "def install_keep(", "crash_hold() {", "own_stop() {", "kill_recent() {", "on_screen() {"),
         "realtools.py": ("def suggest_stock_firmware(", "def verify_stock_package(", "def real_stock_restore_one(", "def real_rootcfg_get(", "def real_px_apply(", "def real_busy_set(", "def real_req_take_all(", "def real_req_take_ex(", "def real_integrity_apply(", "def real_az_all(", "def real_root_force_now(", "def real_deep_diag(", "def real_sh_validate(", "def real_selftest_run(", "def real_probe_run(", "def real_cert_state(", "def real_lan_persist_diag(", "def real_locate_run("),
         "remake.py": ("def is_real_phone_row(",),
         "bang-may-that.pyw": ("def act_show_stock_fw(", "def adb_devices(", "def _build_lan_tab(", "def act_update_software(", "def act_integrity_all(", "--post-update"),
