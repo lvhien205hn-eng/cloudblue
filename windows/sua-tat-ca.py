@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122808 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026123001 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        30/12a — ⚙ #132 MÁY BẬT LÊN LẠI ĐƯỢC TỐI ƯU + CẤP QUYỀN: Windows chỉ nhận dòng lệnh ≤ 32.767 ký tự, từ 28/12 lệnh tối ưu (TUNE) dài 34.047 vì kèm cả cbkeep.sh
+#                 → bị từ chối, máy bật từ hôm đó thiếu chống ngủ đông / cửa sổ nổi / nhiều người dùng cho clone tab. Nay cbkeep.sh gửi riêng theo khúc ngắn (keep_put), máy đang chạy
+#                 thiếu tối ưu được làm bù 1 lần. Kèm cbkeep v5: app khách đã đóng không tự bật lên nữa, hộp Google Play không tự hiện.
 #        28/12h — 🎞 #114 lượt 8: 28/12g đòi mumu_dir.txt + mọi dòng máy có cổng → win82 lùi về scrcpy. Nay: không ghi EMU thì là MuMu trừ khi
 #                 có máy mang cổng kiểu MEmu / LDPlayer; máy nào mang cổng lạ thì riêng máy đó lấy hình scrcpy (không đoán số máy MuMu).
 #        28/12g — 🎞 #114 lượt 7: máy chủ MuMu mà cloudphone.conf KHÔNG ghi EMU (phonectl tự dò ra MuMu — win54, win83 …) vẫn bị kẹt scrcpy
@@ -492,7 +495,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "28/12h"
+VER = "30/12a"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -527,7 +530,7 @@ MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", 
         "bluestream.py": ("sess.last_rx = time.time()", "def rtc_ev(", "def rtc_mob(", "def rtc_capk(", "if time.time() - self.last_rx <= 15:", "def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "def hr_us(", "class PtsMap", "class TsGrid", "def _rtc_fall_mem(", "DIMS_UP_LAG_S = ", "def cmd_jar_ok(", "def _ask_key(", "RTC_RS_CUT = ", "def over_next(", "self._over_tick(n, key, bool(fm))", "class NemuSource", "def nemu_lib(", "def nemu_acquire("),
         "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _is_real_node_row(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all("),
         "panel.py": ("def ask_identity(", "def handoff_admin("),
-        "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan(", "KEEP_UP_SH = (", "crash_hold() {", "own_stop() {"),
+        "phonectl.py": ("def gfx_boot_fix(", "def keep_put(", "CB_TUNE_NEED", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan(", "KEEP_UP_SH = (", "crash_hold() {", "own_stop() {"),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
         "vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
         "vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),

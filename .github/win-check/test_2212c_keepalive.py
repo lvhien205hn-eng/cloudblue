@@ -606,7 +606,7 @@ try:
     p1 = PC_SRC.find("\ndef ", p0 + 10)
     g0 = PC_SRC.find("def grant_perms(")
     g1 = PC_SRC.find("\ndef ", g0 + 10)
-    ck("đường cmd_perms → grant_perms dùng PERM_SH (1 lệnh adb duy nhất)",
+    ck("đường cmd_perms → grant_perms dùng PERM_SH",
        "grant_perms(" in PC_SRC[p0:p1] and "PERM_SH" in PC_SRC[g0:g1])
     ck("CBKEEP=0 hỗ trợ tắt toàn máy chủ (KEEP_OFF_SH có touch .cbkeep_off + kill)",
        'CONF.get("CBKEEP"' in PC_SRC and ".cbkeep_off" in pc.KEEP_OFF_SH and "kill " in pc.KEEP_OFF_SH)
@@ -623,6 +623,8 @@ try:
             return 0, "uid=0(root)"
         if "echo KW_OK" in cmd:
             return 0, "KW_OK"
+        if "echo UP_OK" in cmd:                      # 30/12r3: bản dài gửi từng khúc
+            return 0, "UP_OK"
         if "echo KR_OK" in cmd:
             return 0, "KR_OK"
         return 0, ""
@@ -639,8 +641,8 @@ try:
     ck("realphone gọi install_keep cùng các chỗ gọi install_guard",
        RP_SRC.count("self.install_keep()") >= 2)
     # 22/12 Tech Lead: dừng CẢ NHÓM tiến trình (setsid → pgid = pid): sh + logcat + vòng đọc — không để vòng đọc cũ mồ côi mở app 2 lần
-    ck("dừng cbkeep cũ bằng kill cả nhóm (kill -15 -pid) ở KEEP_UP_SH / KEEP_OFF_SH / install_keep / remove_keep",
-       'kill -15 -\"$_kp\"' in pc.KEEP_UP_SH and 'kill -15 -\"$_kp\"' in pc.KEEP_OFF_SH
+    ck("dừng cbkeep cũ bằng kill cả nhóm (kill -15 -pid) ở keep_put / KEEP_OFF_SH / install_keep / remove_keep",
+       'kill -15 -\"$_kp\"' in pc.keep_put_cmds()[-1] and 'kill -15 -\"$_kp\"' in pc.KEEP_OFF_SH
        and sum('kill -15 -\"$p\"' in c for c in cmds) == 2, cmds)
     # install_guard (vòng canh 10 phút của cloudphoned / real_daemon / realtools) kèm install_keep; remove_guard kèm remove_keep
     seq = []
