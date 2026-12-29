@@ -75,8 +75,8 @@ try:
 
     # ============================================================== (a) Đồng nhất CBKEEP_SH
     print("a. Đồng nhất windows/cbkeep.sh · phonectl.CBKEEP_SH · realphone.CBKEEP_SH")
-    ck("windows/cbkeep.sh tồn tại và có CBKEEP_V=4 (29/12 · #131/#132)", os.path.isfile(SH_FILE) and "\nCBKEEP_V=4\n" in SH_SRC)
-    ck("phonectl.CBKEEP_V == realphone.KEEP_V == '4' (máy cloud + máy thật tự cài bản mới)", pc.CBKEEP_V == "4" and rp.KEEP_V == "4",
+    ck("windows/cbkeep.sh tồn tại và có CBKEEP_V=5 (30/12 · #132)", os.path.isfile(SH_FILE) and "\nCBKEEP_V=5\n" in SH_SRC)
+    ck("phonectl.CBKEEP_V == realphone.KEEP_V == '5' (máy cloud + máy thật tự cài bản mới)", pc.CBKEEP_V == "5" and rp.KEEP_V == "5",
        (pc.CBKEEP_V, rp.KEEP_V))
     ck("windows/cbkeep.sh dùng kết thúc dòng LF (không CRLF)", b"\r\n" not in open(SH_FILE, "rb").read())
     ck("phonectl.CBKEEP_SH == nội dung windows/cbkeep.sh", pc.CBKEEP_SH == SH_SRC,
@@ -92,7 +92,7 @@ try:
     if not SH:
         print("  BỎ QUA — máy không có sh / Git Bash")
     else:
-        def run_case(events, pre_files=None, procs=None):
+        def run_case(events, pre_files=None, procs=None, sdk=None):
             d = tempfile.mkdtemp(prefix="cbkeep_t_")
             try:
                 if pre_files:
@@ -100,12 +100,16 @@ try:
                         open(os.path.join(d, fn), "w", encoding="utf-8", newline="\n").write(content)
                 for pid_, cmd_ in (procs or {}).items():          # 22/12g: /proc giả (CBKEEP_PROC mặc định $D/proc khi thử)
                     adj_ = None
-                    if isinstance(cmd_, tuple): cmd_, adj_ = cmd_     # 28/12 v3: (tên, oomAdj) → thêm oom_score_adj giả
+                    pst_ = None
+                    if isinstance(cmd_, tuple): cmd_, adj_, pst_ = (cmd_ + (None,))[:3]     # 28/12 v3: (tên, oomAdj) → oom_score_adj giả; v5: thêm procState giả
                     os.makedirs(os.path.join(d, "proc", str(pid_)), exist_ok=True)
                     open(os.path.join(d, "proc", str(pid_), "cmdline"), "wb").write(cmd_.encode("utf-8") + b"\0")
                     if adj_ is not None:
                         open(os.path.join(d, "proc", str(pid_), "oom_score_adj"), "w", newline="\n").write(f"{adj_}\n")
+                    if pst_ is not None:
+                        open(os.path.join(d, "proc", str(pid_), "cb_pst"), "w", newline="\n").write(f"{pst_}\n")
                 env = dict(os.environ, CBKEEP_TEST="1", CBKEEP_DIR=d.replace("\\", "/"))
+                if sdk: env["CBKEEP_SDK"] = str(sdk)      # 30/12 v5: bản Android giả (đổi số TOP_SLEEPING)
                 r = subprocess.run(
                     [SH, SH_FILE.replace("\\", "/")],
                     input="\n".join(events) + "\n",
@@ -501,6 +505,51 @@ try:
                                      "1766402532.000  1483  1319 I am_proc_died: [0,602,com.x.game,0,2]"])
         ck("v4: đóng app khác, game đang mở văng ngay sau → SKIP app khác + RELAUNCH game",
            rc == 0 and out == ["SKIP com.other.app kill:remove task", "RELAUNCH com.x.game 0"], (rc, out, err))
+
+        # ---------- 30/12 · cbkeep v5 (#132): Android bật ngầm tiến trình app (việc nền / nhận tin) → oomAdj 0 nhưng KHÔNG phải app đang mở.
+        PG = "com.HoYoverse.Planet"
+        # 1. nhật ký thật S9+ 00:30:11: JobScheduler bật game, game tự tắt → v4 mở game lên, hộp Google Play đè màn khách
+        rc, out, err, lg = run_case([
+            m10("1798562040.000", "app.lawnchair/.LawnchairLauncher"),
+            "1798565411.864  4472  5097 I am_proc_died: [0,17245," + PG + ",26,0,11,428,2377]"])
+        ck("v5: S9+ game bị bật ngầm chạy việc nền (oomAdj 0, procState 11) rồi tự tắt → SKIP nen (v4 mở lên đè màn khách)",
+           rc == 0 and out == [f"SKIP {PG} nen"], (rc, out, err))
+        # 2. app từng mở rồi về màn chính, chết lúc chạy việc nền / nhận tin → cũng không bật lên (đủ 3 dạng ô)
+        XR = "com.x.game/.Main"; HM = "app.lawnchair/.LawnchairLauncher"
+        for ten_, sdk_, ra_, dong in (
+            ("S9+ Android 10 nhận tin (12)", 29, m10, "1798562200.000  4472  6349 I am_proc_died: [0,30425,com.x.game,3,0,12,505,981]"),
+            ("S10 Android 12 việc nền (10)", 31, None, "1798562200.000  5719 12295 I am_proc_died: [0,13009,com.x.game,0,10,280,3949]"),
+            ("MuMu Android 12 nhận tin (11)", 32, None, "1798562200.000  1483  1319 I am_proc_died: [0,13009,com.x.game,0,11]"),
+            ("MuMu Android 9 việc nền (9)", 28, m10, "1798562200.000  1483  1319 I am_proc_died: [0,13009,com.x.game,0,9]"),
+            ("dịch vụ nổi vừa rời màn (oomAdj 50, procState 4)", 32, None, "1798562200.000  1483  1319 I am_proc_died: [0,13009,com.x.game,50,4]"),
+            ("tiến trình app khác đang gọi nhờ (oomAdj 100, procState 3)", 32, None, "1798562200.000  1483  1319 I am_proc_died: [0,13009,com.x.game,100,3]")):
+            mr = ra_ or (lambda t, c: "%s  1483  1319 I wm_set_resumed_activity: [0,%s,resumeTopActivity]" % (t, c))
+            rc, out, err, lg = run_case([mr("1798562040.000", XR), mr("1798562100.000", HM), dong], sdk=sdk_)
+            ck(f"v5: đã về màn chính, app chết lúc chạy ngầm — {ten_} → SKIP nen", rc == 0 and out == ["SKIP com.x.game nen"], (rc, out, err))
+        # 3. app ĐANG MỞ chết → vẫn mở lại trên cả 3 dạng ô; màn đang tắt (TOP_SLEEPING, số khác nhau theo Android) cũng vậy
+        for ten_, sdk_, dong in (
+            ("S9+ màn tắt (13)", 29, "1798562200.000  4472  6349 I am_proc_died: [0,30425,com.x.game,3,0,13,505,981]"),
+            ("S10 màn tắt (12)", 31, "1798562200.000  5719 12295 I am_proc_died: [0,13009,com.x.game,0,12,280,3949]"),
+            ("MuMu Android 9 màn tắt (11)", 28, "1798562200.000  1483  1319 I am_proc_died: [0,13009,com.x.game,0,11]"),
+            ("MuMu Android 15 (2)", 35, "1798562200.000  1483  1319 I am_proc_died: [0,13009,com.x.game,0,2]"),
+            ("Android cũ không ghi procState", 28, "1798562200.000  1483  1319 I am_proc_died: [0,13009,com.x.game,0]")):
+            rc, out, err, lg = run_case([m10("1798562040.000", XR), dong], sdk=sdk_)
+            ck(f"v5: game đang mở bị văng — {ten_} → RELAUNCH", rc == 0 and out == ["RELAUNCH com.x.game 0"], (rc, out, err))
+        # 4. sập (am_crash) trong lúc chạy ngầm, khách đang ở app khác → không bật lên; sập lúc đang mở → vẫn mở lại dù Android đã hạ trạng thái
+        CR0 = "1798562199.900  1483  1319 I am_crash: [13009,0,com.x.game,0,java.lang.NullPointerException,null,A.java,1]"
+        rc, out, err, lg = run_case([m10("1798562040.000", XR), m10("1798562100.000", HM), CR0,
+                                     "1798562200.000  1483  1319 I am_proc_died: [0,13009,com.x.game,0,10]"],
+                                    procs={13009: ("com.x.game", 0, 10)}, sdk=32)
+        rc2, out2, err2, lg2 = run_case([m10("1798562040.000", XR), CR0, "1798562200.000  1483  1319 I am_proc_died: [0,13009,com.x.game,0,10]"], sdk=32)
+        rc3, out3, err3, lg3 = run_case([m10("1798562040.000", XR), CR0, "1798562200.000  1483  1319 I am_proc_died: [0,13009,com.x.game,500,10]"], sdk=32)
+        ck("v5: sập lúc chạy ngầm (đang ở màn chính) → SKIP nen · sập lúc đang mở → RELAUNCH dù procState đã đổi (2 kiểu)",
+           out == ["SKIP com.x.game nen"] and out2 == ["RELAUNCH com.x.game 0"] and out3 == ["RELAUNCH com.x.game 0"], (out, out2, out3, err, err2, err3))
+        # 5. tab cửa sổ nhỏ đang hiện sập lần 2 (hộp « đã dừng » giữ tiến trình) → vẫn được dừng + mở lại (procState 2)
+        rc, out, err, lg = run_case([m10("1798562040.000", XR), m10("1798562100.000", "com.y.game/.Main"), CR0],
+                                    procs={13009: ("com.x.game", 102, 2)}, sdk=32)
+        ck("v5: tab nhỏ đang hiện (procState 2) sập lần 2 → HOLD + RELAUNCH như v3", rc == 0 and out == ["HOLD com.x.game 0", "RELAUNCH com.x.game 0"], (rc, out, err))
+        ck("v5: đọc procState bằng dumpsys activity processes, có đường lùi khi không đọc được",
+           "dumpsys activity processes \"$2\"" in SH_SRC and "on_screen \"$_ps\" || continue" in SH_SRC and "on_screen \"$_pst\" || _on=0" in SH_SRC)
 
     # ============================================================== (c) cpapi.py & real_api.py
     print("\nc. cpapi.py & realphone/real_api.py — bỏ am kill-all mở clone + giữ REAL_SOFT_RESTART_SH + cdiag ---KEEP")

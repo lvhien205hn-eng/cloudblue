@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026123001 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026123002 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -1801,7 +1801,7 @@ TUNE = (# CLONE TAB cần Android cho phép nhiều người dùng (máy ảo m�
         + CLONE_BOOT_SH + "; chmod 666 /dev/tun")
 
 # 22/12 · cbkeep.sh — canh app/game đang mở (bản gốc duy nhất: windows/cbkeep.sh)
-CBKEEP_V = "4"
+CBKEEP_V = "5"
 CBKEEP_SH = r"""#!/system/bin/sh
 # cbkeep.sh — Canh app/game đang mở trên cloud phone & máy thật (CloudBlue).
 # Tự mở lại khi app đang mở bị văng (sập hoặc bị giết ngầm); KHÔNG mở lại khi khách tự đóng.
@@ -1823,7 +1823,11 @@ CBKEEP_SH = r"""#!/system/bin/sh
 #   - app tự đóng cả tab (finish-and-remove-task) = tự thoát như app-request.
 #   - game có khoá của Google Play (màn com.pairip.licensecheck.*) mà bản cài không tải từ Play: Play hiện hộp báo rồi game tự thoát
 #     → không mở lại (mở lại chỉ làm hộp báo hiện thêm lần nữa).
-CBKEEP_V=4
+# v5 (30/12 · #132 — hộp « Tải ứng dụng này xuống từ Play » tự hiện dù khách không mở game):
+#   - Android bật ngầm tiến trình của app để chạy việc nền (JobScheduler) / nhận tin (broadcast): lúc đó oomAdj = 0 y như app đang mở,
+#     app tự tắt → v1–v4 tưởng khách đang chơi bị văng rồi mở lên đè màn. Nay xem thêm procState (ô ngay sau oomAdj): 2 = màn khách đang
+#     thấy, TOP_SLEEPING = màn đang tắt; số khác = chạy ngầm → kệ.
+CBKEEP_V=5
 
 D=${CBKEEP_DIR:-/data/local/tmp}
 export TMPDIR="$D"
@@ -1841,6 +1845,11 @@ if [ "$TEST_MODE" = 1 ]; then
   HOLD_S=${CBKEEP_HOLD_S:-0}
 fi
 CR=$(printf '\r')
+# v5 · procState của app trên cùng lúc màn tắt (TOP_SLEEPING): Android 9 = 11 · 10 = 13 · 11 trở lên = 12
+SDK=${CBKEEP_SDK:-}
+[ -z "$SDK" ] && [ "$TEST_MODE" != 1 ] && SDK=$(getprop ro.build.version.sdk 2>/dev/null)
+SDK=${SDK%$CR}
+case "$SDK" in 28) TOP_SLEEP=11 ;; 29) TOP_SLEEP=13 ;; *) TOP_SLEEP=12 ;; esac
 
 [ -f "$OFFF" ] && exit 0
 
@@ -2015,6 +2024,25 @@ adj_of() {
   return 0
 }
 
+# v5 · procState đang áp dụng của PID $1 gói $2 → _ps (không đọc được → rỗng; khi thử: file cb_pst giả)
+pst_of() {
+  _ps=""
+  case "$1" in ''|*[!0-9]*) return 0 ;; esac
+  if [ "$TEST_MODE" = 1 ]; then
+    _ps=$(cat "$PROCD/$1/cb_pst" 2>/dev/null)
+  else
+    _ps=$(dumpsys activity processes "$2" 2>/dev/null | sed -n "/ProcessRecord{[^ ]* $1:/,/setProcState=/p" | sed -n 's/.*setProcState=\([0-9]*\).*/\1/p' | head -n 1)
+  fi
+  _ps=${_ps%$CR}
+  return 0
+}
+
+# v5 · procState $1 = màn khách đang thấy (2 = TOP, hoặc TOP_SLEEPING lúc tắt màn)? Không ghi / không đọc được → coi như phải (giữ cách v4)
+on_screen() {
+  case "$1" in ''|*[!0-9]*|2|"$TOP_SLEEP") return 0 ;; esac
+  return 1
+}
+
 # Số lần đã mở lại gói $1 của user $3 trong 600 s tính tới $2 → _hc (chỉ đọc sổ; vòng chính tự dọn sổ). Dòng sổ cũ « lúc gói » = user 0
 hold_count() {
   _hc=0
@@ -2115,6 +2143,7 @@ run_loop() {
   CRASH_PKG=""
   CRASH_T=""
   CRASH_FG=0
+  CRASH_TOP=0
   CRASH_USR=""
   LIC_PKG=""
   LIC_USER=""
@@ -2198,6 +2227,7 @@ run_loop() {
                   # app đang ở màn trên cùng lúc sập? (Android có thể đẩy oomAdj lên trước khi tiến trình chết hẳn)
                   # 22/12g: Android ghi [PID, user, gói] (log thật) — vẫn nhận dạng cũ [user, PID, gói]
                   CRASH_FG=0
+                  CRASH_TOP=0
                   _cpid=""
                   CRASH_USR=""
                   if [ "$_c" = "$RES_PKG" ]; then
@@ -2208,7 +2238,7 @@ run_loop() {
                       CRASH_FG=1
                       _cpid=$f2
                     fi
-                    [ "$CRASH_FG" = 1 ] && CRASH_USR=$RES_USER
+                    [ "$CRASH_FG" = 1 ] && CRASH_USR=$RES_USER && CRASH_TOP=1
                   fi
                   # v3: tab cửa sổ nhỏ đang HIỆN (đã lên màn, oomAdj lúc sập 0..199) dù không phải app được chọn
                   if [ "$CRASH_FG" = 0 ]; then
@@ -2218,6 +2248,9 @@ run_loop() {
                       adj_of "$_cp"
                       case "$_oa" in ''|-*) continue ;; esac
                       if [ "$_oa" -le 199 ]; then
+                        # v5: oomAdj thấp vì đang chạy việc nền / nhận tin chứ không phải tab đang hiện → không mở lên đè màn khách
+                        pst_of "$_cp" "$_c"
+                        on_screen "$_ps" || continue
                         CRASH_FG=1
                         _cpid=$_cp
                         CRASH_USR=$_cu
@@ -2245,8 +2278,9 @@ run_loop() {
         _dpid=$f2
         _proc=$f3
         _adj=$f4
+        _pst=${f5%%,*}
         # v4: Samsung Android 10 ghi 8 ô, thêm 1 ô trước oomAdj → f5 = « oomAdj,procState,free,cached »
-        case "$f5" in *,*,*,*) _adj=${f5%%,*} ;; esac
+        case "$f5" in *,*,*,*) _adj=${f5%%,*}; _pst=${f5#*,}; _pst=${_pst%%,*} ;; esac
 
         # 1. Bỏ qua tiến trình phụ (tên có ':')
         case "$_proc" in *:*) continue ;; esac
@@ -2266,8 +2300,12 @@ run_loop() {
         #    v3: oomAdj 101..199 (tab cửa sổ nhỏ đang hiện, vis+1..+99) mà gói + user đã lên màn (SEEN) → cũng là đang mở
         #    Android cũ không ghi oomAdj → gói == RES_PKG và user == RES_USER
         #    Sập (am_crash) lúc đang mở ≤ 10 s trước → vẫn là đang mở
+        #    v5: procState có ghi mà không phải 2 (TOP) / TOP_SLEEPING → tiến trình chạy ngầm (việc nền, nhận tin, app khác gọi) → không phải đang mở
         _fg=0
         _tab=0
+        _on=1
+        _job=0
+        on_screen "$_pst" || _on=0
         seen_has "$_proc" "$_usr" && _tab=1
         _adja=${_adj#-}
         case "$_adja" in
@@ -2275,14 +2313,18 @@ run_loop() {
             [ "$_proc" = "$RES_PKG" ] && [ "$_usr" = "$RES_USER" ] && _fg=1
             ;;
           *)
-            if [ "$_adj" -ge 0 ] && [ "$_adj" -le 100 ]; then
+            if [ "$_on" = 0 ]; then
+              [ "$_adj" -ge 0 ] && [ "$_adj" -le 199 ] && _job=1
+            elif [ "$_adj" -ge 0 ] && [ "$_adj" -le 100 ]; then
               _fg=1
             elif [ "$_adj" -gt 100 ] && [ "$_adj" -le 199 ] && [ "$_tab" = 1 ]; then
               _fg=1
             fi
             ;;
         esac
-        if [ "$_fg" = 0 ] && [ "$CRASH_FG" = 1 ] && [ "$_proc" = "$CRASH_PKG" ] && [ -n "$CRASH_T" ]; then
+        # v5: sập trong lúc chạy ngầm (_job) của app không phải app khách đang chọn → vẫn là chạy ngầm
+        if [ "$_fg" = 0 ] && [ "$CRASH_FG" = 1 ] && [ "$_proc" = "$CRASH_PKG" ] && [ -n "$CRASH_T" ] &&
+           { [ "$_job" = 0 ] || [ "$CRASH_TOP" = 1 ]; }; then
           if [ -z "$CRASH_USR" ] || [ "$CRASH_USR" = "$_usr" ]; then
             _dt=$((now - CRASH_T))
             [ "$_dt" -ge -1 ] && [ "$_dt" -le 10 ] && _fg=1
