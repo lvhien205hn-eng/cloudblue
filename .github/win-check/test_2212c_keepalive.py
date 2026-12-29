@@ -75,8 +75,8 @@ try:
 
     # ============================================================== (a) Đồng nhất CBKEEP_SH
     print("a. Đồng nhất windows/cbkeep.sh · phonectl.CBKEEP_SH · realphone.CBKEEP_SH")
-    ck("windows/cbkeep.sh tồn tại và có CBKEEP_V=3 (28/12 · #100)", os.path.isfile(SH_FILE) and "CBKEEP_V=3" in SH_SRC)
-    ck("phonectl.CBKEEP_V == realphone.KEEP_V == '3' (máy cloud + máy thật tự cài bản mới)", pc.CBKEEP_V == "3" and rp.KEEP_V == "3",
+    ck("windows/cbkeep.sh tồn tại và có CBKEEP_V=4 (29/12 · #131/#132)", os.path.isfile(SH_FILE) and "\nCBKEEP_V=4\n" in SH_SRC)
+    ck("phonectl.CBKEEP_V == realphone.KEEP_V == '4' (máy cloud + máy thật tự cài bản mới)", pc.CBKEEP_V == "4" and rp.KEEP_V == "4",
        (pc.CBKEEP_V, rp.KEEP_V))
     ck("windows/cbkeep.sh dùng kết thúc dòng LF (không CRLF)", b"\r\n" not in open(SH_FILE, "rb").read())
     ck("phonectl.CBKEEP_SH == nội dung windows/cbkeep.sh", pc.CBKEEP_SH == SH_SRC,
@@ -421,6 +421,87 @@ try:
         # 13. cú pháp: sổ mở lại ghi 3 cột « lúc gói user »
         ck("v3: sổ .cbk_hist ghi « lúc gói user »", "printf '%s %s %s\\n' \"$now\" \"$_proc\" \"$_usr\" >> \"$HISTF\"" in SH_SRC)
 
+        # ---------- 29/12 · cbkeep v4 (#131/#132): dạng sự kiện Samsung + « Đóng tất cả » + khoá Google Play. Dòng lấy từ máy thật S9+ / S10.
+        M10 = "{t}  4472  6494 I am_set_resumed_activity: [0,{c},minimalResumeActivityLocked]"
+        def m10(t, c): return M10.format(t=t, c=c)
+        # 1. S9+ (Android 10): 8 ô, ô 4 là số lạ 3..7, ô 5 mới là oomAdj → app chạy nền chết KHÔNG bật lên
+        rc, out, err, lg = run_case([
+            m10("1798562040.000", "com.vng.vltkm/com.xgsdk.client.api.splash.XGSplashActivity"),
+            "1798562075.750  4472  6493 I am_proc_died: [0,32398,com.taptap.global,4,900,11,398,1268]",
+            "1798562193.694  4472  6349 I am_proc_died: [0,841,com.riotgames.league.wildriftvn,4,915,20,250,1184]"])
+        ck("v4: Samsung A10 (8 ô) app nền chết oomAdj 900 / 915 → SKIP nen (v1–v3 đọc ô 4 = 4 → bật app lên đè màn khách)",
+           rc == 0 and out == ["SKIP com.taptap.global nen", "SKIP com.riotgames.league.wildriftvn nen"], (rc, out, err))
+        # 2. S9+: game ĐANG MỞ chết (oomAdj 0) → vẫn mở lại
+        rc, out, err, lg = run_case([
+            m10("1798562040.000", "com.vng.vltkm/.Main"),
+            "1798562100.000  4472  6349 I am_proc_died: [0,30425,com.vng.vltkm,3,0,2,505,981]"])
+        ck("v4: Samsung A10 (8 ô) game đang mở chết oomAdj 0 → RELAUNCH", rc == 0 and out == ["RELAUNCH com.vng.vltkm 0"], (rc, out, err))
+        # 3. S9+: tiến trình Samsung khởi động sẵn (App Booster, oomAdj 250) tự thoát → KHÔNG bật game lên
+        rc, out, err, lg = run_case(["1798562523.383  4472  6494 I am_proc_died: [0,9860,com.HoYoverse.Planet,4,250,9,144,1358]"])
+        ck("v4: Samsung khởi động sẵn game (oomAdj 250) rồi tiến trình thoát → SKIP nen", rc == 0 and out == ["SKIP com.HoYoverse.Planet nen"], (rc, out, err))
+        # 4. S10 (Android 12): 7 ô, oomAdj vẫn ô 4
+        rc, out, err, lg = run_case([
+            "1798562600.000  5719 12295 I wm_set_resumed_activity: [0,com.x.game/.Main,resumeTopActivity]",
+            "1798562649.451  5719 12295 I am_proc_died: [0,13008,com.y.app,999,19,280,3949]",
+            "1798562650.451  5719 12295 I am_proc_died: [0,13009,com.x.game,0,2,280,3949]"])
+        ck("v4: Samsung A12 (7 ô) → oomAdj ô 4: nền 999 → SKIP nen · đang mở 0 → RELAUNCH",
+           rc == 0 and out == ["SKIP com.y.app nen", "RELAUNCH com.x.game 0"], (rc, out, err))
+        # 5. « Đóng tất cả »: nhiều am_kill liền nhau rồi mới tới các proc_died → không app nào tự mở lại
+        ten = ["com.taptap.global", "com.riotgames.league.wildriftvn", "com.miHoYo.GenshinImpact.vn", "com.vng.playtogether", "com.vng.vltkm"]
+        ev = [m10("1798560980.%03d" % (i * 100), g + "/.Main") for i, g in enumerate(ten)]
+        ev += ["1798560990.%03d  4472  5401 I am_kill : [0,%d,%s,%d,remove task]" % (100 + i, 9000 + i, g, 0 if i == 4 else 100) for i, g in enumerate(ten)]
+        ev += ["1798560990.%03d  4472  5401 I am_proc_died: [0,%d,%s,4,%d,2,300,900]" % (500 + i * 50, 9000 + i, g, 0 if i == 4 else 100) for i, g in enumerate(ten)]
+        rc, out, err, lg = run_case(ev)
+        ck("v4: « Đóng tất cả » 5 app (am_kill ×5 rồi proc_died ×5) → cả 5 SKIP kill:remove task (v3 chỉ nhớ app cuối, mở lại 4 app)",
+           rc == 0 and out == [f"SKIP {g} kill:remove task" for g in ten], (rc, out, err))
+        # 5b. cùng việc trên dạng 5 ô (cloud phone MuMu), 3 tab cửa sổ nhỏ đang hiện
+        ev = [RES_A, RES_B, "1766402531.300  1483  1319 I am_kill : [0,31001,free.nokaA,0,remove task]",
+              "1766402531.310  1483  1319 I am_kill : [0,31002,free.nokaB,100,remove task]",
+              "1766402531.400  1483  1319 I am_proc_died: [0,31001,free.nokaA,0,2]",
+              "1766402531.450  1483  1319 I am_proc_died: [0,31002,free.nokaB,100,2]"]
+        rc, out, err, lg = run_case(ev)
+        ck("v4: cloud phone đóng 2 tab cùng lúc → không tab nào tự mở lại",
+           rc == 0 and out == ["SKIP free.nokaA kill:remove task", "SKIP free.nokaB kill:remove task"], (rc, out, err))
+        # 5c. nhớ đúng user: đóng bản clone u10 không làm bản chính u0 bị coi là khách đóng
+        rc, out, err, lg = run_case([RES_A, "1766402531.300  1483  1319 I am_kill : [10,31003,free.nokaA,0,remove task]",
+                                     "1766402531.400  1483  1319 I am_proc_died: [0,31004,free.nokaA,0,2]"])
+        ck("v4: đóng bản clone u10, bản chính u0 văng → RELAUNCH bản chính", rc == 0 and out == ["RELAUNCH free.nokaA 0"], (rc, out, err))
+        # 5d. đúng PID: nhả bộ nhớ lâu (12 s) vẫn là khách đóng; PID khác sau 12 s = lần mở mới bị văng → mở lại
+        KILL_A = "1766402531.300  1483  1319 I am_kill : [0,31005,free.nokaA,0,remove task]"
+        rc, out, err, lg = run_case([RES_A, KILL_A, "1766402543.400  1483  1319 I am_proc_died: [0,31005,free.nokaA,0,2]"])
+        rc2, out2, err2, lg2 = run_case([RES_A, KILL_A, RES_A.replace("1766402500", "1766402538"), "1766402543.400  1483  1319 I am_proc_died: [0,31099,free.nokaA,0,2]"])
+        ck("v4: đúng PID bị đóng chết sau 12 s → SKIP kill · mở lại rồi văng (PID khác, > 5 s) → RELAUNCH",
+           out == ["SKIP free.nokaA kill:remove task"] and out2 == ["RELAUNCH free.nokaA 0"], (out, out2, err, err2))
+        # 6. Game có khoá Google Play, bản cài không từ Play (nhật ký thật 23:42 trên S9+): hộp báo rồi tự thoát → KHÔNG mở lại
+        PV = "com.HoYoverse.PlanetVn"; LICA = PV + "/com.pairip.licensecheck.LicenseActivity"; GAME = PV + "/com.mihoyo.combosdk.ComboSDKActivity"
+        rc, out, err, lg = run_case([
+            m10("1798562585.180", GAME), m10("1798562587.641", LICA),
+            m10("1798562588.863", "com.android.vending/com.google.android.finsky.activities.MainActivityPrivate"),
+            "1798562588.873  4472  5289 I am_finish_activity: [0,145718664,72," + GAME + ",finish-and-remove-task]",
+            "1798562588.875  4472  5289 I am_finish_activity: [0,95425891,72," + LICA + ",finish-and-remove-task]",
+            "1798562588.963  4472  6519 I am_proc_died: [0,11122," + PV + ",6,0,2,509,996]"])
+        ck("v4: hộp « Tải ứng dụng này xuống từ Play » rồi game tự đóng (finish-and-remove-task) → SKIP tu-thoat (v3 mở lại 3 lần)",
+           rc == 0 and out == [f"SKIP {PV} tu-thoat"], (rc, out, err))
+        rc, out, err, lg = run_case([m10("1798562620.409", GAME), m10("1798562622.052", LICA),
+                                     "1798562623.668  4472  6349 I am_proc_died: [0,12952," + PV + ",5,199,2,523,981]"])
+        ck("v4: màn kiểm quyền com.pairip.* rồi tiến trình thoát, không có dòng finish → SKIP play",
+           rc == 0 and out == [f"SKIP {PV} play"], (rc, out, err))
+        rc, out, err, lg = run_case(["1766402520.000  1483  1319 I wm_set_resumed_activity: [0," + LICA + ",resumeTopActivity]",
+                                     "1766402531.400  1483  1319 I am_proc_died: [0,501," + PV + ",0,2]"])
+        ck("v4: cùng việc trên cloud phone (wm_*, 5 ô) → SKIP play", rc == 0 and out == [f"SKIP {PV} play"], (rc, out, err))
+        rc, out, err, lg = run_case([m10("1798562620.409", GAME), m10("1798562622.052", LICA), m10("1798562624.000", GAME),
+                                     "1798562700.000  4472  6349 I am_proc_died: [0,12953," + PV + ",5,0,2,523,981]"])
+        ck("v4: được cấp quyền (vào lại màn game) rồi văng thật → vẫn RELAUNCH", rc == 0 and out == [f"RELAUNCH {PV} 0"], (rc, out, err))
+        rc, out, err, lg = run_case([m10("1798562620.409", GAME), m10("1798562622.052", LICA), m10("1798562630.000", "com.x.game/.Main"),
+                                     "1798562640.000  4472  6349 I am_proc_died: [0,12954,com.x.game,5,0,2,523,981]"])
+        ck("v4: màn kiểm quyền của game khác không ảnh hưởng app đang mở → RELAUNCH com.x.game", rc == 0 and out == ["RELAUNCH com.x.game 0"], (rc, out, err))
+        # 7. app khách đang mở bị văng ngay sau khi app KHÁC bị đóng → vẫn mở lại
+        rc, out, err, lg = run_case([RS, "1766402531.000  1483  1319 I am_kill : [0,601,com.other.app,905,remove task]",
+                                     "1766402531.100  1483  1319 I am_proc_died: [0,601,com.other.app,905,19]",
+                                     "1766402532.000  1483  1319 I am_proc_died: [0,602,com.x.game,0,2]"])
+        ck("v4: đóng app khác, game đang mở văng ngay sau → SKIP app khác + RELAUNCH game",
+           rc == 0 and out == ["SKIP com.other.app kill:remove task", "RELAUNCH com.x.game 0"], (rc, out, err))
+
     # ============================================================== (c) cpapi.py & real_api.py
     print("\nc. cpapi.py & realphone/real_api.py — bỏ am kill-all mở clone + giữ REAL_SOFT_RESTART_SH + cdiag ---KEEP")
     for label, src in (("cpapi.py", CP_SRC), ("realphone/real_api.py", RA_SRC)):
@@ -439,6 +520,25 @@ try:
            "echo ---KEEP; tail -n 40 /data/local/tmp/cbkeep.log" in cd
            and ".cbkeep.pid" in cd
            and cd.find("echo ---KEEP;") < cd.find("echo ---LOG;"))
+
+    # 29/12 · #131: mở trang app trên Google Play phải chỉ đích danh CH Play (máy có TapTap / kho khác cũng nhận link market://)
+    for label, src in (("cpapi.py", CP_SRC), ("realphone/real_api.py", RA_SRC)):
+        i0 = src.find('if act == "play" and self.command == "POST":')
+        pl = src[i0:src.find('if act == "gps"', i0)]
+        ck(f"{label}: lệnh mở CH Play có -p com.android.vending, lỗi thì mở như cũ",
+           "am start $D -p com.android.vending $V" in pl and "am start $D $V ;; esac" in pl and "market://details?id=" in pl)
+        if SH:
+            node = next((n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.BinOp) and "am start $D -p com.android.vending" in ast.dump(n)
+                         and isinstance(n.left, ast.BinOp)), None)
+            cau = eval(compile(ast.Expression(node), "play", "eval"), {"MAIN_SH": "D=; ", "pkg": "com.x.game"}) if node else ""
+            for tra, muon in (("Starting: Intent", 1), ("Error: Activity not started, unable to resolve Intent", 2)):
+                gia = "am() { echo \"GOI $*\" >> \"$G\"; echo \"" + tra + "\"; }; "
+                gf = os.path.join(_tmp_home, f"play_{label.replace('/', '_')}_{muon}.txt")
+                subprocess.run([SH, "-c", gia + cau], env=dict(os.environ, G=gf.replace("\\", "/")), capture_output=True, timeout=20)
+                goi = open(gf, encoding="utf-8").read().splitlines() if os.path.isfile(gf) else []
+                ck(f"{label}: chạy thử lệnh mở CH Play — am trả « {tra[:14]}… » → gọi {muon} lần",
+                   len(goi) == muon and goi[0] == "GOI start -p com.android.vending -a android.intent.action.VIEW -d market://details?id=com.x.game"
+                   and (muon == 1 or goi[1] == "GOI start -a android.intent.action.VIEW -d market://details?id=com.x.game"), goi)
 
     sr0 = RA_SRC.find("REAL_SOFT_RESTART_SH = (")
     sr1 = RA_SRC.find("\n)", sr0)

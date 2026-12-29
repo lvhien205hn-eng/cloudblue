@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122801
+# cb-gen: 2026123001
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -1364,7 +1364,7 @@ KEEP_DEV = "/data/local/tmp/cbkeep.sh"
 KEEP_BOOT = "/data/adb/service.d/cbkeep.sh"
 KEEP_PID = "/data/local/tmp/.cbkeep.pid"
 KEEP_OFF = "/data/local/tmp/.cbkeep_off"
-KEEP_V = "3"
+KEEP_V = "4"
 
 # 22/12 · cbkeep.sh — canh app/game đang mở (bản gốc duy nhất: windows/cbkeep.sh)
 CBKEEP_SH = r"""#!/system/bin/sh
@@ -1381,7 +1381,14 @@ CBKEEP_SH = r"""#!/system/bin/sh
 #     chỉ coi là còn chạy khi CÒN CỬA SỔ của đúng gói + đúng user (dumpsys window windows).
 #   - sổ mở lại tính theo gói + user (bản clone u10 / u11 không ăn chung 3 lần / 600 s với bản chính); đọc được sổ cũ « lúc gói ».
 #   - sập lần 2 (hộp « đã dừng ») của tab đang hiện mà không phải app được chọn cũng được crash_hold lo (oomAdj lúc sập ≤ 199).
-CBKEEP_V=3
+# v4 (29/12 · #131/#132 — app tự bật lên sau « Đóng tất cả », hộp « Tải ứng dụng này xuống từ Play » cứ hiện lại):
+#   - Samsung Android 10 (S9 / S9+) ghi am_proc_died 8 ô [user, PID, gói, ?, oomAdj, …]: v1–v3 đọc ô 4 (luôn 3..7) làm oomAdj → app nào
+#     chết ngầm cũng bị coi là đang mở rồi bật lên đè màn khách. Nay 8 ô → oomAdj là ô 5; 5 ô (Android gốc) và 7 ô (Samsung 12) vẫn ô 4.
+#   - nhớ MỌI lần đóng gần đây (v3 chỉ nhớ lần cuối): « Đóng tất cả » nhiều app cùng lúc → app nào cũng được coi là khách đóng.
+#   - app tự đóng cả tab (finish-and-remove-task) = tự thoát như app-request.
+#   - game có khoá của Google Play (màn com.pairip.licensecheck.*) mà bản cài không tải từ Play: Play hiện hộp báo rồi game tự thoát
+#     → không mở lại (mở lại chỉ làm hộp báo hiện thêm lần nữa).
+CBKEEP_V=4
 
 D=${CBKEEP_DIR:-/data/local/tmp}
 export TMPDIR="$D"
@@ -1505,6 +1512,35 @@ seen_add() {
 seen_del() {
   seen_has "$1" "$2" || return 0
   SEEN="${SEEN%%" $1@$2 "*} ${SEEN#*" $1@$2 "}"
+}
+
+# v4 · Các lần gói bị đóng chủ động (am_kill) gần đây, mỗi dòng « gói|user|PID|lúc|lý do » (mới nhất ở cuối)
+NL='
+'
+KILLS="$NL"
+kill_add() {
+  [ ${#KILLS} -gt 3000 ] && KILLS="$NL"
+  KILLS="$KILLS$1|$2|$3|$4|$5$NL"
+}
+# Gói $1 của user $2 (PID $3) chết lúc $4 là do vừa bị đóng? → _kw = lý do. Đúng PID: ≤ 30 s (game nặng nhả bộ nhớ lâu); khác PID: ≤ 5 s
+kill_recent() {
+  _kw=""
+  case "$KILLS" in *"$NL$1|$2|"*) ;; *) return 1 ;; esac
+  _kr=${KILLS##*"$NL$1|$2|"}
+  _kr=${_kr%%"$NL"*}
+  _kpid=${_kr%%|*}
+  _kr=${_kr#*|}
+  _kt=${_kr%%|*}
+  case "$_kt" in ''|*[!0-9]*) return 1 ;; esac
+  _kd=$(($4 - _kt))
+  [ "$_kd" -ge -1 ] || return 1
+  if [ "$_kpid" = "$3" ]; then
+    [ "$_kd" -le 30 ] || return 1
+  else
+    [ "$_kd" -le 5 ] || return 1
+  fi
+  _kw=${_kr#*|}
+  return 0
 }
 
 # Danh sách cửa sổ (khi thử: file $D/wins giả; không có file = không đọc được)
@@ -1638,15 +1674,16 @@ crash_hold() {
 run_loop() {
   RES_PKG=""
   RES_USER=""
-  KILL_PKG=""
-  KILL_T=""
-  KILL_WHY=""
+  KILLS="$NL"
   FIN_PKG=""
   FIN_T=""
   CRASH_PKG=""
   CRASH_T=""
   CRASH_FG=0
   CRASH_USR=""
+  LIC_PKG=""
+  LIC_USER=""
+  LIC_T=""
   seen_seed
 
   while IFS= read -r line; do
@@ -1678,6 +1715,17 @@ run_loop() {
             RES_PKG=${f2%%/*}
             RES_USER=$f1
             is_ignored "$RES_PKG" || seen_add "$RES_PKG" "$RES_USER"
+            # v4: màn kiểm quyền Google Play vừa lên → nhớ gói; game vào được màn chính của nó (được cấp quyền) → bỏ nhớ
+            case "$f2" in
+              */com.pairip.*)
+                LIC_PKG=$RES_PKG
+                LIC_USER=$RES_USER
+                LIC_T=$now
+                ;;
+              *)
+                [ "$RES_PKG" = "$LIC_PKG" ] && [ "$RES_USER" = "$LIC_USER" ] && LIC_PKG=""
+                ;;
+            esac
             ;;
         esac
         ;;
@@ -1685,16 +1733,14 @@ run_loop() {
       am_kill)
         # 22/12g: am_kill do CHÍNH crash_hold dừng gói (dấu .cbk_fs cùng gói, ≤ 10 s) → không coi là khách đóng
         if ! own_stop "$f3" "$f5" "$now"; then
-          KILL_PKG=$f3
-          KILL_T=$now
-          KILL_WHY=$f5
+          kill_add "$f3" "$f1" "$f2" "$now" "$f5"
           seen_del "$f3" "$f1"
         fi
         ;;
 
       wm_finish_activity|am_finish_activity)
         case "$f5" in
-          app-request*)
+          app-request*|finish-and-remove-task*)
             case "$f4" in
               */*)
                 FIN_PKG=${f4%%/*}
@@ -1761,8 +1807,11 @@ run_loop() {
 
       am_proc_died)
         _usr=$f1
+        _dpid=$f2
         _proc=$f3
         _adj=$f4
+        # v4: Samsung Android 10 ghi 8 ô, thêm 1 ô trước oomAdj → f5 = « oomAdj,procState,free,cached »
+        case "$f5" in *,*,*,*) _adj=${f5%%,*} ;; esac
 
         # 1. Bỏ qua tiến trình phụ (tên có ':')
         case "$_proc" in *:*) continue ;; esac
@@ -1807,28 +1856,33 @@ run_loop() {
         if [ "$_fg" = 0 ]; then
           seen_del "$_proc" "$_usr"
           _nw="nen"
-          if [ "$_proc" = "$KILL_PKG" ] && [ -n "$KILL_T" ] && [ $((now - KILL_T)) -ge -1 ] && [ $((now - KILL_T)) -le 5 ]; then
-            _nw="kill:$KILL_WHY"
-          fi
+          kill_recent "$_proc" "$_usr" "$_dpid" "$now" && _nw="kill:$_kw"
           do_skip "$now" "$_proc" "$_usr" "$_nw"
           continue
         fi
         [ "$_proc" = "$RES_PKG" ] && [ "$_usr" = "$RES_USER" ] && _tab=1
 
-        # 4. am_kill cùng gói trong <= 5 s -> khách / hệ thống chủ động đóng
-        if [ "$_proc" = "$KILL_PKG" ] && [ -n "$KILL_T" ]; then
-          _dt=$((now - KILL_T))
-          if [ "$_dt" -ge -1 ] && [ "$_dt" -le 5 ]; then
-            do_skip "$now" "$_proc" "$_usr" "kill:$KILL_WHY"
-            continue
-          fi
+        # 4. am_kill cùng gói + user vừa rồi -> khách / hệ thống chủ động đóng (v4: nhớ mọi app khi « Đóng tất cả »)
+        if kill_recent "$_proc" "$_usr" "$_dpid" "$now"; then
+          do_skip "$now" "$_proc" "$_usr" "kill:$_kw"
+          continue
         fi
 
-        # 5. finish app-request cùng gói trong <= 5 s -> app tự thoát
+        # 5. finish app-request / finish-and-remove-task cùng gói trong <= 5 s -> app tự thoát
         if [ "$_proc" = "$FIN_PKG" ] && [ -n "$FIN_T" ]; then
           _dt=$((now - FIN_T))
           if [ "$_dt" -ge -1 ] && [ "$_dt" -le 5 ]; then
             do_skip "$now" "$_proc" "$_usr" "tu-thoat"
+            continue
+          fi
+        fi
+
+        # 5b. v4: game tự thoát ngay sau màn kiểm quyền của Google Play (bản không tải từ Play) → mở lại chỉ làm hộp báo hiện lại
+        if [ -n "$LIC_PKG" ] && [ "$_proc" = "$LIC_PKG" ] && [ "$_usr" = "$LIC_USER" ]; then
+          _dt=$((now - LIC_T))
+          if [ "$_dt" -ge -1 ] && [ "$_dt" -le 600 ]; then
+            seen_del "$_proc" "$_usr"
+            do_skip "$now" "$_proc" "$_usr" "play"
             continue
           fi
         fi
