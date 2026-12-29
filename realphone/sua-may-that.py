@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026122902 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        29/12r2 — 🧬 #129 bản clone nhẹ hơn (realclone.py 29.12v2): không cài app phụ của Samsung vào bản clone → 36 còn 14 tiến trình.
 #        29/12r1 — 🧬 #129 CLONE TAB CHẠY ĐƯỢC TRÊN MÁY THẬT (realclone.py): bo Samsung đã mở khoá bị Knox chặn khởi động hồ sơ « Công việc » nên bấm bản
 #                 clone chỉ hiện « đang khởi động » mãi. Nay tạo hồ sơ loại khác (Knox không chặn, tự chạy lại sau khi máy khởi động), tối đa 3 bản / máy, không kéo
 #                 theo app shop đã tắt; cloudphoned 10 phút 1 lần tự chữa máy có bản clone kiểu cũ (chưa có dữ liệu → làm lại, có dữ liệu → giữ nguyên + bật).
@@ -483,7 +484,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "29/12r1"
+VER = "29/12r2"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -512,7 +513,7 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
          ("realphone/realvsync.py", "realvsync.py", 'VSYNC_VER = "19.12v3"', "cloudphoned"),   # 21/12r1 · file MỚI: nhịp quét 60 Hz cho bo không tấm nền
          ("realphone/realadbwd.py", "realadbwd.py", 'ADBWD_VER = "21.12v3"', "cloudphoned"),   # 21/12r5 · #39 #41 · canh adbd treo + dự phòng cổng 5556 khi adbd kẹt cứng
          ("realphone/realweb.py", "realweb.py", 'REALWEB_VER = "21.12v1"', "cloudphoned"),    # 21/12r8 · #48 #49 · tự lấy & cập nhật WebView + Chrome cho máy thật
-         ("realphone/realclone.py", "realclone.py", 'REALCLONE_VER = "29.12v1"', "cloudphoned"),   # 29/12r1 · file MỚI: 🧬 clone trên bo Samsung đã root (#129)
+         ("realphone/realclone.py", "realclone.py", 'REALCLONE_VER = "29.12v2"', "cloudphoned"),   # 29/12r1 · file MỚI: 🧬 clone trên bo Samsung đã root (#129)
          ("realphone/realnet.py", "realnet.py", 'REALNET_VER = "21/12r3"', "cpapi"),   # 21/12r2 · file MỚI: nghe gói xin IP của Box P30
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
