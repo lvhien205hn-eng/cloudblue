@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026122901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026123001 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -6485,7 +6485,9 @@ class H(BaseHTTPRequestHandler):
                     blk, cat, bmsg = _rbm.check_package(pkg, _rbc)
                     if blk:
                         return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
-            r = shell(port, MAIN_SH + "am start $D -a android.intent.action.VIEW -d " + shlex.quote("market://details?id=" + pkg), 20)
+            # 29/12 · #131: máy có TapTap / kho khác cũng nhận link market:// → Android hỏi « Mở bằng » → chỉ đích danh CH Play; CH Play không có / đang tắt → mở như cũ
+            r = shell(port, MAIN_SH + "V='-a android.intent.action.VIEW -d market://details?id=" + pkg + "'; case \"$(am start $D -p com.android.vending $V 2>&1)\" in "
+                            "*rror*|*nable*to*resolve*) am start $D $V ;; esac", 20)
             return self.send_json(200, {"ok": True})
 
         if act == "gps" and self.command == "POST":           # ĐỔI VỊ TRÍ GPS (vị trí giả) — Android 12+ (lệnh "cmd location providers" của Android)
