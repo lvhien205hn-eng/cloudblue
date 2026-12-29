@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026123002 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026123003 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -220,7 +220,10 @@ def run(args, timeout=180, text=True):
     args = [str(x) for x in args]
     with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:
         try: p = subprocess.Popen(args, stdout=fo, stderr=fe, stdin=subprocess.DEVNULL, creationflags=NOWIN)
-        except OSError as e: return subprocess.CompletedProcess(args, 127, "", str(e))
+        except OSError as e:
+            if getattr(e, "winerror", 0) == 206:      # 30/12r3: Windows chỉ nhận dòng lệnh ≤ 32.767 ký tự — trước đây hỏng mà không ai biết
+                print(f"   ⚠ LỆNH QUÁ DÀI ({sum(len(x) + 3 for x in args)} ký tự), Windows từ chối: {' '.join(args)[:90]}…", flush=True)
+            return subprocess.CompletedProcess(args, 127, "", str(e))
         try: code = p.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             tree = ["/T"] if args[0].lower().endswith(("memuc.exe", "ldconsole.exe")) else []      # adb: KHÔNG /T (adb server có thể là "con" → chết theo)
@@ -2464,20 +2467,42 @@ while [ ! -f "$OFFF" ]; do
   sleep 5
 done
 """
+# 30/12r3 · Windows chỉ nhận dòng lệnh ≤ 32.767 ký tự. Trước đây cả cbkeep.sh (base64) nằm trong TUNE / PERM_SH: từ cbkeep v3 (28/12) TUNE dài 34.047
+#   → Windows từ chối CẢ lệnh: máy bật từ hôm đó không được tối ưu (chống ngủ đông, cửa sổ nổi, nhiều người dùng cho clone tab…); v4 thì PERM_SH cũng hỏng.
+#   Nay TUNE / PERM_SH chỉ HỎI (in CBKEEP_NEED khi máy thiếu / khác bản), keep_put() gửi file theo khúc ngắn. test_3012r3_lenh_dai.py canh độ dài.
+ADB_CMD_MAX = 30000
 _CBKEEP_B64 = base64.b64encode(CBKEEP_SH.encode("utf-8")).decode("ascii")
 KEEP_UP_SH = (
     # CBKEEP=0 (cả máy chủ) ghi "srv" vào .cbkeep_off → bật lại CBKEEP=1 thì gỡ dấu đó; .cbkeep_off đặt tay (nội dung khác) vẫn giữ tắt riêng máy đó
     "[ \"$(cat /data/local/tmp/.cbkeep_off 2>/dev/null)\" = srv ] && rm -f /data/local/tmp/.cbkeep_off; "
     "if [ ! -f /data/local/tmp/.cbkeep_off ] && command -v base64 >/dev/null 2>&1 && command -v setsid >/dev/null 2>&1; then "
-    f"if [ ! -f /data/local/tmp/cbkeep.sh ] || ! grep -qx 'CBKEEP_V={CBKEEP_V}' /data/local/tmp/cbkeep.sh 2>/dev/null; then "
-    f"echo {_CBKEEP_B64} | base64 -d > /data/local/tmp/cbkeep.sh.new 2>/dev/null && mv -f /data/local/tmp/cbkeep.sh.new /data/local/tmp/cbkeep.sh && chmod 755 /data/local/tmp/cbkeep.sh; "
-    "_kp=$(cat /data/local/tmp/.cbkeep.pid 2>/dev/null); [ -n \"$_kp\" ] && tr '\\0' ' ' < \"/proc/$_kp/cmdline\" 2>/dev/null | grep -q cbkeep && { kill -15 -\"$_kp\" 2>/dev/null || kill \"$_kp\" 2>/dev/null; }; rm -f /data/local/tmp/.cbkeep.pid; "
-    "fi; "
-    "_kp=$(cat /data/local/tmp/.cbkeep.pid 2>/dev/null); "
+    f"grep -qx 'CBKEEP_V={CBKEEP_V}' /data/local/tmp/cbkeep.sh 2>/dev/null || echo CBKEEP_NEED; "
+    "if [ -f /data/local/tmp/cbkeep.sh ]; then _kp=$(cat /data/local/tmp/.cbkeep.pid 2>/dev/null); "       # bản cũ vẫn canh tiếp trong lúc chờ bản mới
     "if [ -z \"$_kp\" ] || ! kill -0 \"$_kp\" 2>/dev/null || ! tr '\\0' ' ' < \"/proc/$_kp/cmdline\" 2>/dev/null | grep -q cbkeep; then "
     "setsid sh /data/local/tmp/cbkeep.sh >/dev/null 2>&1 </dev/null & "
-    "fi; fi; true"
+    "fi; fi; fi; true"
 )
+def keep_put_cmds(tmp="/data/local/tmp/.cbk_up.b64", part=12000):
+    """30/12r3 · Các lệnh đưa cbkeep.sh vào máy: từng khúc base64, lệnh cuối kiểm đủ số byte + đúng bản rồi mới thay bản cũ, dừng vòng cũ, bật vòng mới."""
+    d, n = "/data/local/tmp", len(CBKEEP_SH.encode("utf-8"))
+    out = [f"printf %s {_CBKEEP_B64[i:i + part]} {'>>' if i else '>'} {tmp}" for i in range(0, len(_CBKEEP_B64), part)]
+    out.append(
+        f"base64 -d {tmp} > {d}/cbkeep.sh.new 2>/dev/null; rm -f {tmp}; "
+        f"if [ \"$(wc -c < {d}/cbkeep.sh.new | tr -d ' ')\" = {n} ] && grep -qx 'CBKEEP_V={CBKEEP_V}' {d}/cbkeep.sh.new 2>/dev/null "
+        f"&& mv -f {d}/cbkeep.sh.new {d}/cbkeep.sh && chmod 755 {d}/cbkeep.sh; then "
+        f"_kp=$(cat {d}/.cbkeep.pid 2>/dev/null); [ -n \"$_kp\" ] && tr '\\0' ' ' < \"/proc/$_kp/cmdline\" 2>/dev/null | grep -q cbkeep && {{ kill -15 -\"$_kp\" 2>/dev/null || kill \"$_kp\" 2>/dev/null; }}; "
+        f"rm -f {d}/.cbkeep.pid; setsid sh {d}/cbkeep.sh >/dev/null 2>&1 </dev/null & echo CBKEEP_OK; "
+        f"else rm -f {d}/cbkeep.sh.new; echo CBKEEP_BAD; fi")
+    return out
+def keep_put(port):
+    """30/12r3 · Máy thiếu / khác bản cbkeep.sh (KEEP_UP_SH in CBKEEP_NEED) → gửi bản hiện tại. True = máy đã nhận đủ và bật."""
+    s_, o = f"127.0.0.1:{port}", ""
+    for c_ in keep_put_cmds(f"/data/local/tmp/.cbk_{os.getpid()}.b64"):
+        r = adb("-s", s_, "shell", c_, timeout=30); o = r.stdout or ""
+        if r.returncode: break
+    if "CBKEEP_OK" in o: return True
+    print(f"   ⚠ {s_}: chưa gửi được cbkeep.sh v{CBKEEP_V}: {(o or r.stderr or '').strip()[:90]}", flush=True)
+    return False
 KEEP_OFF_SH = (
     "[ -f /data/local/tmp/.cbkeep_off ] || echo srv > /data/local/tmp/.cbkeep_off; "
     "_kp=$(cat /data/local/tmp/.cbkeep.pid 2>/dev/null); "
@@ -2486,8 +2511,14 @@ KEEP_OFF_SH = (
 )
 CBKEEP_ON = str(CONF.get("CBKEEP", "1")).strip() != "0"
 KEEP_SH = KEEP_UP_SH if CBKEEP_ON else KEEP_OFF_SH
-TUNE += "; " + KEEP_SH
-PERM_SH += "; " + KEEP_SH
+# 30/12r3 · dấu « đã tối ưu từ lần bật này » (theo boot_id). Máy đang chạy mà chưa có dấu = bật lúc TUNE còn bị Windows từ chối → PERM_SH in CB_TUNE_NEED,
+#   grant_perms chạy TUNE bù 1 lần (mỗi máy tối đa 1 lần / giờ). Không đọc được boot_id thì thôi, không hỏi.
+TUNED_SH = "cat /proc/sys/kernel/random/boot_id > /data/local/tmp/.cb_tuned 2>/dev/null"
+TUNE_ASK_SH = ("_bi=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null); _ta=$(cat /data/local/tmp/.cb_tune_ask 2>/dev/null); "
+               "case \"$_ta\" in ''|*[!0-9]*) _ta=0;; esac; "
+               "[ -n \"$_bi\" ] && [ \"$(cat /data/local/tmp/.cb_tuned 2>/dev/null)\" != \"$_bi\" ] && [ $(( $(date +%s) - _ta )) -gt 3600 ] && echo CB_TUNE_NEED; true")
+TUNE += "; " + TUNED_SH + "; " + KEEP_SH
+PERM_SH += "; " + TUNE_ASK_SH + "; " + KEEP_SH
 
 def android_ready(port, wait=120):
     """Android SẴN SÀNG THẬT (dịch vụ settings + package chạy) — sys.boot_completed vẫn = 1 khi giao diện đang khởi động lại
@@ -2504,7 +2535,8 @@ def tune(name, port=None):
     if not port: return False
     for _t in range(3):
         android_ready(port)
-        try: adb("-s", f"127.0.0.1:{port}", "shell", TUNE, timeout=120)
+        try:
+            if "CBKEEP_NEED" in (adb("-s", f"127.0.0.1:{port}", "shell", TUNE, timeout=120).stdout or ""): keep_put(port)
         except Exception: pass
         o = (adb("-s", f"127.0.0.1:{port}", "shell", "settings get global animator_duration_scale; [ -f /data/local/tmp/.br_lite ] && echo LITE", timeout=15).stdout or "")
         try: anim_ok = abs(float((o.split() or ["x"])[0]) - 0.5) < 0.01
@@ -2513,10 +2545,17 @@ def tune(name, port=None):
         time.sleep(10)
     print(f"   ⚠ {name}: chưa tối ưu được hết (sẽ làm lại lần khởi động sau)", flush=True)
     return False
-def grant_perms(name, port=None):
+_HEAL_T0 = time.time()
+def grant_perms(name, port=None, heal=True):
     port = port or (rec(name) or {}).get("port")
     if not port: return
-    try: adb("-s", f"127.0.0.1:{port}", "shell", PERM_SH, timeout=60)
+    s_ = f"127.0.0.1:{port}"
+    try:
+        o = adb("-s", s_, "shell", PERM_SH, timeout=60).stdout or ""
+        if heal and "CB_TUNE_NEED" in o and time.time() - _HEAL_T0 < 150:       # máy bật từ lúc TUNE còn bị từ chối → tối ưu bù (lượt perms tối đa 300 giây)
+            o += adb("-s", s_, "shell", "date +%s > /data/local/tmp/.cb_tune_ask; " + TUNE, timeout=90).stdout or ""
+            print(f"   ⚙ {name}: tối ưu bù sau khi bật máy", flush=True)
+        if "CBKEEP_NEED" in o: keep_put(port)
     except Exception: pass
 
 WP = os.path.join(HOME, "wallpaper.png")
@@ -9103,7 +9142,7 @@ def _wake_one(p, boot=False):
         try: _proxy_keep(p)                                         # 22/11: proxy riêng bật TRƯỚC khi khách vào (app khách không lộ IP máy chủ)
         except Exception as e: print("   (proxy sau khi bật:", repr(e)[:120], ")", flush=True)
         print(f"WAKE_READY {nm} {int(time.time() - t0)}", flush=True)
-        for fn in (lambda: _root_keep(p), lambda: grant_perms(nm), lambda: tune(nm, p["port"]), lambda: hide_window(nm)):
+        for fn in (lambda: _root_keep(p), lambda: grant_perms(nm, heal=False), lambda: tune(nm, p["port"]), lambda: hide_window(nm)):
             try: fn()
             except Exception as e: print("   (sau khi bật:", repr(e)[:120], ")", flush=True)
         return True, f"WAKE_OK {nm} sẵn sàng sau {int(time.time() - t0)} giây"

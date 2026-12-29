@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026123002
+# cb-gen: 2026123003
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shlex
+import threading
 import time
 
 # ---------------------------------------------------------------------------
@@ -1365,6 +1366,9 @@ KEEP_BOOT = "/data/adb/service.d/cbkeep.sh"
 KEEP_PID = "/data/local/tmp/.cbkeep.pid"
 KEEP_OFF = "/data/local/tmp/.cbkeep_off"
 KEEP_V = "5"
+# 30/12r3 · Windows chỉ nhận dòng lệnh ≤ 32.767 ký tự: cbkeep v5 mã hoá base64 dài 33.444 → máy chủ không gửi được, máy giữ mãi bản cũ. Kịch bản dài hơn
+#   mức này thì gửi từng khúc vào 1 file tạm trong máy rồi mới giải mã (Dev._b64_in).
+B64_ONE_MAX, B64_PART = 31000, 12000
 
 # 22/12 · cbkeep.sh — canh app/game đang mở (bản gốc duy nhất: windows/cbkeep.sh)
 CBKEEP_SH = r"""#!/system/bin/sh
@@ -4787,9 +4791,12 @@ class Dev:
             return True
         model = model or self._resolve_model(self.model)
         body = guard_script(want_pct, model, want_nb, want_pg, want_bat)
-        b64 = base64.b64encode(body.encode("utf-8")).decode("ascii")
+        src = self._b64_in(base64.b64encode(body.encode("utf-8")).decode("ascii"))     # 30/12r3: dài quá mức Windows nhận thì tự gửi từng khúc
+        if not src:
+            self.log("[realphone] chưa gửi được cbguard vào máy (adb chập chờn) — lượt sau thử lại")
+            return False
         _, out = self._sh(
-            f"su -c 'mkdir -p /data/adb/service.d && echo {b64} | base64 -d > {GUARD_DEV}.new && chmod 755 {GUARD_DEV}.new "
+            f"su -c 'mkdir -p /data/adb/service.d && {src} | base64 -d > {GUARD_DEV}.new && chmod 755 {GUARD_DEV}.new "
             f"&& mv -f {GUARD_DEV}.new {GUARD_DEV} && echo GW_OK'",
             timeout=30,
         )
@@ -4814,6 +4821,19 @@ class Dev:
         self.log("[realphone] cbguard chưa chạy sau khi cài")
         return False
 
+    def _b64_in(self, b64: str) -> str:
+        """30/12r3 · Trả về đoạn lệnh in chuỗi base64 `b64` BÊN TRONG máy (đặt trong su -c '…'). Ngắn → `echo <chuỗi>` như cũ; dài quá B64_ONE_MAX →
+        gửi từng khúc (quyền root) vào 1 file tạm rồi `cat` file đó, đọc xong xoá. "" = gửi hỏng."""
+        if len(b64) <= B64_ONE_MAX:
+            return "echo " + b64
+        tmp = f"/data/local/tmp/.cbup_{os.getpid()}_{threading.get_ident() % 100000}.b64"
+        for i in range(0, len(b64), B64_PART):
+            _, out = self._sh(f"su -c 'printf %s {b64[i:i + B64_PART]} {'>>' if i else '>'} {tmp} && echo UP_OK'", timeout=30)
+            if "UP_OK" not in out:
+                self._sh(f"su -c 'rm -f {tmp}'", timeout=15)
+                return ""
+        return f"{{ cat {tmp}; rm -f {tmp}; }}"
+
     def install_keep(self) -> bool:
         """22/12 · Cài / cập nhật cbkeep.sh vào /data/local/tmp + trình khởi động Magisk service.d rồi bật ngay."""
         if not self.has_root():
@@ -4829,11 +4849,15 @@ class Dev:
             return False
         if "K_VER" in st and "K_RUN" in st:
             return True
-        b64_main = base64.b64encode(CBKEEP_SH.encode("utf-8")).decode("ascii")
+        raw = CBKEEP_SH.encode("utf-8")
+        src = self._b64_in(base64.b64encode(raw).decode("ascii"))
+        if not src:
+            self.log("[realphone] chưa gửi được cbkeep vào máy (adb chập chờn) — lượt sau thử lại")
+            return False
         b64_boot = base64.b64encode(_KEEP_BOOT_SH.encode("utf-8")).decode("ascii")
         _, out = self._sh(
             f"su -c 'mkdir -p /data/adb/service.d /data/local/tmp "
-            f"&& echo {b64_main} | base64 -d > {KEEP_DEV}.new && chmod 755 {KEEP_DEV}.new && mv -f {KEEP_DEV}.new {KEEP_DEV} "
+            f"&& {src} | base64 -d > {KEEP_DEV}.new && [ $(wc -c < {KEEP_DEV}.new) -eq {len(raw)} ] && chmod 755 {KEEP_DEV}.new && mv -f {KEEP_DEV}.new {KEEP_DEV} "
             f"&& echo {b64_boot} | base64 -d > {KEEP_BOOT}.new && chmod 755 {KEEP_BOOT}.new && mv -f {KEEP_BOOT}.new {KEEP_BOOT} "
             f"&& echo KW_OK'",
             timeout=30,
@@ -5135,12 +5159,12 @@ class Dev:
             self.log(f"[realphone] gỡ cbkeep: {e}")
         # tắt cbguard trước, rồi chạy 1 vòng bản 100% + PG=0 (CBG_ONCE) để trả CPU / GPU về xung gốc và mở lại mục Cài đặt — không thì máy kẹt tới lần khởi động lại sau
         # 26/12r1 · #71: vòng đó chạy BAT=0 → đang ghim pin (có mốc cbguard.bat) thì dumpsys battery reset, trả lại số pin thật
-        b64 = base64.b64encode(guard_script(100, "", page_lock=False, bat_full=0).encode("utf-8")).decode("ascii")
+        src = self._b64_in(base64.b64encode(guard_script(100, "", page_lock=False, bat_full=0).encode("utf-8")).decode("ascii")) or "true"
         tmp = "/data/local/tmp/cbg-uncap.sh"
         _, out = self._sh(
             f"su -c 'for f in {GUARD_PID} {GUARD_WPID} {GUARD_LPID}; do p=$(cat $f 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && kill $p; done; "
             f"pkill -f \"SettingsActivity:[D]\" 2>/dev/null; "
-            f"echo {b64} | base64 -d > {tmp} && CBG_ONCE=1 sh {tmp} </dev/null >/dev/null 2>&1; "
+            f"{src} | base64 -d > {tmp} && CBG_ONCE=1 sh {tmp} </dev/null >/dev/null 2>&1; "
             f"[ -f {GUARD_BAT} ] && dumpsys battery reset >/dev/null 2>&1; "
             f"rm -f {tmp} {GUARD_PID} {GUARD_WPID} {GUARD_LPID} {GUARD_BAT} /data/adb/cbguard.fifo /data/adb/cbguard.pq /data/adb/cbguard.net /data/adb/cbguard.netrb {GUARD_DEV}; echo GR_OK'",
             timeout=30,
