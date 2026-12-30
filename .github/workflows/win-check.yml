@@ -314,6 +314,8 @@ jobs:
         run: python3 .github/win-check/test_3012r4_tab_dung_hinh.py
       - name: "31/12r1 — #142 Máy thật: Kho app có nhóm Game (mở CH Play đúng bản VN · play_say · play_msg)"
         run: python3 .github/win-check/test_3112r1_kho_game.py
+      - name: "31/12r2 — #143 Máy thật: nhận đúng chữ dấu rời trên nút CH Play (_play_norm · play_say · g-petit S10)"
+        run: python3 .github/win-check/test_3112r2_chu_dau_roi.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

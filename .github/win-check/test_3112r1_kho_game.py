@@ -153,8 +153,8 @@ ck("device en không model / có model",
    RT.play_msg(APP_G, "device", "", True) == (False, "Liên Quân Mobile: the publisher doesn't allow this phone model. This is the game's limit, not a fault of the phone.")
    and RT.play_msg(APP_G, "device", "SM-G965F", True) == (False, "Liên Quân Mobile: the publisher doesn't allow this phone model (SM-G965F). This is the game's limit, not a fault of the phone."))
 ck("device kèm alt / alt_en (g-petit)",
-   RT.play_msg(APP_P, "device", "SM-G965F", False) == (False, "Hành Tinh Bé (Petit Planet): nhà phát hành không cho dòng máy này (SM-G965F) cài. Đây là giới hạn của game, không phải lỗi máy. Game này có bản cho máy tính (PC).")
-   and RT.play_msg(APP_P, "device", "", True) == (False, "Hành Tinh Bé (Petit Planet): the publisher doesn't allow this phone model. This is the game's limit, not a fault of the phone. This game also has a PC version."))
+   RT.play_msg(APP_P, "device", "SM-G965F", False) == (False, "Hành Tinh Bé (Petit Planet): nhà phát hành không cho dòng máy này (SM-G965F) cài. Đây là giới hạn của game, không phải lỗi máy. Game cần Galaxy S10 trở lên; bản tải từ nơi khác cũng không vào được. Có bản cho máy tính (PC).")
+   and RT.play_msg(APP_P, "device", "", True) == (False, "Hành Tinh Bé (Petit Planet): the publisher doesn't allow this phone model. This is the game's limit, not a fault of the phone. It needs a Galaxy S10 or newer; copies from other sites won't open either. A PC version is available."))
 ck("country vi/en",
    RT.play_msg(APP_G, "country", "SM-G965F", False) == (False, "Liên Quân Mobile: không có ở quốc gia của tài khoản Google đang đăng nhập. Hãy dùng tài khoản Google Việt Nam.")
    and RT.play_msg(APP_G, "country", "", True) == (False, "Liên Quân Mobile: not available in the country of the signed-in Google account. Use a Vietnam account for this edition."))
