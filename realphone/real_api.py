@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026123004 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026123101 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -4384,6 +4384,25 @@ def kho_fetch(app, abis, say=None):
         log(f"kho: tải {app['name']} {ver} ({abi}, {n // 1024} KB, sha256 {h.hexdigest()[:16]}…) từ {url}")
         return os.path.join(d, fn)
 
+def _play_open(port, pkg):
+    """31/12r1 · #142: mở trang gói trên CH Play (dùng chung cho /play và Kho game máy thật)."""
+    # 29/12 · #131: máy có TapTap / kho khác cũng nhận link market:// → Android hỏi « Mở bằng » → chỉ đích danh CH Play; CH Play không có / đang tắt → mở như cũ
+    return shell(port, MAIN_SH + "V='-a android.intent.action.VIEW -d market://details?id=" + pkg + "'; case \"$(am start $D -p com.android.vending $V 2>&1)\" in "
+                       "*rror*|*nable*to*resolve*) am start $D $V ;; esac", 20)
+
+def _play_read(port, tries=5):
+    """31/12r1 · #142: đọc màn hình trang chi tiết CH Play qua uiautomator dump rồi dịch bằng realtools.play_say."""
+    if not realtools: return ""
+    for i in range(tries):
+        time.sleep(1.6 if i else 2.6)                         # lần đầu chờ lâu hơn: trang game mở trước đó còn trên màn thì đọc nhầm
+        try:
+            o = out(shell(port, "U=/data/local/tmp/cbplay.xml; rm -f $U; uiautomator dump $U >/dev/null 2>&1; cat $U 2>/dev/null; rm -f $U", 20))
+            s = realtools.play_say(o)
+            if s: return s
+        except Exception:
+            pass
+    return ""
+
 def pre_dir():
     import glob
     for d in [os.path.join(os.path.dirname(os.path.abspath(__file__)), "apk-cai-san"), os.path.join(HOME, "apk-cai-san")] + sorted(glob.glob("/home/*/apk-cai-san")):
@@ -6432,15 +6451,31 @@ class H(BaseHTTPRequestHandler):
             except ValueError: sdk = 0
             fs = [f for f in fs if for_sdk(f, os.path.join(d, f), sdk)]   # ẩn app không chạy được trên bản Android của máy này
             en = (self.headers.get("Accept-Language") or "").lower().startswith("en")
+            games = getattr(realtools, "KHO_GAMES", None) if (p.get("real_device") and realtools) else None
             apps = []
             for a in KHO_APPS:
                 m = kho_meta(a["id"])
-                apps.append({"id": a["id"], "name": a["name"], "icon": a["icon"], "pkg": a["pkg"], "desc": a["desc_en"] if en else a["desc"],
-                             "installed": a["pkg"] in inst, "ver": m.get("ver") or "", "size": m.get("size") or 0, "home": a["home"]})
-            return self.send_json(200, {"apps": apps, "files": [{"name": f, "size": os.path.getsize(os.path.join(d, f))} for f in fs], "installed": sorted(inst)})
+                it = {"id": a["id"], "name": a["name"], "icon": a["icon"], "pkg": a["pkg"], "desc": a["desc_en"] if en else a["desc"],
+                      "installed": a["pkg"] in inst, "ver": m.get("ver") or "", "size": m.get("size") or 0, "home": a["home"]}
+                if games: it["grp"] = "tool"
+                apps.append(it)
+            res = {"apps": apps, "files": [{"name": f, "size": os.path.getsize(os.path.join(d, f))} for f in fs], "installed": sorted(inst)}
+            if games:                                         # 31/12r1 · #142: Kho app máy thật có thêm nhóm Game mở CH Play
+                _rbm = globals().get("real_block")
+                _rbc = real_block_cfg() if _rbm is not None else None
+                _chk_blk = bool(_rbm is not None and _rbm.applies_to_device(_rbc, str(port)))
+                for g in games:
+                    if _chk_blk and _rbm.check_package(g.get("pkg") or "", _rbc)[0]:
+                        continue
+                    apps.append({"id": g["id"], "name": g["name"], "icon": g["icon"], "pkg": g["pkg"], "desc": g["desc_en"] if en else g["desc"],
+                                 "installed": g["pkg"] in inst, "ver": "", "size": 0, "home": "https://play.google.com/store/apps/details?id=" + g["pkg"], "grp": "game"})
+                res["groups"] = realtools.KHO_GROUPS_EN if en else realtools.KHO_GROUPS
+            return self.send_json(200, res)
         sbody = self.jbody() if act == "store" and self.command == "POST" else {}          # đọc thân yêu cầu 1 lần (đọc lần 2 sẽ rỗng)
         if act == "store" and self.command == "POST" and isinstance(sbody.get("id"), str):   # 🛍 KHO APP: tải chính chủ (lần đầu) + cài
             app = next((a for a in KHO_APPS if a["id"] == sbody.get("id")), None)
+            if not app and p.get("real_device") and realtools:
+                app = next((g for g in (getattr(realtools, "KHO_GAMES", None) or ()) if g["id"] == sbody.get("id")), None)
             if not app: return self.send_json(404, {"error": "Không có app này trong kho."})
             _rbm = globals().get("real_block")
             if p.get("real_device") and _rbm is not None:
@@ -6449,6 +6484,20 @@ class H(BaseHTTPRequestHandler):
                     blk, cat, bmsg = _rbm.check_package(app.get("pkg") or "", _rbc)
                     if blk:
                         return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
+            if app.get("src") == "play":                      # 31/12r1 · #142: game máy thật → mở đúng trang CH Play + đọc CH Play trả lời
+                en = (self.headers.get("Accept-Language") or "").lower().startswith("en")
+                jid = new_job(me["uid"], "Mở " + app["name"])
+                def work_play(j):
+                    JOBS[j]["msg"] = "Đang mở CH Play…"
+                    _play_open(port, app["pkg"])
+                    s = _play_read(port)
+                    try: model = out(shell(port, "getprop ro.product.model", 15)).strip()
+                    except Exception: model = ""
+                    ok, msg = realtools.play_msg(app, s, model, en)
+                    if ok: return msg
+                    raise RuntimeError(msg)
+                run_job(jid, work_play)
+                return self.send_json(200, {"job": jid})
             jid = new_job(me["uid"], "Cài " + app["name"])
             def work(j):
                 def say(m): JOBS[j]["msg"] = m
@@ -6503,9 +6552,7 @@ class H(BaseHTTPRequestHandler):
                     blk, cat, bmsg = _rbm.check_package(pkg, _rbc)
                     if blk:
                         return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
-            # 29/12 · #131: máy có TapTap / kho khác cũng nhận link market:// → Android hỏi « Mở bằng » → chỉ đích danh CH Play; CH Play không có / đang tắt → mở như cũ
-            r = shell(port, MAIN_SH + "V='-a android.intent.action.VIEW -d market://details?id=" + pkg + "'; case \"$(am start $D -p com.android.vending $V 2>&1)\" in "
-                            "*rror*|*nable*to*resolve*) am start $D $V ;; esac", 20)
+            r = _play_open(port, pkg)
             return self.send_json(200, {"ok": True})
 
         if act == "gps" and self.command == "POST":           # ĐỔI VỊ TRÍ GPS (vị trí giả) — Android 12+ (lệnh "cmd location providers" của Android)

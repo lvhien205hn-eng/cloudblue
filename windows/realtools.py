@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026123004
+# cb-gen: 2026123101
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -9,6 +9,7 @@ Tách khỏi `cpapi.py` để:
 """
 
 import hashlib
+import html
 import io
 import ipaddress
 import json
@@ -2177,6 +2178,133 @@ def real_cert_state(sh) -> dict:
         "fp": fp,
         "spoofed_rom": False,
     }
+
+
+# ---------------- 31/12r1 · #142: Kho game máy thật (mở CH Play đúng bản VN + đọc kết quả) ----------------
+_KHO_GAME_DESC = "Mở CH Play đúng bản dùng được ở Việt Nam"
+_KHO_GAME_DESC_EN = "Opens Google Play at the edition sold in Vietnam"
+KHO_GAMES = [
+    {"id": "g-kgvn", "name": "Liên Quân Mobile", "pkg": "com.garena.game.kgvn", "icon": "⚔️",
+     "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
+    {"id": "g-ff", "name": "Free Fire", "pkg": "com.dts.freefireth", "icon": "🔥",
+     "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
+    {"id": "g-ffmax", "name": "Free Fire MAX", "pkg": "com.dts.freefiremax", "icon": "🔥",
+     "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
+    {"id": "g-pubgvn", "name": "PUBG Mobile VN", "pkg": "com.vng.pubgmobile", "icon": "🎯",
+     "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
+    {"id": "g-roblox", "name": "Roblox VN", "pkg": "com.roblox.client.vnggames", "icon": "🧱",
+     "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
+    {"id": "g-wildrift", "name": "LMHT: Tốc Chiến", "pkg": "com.riotgames.league.wildriftvn", "icon": "🛡️",
+     "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
+    {"id": "g-tft", "name": "Đấu Trường Chân Lý", "pkg": "com.riotgames.league.teamfighttacticsvn", "icon": "♟️",
+     "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
+    {"id": "g-fcm", "name": "FC Mobile VN", "pkg": "com.garena.game.fcmobilevn", "icon": "⚽",
+     "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
+    {"id": "g-genshin", "name": "Genshin Impact (Funtap)", "pkg": "com.miHoYo.GenshinImpact.vn", "icon": "🌠",
+     "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
+    {"id": "g-zzz", "name": "Zenless Zone Zero (Gamota)", "pkg": "com.HoYoverse.NapVn", "icon": "📺",
+     "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
+    {"id": "g-playtogether", "name": "Play Together VNG", "pkg": "com.vng.playtogether", "icon": "🎣",
+     "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
+    {"id": "g-vltkm", "name": "Võ Lâm Truyền Kỳ Mobile", "pkg": "com.vng.vltkm", "icon": "🐉",
+     "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
+    {"id": "g-petit", "name": "Hành Tinh Bé (Petit Planet)", "pkg": "com.HoYoverse.PlanetVn", "icon": "🪐",
+     "desc": "Nhà phát hành chưa cho dòng Galaxy S9+ chơi · có bản cho máy tính",
+     "desc_en": "Publisher doesn't support Galaxy S9+ · PC version available",
+     "alt": "Game này có bản cho máy tính (PC).",
+     "alt_en": "This game also has a PC version.",
+     "src": "play", "grp": "game"},
+]
+KHO_GROUPS = [{"id": "tool", "name": "Công cụ", "icon": "🧰"}, {"id": "game", "name": "Game", "icon": "🎮"}]
+KHO_GROUPS_EN = [{"id": "tool", "name": "Tools", "icon": "🧰"}, {"id": "game", "name": "Games", "icon": "🎮"}]
+
+_PLAY_ATTR_RX = re.compile(r'(?<![\w-])(?:text|content-desc)="([^"]*)"')
+_PLAY_DEVICE = (
+    "không còn tương thích", "không tương thích với", "chỉ dùng được trên các thiết bị khác",
+    "isn't compatible", "is not compatible", "no longer compatible",
+    "only available on your other devices", "won't work on your device",
+)
+_PLAY_COUNTRY = (
+    "không có sẵn ở quốc gia", "không có ở quốc gia",
+    "isn't available in your country", "not available in your country",
+)
+_PLAY_MISSING = (
+    "không tìm thấy mục", "item not found", "we're sorry, the requested url was not found",
+)
+_PLAY_HAVE_EQ = frozenset(("gỡ cài đặt", "uninstall"))          # có nút gỡ = game đã nằm trong máy
+_PLAY_OK_EQ = frozenset((
+    "cài đặt", "mở", "chơi", "cập nhật", "đăng ký trước",
+    "install", "open", "play", "update", "pre-register",
+))
+_PLAY_OK_PRE = ("cài đặt trên điện thoại", "install on phone")
+_PLAY_LOGIN_EQ = frozenset(("đăng nhập", "sign in"))
+
+
+def play_say(xml) -> str:
+    """31/12r1 · #142: đọc XML từ uiautomator dump trang chi tiết CH Play → device | country | missing | have | ok | login | ''."""
+    if not xml or not isinstance(xml, str):
+        return ""
+    vals = []
+    for raw in _PLAY_ATTR_RX.findall(xml):
+        v = html.unescape(raw).replace("\u2019", "'").strip().lower()
+        if v:
+            vals.append(v)
+    if not vals:
+        return ""
+    for v in vals:
+        if any(k in v for k in _PLAY_DEVICE):
+            return "device"
+    for v in vals:
+        if any(k in v for k in _PLAY_COUNTRY):
+            return "country"
+    for v in vals:
+        if any(k in v for k in _PLAY_MISSING):
+            return "missing"
+    if any(v in _PLAY_HAVE_EQ for v in vals):
+        return "have"
+    for v in vals:
+        if v in _PLAY_OK_EQ or any(v.startswith(p) for p in _PLAY_OK_PRE):
+            return "ok"
+    for v in vals:
+        if v in _PLAY_LOGIN_EQ:
+            return "login"
+    return ""
+
+
+def play_msg(app, say, model="", en=False):
+    """31/12r1 · #142: dựng câu báo khách dễ hiểu theo kết quả play_say → (ok: bool, msg: str)."""
+    name = (app.get("name") if isinstance(app, dict) else str(app or "")) or ""
+    m = (model or "").strip()
+    ms = f" ({m})" if m else ""
+    if say == "ok":
+        if en:
+            return (True, f"✅ Google Play is open at {name}. Tap Install on the phone screen.")
+        return (True, f"✅ Đã mở CH Play: {name}. Bấm « Cài đặt » trên màn hình máy để tải về.")
+    if say == "have":
+        if en:
+            return (True, f"✅ {name} is already on the phone. Open it from the home screen; if Google Play shows Update, tap it first.")
+        return (True, f"✅ {name} đã có trong máy. Mở từ màn hình chính; nếu CH Play hiện nút « Cập nhật » thì bấm cập nhật trước.")
+    if say == "login":
+        if en:
+            return (True, "Google Play is open. Sign in with a Google account on the phone, then tap Install.")
+        return (True, "Đã mở CH Play. Hãy đăng nhập tài khoản Google trên máy rồi bấm « Cài đặt ».")
+    if say == "device":
+        alt = ((app.get("alt_en") if en else app.get("alt")) if isinstance(app, dict) else "") or ""
+        alts = (" " + alt) if alt else ""
+        if en:
+            return (False, f"{name}: the publisher doesn't allow this phone model{ms}. This is the game's limit, not a fault of the phone.{alts}")
+        return (False, f"{name}: nhà phát hành không cho dòng máy này{ms} cài. Đây là giới hạn của game, không phải lỗi máy.{alts}")
+    if say == "country":
+        if en:
+            return (False, f"{name}: not available in the country of the signed-in Google account. Use a Vietnam account for this edition.")
+        return (False, f"{name}: không có ở quốc gia của tài khoản Google đang đăng nhập. Hãy dùng tài khoản Google Việt Nam.")
+    if say == "missing":
+        if en:
+            return (False, f"{name}: Google Play has no page for this game.")
+        return (False, f"{name}: CH Play không có trang của game này.")
+    if en:
+        return (True, f"Google Play is open at {name}. Check the phone screen.")
+    return (True, f"Đã mở CH Play: {name}. Xem màn hình máy để cài.")
 
 
 # ---------------- 17/12r4 · #214: Chẩn đoán giữ cổng ADB LAN qua khởi động lại (CHỈ ĐỌC) ----------------
