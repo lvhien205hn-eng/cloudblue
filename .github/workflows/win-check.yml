@@ -312,6 +312,8 @@ jobs:
         run: python3 .github/win-check/test_3012r3_lenh_dai.py
       - name: "30/12r4 — #133 Máy thật: 3 tab cùng 1 game đều chạy (mỗi tab 1 ngăn) · vòng canh app tự hết hạn · tải tệp .apk"
         run: python3 .github/win-check/test_3012r4_tab_dung_hinh.py
+      - name: "31/12r1 — #142 Máy thật: Kho app có nhóm Game (mở CH Play đúng bản VN · play_say · play_msg)"
+        run: python3 .github/win-check/test_3112r1_kho_game.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

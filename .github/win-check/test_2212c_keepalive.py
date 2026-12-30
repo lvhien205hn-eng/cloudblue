@@ -574,6 +574,8 @@ try:
     for label, src in (("cpapi.py", CP_SRC), ("realphone/real_api.py", RA_SRC)):
         i0 = src.find('if act == "play" and self.command == "POST":')
         pl = src[i0:src.find('if act == "gps"', i0)]
+        if "_play_open(port, pkg)" in pl:                      # 31/12r1 · #142: máy thật dời lệnh sang hàm dùng chung với Kho app
+            j0 = src.find("def _play_open(port, pkg):"); pl = src[j0:src.find("\ndef ", j0 + 5)] if j0 >= 0 else ""
         ck(f"{label}: lệnh mở CH Play có -p com.android.vending, lỗi thì mở như cũ",
            "am start $D -p com.android.vending $V" in pl and "am start $D $V ;; esac" in pl and "market://details?id=" in pl)
         if SH:
