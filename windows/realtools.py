@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026123101
+# cb-gen: 2026123102
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -24,6 +24,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import unicodedata
 import urllib.request
 import zipfile
 
@@ -2209,20 +2210,23 @@ KHO_GAMES = [
     {"id": "g-vltkm", "name": "Võ Lâm Truyền Kỳ Mobile", "pkg": "com.vng.vltkm", "icon": "🐉",
      "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
     {"id": "g-petit", "name": "Hành Tinh Bé (Petit Planet)", "pkg": "com.HoYoverse.PlanetVn", "icon": "🪐",
-     "desc": "Nhà phát hành chưa cho dòng Galaxy S9+ chơi · có bản cho máy tính",
-     "desc_en": "Publisher doesn't support Galaxy S9+ · PC version available",
-     "alt": "Game này có bản cho máy tính (PC).",
-     "alt_en": "This game also has a PC version.",
+     "desc": "Cần Galaxy S10 trở lên, S9+ chưa đủ chip · có bản cho máy tính",
+     "desc_en": "Needs a Galaxy S10 or newer (S9+ chip is too old) · PC version available",
+     "alt": "Game cần Galaxy S10 trở lên; bản tải từ nơi khác cũng không vào được. Có bản cho máy tính (PC).",
+     "alt_en": "It needs a Galaxy S10 or newer; copies from other sites won't open either. A PC version is available.",
      "src": "play", "grp": "game"},
 ]
 KHO_GROUPS = [{"id": "tool", "name": "Công cụ", "icon": "🧰"}, {"id": "game", "name": "Game", "icon": "🎮"}]
 KHO_GROUPS_EN = [{"id": "tool", "name": "Tools", "icon": "🧰"}, {"id": "game", "name": "Games", "icon": "🎮"}]
 
 _PLAY_ATTR_RX = re.compile(r'(?<![\w-])(?:text|content-desc)="([^"]*)"')
+_PLAY_ZW_RX = re.compile(r"[\u200b\u200e\u200f\ufeff]")
+_PLAY_WS_RX = re.compile(r"\s+")
 _PLAY_DEVICE = (
-    "không còn tương thích", "không tương thích với", "chỉ dùng được trên các thiết bị khác",
+    "không còn tương thích", "không tương thích với", "không hoạt động trên thiết bị",
+    "chỉ dùng được trên các thiết bị khác",
     "isn't compatible", "is not compatible", "no longer compatible",
-    "only available on your other devices", "won't work on your device",
+    "only available on your other devices", "won't work on your device", "won't work for your device",
 )
 _PLAY_COUNTRY = (
     "không có sẵn ở quốc gia", "không có ở quốc gia",
@@ -2240,13 +2244,22 @@ _PLAY_OK_PRE = ("cài đặt trên điện thoại", "install on phone")
 _PLAY_LOGIN_EQ = frozenset(("đăng nhập", "sign in"))
 
 
+def _play_norm(s) -> str:
+    """31/12r2 · #143: chuẩn hoá chuỗi đọc từ XML CH Play (gộp dấu rời NFC, đổi dấu nháy/dấu cách cứng, bỏ ký tự rộng 0)."""
+    if not s or not isinstance(s, str):
+        return ""
+    v = unicodedata.normalize("NFC", html.unescape(s))
+    v = _PLAY_ZW_RX.sub("", v).replace("\u2019", "'").replace("\u00a0", " ")
+    return _PLAY_WS_RX.sub(" ", v).strip().lower()
+
+
 def play_say(xml) -> str:
-    """31/12r1 · #142: đọc XML từ uiautomator dump trang chi tiết CH Play → device | country | missing | have | ok | login | ''."""
+    """31/12r2 · #143: đọc XML từ uiautomator dump trang chi tiết CH Play (chuẩn hoá dấu rời NFC qua _play_norm) → device | country | missing | have | ok | login | ''."""
     if not xml or not isinstance(xml, str):
         return ""
     vals = []
     for raw in _PLAY_ATTR_RX.findall(xml):
-        v = html.unescape(raw).replace("\u2019", "'").strip().lower()
+        v = _play_norm(raw)
         if v:
             vals.append(v)
     if not vals:

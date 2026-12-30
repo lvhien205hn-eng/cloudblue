@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026123101 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026123102 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        31/12r2 — 🎮 Kho game: nhận đúng chữ trên nút CH Play kể cả khi Google viết dấu rời → máy khách chỉ có 1 thiết bị / chưa đăng nhập Google được báo đúng việc cần làm; Hành Tinh Bé ghi rõ cần Galaxy S10 trở lên (#143).
 #        31/12r1 — 🎮 #142 KHO APP MÁY THẬT CÓ NHÓM GAME: mở đúng bản Việt Nam trên CH Play, đọc CH Play trả lời gì và nói rõ lý do (nhà phát hành loại dòng máy / quốc gia tài khoản / chưa đăng nhập).
 #        30/12r4 — 🗗 #133 MỞ 3 TAB CÙNG 1 GAME KHÔNG CÒN TAB NÀO ĐỨNG HÌNH: Android 10 chỉ cho app trên cùng của mỗi ngăn (stack) chạy; lúc máy bận, cách thu nhỏ dự
 #                 phòng dời tab vào ngăn của tab nhỏ có sẵn → 2 tab chung 1 ngăn, thay nhau đứng. Nay mỗi tab 1 ngăn riêng, xếp tab xong tự kiểm lại, 10 phút 1 lần tự
@@ -498,7 +499,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "31/12r1"
+VER = "31/12r2"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -562,7 +563,7 @@ MUST = {"cpapi.py": ("def _play_read(", "def win_own(", "def real_clone_do(", "r
         "realnet.py": ("def parse_dhcp(", "def judge(", "def listen(", "def box_net_check("),
         "real_block.py": ("def scan_sec(", "def normalize_cfg(", "def check_package(", "def inspect_apk_file(", "def scan_and_remove(", "def apply_private_dns(", "def keep_and_reenable_apps(", "def parse_top_pkg(", "def guard_decide("),
         "realphone.py": ("def battery_pin_plan(", "def parse_power_state(", "def parse_preload_pkgs(", "def is_factory_first_install(", "def detect_factory_base_pkgs(", "def hide_icons(", "def oem_reboot_block(", "def read_gsf(", "def ensure_gsfid(", "def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity(", "def _remove_accounts_ui(", "def parse_account_auth_pkgs(", "def pif_prop_fetch(", "def hide_magisk_manager(", "def ensure_apk_installer(", "APK_INSTALLER_KEEP", "def sai_apk_fetch(", "def root_supported_hw(", "def parse_cmdline_hw(", "def zygisk_assistant_fetch(", "def magisk_apk_fetch(", "def game_stability_cmds(", "def game_anticheat_hardening_cmds(", "def parse_deep_diag(", "def tricky_store_fetch(", "def install_keep(", "crash_hold() {", "own_stop() {", "kill_recent() {", "on_screen() {", "def _b64_in("),
-        "realtools.py": ("def play_say(", "def win_tach(", "def suggest_stock_firmware(", "def verify_stock_package(", "def real_stock_restore_one(", "def real_rootcfg_get(", "def real_px_apply(", "def real_busy_set(", "def real_req_take_all(", "def real_req_take_ex(", "def real_integrity_apply(", "def real_az_all(", "def real_root_force_now(", "def real_deep_diag(", "def real_sh_validate(", "def real_selftest_run(", "def real_probe_run(", "def real_cert_state(", "def real_lan_persist_diag(", "def real_locate_run("),
+        "realtools.py": ("def _play_norm(", "def play_say(", "def win_tach(", "def suggest_stock_firmware(", "def verify_stock_package(", "def real_stock_restore_one(", "def real_rootcfg_get(", "def real_px_apply(", "def real_busy_set(", "def real_req_take_all(", "def real_req_take_ex(", "def real_integrity_apply(", "def real_az_all(", "def real_root_force_now(", "def real_deep_diag(", "def real_sh_validate(", "def real_selftest_run(", "def real_probe_run(", "def real_cert_state(", "def real_lan_persist_diag(", "def real_locate_run("),
         "remake.py": ("def is_real_phone_row(",),
         "bang-may-that.pyw": ("def act_show_stock_fw(", "def adb_devices(", "def _build_lan_tab(", "def act_update_software(", "def act_integrity_all(", "--post-update"),
         "cai-may-that.pyw": ("def act_stock_restore(", "def act_stock_suggest(", "def adb_devices(", "def _resolve_adb_serial(", "def probe_device(")}
