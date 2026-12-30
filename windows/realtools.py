@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026123102
+# cb-gen: 2026123103
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -1643,7 +1643,7 @@ def real_probe_run(sh, adb_fn, pkg: str, secs: int = 25, sleep_fn=None) -> dict:
     _sh_rc_out(f"am force-stop {pkg}; logcat -c", 15)
     launch_rc, launch_out = _sh_rc_out(
         f"C=$(cmd package resolve-activity --brief {pkg} 2>/dev/null | tail -n 1); "
-        f"case \"$C\" in */*) am start -W -n \"$C\" ;; *) monkey -p {pkg} -c android.intent.category.LAUNCHER 1; _r=$?; [ \"$_r\" -ne 0 ] && echo \"__CB_MONKEY_RC=$_r\" ;; esac",
+        f'case "$C" in */*) am start -W -n "$C" ;; *) {monkey_sh(pkg)}; [ "$_r" -ne 0 ] && echo "__CB_MONKEY_RC=$_r" ;; esac',
         25,
     )
     launch_l = launch_out.lower()
@@ -2282,6 +2282,53 @@ def play_say(xml) -> str:
         if v in _PLAY_LOGIN_EQ:
             return "login"
     return ""
+
+
+_PLAY_NODE_RX = re.compile(r"<node\b[^>]*>")
+_PLAY_PKG_VENDING_RX = re.compile(r'(?<![\w-])package="com\.android\.vending"')
+_PLAY_ROOT_BOUNDS_RX = re.compile(r'(?<![\w-])bounds="\[0,0\]\[(\d+),(\d+)\]"')
+
+
+def play_swipe(xml):
+    """31/12r3 · #143: khi điện thoại ở màn ngang, trang CH Play chỉ cao ~1080 px nên câu báo không tương thích / không có ở quốc gia
+    nằm dưới mép màn. Vuốt nhẹ đúng 1 lần (85 % → 57 % chiều cao) để câu hiện ra mà không trôi xuống mục « Cài đặt được trên thiết bị khác »
+    (ở đó có nút « Cài đặt » / « Gỡ cài đặt » của thiết bị khác dễ đọc nhầm). Trả (x1, y1, x2, y2) hoặc None nếu không cần / chưa sẵn sàng."""
+    if not xml or not isinstance(xml, str):
+        return None
+    m = _PLAY_NODE_RX.search(xml)
+    if not m:
+        return None
+    tag = m.group(0)
+    if not _PLAY_PKG_VENDING_RX.search(tag):
+        return None
+    bm = _PLAY_ROOT_BOUNDS_RX.search(tag)
+    if not bm:
+        return None
+    w, h = int(bm.group(1)), int(bm.group(2))
+    if w <= h or h < 400:
+        return None
+    uniq = set()
+    for raw in _PLAY_ATTR_RX.findall(xml):
+        v = _play_norm(raw)
+        if v:
+            uniq.add(v)
+    if len(uniq) < 6:
+        return None
+    return (w // 2, h * 85 // 100, w // 2, h * 57 // 100)
+
+
+def monkey_sh(pkg) -> str:
+    """31/12r3 · #143: dựng đoạn lệnh sh mở app bằng monkey và giữ lại khoá xoay màn hình.
+    Lệnh `monkey -p PKG -c android.intent.category.LAUNCHER 1` khi kết thúc làm Android bỏ khoá xoay
+    (accelerometer_rotation 0 → 1, user_rotation về 0) khiến bo nằm ngang trong Box tự lật sang màn ngang.
+    Đang khoá xoay thì mở xong đặt lại đúng như cũ; đang để tự xoay thì giữ nguyên; mã thoát của monkey vẫn nằm trong $_r."""
+    return (
+        f"_a=$(settings get system accelerometer_rotation 2>/dev/null); "
+        f"_u=$(settings get system user_rotation 2>/dev/null); "
+        f"monkey -p {pkg} -c android.intent.category.LAUNCHER 1; _r=$?; "
+        f'if [ "$_a" = 0 ]; then case "$_u" in [0-3]) ;; *) _u=0 ;; esac; '
+        f"settings put system accelerometer_rotation 0; settings put system user_rotation $_u; fi"
+    )
 
 
 def play_msg(app, say, model="", en=False):

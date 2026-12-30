@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026123101 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026123103 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -4391,14 +4391,22 @@ def _play_open(port, pkg):
                        "*rror*|*nable*to*resolve*) am start $D $V ;; esac", 20)
 
 def _play_read(port, tries=5):
-    """31/12r1 · #142: đọc màn hình trang chi tiết CH Play qua uiautomator dump rồi dịch bằng realtools.play_say."""
+    """31/12r3 · #143: đọc màn hình trang chi tiết CH Play qua uiautomator dump rồi dịch bằng realtools.play_say.
+    Máy đang ở màn ngang thì từ lượt thứ 2 trở đi tự vuốt nhẹ 1 lần (realtools.play_swipe) để đọc câu báo nằm dưới mép màn;
+    sau khi vuốt không nhận 'ok' / 'have' (tránh đọc nhầm nút của thiết bị khác)."""
     if not realtools: return ""
+    keo = False
     for i in range(tries):
         time.sleep(1.6 if i else 2.6)                         # lần đầu chờ lâu hơn: trang game mở trước đó còn trên màn thì đọc nhầm
         try:
             o = out(shell(port, "U=/data/local/tmp/cbplay.xml; rm -f $U; uiautomator dump $U >/dev/null 2>&1; cat $U 2>/dev/null; rm -f $U", 20))
             s = realtools.play_say(o)
-            if s: return s
+            if s and (not keo or s not in ("ok", "have")): return s
+            if not keo and i >= 1:
+                v = realtools.play_swipe(o)
+                if v:
+                    keo = True
+                    shell(port, "input swipe %d %d %d %d 700" % v, 10)
         except Exception:
             pass
     return ""
@@ -6798,9 +6806,10 @@ class H(BaseHTTPRequestHandler):
             pkg = str(self.jbody().get("pkg") or "")
             if not PKG.match(pkg): return self.send_json(400, {"error": "Tên ứng dụng không hợp lệ."})
             if act == "launch":                               # mở TOÀN MÀN (Android 10+: không bật thành cửa sổ nổi) → game cần ngang tự xoay ngang
+                mk = realtools.monkey_sh(pkg) if realtools else f"monkey -p {pkg} -c android.intent.category.LAUNCHER 1"   # 31/12r3 · #143: giữ khoá xoay sau monkey
                 r = shell(port, f"{FULLSCREEN_SH}C=$(cmd package resolve-activity --brief {pkg} 2>/dev/null | tail -n 1); "   # android/… = hộp chọn (app có 2 màn mở) → monkey
-                                f"case \"$C\" in android/*) monkey -p {pkg} -c android.intent.category.LAUNCHER 1 ;; */*) am start $W {AS_ICON} -n \"$C\" ;; "
-                                f"*) monkey -p {pkg} -c android.intent.category.LAUNCHER 1 ;; esac", 20)
+                                f'case "$C" in android/*) {mk} ;; */*) am start $W {AS_ICON} -n "$C" ;; '
+                                f"*) {mk} ;; esac", 20)
             elif act == "stop": r = shell(port, f"am force-stop {pkg}", 15)
             elif act == "clear": r = shell(port, f"pm clear {pkg}", 30)
             else: r = adb(port, ["uninstall", pkg], 60)
