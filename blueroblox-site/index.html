@@ -25910,6 +25910,51 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   const dpReady = () => N(typeof SITE !== "undefined" && SITE && SITE.real_day_price_v) >= 101 || !!(RS.cat && RS.cat.day_price && typeof RS.cat.day_price === "object");
   const dpV104Ready = () => N(typeof SITE !== "undefined" && SITE && SITE.real_day_price_v) >= 104 || !!(RS.cat && A(RS.cat.models).some(m => m && m.from_day != null));
   const dpV107Ready = () => N(typeof SITE !== "undefined" && SITE && SITE.real_day_price_v) >= 107 || !!(RS.cat && RS.cat.day_price && typeof RS.cat.day_price === "object" && isFinite(+RS.cat.day_price.split_days) && Math.floor(+RS.cat.day_price.split_days) >= 2);
+  // 31/12 · #144: ô « Giá / ngày » của mẫu KHÔNG có tác dụng khi đang bật giá chung (Mốc ngày) mà mẫu chưa có giá riêng → nói rõ cho chủ shop
+  const dpTrap = (m, cfg) => {
+    const c = cfg || dpAdmCfg(), b = Math.max(0, N(m && m.price_day));
+    if (b <= 0 || !c || !c.on || !dpIsV107(c)) return null;
+    const mp = (c.model_prices || {})[String((m && m.id) || "").trim()] || {};
+    const own = mp.long > 0, s = dpShortDay(m, c), l = dpLongDay(m, c);
+    if (l !== b) return { kind: own ? "rieng" : "chung", short: s, long: l, base: b, split: c.split_days };
+    if (!(mp.short > 0) && s < l) return { kind: "duoi", short: s, long: l, base: b, split: c.split_days };
+    return null;
+  };
+  const dpOwnFill = (id, base) => {
+    const mid = String(id || "").trim();
+    const m = A(RS.adm && RS.adm.models).find(x => x && x.id === mid);
+    if (!m) return;
+    const b = N(base) > 0 ? Math.floor(N(base)) : Math.floor(N(m.price_day));
+    if (b <= 0) return toast("Nhập giá / ngày cho mẫu này trước.", 1);
+    const mpBody = $i("rla-dp-mp-body");
+    const tr = mpBody && [...mpBody.querySelectorAll("tr[data-dpmp]")].find(r => r.dataset.dpmp === mid);
+    if (!tr) return;
+    const inpS = tr.querySelector('[data-dpmpk="short"]'), inpL = tr.querySelector('[data-dpmpk="long"]');
+    if (!inpS || !inpL) return;
+    const numOf = el => { const s = String((el && el.value) || "").trim().replace(/[.,\s]/g, ""); return /^\d{1,8}$/.test(s) ? +s : 0; };
+    const c = dpAdmCfg(), ps = N(c && c.price_short), pl = N(c && c.price_long), split = N(c && c.split_days) || 10;
+    const tp = dpTrap({ ...m, price_day: b }, c);
+    const curL = numOf(inpL), curS = numOf(inpS);
+    const defS = lv => (ps > pl && pl > 0 ? Math.ceil(lv * ps / pl / 100) * 100 : lv);
+    let long, rawS;
+    if (tp && tp.kind === "rieng") {
+      long = Math.min(10000000, b);
+      rawS = curS > 0 && curL > 0 ? Math.ceil(b * curS / curL / 100) * 100 : defS(long);
+    } else {
+      long = Math.min(10000000, curL > 0 ? curL : b);
+      rawS = curS > 0 ? curS : defS(long);
+    }
+    const short = Math.min(10000000, rawS);
+    inpS.value = String(short);
+    inpL.value = String(long);
+    const det = $i("rla-dp-mp-det");
+    if (det) det.open = true;
+    inpS.dispatchEvent(new Event("input", { bubbles: true }));
+    tr.style.outline = "2px solid var(--warn,#d97706)";
+    try { tr.scrollIntoView({ block: "center" }); } catch (e) {}
+    try { inpS.focus({ preventScroll: true }); } catch (e) { try { inpS.focus(); } catch (e2) {} }
+    toast(`Đã điền sẵn giá riêng cho ${m.name}: dưới ${split} ngày ${vnd(short)} · từ ${split} ngày ${vnd(long)}. Xem lại rồi bấm 💾 Lưu.`);
+  };
   // 14/12l · #169: chọn nhiều máy thật + tích sẵn cài đặt chạy hàng loạt + thu hồi tự làm trắng + cộng ngày + doanh thu bán thật
   const RLSEL = new Set();
   const RLB = { busy: false, msg: "", last: "", acts: { lock: false, prep: false, wipe: false, pif: false, check: false, root: false, lan: false, reclaim: false }, status: "" };
@@ -27673,13 +27718,13 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         </div>
       </div>
       <h3 style="margin:12px 0 4px">📋 Mẫu máy · 1 ô giá / ngày</h3>
-      <div class="hint">Khách thuê N ngày = giá / ngày × N (gia hạn cũng vậy). Giá = 0 → mẫu đó chưa mở bán. Còn máy = máy ✅ Sẵn sàng, chưa ai thuê, máy chủ vừa thấy (≤ 3 phút).<br><b>Số lượng hiện</b> = số "Còn N máy" khách thấy ở web + app Android + app PC (bạn tự nhập, bấm Lưu của dòng đó) · để trống = hiện đúng số máy thật · nhập 0 = hiện Hết máy. Máy thật hết thì khách vẫn thấy Hết máy, và mỗi đơn chỉ đặt được tối đa số máy thật đang có.</div>
+      <div class="hint">${dp.on && dpIsV107(dp) ? "Đang bật 📅 Giá theo số ngày: khách trả theo giá riêng của mẫu, mẫu nào chưa có giá riêng thì trả giá chung ở khung trên." : "Khách thuê N ngày = giá / ngày × N (gia hạn cũng vậy)."} Giá = 0 → mẫu đó chưa mở bán. Còn máy = máy ✅ Sẵn sàng, chưa ai thuê, máy chủ vừa thấy (≤ 3 phút).<br><b>Số lượng hiện</b> = số "Còn N máy" khách thấy ở web + app Android + app PC (bạn tự nhập, bấm Lưu của dòng đó) · để trống = hiện đúng số máy thật · nhập 0 = hiện Hết máy. Máy thật hết thì khách vẫn thấy Hết máy, và mỗi đơn chỉ đặt được tối đa số máy thật đang có.</div>
       <div class="tbl"><table><thead><tr><th>Mẫu</th><th>Android</th><th class="num">RAM</th><th class="num">Nhân</th><th class="num">Giá / ngày</th><th>Bán</th><th class="num">Còn / máy</th><th class="num">Số lượng hiện</th><th></th></tr></thead><tbody>
       ${ms.map(m => `<tr data-rlmod="${esc(m.id)}"><td><input class="in" data-k="name" maxlength="40" value="${esc(m.name)}" style="min-width:130px"><div class="hint">${esc(m.id)}</div></td>
         <td><input class="in" data-k="android" maxlength="8" value="${esc(m.android)}" style="width:64px"></td>
         <td class="num"><input class="in" data-k="ram" inputmode="numeric" value="${N(m.ram)}" style="width:56px"></td><td class="num"><input class="in" data-k="cpu" inputmode="numeric" value="${N(m.cpu)}" style="width:56px"></td>
-        <td class="num"><input class="in" data-k="price_day" inputmode="numeric" value="${N(m.price_day)}" style="width:110px;font-weight:700"><div class="hint">≈ ${vnd(N(m.price_day) * 30)} / 30 ngày</div>${(() => {
-          if (!dp.on) return "";
+        <td class="num"><input class="in" data-k="price_day" inputmode="numeric" value="${N(m.price_day)}" style="width:110px;font-weight:700">${N(m.price_day) > 0 ? `<div class="hint">≈ ${vnd(N(m.price_day) * 30)} / 30 ngày</div>` : `<div class="hint">Giá 0 = chưa mở bán</div>`}${(() => {
+          if (!dp.on || N(m.price_day) <= 0) return "";
           const rs = dpRulesForModel(m.id, dp);
           const parts = [];
           if (dpIsV107(dp)) {
@@ -27689,7 +27734,14 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
             parts.push(`Giá 1 ngày: ${vnd(dp.price_1)}`);
           }
           rs.forEach(r => parts.push(`📅 ${r.days} ngày: ${vnd(r.price)}`));
-          return parts.length ? `<div class="hint" style="color:var(--ok,#16a34a);font-weight:700">${esc(parts.join(" · "))}</div>` : "";
+          const green = parts.length ? `<div class="hint" style="color:var(--ok,#16a34a);font-weight:700">${esc(parts.join(" · "))}</div>` : "";
+          const tp = dpTrap(m, dp);
+          const warn = tp ? `<div class="hint" data-dptrap="${esc(m.id)}" style="color:var(--warn,#d97706);background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.35);border-radius:8px;padding:6px 10px;margin-top:6px;white-space:normal;text-align:left;min-width:240px">${tp.kind === "duoi"
+            ? `⚠️ Thuê dưới ${tp.split} ngày đang lấy giá chung ${vnd(tp.short)}, rẻ hơn giá từ ${tp.split} ngày (${vnd(tp.long)}).`
+            : tp.kind === "rieng"
+            ? `⚠️ Mẫu này đang có <b>giá riêng</b>: dưới ${tp.split} ngày ${vnd(tp.short)}, từ ${tp.split} ngày ${vnd(tp.long)} mỗi ngày, nên khách không trả ${vnd(tp.base)}.`
+            : `⚠️ Khách đang trả <b>giá chung</b>: dưới ${tp.split} ngày ${vnd(tp.short)}, từ ${tp.split} ngày ${vnd(tp.long)} mỗi ngày, không phải ${vnd(tp.base)}.`}<div><button class="btn sm" type="button" data-dpown="${esc(m.id)}" style="margin-top:6px">${tp.kind === "rieng" ? "💲 Sửa giá riêng" : "💲 Đặt giá riêng"}</button></div></div>` : "";
+          return green + warn;
         })()}</td>
         <td><label class="mtrow" title="Gạt là lưu ngay"><span class="sw bl"><input type="checkbox" data-k="active"${m.active ? " checked" : ""} aria-label="Đang bán"><i></i></span></label></td>
         <td class="num"><b>${N(m.stock)}</b> / ${N(m.devices)}</td>
@@ -28929,7 +28981,11 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     };
     $i("rla-add").onclick = () => busy($i("rla-add"), async () => {
       const nm = $i("rla-nm").value.trim(); if (!nm) return toast("Nhập tên mẫu máy.", 1);
-      const body = { id: slug(nm), name: nm, android: $i("rla-na").value.trim() || "12", ram: $i("rla-nr").value.trim() || "8", cpu: $i("rla-nc").value.trim() || "8", price_day: ($i("rla-np").value.trim() || "0").replace(/[.,\s]/g, "") };
+      const sm = /^(?:samsung\s+)?(?:galaxy\s+)?(s(?:10|9|7))(?:e|\s*\+|\s*plus)?(?:\s*5g)?$/i.exec(nm);
+      const id = sm ? sm[1].toLowerCase() : slug(nm);
+      const dup = A(RS.adm && RS.adm.models).find(x => x && x.id === id);
+      if (dup) return toast(`Đã có dòng ${dup.name || dup.id} (mã ${id}) trong bảng, sửa ngay ở dòng đó.`, 1);
+      const body = { id, name: nm, android: $i("rla-na").value.trim() || "12", ram: $i("rla-nr").value.trim() || "8", cpu: $i("rla-nc").value.trim() || "8", price_day: ($i("rla-np").value.trim() || "0").replace(/[.,\s]/g, "") };
       const { error } = await sb.rpc("admin_real_model_save", { p: body }); if (error) return toast(rerr(error), 1);
       toast("Đã thêm mẫu " + nm); admLoad();
     });
@@ -28983,13 +29039,57 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   }
   document.addEventListener("change", async e => {     // 05/12: công tắc Bán của từng mẫu máy — gạt là lưu ngay
     const cb = e.target.closest && e.target.closest('[data-rlmod] [data-k="active"]'); if (!cb || !isAdmin()) return;
-    const tr = cb.closest("[data-rlmod]"), on = !!cb.checked;
-    await busy(cb, async () => { const { error } = await sb.rpc("admin_real_model_save", { p: { id: tr.dataset.rlmod, active: on } });
-      if (error) { cb.checked = !on; return toast(rerr(error), 1); }
-      toast(on ? "Đã BẬT bán mẫu này — khách thấy ngay." : "Đã TẮT bán mẫu này — ẩn ở web + app."); RS.catAt = 0; admLoad(); });
+    const tr = cb.closest("[data-rlmod]"), id = tr.dataset.rlmod, on = !!cb.checked;
+    if (!on) {
+      return await busy(cb, async () => { const { error } = await sb.rpc("admin_real_model_save", { p: { id, active: false } });
+        if (error) { cb.checked = true; return toast(rerr(error), 1); }
+        toast("Đã TẮT bán mẫu này — ẩn ở web + app."); RS.catAt = 0; admLoad(); });
+    }
+    const m = A(RS.adm && RS.adm.models).find(x => x && x.id === id) || { id, name: id, price_day: 0 };
+    const oldP = Math.max(0, Math.floor(N(m.price_day)));
+    const pInp = tr.querySelector('[data-k="price_day"]');
+    const rawP = pInp ? String(pInp.value || "").trim().replace(/[.,\s]/g, "") : "";
+    const price = /^\d{1,8}$/.test(rawP) ? +rawP : oldP;
+    if (price <= 0) {
+      cb.checked = false;
+      toast("Nhập giá / ngày cho mẫu này trước rồi mới bật bán.", 1);
+      if (pInp) try { pInp.focus(); } catch (er) {}
+      return;
+    }
+    const tp = dpTrap({ ...m, price_day: price }, dpAdmCfg());
+    if (tp) {
+      const mNm = m.name || id;
+      const msg = tp.kind === "duoi"
+        ? `${mNm} chưa có giá riêng dưới ${tp.split} ngày nên khách thuê dưới ${tp.split} ngày sẽ trả giá chung ${vnd(tp.short)} mỗi ngày, rẻ hơn giá từ ${tp.split} ngày (${vnd(tp.long)}).\n\nOK = vẫn bật bán.\nHuỷ = chưa bật, để đặt giá riêng.`
+        : tp.kind === "rieng"
+        ? `${mNm} đang có giá riêng nên khách sẽ trả: dưới ${tp.split} ngày ${vnd(tp.short)}, từ ${tp.split} ngày ${vnd(tp.long)} mỗi ngày (không phải ${vnd(tp.base)}).\n\nOK = vẫn bật bán theo giá riêng đang có.\nHuỷ = chưa bật, để sửa giá riêng.`
+        : `${mNm} chưa có giá riêng nên khách sẽ trả giá chung: dưới ${tp.split} ngày ${vnd(tp.short)}, từ ${tp.split} ngày ${vnd(tp.long)} mỗi ngày (không phải ${vnd(tp.base)}).\n\nOK = vẫn bật bán theo giá chung.\nHuỷ = chưa bật, để đặt giá riêng.`;
+      if (!confirm(msg)) {
+        cb.checked = false;
+        await busy(cb, async () => {
+          if (price !== oldP) {
+            const { error } = await sb.rpc("admin_real_model_save", { p: { id, price_day: String(price) } });
+            if (error) return toast(rerr(error), 1);
+            RS.catAt = 0;
+          }
+          await admLoad();
+          dpOwnFill(id, price);
+        });
+        return;
+      }
+    }
+    await busy(cb, async () => {
+      const p = { id, active: true };
+      if (price !== oldP) p.price_day = String(price);
+      const { error } = await sb.rpc("admin_real_model_save", { p });
+      if (error) { cb.checked = false; return toast(rerr(error), 1); }
+      toast("Đã BẬT bán mẫu này — khách thấy ngay."); RS.catAt = 0; admLoad();
+    });
   });
   document.addEventListener("click", async e => {
     if (!isAdmin()) return;
+    const dpOwn = e.target && e.target.closest && e.target.closest("[data-dpown]");
+    if (dpOwn) { dpOwnFill(dpOwn.dataset.dpown); return; }
     const ms = e.target.closest("[data-rlmsave]"), md = e.target.closest("[data-rlmdel]"), st = e.target.closest("[data-rlst]"), rn = e.target.closest("[data-rlren]"),
           dl = e.target.closest("[data-rldel]"), rc = e.target.closest("[data-rlreclaim]"), dy = e.target.closest("[data-rldays]"), ad = e.target.closest("[data-rladd]"),
           lkBtn = e.target.closest("[data-rllock]"), ulBtn = e.target.closest("[data-rlunlock]"), custBtn = e.target.closest("[data-rlcust]");
