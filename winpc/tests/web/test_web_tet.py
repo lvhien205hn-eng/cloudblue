@@ -27,7 +27,8 @@ OK = FAIL = 0
 
 THEMES = ("t01", "t03")
 EXP_LIST = {
-    "t03": "Tết Dương lịch — Giao Thừa Hồ Gươm",
+    "t02": "Tết Dương lịch quốc tế — Happy New Year 2027",
+    "t03": "Tết Dương lịch Việt Nam — Giao Thừa Hồ Gươm",
     "t01": "Tết Âm lịch — Mai Vàng Pháo Hoa",
 }
 FLAG_THEMES = {"t01"}
@@ -124,7 +125,11 @@ class Site:
             if os.path.isfile(fp):
                 ct = "text/css; charset=utf-8" if fp.endswith(".css") else (
                     "application/javascript; charset=utf-8" if fp.endswith(".js") else (
-                        "application/json; charset=utf-8" if fp.endswith(".json") else "image/webp"
+                        "application/json; charset=utf-8" if fp.endswith(".json") else (
+                            "image/svg+xml" if fp.endswith(".svg") else (
+                                "image/png" if fp.endswith(".png") else "image/webp"
+                            )
+                        )
                     )
                 )
                 return route.fulfill(status=200, content_type=ct, body=open(fp, "rb").read())
@@ -151,12 +156,13 @@ def main():
     html = open(HTML, encoding="utf-8").read()
     chrome = find_chrome()
 
-    print("0. Kiểm tệp tĩnh: list.json đúng 2 khoá [t03, t01], thư mục tet/ & img/ sạch, cỡ tệp, không prefers-reduced-motion")
+    print("0. Kiểm tệp tĩnh: list.json đúng 3 khoá [t02, t03, t01], TET_VER = '11', thư mục tet/ & img/ sạch, cỡ tệp, không prefers-reduced-motion")
     list_path = os.path.join(TET_DIR, "list.json")
     list_data = json.load(open(list_path, encoding="utf-8"))
-    ck("list.json đúng 2 khoá ['t03', 't01'] đúng thứ tự và đúng tên hiển thị",
-       list(list_data.keys()) == ["t03", "t01"] and list_data == EXP_LIST,
+    ck("list.json đúng 3 khoá ['t02', 't03', 't01'] đúng thứ tự và đúng tên hiển thị",
+       list(list_data.keys()) == ["t02", "t03", "t01"] and list_data == EXP_LIST,
        (list(list_data.keys()), list_data))
+    ck('index.html đặt TET_VER = "11"', 'TET_VER = "11"' in html)
     size_bad = []
     for k in THEMES:
         jsp = os.path.join(TET_DIR, k + ".js")
@@ -165,9 +171,15 @@ def main():
             size_bad.append((k + ".js", os.path.getsize(jsp) if os.path.isfile(jsp) else -1))
         if not os.path.isfile(csp) or os.path.getsize(csp) > 32 * 1024:   # #99 hộp mua hàng
             size_bad.append((k + ".css", os.path.getsize(csp) if os.path.isfile(csp) else -1))
-    ck("2/2 tệp t01/t03 (.js ≤ 26 KB và .css ≤ 32 KB)", not size_bad, size_bad)
+    t02_js_p = os.path.join(TET_DIR, "t02.js")
+    t02_cs_p = os.path.join(TET_DIR, "t02.css")
+    if not os.path.isfile(t02_js_p) or os.path.getsize(t02_js_p) > 34 * 1024:
+        size_bad.append(("t02.js", os.path.getsize(t02_js_p) if os.path.isfile(t02_js_p) else -1))
+    if not os.path.isfile(t02_cs_p) or os.path.getsize(t02_cs_p) > 40 * 1024:
+        size_bad.append(("t02.css", os.path.getsize(t02_cs_p) if os.path.isfile(t02_cs_p) else -1))
+    ck("Cỡ tệp: t01/t03 (.js ≤ 26 KB, .css ≤ 32 KB) và t02 (.js ≤ 34 KB, .css ≤ 40 KB)", not size_bad, size_bad)
     tet_files = sorted(f for f in os.listdir(TET_DIR) if os.path.isfile(os.path.join(TET_DIR, f)))
-    extra_tnn = [f for f in tet_files if re.match(r"^t\d+\.(css|js)$", f) and f not in ("t01.css", "t01.js", "t03.css", "t03.js")]
+    extra_tnn = [f for f in tet_files if re.match(r"^t\d+\.(css|js)$", f) and f not in ("t01.css", "t01.js", "t02.css", "t02.js", "t03.css", "t03.js")]
     img_dir = os.path.join(TET_DIR, "img")
     img_files = sorted(os.listdir(img_dir)) if os.path.isdir(img_dir) else []
     img_refs = set()
@@ -177,9 +189,32 @@ def main():
         for m in re.findall(r"tet/img/([a-zA-Z0-9_.-]+\.webp)", txt):
             img_refs.add(m)
     missing_imgs = sorted(im for im in img_refs if not os.path.isfile(os.path.join(img_dir, im)))
-    ck("tet/ không còn tệp tNN.css|js ngoài t01/t03; img/ chỉ còn lixi1.webp & mai.webp; mọi tet/img/*.webp được nhắc đều tồn tại",
-       not extra_tnn and img_files == ["lixi1.webp", "mai.webp"] and bool(img_refs) and not missing_imgs,
-       {"extra_tnn": extra_tnn, "img_files": img_files, "img_refs": sorted(img_refs), "missing": missing_imgs})
+    ny_dir = os.path.join(img_dir, "ny")
+    ny_entries = sorted(os.listdir(ny_dir)) if os.path.isdir(ny_dir) else []
+    ny_all_svg = bool(ny_entries) and all(f.endswith(".svg") and os.path.isfile(os.path.join(ny_dir, f)) for f in ny_entries)
+    t02_has_both = os.path.isfile(t02_js_p) and os.path.isfile(t02_cs_p)
+    ny_missing, ny_unused = [], []
+    if t02_has_both:
+        t02_js_txt = open(t02_js_p, encoding="utf-8").read()
+        t02_cs_txt = open(t02_cs_p, encoding="utf-8").read()
+        t02_both_txt = t02_cs_txt + "\n" + t02_js_txt
+        lit_svgs = set(re.findall(r"([a-zA-Z0-9_.-]+\.svg)", t02_both_txt))
+        ny_set = set(ny_entries)
+        ny_missing = sorted(s for s in lit_svgs if s not in ny_set)
+        for fn in ny_entries:
+            stem = fn[:-4]
+            if fn in lit_svgs:
+                continue
+            if fn.startswith("c-") and "c-" in t02_js_txt and re.search(r"['\"|]" + re.escape(stem[2:]) + r"['\"|]", t02_js_txt):
+                continue
+            if re.search(r"['\"/]" + re.escape(stem) + r"['\".]", t02_both_txt):
+                continue
+            ny_unused.append(fn)
+    ck("tet/ chỉ gồm t01/t02/t03; img/ gồm lixi1.webp, mai.webp và ny/ (toàn .svg, khớp 2 chiều với t02.css/t02.js); mọi .webp được nhắc đều tồn tại",
+       not extra_tnn and img_files == ["lixi1.webp", "mai.webp", "ny"] and os.path.isdir(ny_dir)
+       and bool(img_refs) and not missing_imgs and ny_all_svg and t02_has_both and not ny_missing and not ny_unused,
+       {"extra_tnn": extra_tnn, "img_files": img_files, "missing_webp": missing_imgs,
+        "ny_all_svg": ny_all_svg, "t02_has_both": t02_has_both, "ny_missing": ny_missing, "ny_unused": ny_unused})
     tet_js_s = html.find("/* ---------- 🧧 Giao diện Tết 2027 (TET-V1)")
     tet_js_e = html.find('SUB_HOOK["site:tet"]', tet_js_s)
     tet_css_s = html.find("#noel-trybar,#tet-trybar")
@@ -189,10 +224,11 @@ def main():
     prm_hits = []
     if "prefers-reduced-motion" in tet_css_blk or "prefers-reduced-motion" in tet_js_blk:
         prm_hits.append("index.html(tet)")
-    for fn in ("fx.js", "t01.css", "t01.js", "t03.css", "t03.js"):
-        if "prefers-reduced-motion" in open(os.path.join(TET_DIR, fn), encoding="utf-8").read():
+    for fn in ("fx.js", "t01.css", "t01.js", "t02.css", "t02.js", "t03.css", "t03.js"):
+        fp = os.path.join(TET_DIR, fn)
+        if os.path.isfile(fp) and "prefers-reduced-motion" in open(fp, encoding="utf-8").read():
             prm_hits.append(fn)
-    ck("Không tệp Tết nào (khối Tết của index.html, fx.js, t01, t03) chứa prefers-reduced-motion",
+    ck("Không tệp Tết nào (khối Tết của index.html, fx.js, t01, t02, t03) chứa prefers-reduced-motion",
        tet_js_s >= 0 and tet_js_e > tet_js_s and not prm_hits, (tet_js_s, tet_js_e, prm_hits))
 
     with sync_playwright() as pw:
@@ -255,7 +291,7 @@ def main():
         ck("Tết + Noel cùng bật → chỉ hiện Tết (tt01 + hoa rơi), ẩn Noel (không nn69, không tuyết)", st["tt01"] and st["petal"] and not st["nn69"] and not st["snow"], st)
         s.close()
 
-        print("4. Admin: subtab 🧧 Tết có đúng 2 mẫu [t03, t01] với nhãn mới, mặc định chọn t03 + báo khi mẫu đã lưu không còn + mục Lì xì")
+        print("4. Admin: subtab 🧧 Tết có đúng 3 mẫu [t02, t03, t01] với nhãn mới, mặc định chọn t02 + báo khi mẫu đã lưu không còn + mục Lì xì")
         adm_rpc = """window.__FAKE_HOOK = {
           admin_tet_lixi_get: () => ({
             cfg: { on: true, season: '2027', starts_at: null, ends_at: null, days: 7, max_vnd: 50000,
@@ -283,13 +319,14 @@ def main():
             };
         }""")
         exp_labels = [
-            "T03 · Tết Dương lịch — Giao Thừa Hồ Gươm",
+            "T02 · Tết Dương lịch quốc tế — Happy New Year 2027",
+            "T03 · Tết Dương lịch Việt Nam — Giao Thừa Hồ Gươm",
             "T01 · Tết Âm lịch — Mai Vàng Pháo Hoa",
         ]
         list_ver = [u for u in s.tet_full_urls if "/tet/list.json" in u]
-        ck("Admin có subtab 🧧 Tết, #tet-theme đúng 2 mẫu [t03, t01] đúng nhãn, mặc định chọn t03, tải list.json?v=10 và bảng giải Lì xì",
-           adm["tab"] and adm["opts"] == ["t03", "t01"] and adm["labels"] == exp_labels and adm["val"] == "t03"
-           and len(list_ver) >= 1 and all("?v=10" in u for u in list_ver)
+        ck("Admin có subtab 🧧 Tết, #tet-theme đúng 3 mẫu [t02, t03, t01] đúng nhãn, mặc định chọn t02, tải list.json?v=11 và bảng giải Lì xì",
+           adm["tab"] and adm["opts"] == ["t02", "t03", "t01"] and adm["labels"] == exp_labels and adm["val"] == "t02"
+           and len(list_ver) >= 1 and all("?v=11" in u for u in list_ver)
            and adm["prizes"] == 5 and "75%" in adm["sum"], (adm, list_ver))
         s.close()
 
@@ -299,8 +336,9 @@ def main():
         s.js("() => { const b = document.querySelector('#pane-site .subtabs button[data-sub=\"tet\"]'); if (b) b.click(); }")
         s.page.wait_for_timeout(900)
         stale_adm = s.js("() => ({ live: tetLive(), state: (document.getElementById('tet-state') || {}).textContent || '' })")
-        ck("Admin khi SITE = {tet_on: true, tet_theme: 't12'}: tetLive() === null và #tet-state báo « Mẫu đã lưu không còn nữa… »",
-           stale_adm["live"] is None and "Mẫu đã lưu không còn nữa" in stale_adm["state"], stale_adm)
+        ck("Admin khi SITE = {tet_on: true, tet_theme: 't12'}: tetLive() === null và #tet-state báo « Mẫu đã lưu không còn nữa — chọn 1 trong 3 mẫu »",
+           stale_adm["live"] is None and "Mẫu đã lưu không còn nữa" in stale_adm["state"]
+           and "chọn 1 trong 3 mẫu" in stale_adm["state"], stale_adm)
         s.close()
 
         print("5. 🧧 Lì xì may mắn: LIXI_OFF / NEED_LOGIN / trúng / trượt / đã mở")
@@ -364,7 +402,7 @@ def main():
         ck("tetCelebrate('topup', 100000) hiện đúng thiệp chúc + canvas rồi tự gỡ", "Chúc mừng năm mới" in c1["bn"] and "100.000" in c1["bn"] and c1["cv"] and not c2["bn"] and not c2["cv"], (c1, c2))
         s.close()
 
-        print("7. Cả 2 mẫu t01 & t03 (1440×900 & 390×844): chữ 2027 to, cờ 3:2 (t01), pháo hoa 1 canvas, mọi /tet/ mang ?v=10, không giao header/lì xì/logo, không tràn ngang")
+        print("7. Cả 2 mẫu t01 & t03 (1440×900 & 390×844): chữ 2027 to, cờ 3:2 (t01), pháo hoa 1 canvas, mọi /tet/ mang ?v=11, không giao header/lì xì/logo, không tràn ngang")
         lixi_on_rpc = "window.__FAKE_HOOK={tet_lixi_status:()=>({on:true,slots:6,lo:20,hi:40,opened:false,result:null})}"
         check_v2_js = """(arg) => {
             const cls = arg.cls, needFlag = arg.needFlag, needFw = arg.needFw, wantTop = !!arg.wantTop;
@@ -466,7 +504,7 @@ def main():
                 if need_fw and not st.get("fwOk"):
                     bad_fw.append((k, vp, st.get("fxCount"), st.get("fxIn"), st.get("fxTop"), st.get("fxTopOk")))
                 code_reqs = [u for u in s.tet_full_urls if "/tet/img/" not in u]
-                if not code_reqs or any("?v=10" not in u for u in code_reqs):
+                if not code_reqs or any("?v=11" not in u for u in code_reqs):
                     bad_ver.append((k, vp, code_reqs))
                 s.close()
         ck("2/2 mẫu (t01, t03) trên PC 1440×900: Chúc Mừng Năm Mới 2027 (số ≥60px, ≥1.8× chữ), không giao header/lì xì/logo, không lỗi", not bad2_pc, bad2_pc)
@@ -474,11 +512,11 @@ def main():
         ck("t01 (2 cỡ màn): có .tt01-flag hiện rõ, vải cờ tỉ lệ 3:2 (sai số ≤8%), không bị phần tử tt01-/logo đè lên", not bad_flag, bad_flag)
         ck("2/2 mẫu có pháo hoa (t01, t03 · 2 cỡ màn): đúng 1 canvas.ttNN-fx — PC trong .ttNN-layer (sau logo); ĐT ở lớp trên logo "
            "(.m3h-stage > .ttNN-fxtop, trùng khung, không nhận chuột)", not bad_fw, bad_fw)
-        ck("Mọi yêu cầu /tet/*.css|js|fx.js của t01 và t03 đều mang ?v=10", not bad_ver, bad_ver)
+        ck("Mọi yêu cầu /tet/*.css|js|fx.js của t01 và t03 đều mang ?v=11", not bad_ver, bad_ver)
 
-        print("8. Chặn mã đã xoá (?tet_try=t12/petals/t02 & SITE.tet_theme='t12') + chế độ lite (t03) đứng yên, hiện rõ chữ + số, 0 rAF")
+        print("8. Chặn mã đã xoá (?tet_try=t12/petals/t04 & SITE.tet_theme='t12') + chế độ lite (t03) đứng yên, hiện rõ chữ + số, 0 rAF")
         bad_inv = []
-        for bad_q in ("t12", "petals", "t02"):
+        for bad_q in ("t12", "petals", "t04"):
             pre_ss = f"try{{sessionStorage.setItem('cb_tet_try',{json.dumps(bad_q)});}}catch(e){{}}"
             s = Site(br, html, vp=(1440, 900), path=f"/?tet_try={bad_q}&petals=1", wait=1200, extra_init_js=pre_ss)
             ist = s.js("""() => ({
@@ -492,7 +530,7 @@ def main():
             if ist["cls"] or ist["ss"] is not None or ist["bar"] or ist["petal"] or ist["fx"] or bad_req or s.tet_reqs:
                 bad_inv.append((bad_q, ist, s.tet_reqs))
             s.close()
-        ck("?tet_try=t12 / petals / t02 → không class ttNN, không gọi /tet/<mã>., sessionStorage.cb_tet_try bị gỡ",
+        ck("?tet_try=t12 / petals / t04 → không class ttNN, không gọi /tet/<mã>., sessionStorage.cb_tet_try bị gỡ",
            not bad_inv, bad_inv)
 
         s = Site(br, html, vp=(1440, 900), settings={"tet_on": True, "tet_theme": "t12"}, wait=1400)

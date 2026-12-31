@@ -32,7 +32,9 @@
     mai:     ['#facc15', '#fde047', '#ef4444', '#fffbeb'],
     jade:    ['#22c55e', '#4ade80', '#ffd75e', '#ef4444'],
     neon:    ['#f472b6', '#ffd75e', '#5af0ff', '#ef4444'],
-    day:     ['#dc2626', '#f59e0b', '#ec4899', '#eab308', '#16a34a']
+    day:     ['#dc2626', '#f59e0b', '#ec4899', '#eab308', '#16a34a'],
+    party:   ['#ffd75e', '#4cc9f0', '#ff5c8a', '#b388ff', '#fff7d6'],
+    ice:     ['#dbeafe', '#7dd3fc', '#ffd75e', '#ffffff']
   };
 
   var STYLES = [
@@ -44,8 +46,9 @@
     'peony', 'chrys', 'willow', 'ring', 'heart', 'palm', 'crossette', 'strobe'
   ];
 
-  /* 2-theme decorative ambient configuration table (t01 = Tết Âm lịch, t03 = Tết Dương lịch) */
+  /* 3-theme decorative ambient configuration table (t02 = Tết Dương lịch quốc tế, t03 = Tết Dương lịch Việt Nam, t01 = Tết Âm lịch) */
   var THEMES = {
+    t02: { mode: 'night_extra', styles: ['chrys', 'strobe', 'ring'],         pal: 'party',   minGap: 6.5, maxGap: 9.0 },
     t01: { mode: 'night_extra', styles: ['crossette', 'palm', 'heart'],      pal: 'gold',    minGap: 7.5, maxGap: 10.0 },
     t03: { mode: 'night_extra', styles: ['crossette', 'willow', 'palm'],     pal: 'tet',     minGap: 7.5, maxGap: 10.0 }
   };
@@ -1022,19 +1025,25 @@
     SHOW.schedIdx = 0;
   }
 
-  function buildShowSchedule(durationSec, stylePool, withFirecracker, withConfetti) {
+  function buildShowSchedule(durationSec, stylePool, withFirecracker, withConfetti, customPalKeys, withPoppers) {
     var list = [];
-    var palKeys = ['crimson', 'gold', 'peach', 'mai', 'tet', 'jade'];
+    var hasCustomPal = Array.isArray(customPalKeys) && customPalKeys.length > 0;
+    var palKeys = hasCustomPal ? customPalKeys : ['crimson', 'gold', 'peach', 'mai', 'tet', 'jade'];
+    var pAt = function (i) { return palKeys[i % palKeys.length]; };
     var launchEnd = Math.max(2.2, durationSec - 1.9);
     var t = 0.05;
     var stepIdx = 0;
     var lastStyle = '';
 
     /* Opening salvo (staggered) */
-    list.push({ t: 0.04, style: stylePool[0], x: rand(0.18, 0.30), y: rand(0.18, 0.30), pal: 'crimson' });
-    list.push({ t: 0.24, style: stylePool[1 % stylePool.length], x: rand(0.70, 0.82), y: rand(0.16, 0.28), pal: 'gold' });
+    list.push({ t: 0.04, style: stylePool[0], x: rand(0.18, 0.30), y: rand(0.18, 0.30), pal: hasCustomPal ? pAt(0) : 'crimson' });
+    list.push({ t: 0.24, style: stylePool[1 % stylePool.length], x: rand(0.70, 0.82), y: rand(0.16, 0.28), pal: hasCustomPal ? pAt(1) : 'gold' });
     if (withFirecracker) {
-      list.push({ t: 0.35, style: 'firecracker', side: 'L', pal: 'crimson' });
+      list.push({ t: 0.35, style: 'firecracker', side: 'L', pal: hasCustomPal ? pAt(0) : 'crimson' });
+    }
+    if (withPoppers) {
+      list.push({ t: 0.15, style: 'confetti', x: 0.05, y: 0.80, pal: hasCustomPal ? pAt(0) : 'tet' });
+      list.push({ t: 0.15, style: 'confetti', x: 0.95, y: 0.80, pal: hasCustomPal ? pAt(0) : 'tet' });
     }
     t = 0.72;
 
@@ -1054,18 +1063,22 @@
         pal: palKeys[(stepIdx + Math.floor(Math.random() * 2)) % palKeys.length]
       });
       if (withConfetti && stepIdx % 3 === 2) {
-        list.push({ t: t + 0.14, style: 'confetti', x: rand(0.24, 0.76), y: rand(0.18, 0.34), pal: 'tet' });
+        list.push({ t: t + 0.14, style: 'confetti', x: rand(0.24, 0.76), y: rand(0.18, 0.34), pal: hasCustomPal ? pAt(stepIdx) : 'tet' });
       }
       t += rand(0.46, 0.78);
     }
 
     /* Grand finale trio */
     if (withFirecracker && durationSec >= 5.5) {
-      list.push({ t: Math.max(1.2, launchEnd - 0.9), style: 'firecracker', side: 'R', pal: 'crimson' });
+      list.push({ t: Math.max(1.2, launchEnd - 0.9), style: 'firecracker', side: 'R', pal: hasCustomPal ? pAt(0) : 'crimson' });
     }
-    list.push({ t: launchEnd - 0.22, style: stylePool[2 % stylePool.length], x: 0.24, y: 0.22, pal: 'gold' });
-    list.push({ t: launchEnd - 0.08, style: stylePool[3 % stylePool.length], x: 0.76, y: 0.22, pal: 'peach' });
-    list.push({ t: launchEnd + 0.08, style: stylePool[0], x: 0.50, y: 0.16, pal: 'crimson', scale: 1.15 });
+    if (withPoppers) {
+      list.push({ t: launchEnd - 0.5, style: 'confetti', x: 0.05, y: 0.80, pal: hasCustomPal ? pAt(1) : 'tet' });
+      list.push({ t: launchEnd - 0.5, style: 'confetti', x: 0.95, y: 0.80, pal: hasCustomPal ? pAt(1) : 'tet' });
+    }
+    list.push({ t: launchEnd - 0.22, style: stylePool[2 % stylePool.length], x: 0.24, y: 0.22, pal: hasCustomPal ? pAt(1) : 'gold' });
+    list.push({ t: launchEnd - 0.08, style: stylePool[3 % stylePool.length], x: 0.76, y: 0.22, pal: hasCustomPal ? pAt(2) : 'peach' });
+    list.push({ t: launchEnd + 0.08, style: stylePool[0], x: 0.50, y: 0.16, pal: hasCustomPal ? pAt(0) : 'crimson', scale: 1.15 });
 
     list.sort(function (a, b) { return a.t - b.t; });
     return list;
@@ -1139,7 +1152,7 @@
     SHOW.ctx = ctx;
     SHOW.duration = dur;
     SHOW.sim = createSim({ ambient: false, day: isDay() });
-    SHOW.schedule = buildShowSchedule(dur, styles, opts.firecracker !== false, opts.confetti !== false);
+    SHOW.schedule = buildShowSchedule(dur, styles, opts.firecracker !== false, opts.confetti !== false, opts.palKeys, !!opts.poppers);
     SHOW.schedIdx = 0;
 
     function sizeShow() {

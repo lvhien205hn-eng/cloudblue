@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Kiểm thử bộ máy pháo hoa dùng chung tet/fx.js + thiệp chúc Tết 2027 + lời chào đầu phiên (#13 #28).
-   Chỉ còn 2 mẫu (t01 = Tết Âm lịch, t03 = Tết Dương lịch), TET_VER = "10".
+   3 mẫu (t02 = Tết Dương lịch quốc tế, t03 = Tết Dương lịch Việt Nam, t01 = Tết Âm lịch), TET_VER = "11".
    Playwright + Supabase giả (mượn test_web_bluereal); không gọi ra ngoài.
    python winpc/tests/web/test_web_tet_fx.py [blueroblox-site/index.html]"""
 import json
@@ -117,7 +117,9 @@ class FxSite:
             if os.path.isfile(fp):
                 ct = "text/css; charset=utf-8" if fp.endswith(".css") else (
                     "application/javascript; charset=utf-8" if fp.endswith(".js") else (
-                        "application/json; charset=utf-8" if fp.endswith(".json") else "image/webp"
+                        "application/json; charset=utf-8" if fp.endswith(".json") else (
+                            "image/svg+xml" if fp.endswith(".svg") else "image/webp"
+                        )
                     )
                 )
                 return route.fulfill(status=200, content_type=ct, body=open(fp, "rb").read())
@@ -135,10 +137,10 @@ def main():
     html = open(HTML, encoding="utf-8").read()
     chrome = find_chrome()
 
-    print("0. Kiểm tĩnh: tệp tet/fx.js tồn tại, TET_VER = '10', nhãn admin #tet-fx đã cập nhật, không prefers-reduced-motion")
+    print("0. Kiểm tĩnh: tệp tet/fx.js tồn tại, TET_VER = '11', nhãn admin #tet-fx đã cập nhật, không prefers-reduced-motion")
     fx_path = os.path.join(TET_DIR, "fx.js")
     ck("Tệp blueroblox-site/tet/fx.js tồn tại", os.path.isfile(fx_path), fx_path)
-    ck("index.html đặt TET_VER = \"10\"", 'TET_VER = "10"' in html)
+    ck("index.html đặt TET_VER = \"11\"", 'TET_VER = "11"' in html)
     ck("Nhãn admin #tet-fx khớp nghĩa mới (Pháo hoa & thiệp chúc Tết)", "Pháo hoa &amp; thiệp chúc Tết" in html)
     fx_txt = open(fx_path, encoding="utf-8").read()
     tet_js_s = html.find("/* ---------- 🧧 Giao diện Tết 2027 (TET-V1)")
@@ -162,7 +164,7 @@ def main():
            (s.tet_reqs, st, s.errors))
         s.close()
 
-        print("2. Tết BẬT (t01) → tải fx.js 1 lần kèm ?v=10, bảng 2 mẫu & ≥10 kiểu, chế độ trang trí chạy, lời chào đầu phiên 1 lần/phiên")
+        print("2. Tết BẬT (t01) → tải fx.js 1 lần kèm ?v=11, bảng 3 mẫu & ≥10 kiểu, chế độ trang trí chạy, lời chào đầu phiên 1 lần/phiên")
         # 23/12f: lời chào đợi trang yên ≈ 2 giây (không đè lên hộp Nội quy / tin app) → chờ 3,6 giây rồi mới đọc
         s = FxSite(br, html, settings={"tet_on": True, "tet_theme": "t01"}, wait=3600, extra_init_js=RAF_FX_WRAP_JS)
         st = s.js("""() => {
@@ -184,12 +186,12 @@ def main():
         }""")
         fx_urls = [u for u in s.tet_full_urls if "/tet/fx.js" in u]
         code_urls = [u for u in s.tet_full_urls if "/tet/img/" not in u]
-        ck("fx.js chỉ tải 1 lần và mọi yêu cầu /tet/ (css/js/fx.js) đều mang ?v=10",
-           len(fx_urls) == 1 and bool(code_urls) and all("?v=10" in u for u in code_urls), code_urls)
-        ck("TetFx có ≥ 10 kiểu (8 kiểu pháo hoa + firecracker + confetti) và đúng 2 mẫu [t01, t03]",
+        ck("fx.js chỉ tải 1 lần và mọi yêu cầu /tet/ (css/js/fx.js) đều mang ?v=11",
+           len(fx_urls) == 1 and bool(code_urls) and all("?v=11" in u for u in code_urls), code_urls)
+        ck("TetFx có ≥ 10 kiểu (8 kiểu pháo hoa + firecracker + confetti) và đúng 3 mẫu {t01, t02, t03}",
            st["hasFx"] and len(st["styles"]) >= 10 and "firecracker" in st["styles"] and "confetti" in st["styles"]
            and "crossette" in st["styles"] and "heart" in st["styles"] and "palm" in st["styles"] and "strobe" in st["styles"]
-           and st["themeCount"] == 2 and st["themeKeys"] == ["t01", "t03"], st)
+           and st["themeCount"] == 3 and set(st["themeKeys"]) == {"t01", "t02", "t03"}, st)
         ck("Chế độ trang trí chạy trong .m3h-win (class tt01-amb, rAF > 0)", st["ambOk"] and st["fxRaf"] > 0, st)
         ck("Lời chào đầu phiên hiện đúng câu « Chúc mừng năm mới 2027 · An khang thịnh vượng »",
            "Chúc mừng năm mới 2027" in st["greetTxt"] and "An khang thịnh vượng" in st["greetTxt"] and st["greetedFlag"] == "1", st)
@@ -593,16 +595,16 @@ def main():
         ck("10.9 reduced_motion='reduce' (T01 & T03) → canvas trang + hoa rơi VẪN chạy và n tăng",
            not rm_page_bad, rm_page_bad)
 
-        # 10.10 Deleted/removed preview keys (petals, t12, t02) -> blocked, no page canvas, no /tet/ requests
+        # 10.10 Deleted/removed preview keys (petals, t12, t04) -> blocked, no page canvas, no /tet/ requests
         inv_page_bad = []
-        for bad_q in ("petals", "t12", "t02"):
+        for bad_q in ("petals", "t12", "t04"):
             s = FxSite(br, html, path=f"/?tet_try={bad_q}", wait=1200)
             pt_st = s.js("() => ({ pageCv: document.querySelectorAll('[data-tet-fx=\"page\"]').length, petal: !!document.getElementById('tet-petalfall'), ss: sessionStorage.getItem('cb_tet_try') })")
             if pt_st["pageCv"] != 0 or pt_st["petal"] or pt_st["ss"] is not None or s.tet_reqs:
                 inv_page_bad.append((bad_q, pt_st, s.tet_reqs))
             p10_errors += s.errors
             s.close()
-        ck("10.10 ?tet_try=petals / t12 / t02 → không canvas trang, không #tet-petalfall, 0 gọi /tet/, gỡ cb_tet_try",
+        ck("10.10 ?tet_try=petals / t12 / t04 → không canvas trang, không #tet-petalfall, 0 gọi /tet/, gỡ cb_tet_try",
            not inv_page_bad, inv_page_bad)
 
         # 10.11 0 pageerror throughout section 10
