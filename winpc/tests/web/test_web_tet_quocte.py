@@ -12,6 +12,7 @@
    J. Hộp mua #modal & #topup với T02 (Tối & Sáng), #lwheel có viền vàng, menu trái a.on tím hoàng gia + gradient (không đỏ), 390×844 mở #modal không tràn ngang.
    K. Điện thoại 390×844: thanh lời chào #tet-greet-banner 1 dòng gọn trong màn, đỉnh vật treo thẻ hàng đầu không chui dưới #shop .bar.
    L. Bảng màu #149 (1440×900 Tối & Sáng, PRODS_5): thẻ vps có nút .btn.main nền vàng + chữ tím đậm, .tt02-flap cao 104px không dùng flap.svg, #tet-page-cv z-index -1.
+   M. Ô nhập mã #cp-code trong #cpdlg (M.1 Tối, M.2 Sáng), nút #lw-go disabled trong #lwheel (M.3), nút .btn.sm disabled trong #cpdlg .dlg (M.4).
    python winpc/tests/web/test_web_tet_quocte.py [blueroblox-site/index.html]"""
 import json
 import os
@@ -867,6 +868,72 @@ def main():
                and (not l_st["hasPageCv"] or l_st["pageCvZi"] == "-1"),
                (l_st, s_l.errors[:2]))
             s_l.close()
+
+        # === M. Ô nhập mã .cpcode / #cp-code (Tối & Sáng) + nút disabled (#lw-go & .btn.sm trong #cpdlg .dlg) ===
+        print("M. Ô nhập mã #cp-code (.cpcode) trên nền Tối/Sáng + nút disabled (#lw-go & #cpdlg .dlg .btn.sm)")
+        cpcode_probe_js = """() => {
+          const dlg = document.getElementById('cpdlg');
+          const inp = document.getElementById('cp-code');
+          const box = inp ? inp.closest('.cpcode') : null;
+          if (!dlg || !inp || !box) return { found: false };
+          dlg.hidden = false;
+          const ics = getComputedStyle(inp);
+          const bcs = getComputedStyle(box);
+          const out = {
+            found: true,
+            inpBg: ics.backgroundColor,
+            inpBdTop: ics.borderTopWidth,
+            boxBdTop: parseFloat(bcs.borderTopWidth) || 0,
+            boxBg: bcs.backgroundColor
+          };
+          dlg.hidden = true;
+          return out;
+        }"""
+        for code, label, theme in (("M.1", "nền tối", "dark"), ("M.2", "nền sáng", "light")):
+            s_m2 = Site(br, html, vp=(1440, 900), path="/?tet_try=t02&petals=0", theme=theme, wait=500)
+            wait_t02_ready(s_m2)
+            m_cp = s_m2.js(cpcode_probe_js)
+            ck(f"{code} ({label}): #cp-code nền trong suốt rgba(0, 0, 0, 0) & borderTopWidth 0px; .cpcode viền ≥ 1px & nền khác rgba(0, 0, 0, 0)",
+               not s_m2.errors and m_cp.get("found")
+               and m_cp["inpBg"] == "rgba(0, 0, 0, 0)" and m_cp["inpBdTop"] == "0px"
+               and m_cp["boxBdTop"] >= 1 and m_cp["boxBg"] != "rgba(0, 0, 0, 0)",
+               (m_cp, s_m2.errors[:2]))
+            if code == "M.1":
+                m_lw = s_m2.js("""() => {
+                  const lw = document.getElementById('lwheel');
+                  const go = document.getElementById('lw-go');
+                  if (!lw || !go) return { found: false };
+                  lw.hidden = false;
+                  const prev = go.disabled;
+                  go.disabled = true;
+                  const op = getComputedStyle(go).opacity;
+                  go.disabled = prev;
+                  lw.hidden = true;
+                  return { found: true, opacity: op };
+                }""")
+                ck("M.3: #lwheel mở & #lw-go.disabled = true → opacity tính được là '1'",
+                   not s_m2.errors and m_lw.get("found") and m_lw["opacity"] == "1",
+                   (m_lw, s_m2.errors[:2]))
+
+                m_btn = s_m2.js("""() => {
+                  const cpdlg = document.getElementById('cpdlg');
+                  const dlg = cpdlg ? cpdlg.querySelector('.dlg') : null;
+                  if (!cpdlg || !dlg) return { found: false };
+                  cpdlg.hidden = false;
+                  const btn = document.createElement('button');
+                  btn.className = 'btn sm';
+                  btn.disabled = true;
+                  btn.textContent = 'Chưa sẵn sàng';
+                  dlg.appendChild(btn);
+                  const op = parseFloat(getComputedStyle(btn).opacity);
+                  btn.remove();
+                  cpdlg.hidden = true;
+                  return { found: true, opacity: op };
+                }""")
+                ck("M.4: nút <button class=\"btn sm\" disabled> tạm trong #cpdlg .dlg → opacity ≥ 0.85",
+                   not s_m2.errors and m_btn.get("found") and m_btn["opacity"] >= 0.85,
+                   (m_btn, s_m2.errors[:2]))
+            s_m2.close()
 
         br.close()
 
