@@ -9035,7 +9035,7 @@ $("noel-try") && ($("noel-try").onclick = () => { const k = $("noel-theme").valu
 for (const [id, d] of [["noel-prev", -1], ["noel-next", 1]]) $(id) && ($(id).onclick = () => { const s = $("noel-theme"), n = s.options.length; if (n) s.selectedIndex = (s.selectedIndex + d + n) % n; });
 
 /* ---------- 🧧 Giao diện Tết 2027 (TET-V1) + 🌸 Hoa mai/đào rơi + 🎆 tetCelebrate + 🧧 Lì xì may mắn (#236 #238) ---------- */
-const TET_VER = "12";
+const TET_VER = "13";
 const TET_KEYS = ["t02", "t03", "t01"];   // T02 = Tết Dương lịch quốc tế (#146, 31/12) · T03 = Tết Dương lịch Việt Nam · T01 = Tết Âm lịch; mã khác coi như không có
 const tetOk = k => typeof k === "string" && TET_KEYS.includes(k);
 const tetTryOk = k => k === "mix" || tetOk(k);

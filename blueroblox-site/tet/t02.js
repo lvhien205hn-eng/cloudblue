@@ -2,7 +2,7 @@
 var H=document.documentElement,P='tt02';
 if(H.classList.contains(P))return;
 H.classList.add(P);
-var IMG='/tet/img/ny/',VER='?v=12';
+var IMG='/tet/img/ny/',VER='?v=13';
 var cleans=[],dead=false;
 function onClean(fn){cleans.push(fn)}
 function cleanup(){
