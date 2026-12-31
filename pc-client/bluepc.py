@@ -11743,6 +11743,353 @@ def app_icon_path():
     return os.path.join(base, "icon.png")
 
 
+#150 (01/01/2027) · Đổi biểu tượng lối tắt (Desktop / Start Menu / thanh tác vụ) theo công tắc Tết / Noel
+LOGO_DIR = os.path.join(DATA, "logo")
+
+
+def _lnk_norm(p):
+    p = (p or "").strip().strip('"')
+    return os.path.normcase(os.path.normpath(os.path.expandvars(p))) if p else ""
+
+
+class ShellLnk:
+    """Đọc / sửa tệp .lnk bằng COM IShellLinkW + IPersistFile qua ctypes (an toàn 64-bit, không cần pywin32)."""
+    _dll = None
+
+    @classmethod
+    def _init_dlls(cls):
+        if cls._dll is not None:
+            return cls._dll
+        import ctypes
+        from ctypes import wintypes as wt
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("d1", wt.DWORD), ("d2", wt.WORD), ("d3", wt.WORD), ("d4", ctypes.c_ubyte * 8)]
+
+        ol = ctypes.WinDLL("ole32")
+        ol.CoInitializeEx.argtypes = [ctypes.c_void_p, wt.DWORD]
+        ol.CoInitializeEx.restype = ctypes.c_long
+        ol.CoUninitialize.argtypes = []
+        ol.CoUninitialize.restype = None
+        ol.CoCreateInstance.argtypes = [
+            ctypes.POINTER(GUID), ctypes.c_void_p, wt.DWORD,
+            ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p),
+        ]
+        ol.CoCreateInstance.restype = ctypes.c_long
+        ol.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+        ol.CoTaskMemFree.restype = None
+
+        sh = ctypes.WinDLL("shell32")
+        sh.SHGetKnownFolderPath.argtypes = [
+            ctypes.POINTER(GUID), wt.DWORD, wt.HANDLE, ctypes.POINTER(ctypes.c_void_p),
+        ]
+        sh.SHGetKnownFolderPath.restype = ctypes.c_long
+        sh.SHChangeNotify.argtypes = [ctypes.c_long, wt.UINT, ctypes.c_wchar_p, ctypes.c_void_p]
+        sh.SHChangeNotify.restype = None
+
+        cls._dll = (ctypes, wt, GUID, ol, sh)
+        return cls._dll
+
+    @classmethod
+    def _guid(cls, s):
+        import uuid
+        ct, _, GUID, _, _ = cls._init_dlls()
+        g = GUID()
+        ct.memmove(ct.byref(g), uuid.UUID(s).bytes_le, 16)
+        return g
+
+    @classmethod
+    def notify_item(cls, path):
+        _, _, _, _, sh = cls._init_dlls()
+        sh.SHChangeNotify(0x00002000, 0x0005, path, None)   # SHCNE_UPDATEITEM | SHCNF_PATHW
+
+    @staticmethod
+    def _vfn(ptr, idx, proto):
+        import ctypes
+        vtbl = ctypes.cast(ptr, ctypes.POINTER(ctypes.c_void_p))[0]
+        if not vtbl:
+            raise OSError("COM vtable null")
+        addr = ctypes.cast(ctypes.c_void_p(vtbl), ctypes.POINTER(ctypes.c_void_p))[idx]
+        if not addr:
+            raise OSError(f"COM method {idx} null")
+        return proto(addr)
+
+    def __init__(self):
+        ct, wt, GUID, ol, _ = self._init_dlls()
+        self._ct = ct
+        self._wt = wt
+        self._ol = ol
+        self._co_init = False
+        self._sl = None
+        self._pf = None
+        self._path = None
+        try:
+            hr = ol.CoInitializeEx(None, 2)                 # COINIT_APARTMENTTHREADED
+            if hr in (0, 1):
+                self._co_init = True
+            elif (hr & 0xFFFFFFFF) != 0x80010106:           # RPC_E_CHANGED_MODE → vẫn chạy tiếp, không CoUninitialize
+                raise OSError(f"CoInitializeEx: 0x{hr & 0xFFFFFFFF:08x}")
+            clsid = self._guid("00021401-0000-0000-C000-000000000046")   # CLSID_ShellLink
+            iid_sl = self._guid("000214F9-0000-0000-C000-000000000046")  # IID_IShellLinkW
+            iid_pf = self._guid("0000010b-0000-0000-C000-000000000046")  # IID_IPersistFile
+            sl = ct.c_void_p()
+            hr = ol.CoCreateInstance(ct.byref(clsid), None, 1, ct.byref(iid_sl), ct.byref(sl))
+            if hr < 0 or not sl.value:
+                raise OSError(f"CoCreateInstance: 0x{hr & 0xFFFFFFFF:08x}")
+            self._sl = sl
+            qi = self._vfn(
+                sl, 0,
+                ct.WINFUNCTYPE(ct.c_long, ct.c_void_p, ct.POINTER(GUID), ct.POINTER(ct.c_void_p)),
+            )
+            pf = ct.c_void_p()
+            hr = qi(sl, ct.byref(iid_pf), ct.byref(pf))
+            if hr < 0 or not pf.value:
+                raise OSError(f"QueryInterface IPersistFile: 0x{hr & 0xFFFFFFFF:08x}")
+            self._pf = pf
+        except Exception:
+            self.close()
+            raise
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+    def load(self, path, mode=2):
+        ct, wt = self._ct, self._wt
+        fn = self._vfn(self._pf, 5, ct.WINFUNCTYPE(ct.c_long, ct.c_void_p, ct.c_wchar_p, wt.DWORD))
+        hr = fn(self._pf, path, mode)
+        if hr < 0:
+            raise OSError(f"IPersistFile.Load: 0x{hr & 0xFFFFFFFF:08x}")
+        self._path = path
+
+    def target(self):
+        ct, wt = self._ct, self._wt
+        buf = ct.create_unicode_buffer(1024)
+        fn = self._vfn(self._sl, 3, ct.WINFUNCTYPE(ct.c_long, ct.c_void_p, ct.c_wchar_p, ct.c_int, ct.c_void_p, wt.DWORD))
+        hr = fn(self._sl, buf, 1024, None, 0)
+        if hr < 0:
+            raise OSError(f"IShellLinkW.GetPath: 0x{hr & 0xFFFFFFFF:08x}")
+        return buf.value
+
+    def icon(self):
+        ct = self._ct
+        buf = ct.create_unicode_buffer(1024)
+        idx = ct.c_int(0)
+        fn = self._vfn(self._sl, 16, ct.WINFUNCTYPE(ct.c_long, ct.c_void_p, ct.c_wchar_p, ct.c_int, ct.POINTER(ct.c_int)))
+        hr = fn(self._sl, buf, 1024, ct.byref(idx))
+        if hr < 0:
+            raise OSError(f"IShellLinkW.GetIconLocation: 0x{hr & 0xFFFFFFFF:08x}")
+        return buf.value, idx.value
+
+    def set_icon(self, path, idx=0):
+        ct = self._ct
+        fn = self._vfn(self._sl, 17, ct.WINFUNCTYPE(ct.c_long, ct.c_void_p, ct.c_wchar_p, ct.c_int))
+        hr = fn(self._sl, path, int(idx))
+        if hr < 0:
+            raise OSError(f"IShellLinkW.SetIconLocation: 0x{hr & 0xFFFFFFFF:08x}")
+
+    def set_path(self, path):
+        ct = self._ct
+        fn = self._vfn(self._sl, 20, ct.WINFUNCTYPE(ct.c_long, ct.c_void_p, ct.c_wchar_p))
+        hr = fn(self._sl, path)
+        if hr < 0:
+            raise OSError(f"IShellLinkW.SetPath: 0x{hr & 0xFFFFFFFF:08x}")
+
+    def save(self, path=None):
+        ct, wt = self._ct, self._wt
+        p = self._path if path is None else path
+        fn = self._vfn(self._pf, 6, ct.WINFUNCTYPE(ct.c_long, ct.c_void_p, ct.c_wchar_p, wt.BOOL))
+        hr = fn(self._pf, p, 1)
+        if hr < 0:
+            raise OSError(f"IPersistFile.Save: 0x{hr & 0xFFFFFFFF:08x}")
+        if p is not None:
+            self._path = p
+
+    def close(self):
+        ct = self._ct
+        rel_proto = ct.WINFUNCTYPE(ct.c_ulong, ct.c_void_p)
+        try:
+            if self._pf and self._pf.value:
+                pf = self._pf
+                self._pf = None
+                try: self._vfn(pf, 2, rel_proto)(pf)
+                except Exception: pass
+            if self._sl and self._sl.value:
+                sl = self._sl
+                self._sl = None
+                try: self._vfn(sl, 2, rel_proto)(sl)
+                except Exception: pass
+        finally:
+            if self._co_init:
+                self._co_init = False
+                try: self._ol.CoUninitialize()
+                except Exception: pass
+
+
+def shortcut_dirs():
+    """Các thư mục lối tắt đang tồn tại: Desktop (cả OneDrive), menu Start và ghim thanh tác vụ."""
+    if os.name != "nt":
+        return []
+    out, seen = [], set()
+    def add(p):
+        if p and os.path.isdir(p):
+            k = _lnk_norm(p)
+            if k not in seen:
+                seen.add(k)
+                out.append(p)
+    try:
+        ct, _, _, ol, sh = ShellLnk._init_dlls()
+        for fid in ("B4BFCC3A-DB2C-424C-B029-7FE99A87C641", "A77F5D77-2E2B-44C3-A6A2-ABA601054A51"):
+            res = ct.c_void_p()
+            try:
+                g = ShellLnk._guid(fid)
+                if sh.SHGetKnownFolderPath(ct.byref(g), 0, None, ct.byref(res)) == 0 and res.value:
+                    add(ct.wstring_at(res.value))
+            except Exception:
+                pass
+            finally:
+                if res.value:
+                    try: ol.CoTaskMemFree(res)
+                    except Exception: pass
+    except Exception:
+        pass
+    try:
+        ap = os.environ.get("APPDATA") or ""
+        if ap:
+            add(os.path.join(ap, "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"))
+    except Exception:
+        pass
+    return out
+
+
+def shortcut_want():
+    """Đường dẫn bản chép .ico trong DATA\\logo cần dùng cho lối tắt, hoặc '' nếu dùng logo thường."""
+    try:
+        p = app_icon_path()
+        bn = os.path.basename(p).lower()
+        if bn == "icon_tet.png":
+            stem = "icon_tet"
+        elif bn == "icon_noel.png":
+            stem = "icon_noel"
+        else:
+            return ""
+        src = os.path.join(os.path.dirname(p), stem + ".ico")
+        if not os.path.isfile(src):
+            return ""
+        with open(src, "rb") as f:
+            raw = f.read()
+        import zlib
+        crc = f"{zlib.crc32(raw) & 0xFFFFFFFF:08x}"
+        dst = os.path.join(LOGO_DIR, f"{stem}-{crc}.ico")
+        if os.path.isfile(dst) and os.path.getsize(dst) == len(raw):
+            return dst
+        os.makedirs(LOGO_DIR, exist_ok=True)
+        tmp = f"{dst}.{os.getpid()}.tmp"
+        try:
+            with open(tmp, "wb") as f:
+                f.write(raw)
+            os.replace(tmp, dst)
+        except Exception:
+            try: os.remove(tmp)
+            except Exception: pass
+            raise
+        return dst
+    except Exception as e:
+        log("lnk want:", e)
+        return ""
+
+
+def shortcut_icon_sync(dirs=None, exe=None, want=None):
+    """Đổi biểu tượng lối tắt .lnk trỏ đúng exe theo want ('' = trả về exe nếu đang dùng ảnh trong DATA\\logo)."""
+    changed = 0
+    try:
+        if os.name != "nt":
+            return 0
+        if dirs is None or exe is None or want is None:
+            if not FROZEN:
+                return 0
+        if dirs is None:
+            dirs = shortcut_dirs()
+        if exe is None:
+            exe = sys.executable
+        if want is None:
+            want = shortcut_want()
+        exe_n = _lnk_norm(exe)
+        if not exe_n:
+            return 0
+        want_n = _lnk_norm(want)
+        logo_n = _lnk_norm(LOGO_DIR)
+        logo_pfx = (logo_n if logo_n.endswith(os.sep) else logo_n + os.sep) if logo_n else ""
+        for d in dirs:
+            try:
+                names = os.listdir(d)
+            except Exception as e:
+                log("lnk:", d, e)
+                continue
+            for name in names:
+                if not name.lower().endswith(".lnk"):
+                    continue
+                fp = os.path.join(d, name)
+                if not os.path.isfile(fp):
+                    continue
+                try:
+                    did = False
+                    with ShellLnk() as lnk:
+                        lnk.load(fp)
+                        if _lnk_norm(lnk.target()) != exe_n:
+                            continue
+                        cur_ico, cur_idx = lnk.icon()
+                        cur_n = _lnk_norm(cur_ico)
+                        in_logo = bool(cur_n and logo_pfx and cur_n.startswith(logo_pfx))
+                        if want_n:
+                            if cur_n == want_n and cur_idx == 0:
+                                continue
+                            if not cur_n or cur_n == exe_n or in_logo:
+                                lnk.set_icon(want, 0)
+                                lnk.save(fp)
+                                did = True
+                        else:
+                            if in_logo:
+                                lnk.set_icon(exe, 0)
+                                lnk.save(fp)
+                                did = True
+                    if did:
+                        try: ShellLnk.notify_item(fp)
+                        except Exception: pass
+                        changed += 1
+                except Exception as e:
+                    log("lnk:", fp, e)
+    except Exception as e:
+        log("lnk:", e)
+    return changed
+
+
+def shortcut_selftest():
+    """Thử tạo lối tắt trong thư mục tạm, đổi biểu tượng qua COM IShellLinkW rồi đọc lại kiểm tra."""
+    import tempfile
+    base = getattr(sys, "_MEIPASS", HERE)
+    has_tet = os.path.isfile(os.path.join(base, "icon_tet.ico"))
+    if os.name != "nt":
+        return f"lnk skip · tet.ico {'có' if has_tet else 'không'}"
+    with tempfile.TemporaryDirectory(prefix="cb_lnk_") as td:
+        lnk_p = os.path.join(td, "test.lnk")
+        ico_p = os.path.join(td, "test.ico")
+        with open(ico_p, "wb") as f:
+            f.write(b"\x00\x00\x01\x00")
+        with ShellLnk() as lnk:
+            lnk.set_path(sys.executable)
+            lnk.save(lnk_p)
+        n = shortcut_icon_sync(dirs=[td], exe=sys.executable, want=ico_p)
+        with ShellLnk() as lnk:
+            lnk.load(lnk_p)
+            got_ico, got_idx = lnk.icon()
+        if n != 1 or _lnk_norm(got_ico) != _lnk_norm(ico_p) or got_idx != 0:
+            raise RuntimeError(f"n={n}, ico={got_ico!r},{got_idx}")
+    return f"lnk ok · tet.ico {'có' if has_tet else 'không'}"
+
+
 def fetch_update_info(force=False, timeout=8, with_min=True):
     """Bản app MỚI HƠN đang phát hành (dict của download/pc.json) hoặc None. Kèm bản tối thiểu admin đặt (settings.min_app_pc):
        cổng chặn app cũ vẫn cho đọc settings → app cũ bị chặn vẫn biết để hiện nút cập nhật. Bản chạy thử từ mã nguồn: luôn None."""
@@ -15196,7 +15543,7 @@ class Launcher:
             if os.path.isfile(ico): self.root.iconphoto(True, tk.PhotoImage(file=ico))
         except Exception: pass
         self._noel_ico = app_icon_path()
-        threading.Thread(target=lambda: (noel_fetch(), self._q.put(self._noel_icon_sync)), daemon=True).start()
+        threading.Thread(target=lambda: (noel_fetch(), self._q.put(self._noel_icon_sync), shortcut_icon_sync()), daemon=True).start()
         self.f_h1 = (FONT, 18, "bold"); self.f_h2 = (FONT, 12, "bold"); self.f_t = (FONT, 10); self.f_s = (FONT, 9)
         try: self.tk = tk = Skin(tk, self.root)                     # 17/11c: từ đây mọi cửa sổ dựng bằng widget đã "mặc áo" (bo góc, nút viên thuốc…)
         except Exception:
@@ -15381,7 +15728,7 @@ class Launcher:
                 if os.path.isfile(p):
                     self.root.iconphoto(True, __import__("tkinter").PhotoImage(file=p))
         except Exception as e: log("noel icon:", e)
-        try: self.root.after(30 * 60 * 1000, lambda: threading.Thread(target=lambda: (noel_fetch(), self._q.put(self._noel_icon_sync)), daemon=True).start())
+        try: self.root.after(30 * 60 * 1000, lambda: threading.Thread(target=lambda: (noel_fetch(), self._q.put(self._noel_icon_sync), shortcut_icon_sync()), daemon=True).start())
         except Exception: pass
 
     def _pump(self):
@@ -16207,6 +16554,8 @@ def selftest(out):
         pygame.quit()
         try: res.append(sync_selftest())                  # 18/11b: sổ ghi 🔗 đồng bộ (bộ nhớ dùng chung) — chỉ báo, không làm đỏ lần build
         except Exception as e: res.append(f"đồng bộ: LỖI {e}")
+        try: res.append(shortcut_selftest())              # 01/01 · #150: đổi biểu tượng lối tắt (COM) — chỉ báo, không làm đỏ lần build
+        except Exception as e: res.append(f"lnk: LỖI {e}")
         try:
             import rtclink                                # 06/12a: kiểm tra thư viện đường UDP (aiortc) trong bản đóng gói
             res.append("rtc ok" if rtclink.available() else f"rtc off: {rtclink.IMPORT_ERROR}")

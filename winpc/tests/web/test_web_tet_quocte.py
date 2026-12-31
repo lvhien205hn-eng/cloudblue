@@ -5,7 +5,7 @@
    C. Ngôn ngữ: setLang("en") rồi setLang("vi") không lỗi JS, .tt02-layer đúng 1, .tt02-hny-t có chữ, không xuất hiện .tt02-world.
    D. Dọn khoá cũ: đặt localStorage cb_tt02_world="0" → sau khi giao diện chạy khoá bị xoá (null) và không lỗi JS.
    E. Chế độ nhẹ (lite=True → 0 rAF tt02*, opacity 1) và reduced_motion=True (canvas vẫn chạy rAF).
-   F. Tắt xem thử (#tet-trybar button → 0 lớp /^tt02-/, 0 data-tt02*, 0 rAF & 0 lỗi trong 1,5s) + favicon t02 giữ nguyên / t03 đổi logo Tết.
+   F. Tắt xem thử (#tet-trybar button → 0 lớp /^tt02-/, 0 data-tt02*, 0 rAF & 0 lỗi trong 1,5s) + favicon cả t02 và t03 đều đổi logo Tết.
    G. Xáo trộn giao diện (7 lần tải liên tiếp không trùng liền kề + đủ 3 mẫu; renderSite()×3 giữ nguyên; tet_mix:false; tet_on:false; ?tet_try=mix&keys=t02,t01).
    H. Admin #tet-mix / #tet-mixbox / #tet-on / chặn <2 mẫu / lưu đúng 2 mẫu / bỏ #tet-on tự bỏ #tet-mix / bố cục #tet-mix-keys ở 1440.
    I. Giảm giá Năm mới (#ts-on 20%, #xs-on Noel, nhãn khách, giá hộp mua VPS GPU khớp Noel 20%, tắt Noel không tắt Năm mới, bật Noel 25%, tắt hết).
@@ -377,7 +377,7 @@ def main():
         s.close()
 
         # === F. Tắt xem thử + biểu tượng tab ===
-        print("F. Tắt xem thử (#tet-trybar button) sạch DOM/dataset/rAF/lỗi + favicon t02 giữ nguyên, t03 đổi logo Tết")
+        print("F. Tắt xem thử (#tet-trybar button) sạch DOM/dataset/rAF/lỗi + favicon cả t02 và t03 đều đổi logo Tết")
         fav_probe = """() => ({
           icons: [...document.querySelectorAll('link[rel~="icon"]')].map(l => ({ id: l.id || '', href: l.getAttribute('href') || '' })),
           tetFav: document.getElementById('tet-favicon') ? document.getElementById('tet-favicon').getAttribute('href') : null,
@@ -414,8 +414,10 @@ def main():
         s_t03 = Site(br, html, vp=(1440, 900), path="/?tet_try=t03&petals=0", wait=1200)
         fav_t03 = s_t03.js(fav_probe)
         s_t03.close()
-        ck("F: biểu tượng tab khi xem thử t02 giữ nguyên như lúc tắt (không logo Tết), còn t03 đổi sang logo Tết",
-           fav_t02["tetFav"] is None and fav_t02["icons"] == fav_off["icons"] and fav_t02["apple"] == fav_off["apple"]
+        ck("F: biểu tượng tab khi xem thử cả t02 và t03 đều đổi sang logo Tết (lúc tắt vẫn giữ nguyên)",
+           fav_off["tetFav"] is None and fav_off["apple"] == "/apple-touch-icon.png"
+           and fav_t02["tetFav"] is not None and "/tet/logo-tet-192.png" in fav_t02["tetFav"]
+           and fav_t02["apple"] is not None and "/tet/logo-tet-180.png" in fav_t02["apple"]
            and fav_t03["tetFav"] is not None and "/tet/logo-tet-192.png" in fav_t03["tetFav"]
            and fav_t03["apple"] is not None and "/tet/logo-tet-180.png" in fav_t03["apple"],
            {"off": fav_off, "t02": fav_t02, "t03": fav_t03})

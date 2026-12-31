@@ -2490,6 +2490,9 @@ html[data-theme] #policy .panel h3{margin:0 0 8px;font-size:clamp(20px,1.8vw,24p
   html[data-theme] #user-acts.more{-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent)}
   html[data-theme] #guest-acts{margin-left:auto}
 }
+/* 🧧 #150 (01/01/2027): logo Tết (mẫu 105) ở đầu trang + chân trang khi công tắc logo Tết bật — lớp html.tet-logo do noelFavicon() đặt. Giữ nguyên bề ngang ô logo để không xô hàng nút. */
+html.tet-logo body .logo .mark{background:var(--tet-logo) center/contain no-repeat;height:46px}
+@media (max-width:620px){html.tet-logo body .logo .mark{height:40px}}
 
 </style>
 <style id="cp5css">
@@ -4660,14 +4663,14 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
       <div class="subpane" data-sub="tet" hidden><!-- TET-V1 -->
       <div class="f mtbox">
         <h3>🧧 Giao diện Tết 2027</h3>
-        <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-on"><i></i></span><span><b>Bật giao diện Tết cho mọi khách</b><small>Chỉ thêm đồ trang trí Tết quanh trang — logo, giá và nút giữ nguyên. Tắt là web về như cũ ngay.</small></span></label>
+        <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-on"><i></i></span><span><b>Bật giao diện Tết cho mọi khách</b><small>Chỉ thêm đồ trang trí Tết quanh trang — giá và nút giữ nguyên, logo theo ô riêng ở dưới. Tắt là web về như cũ ngay.</small></span></label>
         <label class="full">Chọn mẫu<select class="in" id="tet-theme" style="width:100%"><option value="">— đang tải danh sách mẫu… —</option></select></label>
         <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-mix"><i></i></span><span><b>🔀 Xáo trộn giao diện: mỗi lần khách F5 / vào lại web là 1 mẫu khác</b><small>Bật rồi bấm 💾 Lưu là chạy ngay cho mọi khách; không bao giờ ra lại đúng mẫu khách vừa xem. Tắt thì web dùng đúng 1 mẫu chọn ở trên.</small></span></label>
         <div class="full" id="tet-mixbox" hidden><div style="font-size:13px;font-weight:600;margin-bottom:4px">Các mẫu được xáo trộn (chọn ít nhất 2)</div><div class="tlxa-scopes" id="tet-mix-keys"></div></div>
         <label class="full">⏳ Tự tắt sau ngày (để trống = chạy tới khi bạn tắt)<input id="tet-until" type="date"></label>
         <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-petals" checked><i></i></span><span><b>🌸 Hoa rơi / 🎊 kim tuyến rơi</b><small>T01, T03: hoa mai vàng, cánh đào hồng, đôi khi bao lì xì nhỏ. T02 quốc tế: kim tuyến nhiều màu và sao vàng. Rơi nhẹ, không che chữ / nút. Tắt hiệu ứng ở máy khách sẽ tự dừng.</small></span></label>
         <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-fx" checked><i></i></span><span><b>🎆 Pháo hoa &amp; thiệp chúc Tết</b><small>Pháo hoa bắn từ các góc trên toàn trang + trong khung logo, lời chào đầu phiên và thiệp chúc + pháo hoa khi khách mua hàng hoặc nạp tiền.</small></span></label>
-        <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-logo" checked><i></i></span><span><b>🧧 Đổi luôn logo sang logo Tết (web + app Android + app PC)</b><small>Chỉ có tác dụng khi công tắc Tết ở trên đang bật; tắt là logo về như cũ. Web: biểu tượng tab + biểu tượng "Thêm vào màn hình chính". App Android (bản mới): biểu tượng app đổi lúc khách thoát app. App PC (bản mới): logo cửa sổ + thanh tác vụ. Tết và Noel cùng bật thì logo Tết được ưu tiên. App chỉ đổi logo, không có trang trí. Chọn mẫu T02 quốc tế thì ô này tự bỏ tích (giữ logo CloudBlue thường), muốn đổi logo vẫn tích lại được.</small></span></label>
+        <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-logo" checked><i></i></span><span><b>🧧 Đổi luôn logo sang logo Tết (web + app Android + app PC)</b><small>Chỉ có tác dụng khi công tắc Tết ở trên đang bật; tắt là logo về như cũ. Web: logo đầu trang và chân trang, biểu tượng tab, biểu tượng "Thêm vào màn hình chính". App Android (bản mới): biểu tượng app đổi lúc khách thoát app. App PC (bản mới): biểu tượng ngoài Desktop, menu Start, thanh tác vụ và logo cửa sổ, đổi khi khách mở app. Dùng chung cho cả 3 mẫu, chỉ đổi khi bạn tích hoặc bỏ tích ô này. Tết và Noel cùng bật thì logo Tết được ưu tiên.</small></span></label>
         <div class="hint full">Có 3 mẫu: <b>T02 · Tết Dương lịch quốc tế</b> và <b>T03 · Tết Dương lịch Việt Nam</b> (dịp 1/1/2027), <b>T01 · Tết Âm lịch</b> (Tết Đinh Mùi, mùng 1 = 6/2/2027). Khi Tết đang bật, giao diện Noel tự ẩn (Tết ưu tiên). Bấm <b>👁 Xem thử</b> để mở tab mới chỉ máy bạn thấy; đang tích xáo trộn thì mỗi lần F5 tab đó ra 1 mẫu khác.</div>
         <div class="hint full" id="tet-state"></div>
         <div class="acts full"><button class="btn" type="button" id="tet-save">💾 Lưu</button><button class="btn ghost" type="button" id="tet-try">👁 Xem thử (tab mới)</button><button class="btn ghost" type="button" id="tet-prev" title="Mẫu trước">◀</button><button class="btn ghost" type="button" id="tet-next" title="Mẫu sau">▶</button><span class="hint" id="tet-msg"></span></div>
@@ -8872,13 +8875,17 @@ function snowTick(now) {
   if (!document.hidden) SNOW.raf = requestAnimationFrame(snowTick);
 }
 function snowVis() { if (SNOW.cv && !document.hidden && !SNOW.raf) { SNOW.t = performance.now(); SNOW.raf = requestAnimationFrame(snowTick); } }
-/* 🧧 #79 (26/12): logo Tết cho web — bật khi giao diện Tết đang hiện (TET.key) và ô "Đổi luôn logo sang logo Tết" không tắt; xem thử ?tet_try= luôn thấy. TET khai báo bằng const ở dưới → bọc try (giống tetOnSafe). */
-function tetLogoOn() { try { return !ADMIN_PAGE && !!TET.key && (TET.preview ? TET.key !== "t02" : SITE.tet_logo !== false); } catch (e) { return false; } }
-/* 🎄 Logo Noel cho web (07/12): biểu tượng tab + biểu tượng "Thêm vào màn hình chính" đổi sang logo Tết (ưu tiên) hoặc logo Noel khi bật. */
+/* 🧧 #79/#150 (01/01/2027): logo Tết cho web — bật khi giao diện Tết đang hiện (TET.key) và ô "Đổi luôn logo sang logo Tết" không tắt; xem thử ?tet_try= luôn thấy với cả 3 mẫu (kể cả t02). TET khai báo bằng const ở dưới → bọc try (giống tetOnSafe). */
+function tetLogoOn() { try { return !ADMIN_PAGE && !!TET.key && (TET.preview ? true : SITE.tet_logo !== false); } catch (e) { return false; } }
+/* 🎄 Logo Noel cho web (07/12) + 🧧 #150 (01/01/2027): logo đầu/chân trang, biểu tượng tab và "Thêm vào màn hình chính" đổi sang logo Tết (ưu tiên) hoặc logo Noel khi bật. */
 function noelFavicon() {
   const tet = tetLogoOn();
   const on = !tet && !!NOEL.key && !ADMIN_PAGE && (NOEL.preview ? true : SITE.xmas_logo !== false);
   let tv = ""; try { if (TET_VER) tv = "?v=" + TET_VER; } catch (e) {}
+  const root = document.documentElement;
+  root.classList.toggle("tet-logo", tet);
+  if (tet) root.style.setProperty("--tet-logo", 'url("/tet/logo-tet-192.png' + tv + '")');
+  else root.style.removeProperty("--tet-logo");
   let ic = document.getElementById("noel-favicon"), tic = document.getElementById("tet-favicon");
   const at = document.querySelector('link[rel="apple-touch-icon"]');
   if (at && !at.dataset.orig) at.dataset.orig = at.getAttribute("href") || "";
@@ -9035,7 +9042,7 @@ $("noel-try") && ($("noel-try").onclick = () => { const k = $("noel-theme").valu
 for (const [id, d] of [["noel-prev", -1], ["noel-next", 1]]) $(id) && ($(id).onclick = () => { const s = $("noel-theme"), n = s.options.length; if (n) s.selectedIndex = (s.selectedIndex + d + n) % n; });
 
 /* ---------- 🧧 Giao diện Tết 2027 (TET-V1) + 🌸 Hoa mai/đào rơi + 🎆 tetCelebrate + 🧧 Lì xì may mắn (#236 #238) ---------- */
-const TET_VER = "13";
+const TET_VER = "14";
 const TET_KEYS = ["t02", "t03", "t01"];   // T02 = Tết Dương lịch quốc tế (#146, 31/12) · T03 = Tết Dương lịch Việt Nam · T01 = Tết Âm lịch; mã khác coi như không có
 const tetOk = k => typeof k === "string" && TET_KEYS.includes(k);
 const tetTryOk = k => k === "mix" || tetOk(k);
@@ -9556,20 +9563,9 @@ async function tetList() {
   try { const r = await fetch("/tet/list.json?v=" + TET_VER); if (r.ok) { const j = await r.json(); if (j && typeof j === "object") TET.list = j; } } catch (e) {}
   return TET.list || {};
 }
-let tetLogoAutoOff = false;
 const tetReadMix = () => [...document.querySelectorAll("#tet-mix-keys input:checked")].map(x => x.value).filter(tetOk);
-function tetThemeSyncLogo() {
-  const lg = $("tet-logo"), sel = $("tet-theme"), mx = $("tet-mix");
-  if (!lg || !sel || (mx && mx.checked)) return;
-  if (sel.value === "t02") {
-    if (lg.checked) { lg.checked = false; tetLogoAutoOff = true; }
-  } else if (tetLogoAutoOff) {
-    lg.checked = true; tetLogoAutoOff = false;
-  }
-}
 async function tetFill() {
   const on = $("tet-on"); if (!on) return;
-  tetLogoAutoOff = false;
   const L0 = await tetList(), sel = $("tet-theme");
   const keys = Object.keys(L0).filter(tetOk);
   const cur = tetOk(SITE.tet_theme) ? SITE.tet_theme : "";
@@ -9611,8 +9607,6 @@ $("tet-on") && ($("tet-on").onchange = () => {
     if ($("tet-mixbox")) $("tet-mixbox").hidden = true;
   }
 });
-$("tet-logo") && ($("tet-logo").onchange = () => { tetLogoAutoOff = false; });
-$("tet-theme") && ($("tet-theme").onchange = tetThemeSyncLogo);
 $("tet-save") && ($("tet-save").onclick = async () => {
   const sel = $("tet-theme"), k = sel.value, u = $("tet-until").value, on = $("tet-on").checked;
   const mix = !!($("tet-mix") && $("tet-mix").checked), mkeys = tetReadMix();
@@ -9638,7 +9632,7 @@ $("tet-try") && ($("tet-try").onclick = () => {
   if (!tetOk(k)) return toast("Chọn 1 mẫu Tết.", 1);
   window.open("/?tet_try=" + encodeURIComponent(k) + pt, "cb_tet_try");
 });
-for (const [id, d] of [["tet-prev", -1], ["tet-next", 1]]) $(id) && ($(id).onclick = () => { const s = $("tet-theme"), n = s.options.length; if (n) { s.selectedIndex = (s.selectedIndex + d + n) % n; tetThemeSyncLogo(); } });
+for (const [id, d] of [["tet-prev", -1], ["tet-next", 1]]) $(id) && ($(id).onclick = () => { const s = $("tet-theme"), n = s.options.length; if (n) s.selectedIndex = (s.selectedIndex + d + n) % n; });
 
 /* ---------- 🧧 Lì xì may mắn (#238): khách (FAB + hộp 6 bao) & admin ---------- */
 const LIXI = { st: null, busy: false, autoTimer: 0, uid: null };

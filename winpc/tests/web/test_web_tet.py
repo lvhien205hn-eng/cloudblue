@@ -156,13 +156,13 @@ def main():
     html = open(HTML, encoding="utf-8").read()
     chrome = find_chrome()
 
-    print("0. Kiểm tệp tĩnh: list.json đúng 3 khoá [t02, t03, t01], TET_VER = '13', thư mục tet/ & img/ sạch, cỡ tệp, không prefers-reduced-motion")
+    print("0. Kiểm tệp tĩnh: list.json đúng 3 khoá [t02, t03, t01], TET_VER = '14', thư mục tet/ & img/ sạch, cỡ tệp, không prefers-reduced-motion")
     list_path = os.path.join(TET_DIR, "list.json")
     list_data = json.load(open(list_path, encoding="utf-8"))
     ck("list.json đúng 3 khoá ['t02', 't03', 't01'] đúng thứ tự và đúng tên hiển thị",
        list(list_data.keys()) == ["t02", "t03", "t01"] and list_data == EXP_LIST,
        (list(list_data.keys()), list_data))
-    ck('index.html đặt TET_VER = "13"', 'TET_VER = "13"' in html)
+    ck('index.html đặt TET_VER = "14"', 'TET_VER = "14"' in html)
     size_bad = []
     for k in THEMES:
         jsp = os.path.join(TET_DIR, k + ".js")
@@ -324,9 +324,9 @@ def main():
             "T01 · Tết Âm lịch — Mai Vàng Pháo Hoa",
         ]
         list_ver = [u for u in s.tet_full_urls if "/tet/list.json" in u]
-        ck("Admin có subtab 🧧 Tết, #tet-theme đúng 3 mẫu [t02, t03, t01] đúng nhãn, mặc định chọn t02, tải list.json?v=13 và bảng giải Lì xì",
+        ck("Admin có subtab 🧧 Tết, #tet-theme đúng 3 mẫu [t02, t03, t01] đúng nhãn, mặc định chọn t02, tải list.json?v=14 và bảng giải Lì xì",
            adm["tab"] and adm["opts"] == ["t02", "t03", "t01"] and adm["labels"] == exp_labels and adm["val"] == "t02"
-           and len(list_ver) >= 1 and all("?v=13" in u for u in list_ver)
+           and len(list_ver) >= 1 and all("?v=14" in u for u in list_ver)
            and adm["prizes"] == 5 and "75%" in adm["sum"], (adm, list_ver))
         s.close()
 
@@ -402,7 +402,7 @@ def main():
         ck("tetCelebrate('topup', 100000) hiện đúng thiệp chúc + canvas rồi tự gỡ", "Chúc mừng năm mới" in c1["bn"] and "100.000" in c1["bn"] and c1["cv"] and not c2["bn"] and not c2["cv"], (c1, c2))
         s.close()
 
-        print("7. Cả 2 mẫu t01 & t03 (1440×900 & 390×844): chữ 2027 to, cờ 3:2 (t01), pháo hoa 1 canvas, mọi /tet/ mang ?v=13, không giao header/lì xì/logo, không tràn ngang")
+        print("7. Cả 2 mẫu t01 & t03 (1440×900 & 390×844): chữ 2027 to, cờ 3:2 (t01), pháo hoa 1 canvas, mọi /tet/ mang ?v=14, không giao header/lì xì/logo, không tràn ngang")
         lixi_on_rpc = "window.__FAKE_HOOK={tet_lixi_status:()=>({on:true,slots:6,lo:20,hi:40,opened:false,result:null})}"
         check_v2_js = """(arg) => {
             const cls = arg.cls, needFlag = arg.needFlag, needFw = arg.needFw, wantTop = !!arg.wantTop;
@@ -504,7 +504,7 @@ def main():
                 if need_fw and not st.get("fwOk"):
                     bad_fw.append((k, vp, st.get("fxCount"), st.get("fxIn"), st.get("fxTop"), st.get("fxTopOk")))
                 code_reqs = [u for u in s.tet_full_urls if "/tet/img/" not in u]
-                if not code_reqs or any("?v=13" not in u for u in code_reqs):
+                if not code_reqs or any("?v=14" not in u for u in code_reqs):
                     bad_ver.append((k, vp, code_reqs))
                 s.close()
         ck("2/2 mẫu (t01, t03) trên PC 1440×900: Chúc Mừng Năm Mới 2027 (số ≥60px, ≥1.8× chữ), không giao header/lì xì/logo, không lỗi", not bad2_pc, bad2_pc)
@@ -512,7 +512,7 @@ def main():
         ck("t01 (2 cỡ màn): có .tt01-flag hiện rõ, vải cờ tỉ lệ 3:2 (sai số ≤8%), không bị phần tử tt01-/logo đè lên", not bad_flag, bad_flag)
         ck("2/2 mẫu có pháo hoa (t01, t03 · 2 cỡ màn): đúng 1 canvas.ttNN-fx — PC trong .ttNN-layer (sau logo); ĐT ở lớp trên logo "
            "(.m3h-stage > .ttNN-fxtop, trùng khung, không nhận chuột)", not bad_fw, bad_fw)
-        ck("Mọi yêu cầu /tet/*.css|js|fx.js của t01 và t03 đều mang ?v=13", not bad_ver, bad_ver)
+        ck("Mọi yêu cầu /tet/*.css|js|fx.js của t01 và t03 đều mang ?v=14", not bad_ver, bad_ver)
 
         print("8. Chặn mã đã xoá (?tet_try=t12/petals/t04 & SITE.tet_theme='t12') + chế độ lite (t03) đứng yên, hiện rõ chữ + số, 0 rAF")
         bad_inv = []

@@ -58,6 +58,9 @@ jobs:
           if (Test-Path icon.png) { $icon = @("--icon", "icon.png", "--add-data", "icon.png;.") }
           if (Test-Path icon_noel.png) { $icon += @("--add-data", "icon_noel.png;.") }   # 07/12: logo Noel (chỉ hiện khi web bật công tắc Noel)
           if (Test-Path icon_tet.png) { $icon += @("--add-data", "icon_tet.png;.") }   # 26/12 #79: logo Tết (chỉ hiện khi web bật công tắc Tết + ô logo Tết)
+          # 01/01 #150: tạo .ico nhiều cỡ kèm gói để đổi biểu tượng lối tắt Desktop / Start Menu / thanh tác vụ. Dùng khung BMP vì khung PNG nhỏ trong .ico bị System.Drawing / GDI+ của Windows đọc thành nhiễu hạt.
+          if (Test-Path icon_noel.png) { python -c "from PIL import Image; Image.open('icon_noel.png').convert('RGBA').save('icon_noel.ico', bitmap_format='bmp', sizes=[(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)])"; if (Test-Path icon_noel.ico) { $icon += @("--add-data", "icon_noel.ico;.") } }
+          if (Test-Path icon_tet.png) { python -c "from PIL import Image; Image.open('icon_tet.png').convert('RGBA').save('icon_tet.ico', bitmap_format='bmp', sizes=[(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)])"; if (Test-Path icon_tet.ico) { $icon += @("--add-data", "icon_tet.ico;.") } }
           if (Test-Path fonts) { $icon += @("--add-data", "fonts;fonts") }   # 12/12a (#107): font Be Vietnam Pro (OFL) đi kèm app → _internal/fonts
           python -m PyInstaller --noconfirm --clean --windowed --name CloudBluePC --collect-submodules av --collect-submodules aiortc --collect-submodules aioice --collect-all pylibsrtp --collect-all google_crc32c @icon bluepc.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
