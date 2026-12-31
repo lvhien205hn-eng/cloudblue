@@ -318,6 +318,8 @@ jobs:
         run: python3 .github/win-check/test_3112r2_chu_dau_roi.py
       - name: "31/12r3 — #143 Máy thật: màn ngang tự vuốt nhẹ 1 lần đọc câu CH Play (play_swipe) · giữ khoá xoay sau monkey (monkey_sh)"
         run: python3 .github/win-check/test_3112r3_man_ngang.py
+      - name: "web-3.92 — #143 Kho app: kết quả hiện dưới tên app, mở CH Play xong tự đóng bảng, câu báo nổi trên bảng"
+        run: python3 .github/win-check/test_3112_kho_web.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod
