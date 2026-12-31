@@ -210,6 +210,7 @@ for xs, want, why in (({"on": True, "p": 25, "u": "", "v": None}, 0, "máy chủ
     B._QD["xs"] = xs
     ck("PC Noel: " + why, B.xs_pct("cp") == want, B.xs_pct("cp"))
 # Nhãn theo mùa xmas_sale_by: "tet" → Năm mới (không còn Noel); thiếu khoá / "noel" / khác → Noel; số tiền y hệt nhau
+_en0 = B.EN_UI; B.EN_UI = None                      # máy kiểm GitHub chạy tiếng Anh → ép tiếng Việt cho mấy ca nhãn
 B._QD.update({"t": 9e9, "q": {"cp": [{"q": 2, "p": 10}]}, "v": 86, "xs": {"on": True, "p": 25, "u": "", "v": 91}})
 noel_nums = (B.qd_pct("cp", 1), B.qd_pct("cp", 2), B.qd_apply(10000, "cp", 1), B.qd_apply(10000, "cp", 2), B.qd_low(10000, "cp"))
 noel_b, noel_h = B.qd_badge("cp"), B.qd_hint("cp", 2, 10000)
@@ -228,6 +229,7 @@ ck("PC xmas_sale_by: thiếu khoá / 'noel' / giá trị khác → vẫn « Noel
    and all((B._QD.__setitem__("xs", {"on": True, "p": 25, "u": "", "v": 91, "by": bv}) or (not B.xs_ny() and B.qd_badge("cp").startswith("🎄 Noel giảm 25%")))
            for bv in (None, "", "noel", "other")),
    (noel_nums, tet_nums, noel_b, noel_h))
+B.EN_UI = _en0
 ma2 = MockApp(); ma2.auth = MockAuth({"q": None, "v": 0, "xs": True, "xp": 25, "xu": "", "xv": 91, "xb": "tet"})
 B._QD.update({"t": 0.0, "q": None, "v": 0, "xs": None})
 B.qd_load(ma2, True)

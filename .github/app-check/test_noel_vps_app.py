@@ -184,6 +184,7 @@ ck("Gia hạn KHÔNG giảm khi Noel bật (VPS GPU 350.000 · NVMe 20.000 / 720
    vr.price() == 350000 and p1 == 20000 and p30 == 720000, (vr.price(), p1, p30))
 
 # Nhãn theo mùa xmas_sale_by="tet" vs thiếu khoá (VPS GPU + VPS NVMe): đổi nhãn sang Năm mới, số tiền y hệt nhau
+_en0 = B.EN_UI; B.EN_UI = None                      # máy kiểm GitHub chạy tiếng Anh → ép tiếng Việt cho mấy ca nhãn
 B._QD["xs"] = {"on": True, "p": 5, "u": "", "v": 91}
 noel_p = (vp.price(), vm.price_for(1), vm.price_for(30), B.vm_low_day(vm_info))
 noel_lbls = (B.qd_badge("prod:gpu-1"), B.qd_badge("vm"), f"{B.xs_emo()} {B.xs_short(5)}", f"{B.xs_emo()} {B.xs_tag(5)}")
@@ -196,6 +197,12 @@ ck('xmas_sale_by="tet" (VPS GPU + NVMe): nhãn « Năm mới », không còn « 
 ck("xmas_sale_by thiếu khoá → vẫn « Noel »; số tiền 2 trường hợp (tet vs thiếu khoá) y hệt nhau",
    noel_lbls == ("🎄 Noel giảm 5%", "🎄 Noel giảm 5%", "🎄 Noel −5%", "🎄 Noel giảm 5%")
    and tet_p == noel_p == (332500, 19000, 684000, 19000.0), (noel_lbls, noel_p, tet_p))
+B.EN_UI = _en0 or EN                                 # giao diện tiếng Anh: New Year / Xmas
+B._QD["xs"]["by"] = "tet"; en_tet = (B.xs_short(5), B.xs_tag(5), B.xs_sale(5))
+B._QD["xs"]["by"] = "noel"; en_noel = (B.xs_short(5), B.xs_tag(5), B.xs_sale(5))
+ck("Giao diện tiếng Anh: « New Year » / « Xmas », không lẫn tiếng Việt",
+   en_tet == ("New Year −5%", "New Year 5% off", "New Year sale 5% off") and en_noel == ("Xmas −5%", "Xmas 5% off", "Christmas sale 5% off"), (en_tet, en_noel))
+B.EN_UI = _en0
 
 # Tắt Noel → giá gốc
 B._QD["xs"] = {"on": False, "p": 5, "u": "", "v": 91}
