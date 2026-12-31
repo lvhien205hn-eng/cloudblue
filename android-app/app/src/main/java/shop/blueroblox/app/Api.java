@@ -646,6 +646,14 @@ public final class Api {
         return t.startsWith("[") ? new JSONArray(t) : new JSONObject(t);
     }
 
+    /** Đọc bảng công khai khi chưa đăng nhập (chỉ gửi apikey, không gửi Authorization). */
+    public static Object getPublic(String path) throws Exception {
+        Res r = http("GET", SB + "/rest/v1/" + path, null, null, new String[][]{{"apikey", KEY}});
+        if (r.code >= 300) throw new ApiError(r.code, errorText(r));
+        String t = r.text().trim();
+        return t.startsWith("[") ? new JSONArray(t) : new JSONObject(t);
+    }
+
     public static Object rpc(String fn, JSONObject args) throws Exception {
         Res r = http("POST", SB + "/rest/v1/rpc/" + fn, "application/json", js(args),
                 new String[][]{{"apikey", KEY}, {"Authorization", "Bearer " + token()}});
