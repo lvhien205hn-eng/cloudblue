@@ -19,6 +19,8 @@ PLAY_MF = os.path.join(ROOT, "android-app", "app", "src", "play", "AndroidManife
 MAIN_MF = os.path.join(ROOT, "android-app", "app", "src", "main", "AndroidManifest.xml")
 WEB_MF = os.path.join(ROOT, "android-app", "app", "src", "web", "AndroidManifest.xml")
 NOEL_JAVA = os.path.join(ROOT, "android-app", "app", "src", "main", "java", "shop", "blueroblox", "app", "NoelIcon.java")
+LOGIN_JAVA = os.path.join(ROOT, "android-app", "app", "src", "main", "java", "shop", "blueroblox", "app", "LoginActivity.java")
+API_JAVA = os.path.join(ROOT, "android-app", "app", "src", "main", "java", "shop", "blueroblox", "app", "Api.java")
 SCOPE_PY = os.path.join(ROOT, ".github", "app-check", "play_scope.py")
 WF_CHK = os.path.join(ROOT, ".github", "workflows", "app-check.yml")
 
@@ -49,6 +51,59 @@ def has_tag_attrs(xml_text, tag, attrs):
     return False
 
 
+def extract_method_body(src, sig_pattern):
+    """Tách thân hàm Java (đã bỏ chú thích) bằng cách đếm ngoặc { }."""
+    m = re.search(sig_pattern, src)
+    if not m:
+        return ""
+    i = src.find("{", m.end() - 1)
+    if i < 0:
+        return ""
+    n = len(src)
+    depth = 0
+    out = []
+    while i < n:
+        ch = src[i]
+        nxt = src[i + 1] if i + 1 < n else ""
+        if ch == "/" and nxt == "/":
+            i += 2
+            while i < n and src[i] != "\n":
+                i += 1
+            continue
+        if ch == "/" and nxt == "*":
+            i += 2
+            while i + 1 < n and not (src[i] == "*" and src[i + 1] == "/"):
+                i += 1
+            i += 2
+            continue
+        if ch in ('"', "'"):
+            q = ch
+            out.append(ch)
+            i += 1
+            while i < n:
+                c = src[i]
+                out.append(c)
+                i += 1
+                if c == "\\" and i < n:
+                    out.append(src[i])
+                    i += 1
+                elif c == q:
+                    break
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            out.append(ch)
+            if depth == 0:
+                return "".join(out)
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return ""
+
+
 PASSED = 0
 FAILED = 0
 
@@ -69,6 +124,8 @@ play_xml = strip_xml_comments(rd(PLAY_MF))
 main_xml = strip_xml_comments(rd(MAIN_MF))
 web_xml = strip_xml_comments(rd(WEB_MF))
 noel_src = rd(NOEL_JAVA)
+login_src = rd(LOGIN_JAVA)
+api_src = rd(API_JAVA)
 wf_chk = rd(WF_CHK)
 
 # 1. Play manifest gỡ alias Noel .HomeNoel và Tết .HomeTet
@@ -214,6 +271,55 @@ check(
 )
 for tok in ("tet_on", "tet_until", "tet_logo", ".HomeTet"):
     check(f'NoelIcon.java có chuỗi "{tok}"', tok in noel_src)
+
+resume_body = extract_method_body(login_src, r"\bvoid\s+onResume\s*\(\s*\)\s*\{")
+check(
+    "LoginActivity.onResume gọi NoelIcon.load()",
+    bool(resume_body) and "NoelIcon.load()" in resume_body,
+    resume_body,
+)
+
+stop_body = extract_method_body(login_src, r"\bvoid\s+onStop\s*\(\s*\)\s*\{")
+apply_pos = stop_body.find("NoelIcon.apply(")
+before_apply = stop_body[:apply_pos] if apply_pos >= 0 else ""
+stop_guards = [
+    ("isFinishing()", lambda s: "isFinishing()" in s),
+    ("isChangingConfigurations()", lambda s: "isChangingConfigurations()" in s),
+    ("webOut", lambda s: re.search(r"\bwebOut\b", s) is not None),
+    ("user", lambda s: re.search(r"\buser\b", s) is not None),
+    ("mail", lambda s: re.search(r"\bmail\b", s) is not None),
+    ("pass", lambda s: re.search(r"\bpass\b", s) is not None),
+    ("pass2", lambda s: re.search(r"\bpass2\b", s) is not None),
+]
+missing_guards = [name for name, fn in stop_guards if not fn(before_apply)]
+check(
+    "LoginActivity.onStop xét isFinishing(), isChangingConfigurations(), webOut và user/mail/pass/pass2 TRƯỚC NoelIcon.apply(",
+    bool(stop_body) and apply_pos >= 0 and not missing_guards,
+    f"apply_pos={apply_pos}, thiếu={missing_guards}",
+)
+
+pub_body = extract_method_body(api_src, r"\bpublic\s+static\s+Object\s+getPublic\s*\([^)]*\)[^{]*\{")
+check(
+    'Api.getPublic có "apikey", KHÔNG có "Authorization" và KHÔNG gọi token()',
+    bool(pub_body)
+    and '"apikey"' in pub_body
+    and "Authorization" not in pub_body
+    and re.search(r"\btoken\s*\(", pub_body) is None,
+    pub_body,
+)
+
+fetch_body = extract_method_body(noel_src, r"\bstatic\s+void\s+fetch\s*\([^)]*\)\s*\{")
+pos_logged = fetch_body.find("Api.loggedIn()")
+pos_get_auth = fetch_body.find("Api.get(")
+pos_get_pub = fetch_body.find("Api.getPublic(")
+check(
+    "NoelIcon.fetch dùng Api.loggedIn() để chọn Api.get / Api.getPublic",
+    bool(fetch_body)
+    and pos_logged >= 0
+    and pos_get_auth > pos_logged
+    and pos_get_pub > pos_logged,
+    f"loggedIn={pos_logged}, get={pos_get_auth}, getPublic={pos_get_pub}",
+)
 
 # 8. play_scope.py phân loại đúng phạm vi build CH Play
 print("6. Phạm vi build CH Play (play_scope.py) và workflow kiểm thử")

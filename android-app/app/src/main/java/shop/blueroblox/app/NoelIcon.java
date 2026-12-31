@@ -13,7 +13,7 @@ import java.util.TimeZone;
 
 /** 07/12 · 🎄 + 26/12 · 🧧 Logo app Noel và Tết đi theo công tắc trên web (settings.data xmas_* và tet_*; Tết ưu tiên hơn Noel).
  *  Biểu tượng ngoài màn hình chính = 3 activity-alias của LoginScreen: .LoginActivity (logo thường, bật sẵn, giữ tên cũ), .HomeNoel (logo Noel, tắt sẵn) và .HomeTet (logo Tết, tắt sẵn).
- *  Đọc công tắc khi mở danh sách máy (nhớ 10 phút); chỉ đổi biểu tượng lúc khách rời app (onStop) để không chen ngang lúc đang dùng.
+ *  Đọc công tắc khi mở danh sách máy hoặc màn đăng nhập (nhớ 10 phút); chỉ đổi biểu tượng lúc khách rời app (onStop) để không chen ngang lúc đang dùng.
  *  Máy cloud (máy chủ đã ẩn app: cả 3 biểu tượng đều tắt) → không đụng gì. */
 final class NoelIcon {
     private NoelIcon() { }
@@ -69,7 +69,8 @@ final class NoelIcon {
         long now = System.currentTimeMillis();
         if (!force && at > 0 && now - at < 10 * 60_000L) return;
         try {
-            Object r = Api.get("settings?id=eq.1&select=on:data->>xmas_on,until:data->>xmas_until,logo:data->>xmas_logo,ton:data->>tet_on,tuntil:data->>tet_until,tlogo:data->>tet_logo");
+            String q = "settings?id=eq.1&select=on:data->>xmas_on,until:data->>xmas_until,logo:data->>xmas_logo,ton:data->>tet_on,tuntil:data->>tet_until,tlogo:data->>tet_logo";
+            Object r = Api.loggedIn() ? Api.get(q) : Api.getPublic(q);
             JSONObject row = r instanceof JSONArray ? ((JSONArray) r).optJSONObject(0) : null;
             if (row != null) { want = tetOn(row, now) ? 2 : (logoOn(row, now) ? 1 : 0); at = now; }
         } catch (Exception ignored) { }

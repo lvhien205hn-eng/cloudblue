@@ -24,6 +24,7 @@ public class LoginActivity extends Activity {
     private View passBox, pass2Box;
     private Button go;
     private TextView[] tabs = new TextView[2];
+    private boolean webOut;   // vừa mở trang chính sách bằng trình duyệt → lần rời app này không đổi biểu tượng
 
     @Override protected void attachBaseContext(android.content.Context base) { Ui.fitFont(this, base); super.attachBaseContext(base); }   // 23/12p (#21): app không phóng theo chữ hệ thống
 
@@ -105,7 +106,7 @@ public class LoginActivity extends Activity {
         TextView policy = Ui.text(this, Ui.L("Dùng app là bạn đồng ý Điều khoản & Chính sách của CloudBlue.",
                 "By using the app you agree to CloudBlue Terms & Policy."), 12, Ui.MUTED, false);
         policy.setGravity(Gravity.CENTER);
-        policy.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Api.policyUrl()))));
+        policy.setOnClickListener(v -> { webOut = true; startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Api.policyUrl()))); });
         root.addView(policy, Ui.fill());
 
         ScrollView sv = Ui.scroll(this, root);
@@ -114,6 +115,19 @@ public class LoginActivity extends Activity {
         setContentView(sv);
         setMode(0);
     }
+
+    @Override protected void onResume() { super.onResume(); webOut = false; NoelIcon.load(); }
+
+    @Override protected void onStop() {
+        super.onStop();
+        // Đổi biểu tượng làm Android dọn app khỏi danh sách gần đây, nên khách đang gõ dở / đang chờ email xác nhận thì để yên.
+        if (!isFinishing() && !isChangingConfigurations() && !webOut
+                && user != null && blank(user) && blank(mail) && blank(pass) && blank(pass2)) {
+            NoelIcon.apply(getApplicationContext());
+        }
+    }
+
+    private static boolean blank(EditText e) { return e == null || e.getText() == null || e.getText().length() == 0; }
 
     private void setMode(int m) {
         mode = m;
