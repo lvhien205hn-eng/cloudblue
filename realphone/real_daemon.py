@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026123004 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026123104 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -6721,6 +6721,19 @@ def _real_model_id(model):
     if not m.startswith("SM-"): m = "SM-" + m if m.startswith("G9") else m
     return next((mid for pre, mid in REAL_MODEL_MAP if m.startswith(pre)), None)
 
+REAL_SIM_ON = {"LOADED", "READY", "PIN_REQUIRED", "PUK_REQUIRED", "NETWORK_LOCKED"}
+def real_own_reason(sim, lock):
+    """31/12r4 · #144 · Hàm thuần: máy vừa cắm (chưa có trong kho) trông như điện thoại đang dùng riêng → câu lý do; "" = bo trống, được tự thêm."""
+    if {x.strip().upper() for x in str(sim or "").split(",")} & REAL_SIM_ON: return "máy đang có SIM"
+    return "máy đang đặt khoá màn hình" if lock == "secure" else ""
+
+def _real_own(sr):
+    """Đọc SIM + khoá màn hình của máy chưa có trong kho. None = chưa đọc được (adb chập chờn) → lượt sau xem lại, không đoán bừa."""
+    try:
+        code, out, _ = real_adb(sr, "shell", "getprop gsm.sim.state", timeout=10)
+        return real_own_reason(out, real_devobj(sr)._get_lock()) if code == 0 else None
+    except Exception: return None
+
 def _real_set(did, body, cond=""):
     if isinstance(body.get("note"), str) and len(body["note"]) > 300: body = dict(body, note=body["note"][:299] + "…")   # 08/12: cột note ≤ 300 ký tự (dài hơn → 400, mất cả lần ghi)
     try: sb("PATCH", f"real_devices?id=eq.{did}{cond}", {**body, "updated_at": now().isoformat()}, {"Prefer": "return=minimal"})
@@ -7301,6 +7314,15 @@ def real_auto_tick(seen, devs):
                     print(f"[máy thật] 🔁 {o.get('label') or sr}: nhận về từ {o.get('node')} → tự chuẩn bị")
                     notify(f"🔁 <b>{NODE_ID}</b>: đã nhận máy thật <b>{o.get('label') or sr}</b> từ {o.get('node')}, đang tự chuẩn bị.")
                     real_devs(force=True); continue
+                why = _real_own(sr)                              # 31/12r4 · #144: điện thoại dùng riêng → không tự biến thành máy cho thuê
+                if why is None:
+                    _rl["add_try"][sr] = time.time() - 480; continue       # 2 phút nữa xem lại
+                if why:
+                    if sr not in _rl.setdefault("own_told", set()):
+                        _rl["own_told"].add(sr)
+                        print(f"[máy thật] 📵 {real_short(sr)}: {why} → không tự thêm vào kho")
+                        notify(f"📵 <b>{NODE_ID}</b>: vừa cắm điện thoại <b>{v.get('model') or '?'}</b> nhưng {why} → không tự đưa vào kho cho thuê. Muốn cho thuê: web admin › 📱 Máy thật › Máy đang cắm › ➕ Thêm.")
+                    continue
                 lab = {"s10": "Galaxy S10", "s9": "Galaxy S9", "s7": "Galaxy S7"}.get(mid, mid) + " · " + real_short(sr)
                 sb("POST", "real_devices", {"model_id": mid, "label": lab, "node": NODE_ID, "serial": sr, "status": "new",
                                             "note": "Tự thêm khi cắm máy (05/12) — kiểm rồi bấm ✅ Sẵn sàng"}, {"Prefer": "return=minimal"})

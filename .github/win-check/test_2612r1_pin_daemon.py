@@ -362,7 +362,7 @@ print("10. Kiểm nguồn sua-may-that.py · win-check.yml · real_daemon.py · 
 
 sua = load_mod("sua_may_that_2612r1", "realphone/sua-may-that.py")
 ck("10a. sua-may-that.py VER == '26/12r1', cb-gen >= 2026122601, MUST & FILES đúng chuẩn 26/12r1",
-   sua.VER in ("26/12r1", "27/12r1", "29/12r1", "29/12r2", "30/12r1", "30/12r2", "30/12r3", "30/12r4", "31/12r1", "31/12r2", "31/12r3")
+   sua.VER in ("26/12r1", "27/12r1", "29/12r1", "29/12r2", "30/12r1", "30/12r2", "30/12r3", "30/12r4", "31/12r1", "31/12r2", "31/12r3", "31/12r4")
    and sua.gen_of(SUA_SRC.encode()) >= 2026122601
    and sua.gen_of(D_SRC.encode()) >= 2026122601
    and "def battery_pin_plan(" in sua.MUST["realphone.py"]
