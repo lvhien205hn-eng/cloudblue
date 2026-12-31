@@ -48,7 +48,7 @@ ck("công tắc Đang cho thuê đúng kiểu gạt (có <i>) + gạt là lưu r
 ck("lưu lỗi → công tắc trả về như cũ", '$i("rla-on").checked = !on; return;' in WEB)
 ck("công tắc Bán từng mẫu đúng kiểu gạt + gạt là lưu (admin_real_model_save {id, active})",
    '<span class="sw bl"><input type="checkbox" data-k="active"' in WEB and "[data-rlmod] [data-k=\"active\"]" in WEB
-   and 'p: { id: tr.dataset.rlmod, active: on }' in WEB)
+   and '{ p: { id, active: false } }' in WEB and re.search(r'const p = \{ id, active: true \}', WEB) is not None)   # 31/12 #542: bật thì kiểm giá trước
 ck("cột Số lượng hiện + lưu vào settings.real_qty (đọc mới từ DB, trống = xoá khoá)",
    '<th class="num">Số lượng hiện</th>' in WEB and 'data-k="qty"' in WEB and "saveSettings({ real_qty: qm }" in WEB
    and 'if (qv === "") delete qm[body.id]; else qm[body.id] = +qv;' in WEB and '!/^\\d{1,6}$/.test(qv)' in WEB)
