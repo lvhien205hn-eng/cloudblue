@@ -73,6 +73,8 @@ ck('hàm api có header "Accept-Language", hàm apiAt giữ nguyên không sửa
 i_sr = PLAY.index("function storeRow(")
 sec_sr = PLAY[i_sr:PLAY.index("function storeSyncBasicBtn(", i_sr)]
 ck("storeRow không dùng innerHTML", "innerHTML" not in sec_sr, sec_sr)
+ck("có const nbq và storeRow dùng nbq(note.text)",
+   bool(re.search(r"(?m)^const nbq\s*=", PLAY)) and "nbq(note.text)" in sec_sr)
 
 ck("không còn chữ kguide trong play.html", "kguide" not in PLAY)
 

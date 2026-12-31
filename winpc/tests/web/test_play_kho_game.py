@@ -195,7 +195,8 @@ def run_suite(br, tag, vp, mobile):
       return {
         dlgHidden: dlg.hidden,
         toastVis: !t.hidden && tr.width > 0 && tr.height > 0,
-        toastTxt: tt.textContent,
+        toastRaw: tt.textContent,
+        toastTxt: tt.textContent.replace(/\u00a0/g, " "),
         toastNotClipped: tt.scrollHeight <= tt.clientHeight + 1,
         toastScrollH: tt.scrollHeight,
         toastClientH: tt.clientHeight,
@@ -214,6 +215,8 @@ def run_suite(br, tag, vp, mobile):
        and r1["toastNotClipped"] and r1["toastFitX"]
        and (r1["toastW"] > 300 if mobile else True)
        and r1["zToast"] > r1["zSheet"] and r1["noteEmpty"], r1)
+    ck(f"[{tag}] (1b) chữ gốc câu báo sau khi cài g-kgvn chứa «\\u00a0Cài đặt\\u00a0»",
+       "«\u00a0Cài đặt\u00a0»" in r1["toastRaw"], r1["toastRaw"])
 
     # Kịch bản 2: g-petit (error câu dài) → bảng còn mở, .knote.bad đủ câu không cắt, gọn ngang, nút về « Cài »
     page.evaluate("""(errMsg) => {
@@ -241,7 +244,7 @@ def run_suite(br, tag, vp, mobile):
         dlgOpen: !dlg.hidden,
         hasNote: !!note,
         role: note ? note.getAttribute("role") : null,
-        txt: note ? note.textContent : "",
+        txt: note ? note.textContent.replace(/\u00a0/g, " ") : "",
         notClipped: note ? (note.scrollHeight <= note.clientHeight + 1) : false,
         fitX: nr ? (nr.left >= br.left - 1 && nr.right <= br.right + 1) : false,
         btnTxt: btn ? btn.textContent : null,
@@ -269,7 +272,7 @@ def run_suite(br, tag, vp, mobile):
     r3 = page.evaluate("""() => ({
       dlgHidden: $("storedlg").hidden,
       toastVis: !$("toast").hidden,
-      toastTxt: $("toast-t").textContent
+      toastTxt: $("toast-t").textContent.replace(/\u00a0/g, " ")
     })""")
     ck(f"[{tag}] (3) đóng bảng lúc đang mở → lỗi hiện bằng câu báo nổi",
        r3["dlgHidden"] and r3["toastVis"] and r3["toastTxt"] == PETIT_ERR, r3)
@@ -316,7 +319,7 @@ def run_suite(br, tag, vp, mobile):
     r5a = page.evaluate("""() => {
       const row = Array.from(document.querySelectorAll('#s-list .kapp')).find(r => r.textContent.includes('Termux'));
       const n = row ? row.querySelector('.knote.bad') : null;
-      return { open: !$("storedlg").hidden, txt: n ? n.textContent : "", gets: window.__storeGet };
+      return { open: !$("storedlg").hidden, txt: n ? n.textContent.replace(/\u00a0/g, " ") : "", gets: window.__storeGet };
     }""")
     ck(f"[{tag}] (5a) app thường (termux) lỗi → .knote.bad dưới tên app",
        r5a["open"] and r5a["txt"] == "Hết bộ nhớ máy." and r5a["gets"] == 1, r5a)
@@ -332,7 +335,7 @@ def run_suite(br, tag, vp, mobile):
         open: !$("storedlg").hidden,
         gets: window.__storeGet,
         toastVis: !t.hidden,
-        toastTxt: $("toast-t").textContent,
+        toastTxt: $("toast-t").textContent.replace(/\u00a0/g, " "),
         topHalf: (r.top + r.height / 2) < innerHeight / 2,
         notes: document.querySelectorAll('#s-list .knote').length,
       };
@@ -391,7 +394,7 @@ def run_suite(br, tag, vp, mobile):
       row.querySelector('button.btn').click();
     }""")
     page.wait_for_timeout(350)
-    r7a = page.evaluate("""() => ({ dlgHidden: $("storedlg").hidden, toastVis: !$("toast").hidden, toastTxt: $("toast-t").textContent })""")
+    r7a = page.evaluate("""() => ({ dlgHidden: $("storedlg").hidden, toastVis: !$("toast").hidden, toastTxt: $("toast-t").textContent.replace(/\u00a0/g, " ") })""")
     ck(f"[{tag}] (7a) game chỉ có src 'play' không có grp → xong tự đóng bảng và báo",
        r7a["dlgHidden"] and r7a["toastVis"] and "Game Play Only" in r7a["toastTxt"], r7a)
 
@@ -402,7 +405,7 @@ def run_suite(br, tag, vp, mobile):
       old.querySelector('button.btn').click();
     }""")
     page.wait_for_timeout(350)
-    r7b = page.evaluate("""() => ({ dlgHidden: $("storedlg").hidden, toastVis: !$("toast").hidden, toastTxt: $("toast-t").textContent })""")
+    r7b = page.evaluate("""() => ({ dlgHidden: $("storedlg").hidden, toastVis: !$("toast").hidden, toastTxt: $("toast-t").textContent.replace(/\u00a0/g, " ") })""")
     ck(f"[{tag}] (7b) máy chủ cũ thiếu src nhưng grp 'game' → xong vẫn tự đóng bảng và báo",
        r7b["dlgHidden"] and r7b["toastVis"] and "Game Old Server" in r7b["toastTxt"], r7b)
 
@@ -434,7 +437,7 @@ def run_suite(br, tag, vp, mobile):
       menuHidden: $("menu").hidden,
       storeHidden: $("storedlg").hidden,
       toastVis: !$("toast").hidden,
-      toastTxt: $("toast-t").textContent,
+      toastTxt: $("toast-t").textContent.replace(/\u00a0/g, " "),
     })""")
     ck(f"[{tag}] (9b) bấm Cài ở g-kgvn xong → cả #menu lẫn #storedlg đều ẩn (thấy được màn máy)",
        r9b["menuHidden"] and r9b["storeHidden"] and r9b["toastVis"] and r9b["toastTxt"] == KGVN_OK, r9b)
@@ -476,10 +479,10 @@ def run_suite(br, tag, vp, mobile):
         postPetit: window.__storePost["g-petit"] || 0,
         b1Txt: r1.querySelector('button.btn').textContent,
         b1Dis: r1.querySelector('button.btn').disabled,
-        n1Txt: r1.querySelector('.knote') ? r1.querySelector('.knote').textContent : null,
+        n1Txt: r1.querySelector('.knote') ? r1.querySelector('.knote').textContent.replace(/\u00a0/g, " ") : null,
         b2Txt: r2.querySelector('button.btn').textContent,
         b2Dis: r2.querySelector('button.btn').disabled,
-        n2Txt: r2.querySelector('.knote') ? r2.querySelector('.knote').textContent : null,
+        n2Txt: r2.querySelector('.knote') ? r2.querySelector('.knote').textContent.replace(/\u00a0/g, " ") : null,
       };
     }""")
     ck(f"[{tag}] (10a) bấm 2 lần g-kgvn chỉ gửi 1 POST ; bấm thêm g-petit gửi được, cả 2 đều hiện « Đang mở… » & ghi chú riêng",
@@ -496,11 +499,11 @@ def run_suite(br, tag, vp, mobile):
       return {
         b1Txt: r1.querySelector('button.btn').textContent,
         b1Dis: r1.querySelector('button.btn').disabled,
-        n1Txt: r1.querySelector('.knote') ? r1.querySelector('.knote').textContent : null,
+        n1Txt: r1.querySelector('.knote') ? r1.querySelector('.knote').textContent.replace(/\u00a0/g, " ") : null,
         n1Bad: r1.querySelector('.knote') ? r1.querySelector('.knote').classList.contains('bad') : null,
         b2Txt: r2.querySelector('button.btn').textContent,
         b2Dis: r2.querySelector('button.btn').disabled,
-        n2Txt: r2.querySelector('.knote.bad') ? r2.querySelector('.knote.bad').textContent : null,
+        n2Txt: r2.querySelector('.knote.bad') ? r2.querySelector('.knote.bad').textContent.replace(/\u00a0/g, " ") : null,
       };
     }""")
     ck(f"[{tag}] (10b) g-petit lỗi trước không đè ghi chú của g-kgvn đang mở",
@@ -586,7 +589,7 @@ def run_suite(br, tag, vp, mobile):
       const bt = row ? row.querySelector('button.btn') : null;
       const nt = row ? row.querySelector('.knote') : null;
       window.__release();
-      return { btn: bt ? bt.textContent : null, note: nt ? nt.textContent : null };
+      return { btn: bt ? bt.textContent : null, note: nt ? nt.textContent.replace(/\u00a0/g, " ") : null };
     }""")
     ck(f"[{tag}] (8b) tiếng Anh: lúc đang mở game hiện 'Opening…' và ghi chú tiếng Anh",
        r8_open["btn"] == "Opening…" and r8_open["note"] == "Opening Google Play on the phone…", r8_open)
