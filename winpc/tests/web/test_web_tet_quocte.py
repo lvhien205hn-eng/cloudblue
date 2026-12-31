@@ -1,21 +1,20 @@
 # -*- coding: utf-8 -*-
-"""Kiểm thử mẫu T02 « Tết Dương lịch quốc tế — Happy New Year 2027 » (#146/#147):
-   A. Bố cục T02 (1440×900 Tối/Sáng, 390×844, 320×640, 1024×768), đồng hồ 2027, dải 12 nơi, nắp & vật treo thẻ sản phẩm.
-   B. Đồng hồ giả (page.clock): 12:30:00 → syd tt02-next 07:30:00, tyo 22:00 hôm nay, par 06:00 1/1, wcd 11:30:00;
-      23:59:30 → tt02-live; qua 00:00:01 → window.tetMidnight gọi đúng 1 lần, tt02-done, vnm tt02-past, « ngày thứ 1 ».
-   C. Ngôn ngữ: setLang("en") → « The world rings in 2027 », thẻ mad « 12 grapes », không « Còn »; về vi lại như cũ.
-   D. Thu gọn dải thế giới (.tt02-min, localStorage cb_tt02_world="0", reload giữ nguyên, mở lại) + nút › cuộn ngang.
-   E. Chế độ nhẹ (lite=True → 0 rAF tt02*, opacity 1, đủ 12 thẻ) và reduced_motion=True (canvas vẫn chạy rAF).
+"""Kiểm thử mẫu T02 « Tết Dương lịch quốc tế — Happy New Year 2027 » (#146/#147/#149):
+   A. Bố cục T02 (1440×900 Tối/Sáng, 390×844, 320×640, 1024×768), đồng hồ 2027, không còn dải Thế giới đón năm mới, nắp & vật treo thẻ sản phẩm.
+   B. Đồng hồ giả (page.clock): 23:59:30 → tt02-live; 23:59:55 → tt02-ten; qua 00:00:01 → window.tetMidnight gọi đúng 1 lần, tt02-done, gỡ tt02-ten & hiện lại .tt02-hny-y.
+   C. Ngôn ngữ: setLang("en") rồi setLang("vi") không lỗi JS, .tt02-layer đúng 1, .tt02-hny-t có chữ, không xuất hiện .tt02-world.
+   D. Dọn khoá cũ: đặt localStorage cb_tt02_world="0" → sau khi giao diện chạy khoá bị xoá (null) và không lỗi JS.
+   E. Chế độ nhẹ (lite=True → 0 rAF tt02*, opacity 1) và reduced_motion=True (canvas vẫn chạy rAF).
    F. Tắt xem thử (#tet-trybar button → 0 lớp /^tt02-/, 0 data-tt02*, 0 rAF & 0 lỗi trong 1,5s) + favicon t02 giữ nguyên / t03 đổi logo Tết.
    G. Xáo trộn giao diện (7 lần tải liên tiếp không trùng liền kề + đủ 3 mẫu; renderSite()×3 giữ nguyên; tet_mix:false; tet_on:false; ?tet_try=mix&keys=t02,t01).
    H. Admin #tet-mix / #tet-mixbox / #tet-on / chặn <2 mẫu / lưu đúng 2 mẫu / bỏ #tet-on tự bỏ #tet-mix / bố cục #tet-mix-keys ở 1440.
    I. Giảm giá Năm mới (#ts-on 20%, #xs-on Noel, nhãn khách, giá hộp mua VPS GPU khớp Noel 20%, tắt Noel không tắt Năm mới, bật Noel 25%, tắt hết).
-   J. Hộp mua #modal & #topup với T02 (Tối & Sáng), menu trái a.on xanh đêm + gradient (không đỏ), 390×844 mở #modal không tràn ngang.
-   K. Điện thoại 390×844 & 360: thanh lời chào #tet-greet-banner 1 dòng gọn trong màn, đỉnh vật treo thẻ hàng đầu không chui dưới #shop .bar, tiêu đề dải thế giới 1 dòng.
+   J. Hộp mua #modal & #topup với T02 (Tối & Sáng), #lwheel có viền vàng, menu trái a.on tím hoàng gia + gradient (không đỏ), 390×844 mở #modal không tràn ngang.
+   K. Điện thoại 390×844: thanh lời chào #tet-greet-banner 1 dòng gọn trong màn, đỉnh vật treo thẻ hàng đầu không chui dưới #shop .bar.
+   L. Bảng màu #149 (1440×900 Tối & Sáng, PRODS_5): thẻ vps có nút .btn.main nền vàng + chữ tím đậm, .tt02-flap cao 104px không dùng flap.svg, #tet-page-cv z-index -1.
    python winpc/tests/web/test_web_tet_quocte.py [blueroblox-site/index.html]"""
 import json
 import os
-import re
 import sys
 import time
 
@@ -29,7 +28,6 @@ import test_web_tet as T  # noqa: E402
 from test_web_tet import Site, ck, find_chrome  # noqa: E402
 
 HTML = sys.argv[1] if len(sys.argv) > 1 else T.HTML
-EXPECTED_KEYS = ["syd", "tyo", "vnm", "dxb", "ath", "par", "mad", "cph", "lon", "rio", "nyc", "all"]
 
 PRODS_5 = [
     {"id": "p-1", "cat": "vps", "name": "VPS GPU 1", "price": 360000,
@@ -139,15 +137,6 @@ def expected_orns(n):
     return [orn[i % 3] for i in range(n)]
 
 
-def parse_hms_close(txt, exp_h, exp_m, exp_s, tol=3):
-    m = re.search(r"(\d{1,2}):(\d{2}):(\d{2})", txt or "")
-    if not m:
-        return False, None
-    got = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
-    exp = exp_h * 3600 + exp_m * 60 + exp_s
-    return abs(got - exp) <= tol, m.group(0)
-
-
 def open_admin_sub(s, sub):
     s.js('() => { const b = document.querySelector("#adm-tabs button[data-tab=\\"site\\"]"); if (b) b.click(); }')
     s.page.wait_for_timeout(250)
@@ -157,7 +146,7 @@ def open_admin_sub(s, sub):
 
 def wait_t02_ready(s, timeout=5000):
     s.page.wait_for_function(
-        "() => document.documentElement.classList.contains('tt02') && !!document.querySelector('section.tt02-world .tt02-wc')",
+        "() => document.documentElement.classList.contains('tt02') && !!document.querySelector('.tt02-layer')",
         timeout=timeout,
     )
 
@@ -171,56 +160,18 @@ def wait_tt_class(s, timeout=5000):
 
 
 def check_layout_a(s):
-    """Kiểm đầy đủ bố cục T02 ở màn hiện tại, gồm cuộn tới từng thẻ để kiểm ảnh lazy."""
+    """Kiểm đầy đủ bố cục T02 ở màn hiện tại."""
     wait_t02_ready(s)
-    # Cuộn tới dải thế giới và quét ngang qua 12 thẻ để kích hoạt ảnh loading=lazy
-    s.js("""() => {
-      const w = document.querySelector('section.tt02-world');
-      if (w) w.scrollIntoView({ block: 'center' });
-    }""")
-    s.page.wait_for_timeout(150)
-    for idx in range(12):
-        s.js("""(i) => {
-          const cs = document.querySelectorAll('section.tt02-world .tt02-wc');
-          if (cs[i]) cs[i].scrollIntoView({ inline: 'center', block: 'nearest' });
-        }""", idx)
-        s.page.wait_for_timeout(50)
-    try:
-        s.page.wait_for_function(
-            """() => {
-              const imgs = [...document.querySelectorAll('section.tt02-world .tt02-wc img')];
-              return imgs.length === 12 && imgs.every(im => im.complete && im.naturalWidth > 0);
-            }""",
-            timeout=2500,
-        )
-    except Exception:
-        pass
-    # Cuộn về đầu trang để đo .tt02-hny và logo đúng vị trí
-    s.js("() => window.scrollTo(0, 0)")
-    s.page.wait_for_timeout(100)
     return s.js("""() => {
       const hit = (a, b) => !!a && !!b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
       const hny = document.querySelector('.tt02-hny');
       const hnyY = document.querySelector('.tt02-hny-y');
       const clkSvg = document.querySelector('.tt02-clk svg');
       const logo = document.querySelector('.m3h-logo .cbl-in');
-      const hero = document.querySelector('section.hero.m3h');
-      const world = document.querySelector('section.tt02-world');
       const hnyR = hny ? hny.getBoundingClientRect() : null;
       const yR = hnyY ? hnyY.getBoundingClientRect() : null;
       const yCs = hnyY ? getComputedStyle(hnyY) : null;
       const logoR = logo ? logo.getBoundingClientRect() : null;
-      const wcs = [...document.querySelectorAll('section.tt02-world .tt02-wc')].map(el => {
-        const im = el.querySelector('img');
-        const wg = el.querySelector('.tt02-wg');
-        const wp = el.querySelector('.tt02-wp');
-        return {
-          k: el.dataset.k || '',
-          natW: im ? im.naturalWidth : 0,
-          wg: wg ? (wg.textContent || '').trim() : '',
-          wp: wp ? (wp.textContent || '').trim() : ''
-        };
-      });
       const cards = [...document.querySelectorAll('#grid > article')].map(c => ({
         flaps: c.querySelectorAll('.tt02-flap').length,
         o: c.dataset.tt02o || ''
@@ -233,9 +184,8 @@ def check_layout_a(s):
         yDigits: hnyY ? (hnyY.textContent || '').replace(/\\s+/g, '') : '',
         hasClkSvg: !!clkSvg,
         hnyLogoHit: hit(hnyR, logoR),
-        worldAfterHero: !!(hero && world && hero.nextElementSibling === world),
-        keys: wcs.map(x => x.k),
-        badCards: wcs.filter(x => !(x.natW > 0 && x.wg.length > 0 && x.wp.length > 0)),
+        noWorld: !document.querySelector('.tt02-world,.tt02-wbox,.tt02-wc'),
+        noText: !/Thế giới đón năm mới/.test(document.body.innerText),
         ov: document.documentElement.scrollWidth > window.innerWidth,
         sw: document.documentElement.scrollWidth,
         iw: window.innerWidth,
@@ -266,12 +216,10 @@ def main():
                 and st["hasCls"] and st["layers"] == 1 and st["fx"] == 1
                 and st["yVis"] and st["yDigits"] == "227" and st["hasClkSvg"]
                 and not st["hnyLogoHit"]
-                and st["worldAfterHero"]
-                and st["keys"] == EXPECTED_KEYS
-                and not st["badCards"]
+                and st["noWorld"] and st["noText"]
                 and not st["ov"]
             )
-            ck(f"A ({label}): không lỗi JS, 1 layer, 1 canvas, 2027+đồng hồ không đè logo, dải 12 nơi đúng thứ tự & đủ ảnh/chúc/phong tục, không tràn ngang",
+            ck(f"A ({label}): không lỗi JS, 1 layer, 1 canvas, 2027+đồng hồ không đè logo, không còn dải Thế giới đón năm mới, không tràn ngang",
                ok_core, (st, s.errors[:3]))
             n_cards = len(st["gridCards"])
             exp_o = expected_orns(n_cards)
@@ -304,31 +252,7 @@ def main():
         ck("A (320×640 & 1024×768): scrollWidth ≤ innerWidth, không lỗi JS", not ov_bad, ov_bad)
 
         # === B. Đồng hồ giả bằng page.clock ===
-        print("B. Đồng hồ giả (page.clock): 12:30:00 và đếm ngược 23:59:30 → 00:00:01")
-        s = ClockSite(br, html, vp=(1440, 900), path="/?tet_try=t02&petals=0",
-                      clock_time="2026-12-31T12:30:00+07:00", wait=500)
-        wait_t02_ready(s)
-        b1 = s.js("""() => {
-          const card = k => document.querySelector('article.tt02-wc[data-k="' + k + '"]');
-          const syd = card('syd'), tyo = card('tyo'), par = card('par');
-          const wcd = document.querySelector('.tt02-wcd');
-          return {
-            sydNext: !!(syd && syd.classList.contains('tt02-next')),
-            sydWs: syd ? (syd.querySelector('.tt02-ws') || {}).textContent || '' : '',
-            tyoWs: tyo ? (tyo.querySelector('.tt02-ws') || {}).textContent || '' : '',
-            parWs: par ? (par.querySelector('.tt02-ws') || {}).textContent || '' : '',
-            wcd: wcd ? (wcd.textContent || '') : ''
-          };
-        }""")
-        syd_ok, syd_hms = parse_hms_close(b1["sydWs"], 7, 30, 0, tol=3)
-        wcd_ok, wcd_hms = parse_hms_close(b1["wcd"], 11, 30, 0, tol=3)
-        ck("B (12:30:00+07:00): syd tt02-next + 07:30:00 (±3s), tyo 22:00 + hôm nay, par 06:00 + 1/1, wcd 11:30:00 (±3s)",
-           not s.errors and b1["sydNext"] and syd_ok
-           and "22:00" in b1["tyoWs"] and "hôm nay" in b1["tyoWs"]
-           and "06:00" in b1["parWs"] and "1/1" in b1["parWs"]
-           and wcd_ok, (b1, syd_hms, wcd_hms, s.errors[:2]))
-        s.close()
-
+        print("B. Đồng hồ giả (page.clock): đếm ngược 23:59:30 → 23:59:55 → 00:00:01")
         s = ClockSite(br, html, vp=(1440, 900), path="/?tet_try=t02&petals=0",
                       clock_time="2026-12-31T23:59:30+07:00", extra_init_js=MIDNIGHT_WRAP_JS, wait=500)
         wait_t02_ready(s)
@@ -367,111 +291,59 @@ def main():
           const drop = document.querySelector('.tt02-drop');
           const hny = document.querySelector('.tt02-hny');
           const y = document.querySelector('.tt02-hny-y');
-          const vnm = document.querySelector('article.tt02-wc[data-k="vnm"]');
-          const wcd = document.querySelector('.tt02-wcd');
           return {
             calls: window.__TET_MIDNIGHT_CALLS,
             done: !!(drop && drop.classList.contains('tt02-done')),
             live: !!(drop && drop.classList.contains('tt02-live')),
             ten: !!(hny && hny.classList.contains('tt02-ten')),
             yDisp: y ? getComputedStyle(y).display : '',
-            yH: y ? y.getBoundingClientRect().height : 0,
-            vnmPast: !!(vnm && vnm.classList.contains('tt02-past')),
-            wcd: wcd ? (wcd.textContent || '') : ''
+            yH: y ? y.getBoundingClientRect().height : 0
           };
         }""")
-        ck("B (qua 00:00:01 ngày 1/1): window.tetMidnight gọi đúng 1 lần, tt02-done, gỡ tt02-ten & hiện lại .tt02-hny-y, vnm tt02-past, « ngày thứ 1 »",
+        ck("B (qua 00:00:01 ngày 1/1): window.tetMidnight gọi đúng 1 lần, tt02-done, gỡ tt02-ten & hiện lại .tt02-hny-y",
            not s.errors and post_mid["calls"] == 1 and post_mid["done"] and not post_mid["live"]
-           and not post_mid["ten"] and post_mid["yDisp"] != "none" and post_mid["yH"] > 0
-           and post_mid["vnmPast"] and "ngày thứ 1" in post_mid["wcd"], (post_mid, s.errors[:2]))
+           and not post_mid["ten"] and post_mid["yDisp"] != "none" and post_mid["yH"] > 0, (post_mid, s.errors[:2]))
         s.close()
 
         # === C. Ngôn ngữ ===
         print("C. Ngôn ngữ: setLang('en') ↔ setLang('vi')")
-        s = ClockSite(br, html, vp=(1440, 900), path="/?tet_try=t02&petals=0",
-                      clock_time="2026-12-31T12:30:00+07:00", wait=500)
+        s = Site(br, html, vp=(1440, 900), path="/?tet_try=t02&petals=0", wait=500)
         wait_t02_ready(s)
         lang_probe = """() => {
-          const t = document.querySelector('.tt02-wt b');
-          const mad = document.querySelector('article.tt02-wc[data-k="mad"]');
-          const w = document.querySelector('section.tt02-world');
+          const t = document.querySelector('.tt02-hny-t');
           return {
-            title: t ? (t.textContent || '').trim() : '',
-            mad: mad ? (mad.textContent || '') : '',
-            worldTxt: w ? (w.textContent || '') : ''
+            layers: document.querySelectorAll('.tt02-layer').length,
+            hnyTxt: t ? (t.textContent || '').trim() : '',
+            noWorld: !document.querySelector('.tt02-world')
           };
         }"""
-        vi1 = s.js(lang_probe)
         s.js("() => setLang('en')")
         s.page.wait_for_timeout(200)
         en = s.js(lang_probe)
         s.js("() => setLang('vi')")
         s.page.wait_for_timeout(200)
-        vi2 = s.js(lang_probe)
-        ck("C: setLang('en') → « The world rings in 2027 », mad có « 12 grapes », không còn « Còn »; về vi trở lại như cũ",
+        vi = s.js(lang_probe)
+        ck("C: setLang('en') rồi setLang('vi') không lỗi JS, .tt02-layer đúng 1, .tt02-hny-t có chữ, không xuất hiện .tt02-world",
            not s.errors
-           and en["title"] == "The world rings in 2027"
-           and "12 grapes" in en["mad"]
-           and "Còn" not in en["worldTxt"]
-           and vi2["title"] == vi1["title"]
-           and "Thế giới đón năm mới 2027" in vi2["title"]
-           and "12 quả nho" in vi2["mad"]
-           and "Còn" in vi2["worldTxt"], (vi1, en, vi2, s.errors[:2]))
+           and en["layers"] == 1 and len(en["hnyTxt"]) > 0 and en["noWorld"]
+           and vi["layers"] == 1 and len(vi["hnyTxt"]) > 0 and vi["noWorld"], (en, vi, s.errors[:2]))
         s.close()
 
-        # === D. Thu gọn + cuộn nút › ===
-        print("D. Thu gọn dải thế giới (.tt02-min, localStorage, reload, mở lại) + nút › tăng scrollLeft")
-        s = ClockSite(br, html, vp=(1440, 900), path="/?tet_try=t02&petals=0",
-                      clock_time="2026-12-31T12:30:00+07:00", wait=500)
+        # === D. Dọn khoá cũ cb_tt02_world ===
+        print("D. Dọn khoá cũ localStorage cb_tt02_world khi T02 chạy")
+        seed_old_world_js = """(() => {
+          try {
+            if (!sessionStorage.getItem('__test_seed_w')) {
+              sessionStorage.setItem('__test_seed_w', '1');
+              localStorage.setItem('cb_tt02_world', '0');
+            }
+          } catch (e) {}
+        })();"""
+        s = Site(br, html, vp=(1440, 900), path="/?tet_try=t02&petals=0", wait=500, extra_init_js=seed_old_world_js)
         wait_t02_ready(s)
-        s.js("() => { const wr = document.querySelector('.tt02-wr'); if (wr) wr.scrollLeft = 0; }")
-        sl0 = s.js("() => document.querySelector('.tt02-wr').scrollLeft")
-        s.page.click('.tt02-wnav button[data-d="1"]')
-        s.page.wait_for_timeout(600)
-        sl1 = s.js("() => document.querySelector('.tt02-wr').scrollLeft")
-        ck("D: bấm nút › làm .tt02-wr.scrollLeft tăng", sl1 > sl0, (sl0, sl1))
-
-        s.page.click(".tt02-wbtn")
-        s.page.wait_for_timeout(200)
-        d_min = s.js("""() => {
-          const w = document.querySelector('section.tt02-world');
-          const wr = document.querySelector('.tt02-wr');
-          return {
-            min: !!(w && w.classList.contains('tt02-min')),
-            wrDisp: wr ? getComputedStyle(wr).display : '',
-            ls: localStorage.getItem('cb_tt02_world')
-          };
-        }""")
-        s.page.reload(wait_until="load")
-        s.page.wait_for_timeout(400)
-        wait_t02_ready(s)
-        d_rel = s.js("""() => {
-          const w = document.querySelector('section.tt02-world');
-          const wr = document.querySelector('.tt02-wr');
-          return {
-            min: !!(w && w.classList.contains('tt02-min')),
-            wrDisp: wr ? getComputedStyle(wr).display : '',
-            ls: localStorage.getItem('cb_tt02_world')
-          };
-        }""")
-        s.page.click(".tt02-wbtn")
-        s.page.wait_for_timeout(200)
-        d_open = s.js("""() => {
-          const w = document.querySelector('section.tt02-world');
-          const wr = document.querySelector('.tt02-wr');
-          return {
-            min: !!(w && w.classList.contains('tt02-min')),
-            wrDisp: wr ? getComputedStyle(wr).display : '',
-            wrH: wr ? wr.getBoundingClientRect().height : 0,
-            ls: localStorage.getItem('cb_tt02_world')
-          };
-        }""")
-        ck("D: bấm thu gọn → .tt02-min + ẩn .tt02-wr + cb_tt02_world='0'; tải lại vẫn thu gọn; bấm lại mở ra được",
-           not s.errors
-           and d_min["min"] and d_min["wrDisp"] == "none" and d_min["ls"] == "0"
-           and d_rel["min"] and d_rel["wrDisp"] == "none" and d_rel["ls"] == "0"
-           and not d_open["min"] and d_open["wrDisp"] != "none" and d_open["wrH"] > 0 and d_open["ls"] != "0",
-           (d_min, d_rel, d_open, s.errors[:2]))
+        d_ls = s.js("() => localStorage.getItem('cb_tt02_world')")
+        ck("D: đặt sẵn localStorage cb_tt02_world='0' → sau khi T02 chạy khoá đã bị xoá (null) và không lỗi JS",
+           not s.errors and d_ls is None, (d_ls, s.errors[:2]))
         s.close()
 
         # === E. Chế độ nhẹ (lite=True) & reduced_motion=True ===
@@ -487,15 +359,13 @@ def main():
             hasCv: !!document.querySelector('canvas.tt02-fx'),
             tOp: t ? parseFloat(getComputedStyle(t).opacity) : -1,
             yOp: y ? parseFloat(getComputedStyle(y).opacity) : -1,
-            dOps: ds.map(d => parseFloat(getComputedStyle(d).opacity)),
-            wcCount: document.querySelectorAll('section.tt02-world .tt02-wc').length
+            dOps: ds.map(d => parseFloat(getComputedStyle(d).opacity))
           };
         }""")
-        ck("E (lite=True): canvas 0 rAF tên tt02*, chữ & số opacity 1, dải thế giới đủ 12 thẻ",
+        ck("E (lite=True): canvas 0 rAF tên tt02*, chữ & số opacity 1",
            not s.errors and e_lite["hasCv"] and e_lite["raf"] == 0
            and e_lite["tOp"] == 1 and e_lite["yOp"] == 1
-           and len(e_lite["dOps"]) >= 3 and all(o == 1 for o in e_lite["dOps"])
-           and e_lite["wcCount"] == 12, (e_lite, s.errors[:2]))
+           and len(e_lite["dOps"]) >= 3 and all(o == 1 for o in e_lite["dOps"]), (e_lite, s.errors[:2]))
         s.close()
 
         s = Site(br, html, vp=(1440, 900), path="/?tet_try=t02&petals=0", reduced_motion=True, wait=1400, extra_init_js=RAF_TT02_JS)
@@ -888,7 +758,7 @@ def main():
         s_dk = Site(br, html, vp=(1440, 900), path="/?tet_try=t02&petals=0", theme="dark", wait=500)
         wait_t02_ready(s_dk)
         j_dk = s_dk.js(j_probe_js, ["modal", "topup", "lwheel"])
-        ck("J (T02 bản Tối 1440): #modal & #topup nền xanh đêm + viền vàng + nắp ::before; #lwheel không đổi; menu trái a.on xanh đêm + gradient, không đỏ",
+        ck("J (T02 bản Tối 1440): #modal & #topup nền tím hoàng gia + viền vàng + nắp ::before; #lwheel có viền vàng; menu trái a.on tím hoàng gia + gradient, không đỏ",
            not s_dk.errors
            and all(
                j_dk["dlgs"][mid].get("found")
@@ -897,7 +767,7 @@ def main():
                and j_dk["dlgs"][mid]["bfH"] >= 24 and j_dk["dlgs"][mid]["bfPe"] == "none"
                for mid in ("modal", "topup")
            )
-           and not j_dk["dlgs"]["lwheel"]["isGoldBd"]
+           and j_dk["dlgs"]["lwheel"]["isGoldBd"]
            and bool(j_dk["nav"]) and j_dk["nav"]["isNightBlue"] and not j_dk["nav"]["isRed"] and j_dk["nav"]["hasGrad"],
            (j_dk, s_dk.errors[:2]))
         s_dk.close()
@@ -905,7 +775,7 @@ def main():
         s_lt = Site(br, html, vp=(1440, 900), path="/?tet_try=t02&petals=0", theme="light", wait=500)
         wait_t02_ready(s_lt)
         j_lt = s_lt.js(j_probe_js, ["modal", "topup"])
-        ck("J (T02 bản Sáng 1440): #modal & #topup nền trắng xanh + viền vàng + nắp ::before; menu trái a.on xanh đêm + gradient, không đỏ",
+        ck("J (T02 bản Sáng 1440): #modal & #topup nền trắng xanh + viền vàng + nắp ::before; menu trái a.on tím hoàng gia + gradient, không đỏ",
            not s_lt.errors
            and all(
                j_lt["dlgs"][mid].get("found")
@@ -918,12 +788,12 @@ def main():
            (j_lt, s_lt.errors[:2]))
         s_lt.close()
 
-        # === K. Điện thoại 390×844 & 360: #modal không tràn ngang, #tet-greet-banner 1 dòng, vật treo ≥ đáy .bar − 2px, tiêu đề thế giới 1 dòng ===
-        print("K. Điện thoại 390×844 & 360: #modal không tràn ngang, #tet-greet-banner 1 dòng, vật treo thẻ hàng đầu, tiêu đề dải thế giới 1 dòng")
+        # === K. Điện thoại 390×844: #modal không tràn ngang, #tet-greet-banner 1 dòng, vật treo ≥ đáy .bar − 2px ===
+        print("K. Điện thoại 390×844: #modal không tràn ngang, #tet-greet-banner 1 dòng, vật treo thẻ hàng đầu")
         s_m = Site(br, html, vp=(390, 844), path="/?tet_try=t02&petals=0", product_list=PRODS_5, theme="dark", wait=500)
         wait_t02_ready(s_m)
         j_mb = s_m.js(j_probe_js, ["modal"])
-        ck("J (T02 ĐT 390×844): mở #modal không tràn ngang, nền xanh đêm, viền vàng, có nắp ::before",
+        ck("J (T02 ĐT 390×844): mở #modal không tràn ngang, nền tím hoàng gia, viền vàng, có nắp ::before",
            not s_m.errors and j_mb["dlgs"]["modal"].get("found")
            and not j_mb["dlgs"]["modal"]["ov"]
            and j_mb["dlgs"]["modal"]["isNightBlueBg"] and j_mb["dlgs"]["modal"]["isGoldBd"]
@@ -939,28 +809,12 @@ def main():
           const barR = bar ? bar.getBoundingClientRect() : null;
           const cardR = card ? card.getBoundingClientRect() : null;
           const bfTop = card ? parseFloat(getComputedStyle(card, '::before').top) : NaN;
-          const wt = document.querySelector('.tt02-wt b');
-          const wtR = wt ? wt.getBoundingClientRect() : null;
-          const wtLh = wt ? (parseFloat(getComputedStyle(wt).lineHeight) || parseFloat(getComputedStyle(wt).fontSize) * 1.25) : 0;
           return {
             iw: window.innerWidth,
             bn: bnr ? { left: bnr.left, right: bnr.right, h: Math.round(bnr.height * 10) / 10 } : null,
             ornTop: (cardR && !Number.isNaN(bfTop)) ? Math.round((cardR.top + bfTop) * 10) / 10 : null,
             barBot: barR ? Math.round(barR.bottom * 10) / 10 : null,
-            bfTop,
-            wt390H: wtR ? Math.round(wtR.height * 10) / 10 : 0,
-            wt390Lh: Math.round(wtLh * 10) / 10
-          };
-        }""")
-        s_m.page.set_viewport_size({"width": 360, "height": 740})
-        s_m.page.wait_for_timeout(150)
-        k_360 = s_m.js("""() => {
-          const wt = document.querySelector('.tt02-wt b');
-          const wtR = wt ? wt.getBoundingClientRect() : null;
-          const wtLh = wt ? (parseFloat(getComputedStyle(wt).lineHeight) || parseFloat(getComputedStyle(wt).fontSize) * 1.25) : 0;
-          return {
-            wt360H: wtR ? Math.round(wtR.height * 10) / 10 : 0,
-            wt360Lh: Math.round(wtLh * 10) / 10
+            bfTop
           };
         }""")
         ck("K (390×844): #tet-greet-banner 1 dòng (cao ≤ 48px) và nằm gọn trong màn",
@@ -971,11 +825,48 @@ def main():
         ck("K (390×844): đỉnh vật treo thẻ hàng đầu (card.top + ::before.top) ≥ đáy #shop .bar − 2px",
            k_390["ornTop"] is not None and k_390["barBot"] is not None
            and k_390["ornTop"] >= k_390["barBot"] - 2, k_390)
-        ck("K (390 & 360): tiêu đề dải thế giới « Thế giới đón năm mới 2027 » nằm 1 dòng",
-           0 < k_390["wt390H"] <= k_390["wt390Lh"] * 1.45
-           and 0 < k_360["wt360H"] <= k_360["wt360Lh"] * 1.45,
-           (k_390, k_360))
         s_m.close()
+
+        # === L. Bảng màu #149 (1440×900, Tối & Sáng, PRODS_5) ===
+        print("L. Bảng màu #149 (1440×900 Tối & Sáng, PRODS_5): nút chính thẻ vps, nắp .tt02-flap, #tet-page-cv z-index -1")
+        for label, theme in (("bản Tối", "dark"), ("bản Sáng", "light")):
+            s_l = Site(br, html, vp=(1440, 900), path="/?tet_try=t02&petals=1", product_list=PRODS_5, theme=theme, wait=500)
+            wait_t02_ready(s_l)
+            try:
+                s_l.page.wait_for_function("() => !!document.getElementById('tet-page-cv')", timeout=4000)
+            except Exception:
+                pass
+            l_st = s_l.js("""() => {
+              const vps = document.querySelector('#grid > article.m3-row.vps');
+              const btn = vps ? vps.querySelector('.m3-box > .btn.main') : null;
+              const flap = vps ? vps.querySelector('.tt02-flap') : document.querySelector('.tt02-flap');
+              const cv = document.getElementById('tet-page-cv');
+              const bcs = btn ? getComputedStyle(btn) : null;
+              const fcs = flap ? getComputedStyle(flap) : null;
+              const fr = flap ? flap.getBoundingClientRect() : null;
+              const ccs = cv ? getComputedStyle(cv) : null;
+              return {
+                hasVps: !!vps,
+                btnBgImg: bcs ? bcs.backgroundImage : '',
+                btnCol: bcs ? bcs.color : '',
+                hasFlap: !!flap,
+                flapH: fr ? Math.round(fr.height) : 0,
+                flapCssH: fcs ? fcs.height : '',
+                flapBgImg: fcs ? fcs.backgroundImage : '',
+                hasPageCv: !!cv,
+                pageCvZi: ccs ? ccs.zIndex : null
+              };
+            }""")
+            ck(f"L ({label} 1440×900): thẻ vps .m3-box>.btn.main nền vàng + chữ rgb(26, 20, 70), .tt02-flap cao 104px không chứa flap.svg, #tet-page-cv z-index -1",
+               not s_l.errors
+               and l_st["hasVps"]
+               and "rgb(255, 217, 128)" in l_st["btnBgImg"]
+               and l_st["btnCol"] == "rgb(26, 20, 70)"
+               and l_st["hasFlap"] and l_st["flapH"] == 104 and l_st["flapCssH"] == "104px"
+               and "flap.svg" not in l_st["flapBgImg"]
+               and (not l_st["hasPageCv"] or l_st["pageCvZi"] == "-1"),
+               (l_st, s_l.errors[:2]))
+            s_l.close()
 
         br.close()
 
