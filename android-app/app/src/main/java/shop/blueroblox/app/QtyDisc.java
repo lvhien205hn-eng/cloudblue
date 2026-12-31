@@ -25,24 +25,26 @@ final class QtyDisc {
 
     /** 07/12 · 🎄 Giảm giá Noel (settings.data.xmas_sale · xmas_sale_pct · xmas_sale_until · xmas_sale_v — máy chủ trừ tiền từ SQL v91). */
     static volatile boolean xsOn = false;
+    static volatile boolean xsNy = false;
     static volatile String xsP = "", xsUntil = "";
     static volatile double xsVer = 0;
 
     static boolean on() { return ver >= 86; }
 
-    static String sig() { return ver + "|" + String.valueOf(cfg) + "|" + xs("cp"); }
+    static String sig() { return ver + "|" + String.valueOf(cfg) + "|" + xs("cp") + "|" + (xsNy ? 1 : 0); }
 
     /** Tải cấu hình giảm giá (nhớ 60 giây). Gọi ở luồng nền. */
     static void fetch(boolean force) {
         if (!force && at > 0 && System.currentTimeMillis() - at < 60_000L) return;
         try {
-            Object r = Api.get("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,xu:data->xmas_sale_until,xv:data->xmas_sale_v");
+            Object r = Api.get("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,xu:data->xmas_sale_until,xv:data->xmas_sale_v,xb:data->xmas_sale_by");
             JSONObject row = r instanceof JSONArray ? ((JSONArray) r).optJSONObject(0) : null;
             if (row != null) {
                 cfg = row.optJSONObject("q");
                 ver = row.optInt("v", 0);
-                Object xs = row.opt("xs"), xp = row.opt("xp"), xu = row.opt("xu"), xv = row.opt("xv");
+                Object xs = row.opt("xs"), xp = row.opt("xp"), xu = row.opt("xu"), xv = row.opt("xv"), xb = row.opt("xb");
                 xsOn = Boolean.TRUE.equals(xs);
+                xsNy = "tet".equals(xb);
                 xsP = xp == null || xp == JSONObject.NULL || xp instanceof Boolean ? ""
                         : (xp instanceof Number && ((Number) xp).doubleValue() == Math.floor(((Number) xp).doubleValue()) ? String.valueOf(((Number) xp).longValue()) : String.valueOf(xp));
                 xsUntil = xu instanceof String ? (String) xu : "";
@@ -74,6 +76,20 @@ final class QtyDisc {
         String r = xsP == null ? "" : xsP;
         int p = r.matches("\\d{1,2}") ? Integer.parseInt(r) : 25;
         return Math.max(0, Math.min(90, p));
+    }
+
+    static String xsEmo() { return xsNy ? "🎉" : "🎄"; }
+
+    static String xsTag(int p) {
+        return xsNy ? Ui.L("Năm mới giảm " + p + "%", "New Year " + p + "% off") : Ui.L("Noel giảm " + p + "%", "Xmas " + p + "% off");
+    }
+
+    static String xsShort(int p) {
+        return xsNy ? Ui.L("Năm mới −" + p + "%", "New Year −" + p + "%") : "Noel −" + p + "%";
+    }
+
+    static String xsSale(int p) {
+        return xsNy ? Ui.L("Giảm giá năm mới " + p + "%", "New Year sale " + p + "% off") : Ui.L("Giảm giá Noel " + p + "%", "Christmas sale " + p + "% off");
     }
 
     /** Gộp giảm theo số lượng a% với giảm Noel b% — làm tròn như SQL v91. */
@@ -164,7 +180,7 @@ final class QtyDisc {
         List<Tier> ts = tiers(key);
         Tier b = best(key);
         int x = xs(key);
-        String noel = x > 0 ? Ui.L("🎄 Noel giảm " + x + "%", "🎄 Xmas " + x + "% off") : "";
+        String noel = x > 0 ? xsEmo() + " " + xsTag(x) : "";
         if (b == null) return noel;
         String t = ts.size() > 1
                 ? Ui.L("🏷️ Mua nhiều giảm đến " + b.p + "%", "🏷️ Bulk save up to " + b.p + "%")
@@ -190,7 +206,7 @@ final class QtyDisc {
         }
         if (x > 0) {
             long sv = Math.max(0L, Math.round(sub0) - Math.round(apply(sub0, key, n)));
-            String line = "🎄 " + Ui.L("Giảm giá Noel " + x + "%", "Christmas sale " + x + "% off")
+            String line = xsEmo() + " " + xsSale(x)
                     + (hit != null ? Ui.L(" + mua nhiều " + hit.p + "%", " + " + hit.p + "% bulk") : "") + (sv > 0 ? ": −" + Ui.vnd(sv) : "");
             sb.insert(0, sb.length() > 0 ? line + "\n" : line);
         }

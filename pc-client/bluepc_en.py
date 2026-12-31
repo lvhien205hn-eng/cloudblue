@@ -3441,6 +3441,17 @@ TPL.extend([
 ["🎄 Giảm giá Noel {0}%", "🎄 Christmas sale {0}% off"],
 ])
 
+# 31/12 · 🎉 Giảm giá Năm mới (#147)
+TPL.extend([
+["🎉 Năm mới giảm {0}%  −{1}", "🎉 New Year {0}% off  −{1}"],
+["🎉 Năm mới giảm {0}%", "🎉 New Year {0}% off"],
+["🎉 Năm mới −{0}%", "🎉 New Year −{0}%"],
+["🎉 Giảm giá năm mới {0}% + mua nhiều {1}%: −{2}", "🎉 New Year sale {0}% off + {1}% bulk: −{2}"],
+["🎉 Giảm giá năm mới {0}% + mua nhiều {1}%", "🎉 New Year sale {0}% off + {1}% bulk"],
+["🎉 Giảm giá năm mới {0}%: −{1}", "🎉 New Year sale {0}% off: −{1}"],
+["🎉 Giảm giá năm mới {0}%", "🎉 New Year sale {0}% off"],
+])
+
 # 11/12d · 🧪 Gói test
 EXACT.update({
 "Gói test": "Test plan",

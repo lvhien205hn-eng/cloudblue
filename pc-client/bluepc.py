@@ -4277,10 +4277,10 @@ def qd_load(app, force=False):
     if force or _QD["t"] <= 0.0 or time.time() - _QD["t"] > 60:
         try:
             rows = app.auth.rest("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,"
-                                 "xu:data->xmas_sale_until,xv:data->xmas_sale_v") or []
+                                 "xu:data->xmas_sale_until,xv:data->xmas_sale_v,xb:data->xmas_sale_by") or []
             row = rows[0] if rows and isinstance(rows[0], dict) else {}
             q, v = row.get("q"), row.get("v")
-            _QD["xs"] = {"on": row.get("xs") is True, "p": row.get("xp"), "u": row.get("xu"), "v": row.get("xv")}
+            _QD["xs"] = {"on": row.get("xs") is True, "p": row.get("xp"), "u": row.get("xu"), "v": row.get("xv"), "by": row.get("xb")}
             _QD["q"] = q if isinstance(q, dict) else None
             if isinstance(v, bool): _QD["v"] = 0
             elif isinstance(v, (int, float)) and v == v and abs(v) != float("inf"): _QD["v"] = int(v)
@@ -4339,6 +4339,24 @@ def xs_pct(key=None):
     r = x.get("p"); r = "" if r is None or isinstance(r, bool) else (str(int(r)) if isinstance(r, float) and r.is_integer() else str(r))
     p = int(r) if re.fullmatch(r"\d{1,2}", r) else 25
     return max(0, min(90, p))
+
+
+def xs_ny(): return (_QD.get("xs") or {}).get("by") == "tet"
+def xs_emo(): return "🎉" if xs_ny() else "🎄"
+
+
+def xs_tag(p, bi=True):
+    vi, en = (f"Năm mới giảm {p}%", f"New Year {p}% off") if xs_ny() else (f"Noel giảm {p}%", f"Xmas {p}% off")
+    return L(vi, en) if bi else vi
+
+
+def xs_short(p):
+    return L(f"Năm mới −{p}%", f"New Year −{p}%") if xs_ny() else L(f"Noel −{p}%", f"Xmas −{p}%")
+
+
+def xs_sale(p, bi=True):
+    vi, en = (f"Giảm giá năm mới {p}%", f"New Year sale {p}% off") if xs_ny() else (f"Giảm giá Noel {p}%", f"Christmas sale {p}% off")
+    return L(vi, en) if bi else vi
 
 
 def _xs_join(a, b):
@@ -4408,7 +4426,7 @@ def qd_low(v, key):
 def qd_badge(key):
     """Nhãn ưu đãi theo số lượng (chuỗi rỗng nếu không có)."""
     ts = qd_tiers(key); b = qd_best(key); x = xs_pct(key)
-    noel = f"🎄 Noel giảm {x}%" if x else ""
+    noel = f"{xs_emo()} {xs_tag(x, False)}" if x else ""
     if not b: return noel
     t = f"🏷️ Mua nhiều giảm đến {b[1]}%" if len(ts) > 1 else f"🏷️ Mua ≥ {b[0]} giảm {b[1]}%"
     return noel + "  ·  " + t if noel else t
@@ -4430,7 +4448,7 @@ def qd_hint(key, qty, sub0):
         parts.append(f"🏷️ Giảm {hit[1]}% (mua ≥ {hit[0]}): −{vnd(saved)}" if saved > 0 and not x else f"🏷️ Giảm {hit[1]}% (mua ≥ {hit[0]})")
     if x:
         sv = max(0, int(round(num(sub0))) - qd_apply(sub0, key, n))
-        parts.insert(0, f"🎄 Giảm giá Noel {x}%" + (f" + mua nhiều {hit[1]}%" if hit else "") + (f": −{vnd(sv)}" if sv > 0 else ""))
+        parts.insert(0, f"{xs_emo()} {xs_sale(x, False)}" + (f" + mua nhiều {hit[1]}%" if hit else "") + (f": −{vnd(sv)}" if sv > 0 else ""))
     if nxt:
         parts.append(f"💡 Mua thêm {nxt[0] - n} để được giảm {nxt[1]}%")
     return "  ·  ".join(parts)
@@ -7070,7 +7088,7 @@ class VpsBuyDlg(Dlg):
         self.sum_l.config(text=f"{nm} · {os_split(o)[1]} · {self.days} " + L("ngày", "days"))
         self.tot_l.config(text=vnd(t))
         self.calc_l.config(text=L("Số dư: ", "Balance: ") + vnd(bal)
-                           + (L(f"  ·  🎄 Noel −{xp}%", f"  ·  🎄 Xmas −{xp}%") if xp and t0 < raw else "")
+                           + (f"  ·  {xs_emo()} {xs_short(xp)}" if xp and t0 < raw else "")
                            + (f"  ·  🏷️ −{vnd(t0 - t)}" if t < t0 else "")
                            + (f"  ·  CTV −{int(num(self.prof.get('ctv_discount')))}%" if is_ctv(self.prof) else ""))
         self.err.config(text="" if t <= bal else L("Số dư không đủ — cần nạp thêm ", "Not enough balance — top up ") + vnd(t - bal) + ".", fg=BAD)
@@ -7106,7 +7124,7 @@ class VpsBuyDlg(Dlg):
         if t > bal: self.upd(); self.close(); self.app.open_topup(t - bal); return
         code = self.promo.send(); k0, k1 = os_split(o); nm = vps_texts(prod)[0]
         if not mb.askyesno(L("Mua VPS GPU", "Buy GPU VPS"), f"{nm}\n{k0} {k1} · {self.days} " + L("ngày", "days") + "\n"
-                           + (f"🎄 {L(f'Noel giảm {xp}%', f'Xmas {xp}% off')}  −{vnd(raw - t0)}\n" if xp and t0 < raw else "")
+                           + (f"{xs_emo()} {xs_tag(xp)}  −{vnd(raw - t0)}\n" if xp and t0 < raw else "")
                            + (f"🏷️ {code}  −{vnd(t0 - t)}\n" if code else "") + L("Trừ ", "Charge ") + vnd(t) + L(" từ số dư?", " from your balance?"), parent=self.win):
             return self.upd()
         self.go.config(state="disabled", text=L("Đang xử lý…", "Working…"))
@@ -7899,7 +7917,7 @@ class VmBuyDlg(Dlg):
         self.sum_l.config(text=spec + (" · " + vm_short_os(img.get("name")) if img else "") + (f" · {b['days']} " + L("ngày", "days") if b["days"] else ""))
         self.tot_l.config(text=vnd(pr) if pr is not None else "—")
         self.calc_l.config(text=L("Số dư: ", "Balance: ") + vnd(bal)
-                           + (L(f"  ·  🎄 Noel −{xp}%", f"  ·  🎄 Xmas −{xp}%") if xp and pr is not None and raw is not None and pr < raw else "")
+                           + (f"  ·  {xs_emo()} {xs_short(xp)}" if xp and pr is not None and raw is not None and pr < raw else "")
                            + (f"  ·  CTV −{int(num((self.prof or {}).get('ctv_discount')))}%" if is_ctv(self.prof or {}) else "")
                            + ((L("  ·  thiếu ", "  ·  short by ") + vnd(pr - bal)) if pr is not None and pr > bal else ""))
         can = pr is not None and bool(b["image"]) and not self.mt
@@ -7935,7 +7953,7 @@ class VmBuyDlg(Dlg):
         p = self.plan() or {}
         spec = (f"🛠 {b['cc']} vCPU · {b['cr']} GB RAM · SSD NVMe {b['cd']} GB" if b["cust"] else f"{p.get('name')} · SSD NVMe {max(b['disk'], int(num(p.get('disk_gb'))))} GB")
         if not mb.askyesno(L("Thuê VPS NVMe", "Rent VPS NVMe"), f"{spec}\n{img.get('name')} · {b['days']} " + L("ngày", "days") + "\n"
-                           + (f"🎄 {L(f'Noel giảm {xp}%', f'Xmas {xp}% off')}  −{vnd(raw - pr)}\n" if xp and raw is not None and pr < raw else "")
+                           + (f"{xs_emo()} {xs_tag(xp)}  −{vnd(raw - pr)}\n" if xp and raw is not None and pr < raw else "")
                            + (f"🏷️ {code}\n" if code else "")
                            + L("Trừ ", "Charge ") + vnd(pr) + (L(" (trước giảm giá)", " (before discount)") if code else "") + L(" từ số dư?", " from your balance?"), parent=self.win):
             return self.upd()
