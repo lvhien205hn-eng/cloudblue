@@ -1106,7 +1106,7 @@ final class PcVps {
             sumL.setText(pName() + " · " + nm[1] + " · " + tDays + Ui.L(" ngày", " days"));
             total.setText(Ui.vnd(t));
             calc.setText(Ui.L("Số dư: ", "Balance: ") + Ui.vnd(bal)
-                    + (xCur > 0 && t0 < raw ? "  ·  🎄 Noel −" + xCur + "%" : "")
+                    + (xCur > 0 && t0 < raw ? "  ·  " + QtyDisc.xsEmo() + " " + QtyDisc.xsShort(xCur) : "")
                     + (t < t0 ? "  ·  🏷️ −" + Ui.vnd(t0 - t) : "")
                     + (a.isCtv() ? "  ·  CTV −" + a.prof.optInt("ctv_discount") + "%" : ""));
             err.setText(bal < t ? Ui.L("Số dư không đủ — cần nạp thêm ", "Not enough balance — top up ") + Ui.vnd(t - bal) : "");
@@ -1173,7 +1173,7 @@ final class PcVps {
                     String[] nm = osSplit(o2);
                     Ui.confirm(a, Ui.L("Xác nhận mua VPS GPU", "Confirm GPU VPS"),
                             pName() + "\n" + nm[0] + " " + nm[1] + " · " + tDays + Ui.L(" ngày", " days") + "\n"
-                                    + (xCur > 0 && t0 < raw ? "🎄 " + Ui.L("Noel giảm " + xCur + "%", "Xmas " + xCur + "% off") + "  −" + Ui.vnd(raw - t0) + "\n" : "")
+                                    + (xCur > 0 && t0 < raw ? QtyDisc.xsEmo() + " " + QtyDisc.xsTag(xCur) + "  −" + Ui.vnd(raw - t0) + "\n" : "")
                                     + (code != null ? "🏷️ " + code + "  −" + Ui.vnd(t0 - t) + "\n" : "")
                                     + Ui.L("Trừ ", "Charge ") + Ui.vnd(t) + Ui.L(" từ số dư.", " from balance."),
                             Ui.L("Thanh toán", "Pay"), () -> place(a, buy, code));

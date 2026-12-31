@@ -78,6 +78,13 @@ ck("VmNvme.renew() và upgrade() KHÔNG trừ Noel",
    vm_renew != "" and vm_upg != ""
    and all(k not in vm_renew and k not in vm_upg for k in ("QtyDisc", "xsApply", "xsLow")))
 
+ck("QtyDisc.java đọc xb:data->xmas_sale_by, sig() đổi theo xsNy, có xsEmo/xsTag/xsShort/xsSale",
+   ",xb:data->xmas_sale_by" in QD_J and 'xsNy = "tet".equals(xb);' in QD_J and "xsNy" in slice_between(QD_J, "static String sig()", "static void fetch(")
+   and all(k in QD_J for k in ("static String xsEmo()", "static String xsTag(int p)", "static String xsShort(int p)", "static String xsSale(int p)")))
+ck("PcVps.java và VmNvme.java dùng QtyDisc.xsEmo / xsShort / xsTag thay chữ Noel cứng",
+   "QtyDisc.xsEmo()" in PC_J and "QtyDisc.xsShort(" in PC_J and "QtyDisc.xsTag(" in PC_J and "🎄 Noel" not in PC_J
+   and "QtyDisc.xsEmo()" in VM_J and "QtyDisc.xsShort(" in VM_J and "QtyDisc.xsTag(" in VM_J and "🎄 Noel" not in VM_J)
+
 print("2. app PC — kiểm tĩnh bluepc.py")
 vps_buy_cls = slice_between(PC_PY, "class VpsBuyDlg(Dlg):", "class VpsReDlg(Dlg):")
 ck("VpsBuyDlg._fetch() gọi qd_load(self.app)", "qd_load(self.app)" in slice_between(vps_buy_cls, "def _fetch(self):", "def _arm(self):"))
@@ -110,6 +117,9 @@ ck("VpsRenewDlg và VmRenewDlg KHÔNG trừ Noel",
 ck("G2: ctv() và vm_r1k() dùng math.floor(... + 0.5) (làm tròn nửa lên)",
    'def ctv(prof, v): return int(math.floor(v * (100 - num(prof.get("ctv_discount"))) / 100 + 0.5)) if is_ctv(prof) else v' in PC_PY
    and "def vm_r1k(v): return int(math.floor(num(v) / 1000.0 + 0.5)) * 1000" in PC_PY)
+ck("PC VpsBuyDlg / VmBuyDlg dùng xs_emo / xs_short / xs_tag thay chữ Noel cứng",
+   "xs_emo()" in vps_buy_cls and "xs_short(" in vps_buy_cls and "xs_tag(" in vps_buy_cls and "🎄 Noel" not in vps_buy_cls
+   and "xs_emo()" in vm_buy_cls and "xs_short(" in vm_buy_cls and "xs_tag(" in vm_buy_cls and "🎄 Noel" not in vm_buy_cls)
 
 print("3. app PC — chạy thử với _QD['xs'] = {'on': True, 'p': 5, 'u': '', 'v': 91}")
 sys.path.insert(0, os.path.join(ROOT, "pc-client"))
@@ -172,6 +182,20 @@ mr.pl = [(1, 20000), (30, 720000)]; mr.days = 1
 p1 = mr.price(); mr.days = 30; p30 = mr.price()
 ck("Gia hạn KHÔNG giảm khi Noel bật (VPS GPU 350.000 · NVMe 20.000 / 720.000)",
    vr.price() == 350000 and p1 == 20000 and p30 == 720000, (vr.price(), p1, p30))
+
+# Nhãn theo mùa xmas_sale_by="tet" vs thiếu khoá (VPS GPU + VPS NVMe): đổi nhãn sang Năm mới, số tiền y hệt nhau
+B._QD["xs"] = {"on": True, "p": 5, "u": "", "v": 91}
+noel_p = (vp.price(), vm.price_for(1), vm.price_for(30), B.vm_low_day(vm_info))
+noel_lbls = (B.qd_badge("prod:gpu-1"), B.qd_badge("vm"), f"{B.xs_emo()} {B.xs_short(5)}", f"{B.xs_emo()} {B.xs_tag(5)}")
+B._QD["xs"] = {"on": True, "p": 5, "u": "", "v": 91, "by": "tet"}
+tet_p = (vp.price(), vm.price_for(1), vm.price_for(30), B.vm_low_day(vm_info))
+tet_lbls = (B.qd_badge("prod:gpu-1"), B.qd_badge("vm"), f"{B.xs_emo()} {B.xs_short(5)}", f"{B.xs_emo()} {B.xs_tag(5)}")
+ck('xmas_sale_by="tet" (VPS GPU + NVMe): nhãn « Năm mới », không còn « Noel » / « 🎄 »',
+   B.xs_ny() and tet_lbls == ("🎉 Năm mới giảm 5%", "🎉 Năm mới giảm 5%", "🎉 Năm mới −5%", "🎉 Năm mới giảm 5%")
+   and all("noel" not in s.lower() and "🎄" not in s for s in tet_lbls), tet_lbls)
+ck("xmas_sale_by thiếu khoá → vẫn « Noel »; số tiền 2 trường hợp (tet vs thiếu khoá) y hệt nhau",
+   noel_lbls == ("🎄 Noel giảm 5%", "🎄 Noel giảm 5%", "🎄 Noel −5%", "🎄 Noel giảm 5%")
+   and tet_p == noel_p == (332500, 19000, 684000, 19000.0), (noel_lbls, noel_p, tet_p))
 
 # Tắt Noel → giá gốc
 B._QD["xs"] = {"on": False, "p": 5, "u": "", "v": 91}

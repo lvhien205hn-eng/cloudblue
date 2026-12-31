@@ -123,7 +123,7 @@ ck("khách: thẻ + hộp mua của ĐT đám mây, Máy thật, Proxy, sản ph
 
 print("3. app Android — kiểm tĩnh")
 ck("QtyDisc.java tải đúng settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v, nhớ 60 giây, bật khi ver >= 86",
-   'Api.get("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,xu:data->xmas_sale_until,xv:data->xmas_sale_v")' in QD_J
+   'Api.get("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,xu:data->xmas_sale_until,xv:data->xmas_sale_v,xb:data->xmas_sale_by")' in QD_J
    and "60_000L" in QD_J and "ver >= 86" in QD_J and "(s * (100L - p)) / 100L" in QD_J)
 ck("QtyDisc.java kiểm giới hạn 2–999999999 / 1–90 / tối đa 5 bậc / bỏ chữ / trùng q giữ bậc sau (TreeMap)",
    "q < 2 || q > 999999999 || p < 1 || p > 90" in QD_J and "out.size() >= 5" in QD_J
@@ -176,7 +176,7 @@ ma = MockApp(); ma.auth = MockAuth({"q": {"real": [{"q": 2, "p": 5}]}, "v": 86})
 B._QD.update({"t": 0.0, "q": None, "v": 0})
 B.qd_load(ma, True); B.qd_load(ma, False)
 ck("PC qd_load tải đúng REST settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v và nhớ 60 giây",
-   ma.auth.calls == ["settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,xu:data->xmas_sale_until,xv:data->xmas_sale_v"]
+   ma.auth.calls == ["settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,xu:data->xmas_sale_until,xv:data->xmas_sale_v,xb:data->xmas_sale_by"]
    and B.qd_pct("real", 2) == 5, (ma.auth.calls, B._QD))
 
 # Kiểm tra RealOrderDlg & OrderDlg tính giá khớp thứ tự CTV -> qty_disc (làm tròn xuống)
@@ -209,9 +209,37 @@ for xs, want, why in (({"on": True, "p": 25, "u": "", "v": None}, 0, "máy chủ
                       ({"on": True, "p": 95, "u": "", "v": 91}, 90, "trần 90"), ({"on": True, "p": 40.0, "u": "2099-12-31", "v": "91"}, 40, "40% còn hạn")):
     B._QD["xs"] = xs
     ck("PC Noel: " + why, B.xs_pct("cp") == want, B.xs_pct("cp"))
+# Nhãn theo mùa xmas_sale_by: "tet" → Năm mới (không còn Noel); thiếu khoá / "noel" / khác → Noel; số tiền y hệt nhau
+B._QD.update({"t": 9e9, "q": {"cp": [{"q": 2, "p": 10}]}, "v": 86, "xs": {"on": True, "p": 25, "u": "", "v": 91}})
+noel_nums = (B.qd_pct("cp", 1), B.qd_pct("cp", 2), B.qd_apply(10000, "cp", 1), B.qd_apply(10000, "cp", 2), B.qd_low(10000, "cp"))
+noel_b, noel_h = B.qd_badge("cp"), B.qd_hint("cp", 2, 10000)
+B._QD["xs"] = {"on": True, "p": 25, "u": "", "v": 91, "by": "tet"}
+tet_nums = (B.qd_pct("cp", 1), B.qd_pct("cp", 2), B.qd_apply(10000, "cp", 1), B.qd_apply(10000, "cp", 2), B.qd_low(10000, "cp"))
+tet_b, tet_h = B.qd_badge("cp"), B.qd_hint("cp", 2, 10000)
+ck('PC xmas_sale_by="tet": nhãn « Năm mới », không còn « Noel » / « 🎄 »',
+   B.xs_ny() and B.xs_emo() == "🎉"
+   and tet_b.startswith("🎉 Năm mới giảm 25%") and tet_h.startswith("🎉 Giảm giá năm mới 25% + mua nhiều 10%: −3.300")
+   and "Năm mới" in B.xs_tag(25) and "Năm mới" in B.xs_short(25) and "năm mới" in B.xs_sale(25)
+   and all("noel" not in s.lower() and "🎄" not in s for s in (tet_b, tet_h, B.xs_tag(25), B.xs_short(25), B.xs_sale(25))),
+   (tet_b, tet_h, B.xs_tag(25), B.xs_short(25), B.xs_sale(25)))
+ck("PC xmas_sale_by: thiếu khoá / 'noel' / giá trị khác → vẫn « Noel », số tiền y hệt « tet »",
+   noel_b.startswith("🎄 Noel giảm 25%") and noel_h.startswith("🎄 Giảm giá Noel 25% + mua nhiều 10%: −3.300")
+   and tet_nums == noel_nums
+   and all((B._QD.__setitem__("xs", {"on": True, "p": 25, "u": "", "v": 91, "by": bv}) or (not B.xs_ny() and B.qd_badge("cp").startswith("🎄 Noel giảm 25%")))
+           for bv in (None, "", "noel", "other")),
+   (noel_nums, tet_nums, noel_b, noel_h))
+ma2 = MockApp(); ma2.auth = MockAuth({"q": None, "v": 0, "xs": True, "xp": 25, "xu": "", "xv": 91, "xb": "tet"})
+B._QD.update({"t": 0.0, "q": None, "v": 0, "xs": None})
+B.qd_load(ma2, True)
+ck('PC qd_load lưu _QD["xs"]["by"] = "tet" và bật xs_ny()',
+   (B._QD.get("xs") or {}).get("by") == "tet" and B.xs_ny(), B._QD.get("xs"))
+
 B._QD["xs"] = None
-ck("Android QtyDisc có xs() / join() / tải khoá xmas_sale + gộp vào pct / low / badge / hint",
-   all(k in QD_J for k in ("static int xs(String key)", "static int join(int a, int b)", "return x > 0 ? join(pct, x) : pct;", "🎄 Noel giảm ", "Giảm giá Noel ", "!(xsVer >= 91)")))
+ck("Android QtyDisc có xs() / join() / xsNy / xsEmo / xsTag / xsShort / xsSale + sig() theo xsNy",
+   all(k in QD_J for k in ("static int xs(String key)", "static int join(int a, int b)", "return x > 0 ? join(pct, x) : pct;",
+                           "static volatile boolean xsNy = false;", 'xsNy = "tet".equals(xb);', "xsNy ? 1 : 0",
+                           "static String xsEmo()", "static String xsTag(int p)", "static String xsShort(int p)", "static String xsSale(int p)",
+                           "Năm mới giảm ", "Noel giảm ", "Giảm giá năm mới ", "Giảm giá Noel ", "!(xsVer >= 91)")))
 
 en_samples = [
     "🏷️ Mua ≥ 5 giảm 10%",
@@ -232,6 +260,22 @@ en_samples = [
 ]
 bad_en = [(s, EN.tr(s)) for s in en_samples if EN.has_vi(EN.tr(s))]
 ck("bản dịch tiếng Anh bluepc_en.py phủ đủ mọi chuỗi mới (has_vi = False)", not bad_en, bad_en)
+
+B._QD.update({"t": 9e9, "q": {"cp": [{"q": 2, "p": 10}]}, "v": 86, "xs": {"on": True, "p": 25, "u": "", "v": 91, "by": "tet"}})
+tet_en_raw = [
+    B.qd_badge("cp"),
+    B.qd_hint("cp", 2, 10000),
+    B.qd_hint("cp", 1, 10000),
+    B.qd_badge("vm"),
+    B.qd_hint("vm", 1, 10000),
+    B.qd_hint("vm", 1, 0),
+]
+tet_en_out = [(s, EN.tr(s)) for s in tet_en_raw]
+B._QD["xs"] = None
+ck('bluepc_en dịch qd_badge & qd_hint khi xmas_sale_by="tet" (có và không có mua nhiều) sang « New Year »',
+   all("New Year" in t and "Năm mới" not in t and "năm mới" not in t and "Giảm giá" not in t and not EN.has_vi(t)
+       for _, t in tet_en_out),
+   tet_en_out)
 shutil.rmtree(d, ignore_errors=True)
 
 sql_path = r"E:\file cua ai\KET_QUA\cloudblue-v86-giam-gia-theo-so-luong.sql"

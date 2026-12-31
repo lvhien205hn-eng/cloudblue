@@ -1003,7 +1003,7 @@ final class VmNvme {
         sumL.setEllipsize(android.text.TextUtils.TruncateAt.END);
         final TextView total = Ui.text(a, pr0 == null ? "—" : Ui.vnd(t0), 22, Ui.SKY, true);
         final TextView calc = Ui.text(a, Ui.L("Số dư: ", "Balance: ") + Ui.vnd(bal)
-                + (xp > 0 && pr0 != null && t0 < raw0 ? "  ·  🎄 Noel −" + xp + "%" : "")
+                + (xp > 0 && pr0 != null && t0 < raw0 ? "  ·  " + QtyDisc.xsEmo() + " " + QtyDisc.xsShort(xp) : "")
                 + (a.isCtv() ? "  ·  CTV −" + a.prof.optInt("ctv_discount") + "%" : "")
                 + (pr0 != null && bal < t0 ? Ui.L("  ·  thiếu ", "  ·  short by ") + Ui.vnd(t0 - bal) : ""), 11.5f, Ui.MUTED, false);
         calc.setMaxLines(2);
@@ -1082,7 +1082,7 @@ final class VmNvme {
             JSONArray im = info.optJSONArray("images");
             if (im != null) for (int i = 0; i < im.length(); i++) { JSONObject o = im.optJSONObject(i); if (o != null && bImage.equals(o.optString("id"))) osn = o.optString("name"); }
             Ui.confirm(a, Ui.L("Thuê VPS NVMe", "Rent VPS NVMe"), spec + "\n" + osn + " · " + bDays + Ui.L(" ngày", " days") + "\n"
-                            + (xp > 0 && t < raw ? "🎄 " + Ui.L("Noel giảm " + xp + "%", "Xmas " + xp + "% off") + "  −" + Ui.vnd(raw - t) + "\n" : "")
+                            + (xp > 0 && t < raw ? QtyDisc.xsEmo() + " " + QtyDisc.xsTag(xp) + "  −" + Ui.vnd(raw - t) + "\n" : "")
                             + (code.isEmpty() ? "" : "🏷️ " + code + "\n")
                             + Ui.L("Trừ ", "Charge ") + Ui.vnd(t) + (code.isEmpty() ? "" : Ui.L(" (trước giảm giá)", " (before discount)")) + Ui.L(" từ số dư.", " from your balance."),
                     Ui.L("Thanh toán", "Pay"), () -> place(a, buy, code, p));
