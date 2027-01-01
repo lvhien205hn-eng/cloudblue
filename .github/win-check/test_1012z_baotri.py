@@ -62,15 +62,16 @@ ck("_alive_loop: vòng chính kẹt > 30 phút → thôi báo", run_loop(200, 20
 print("2. phonectl — máy ảo treo khi khách mở")
 ck("WAKE_RESCUE_RUN mặc định bật", 'WAKE_RESCUE_RUN = _cfn("WAKE_RESCUE_RUN", 1) > 0' in PCTL)
 w1 = fn(PCTL, "_wake_one")
-def run_wake(running, adb_seen, rescue_ok, rescue_run=True):
+def run_wake(running, adb_seen, rescue_ok, rescue_run=True, boot=False):
     log = []
+    st = {"waits": [], "rescue": 0, "ao": []}
     ns2 = {"time": time, "_asleep": lambda p: True, "_Lock": lambda *a, **k: contextlib.nullcontext(), "_prio_ask": lambda n: None,
            "is_running": lambda nm, p: running, "print": lambda *a, **k: log.append(" ".join(map(str, a))), "set_hold": lambda *a: None,
            "_boot1_go": lambda n: None, "IDX": lambda p: 3, "_op_busy": lambda i: False, "start_phone": lambda p, **k: types.SimpleNamespace(returncode=0, stdout="", stderr=""),
            "_start_failed": lambda r: False, "_bootall_par": lambda: 4, "force_stop": lambda p: (True, ""), "BOOT_RESCUE_S": 150, "BOOT_WAIT": 300,
            "WAKE_RESCUE_RUN": rescue_run, "_boot_done": lambda n: None, "_proxy_keep": lambda p: None, "_root_keep": lambda p: None,
-           "grant_perms": lambda n: None, "tune": lambda n, p: None, "hide_window": lambda n: None, "EMU_NAME": "MuMu"}
-    st = {"waits": [], "rescue": 0}
+           "grant_perms": lambda n: None, "tune": lambda n, p: None, "hide_window": lambda n: None, "EMU_NAME": "MuMu",
+           "rec": lambda n: None, "_ao_later": lambda p: st["ao"].append(p)}
     def wa(nm, port, p, wait=None, step=3, why="", info=None):
         st["waits"].append(wait)
         if info is not None and adb_seen: info["adb"] = True
@@ -79,7 +80,7 @@ def run_wake(running, adb_seen, rescue_ok, rescue_run=True):
         st["rescue"] += 1; return rescue_ok
     ns2["_wait_android"] = wa; ns2["_boot_rescue"] = br
     exec(w1, ns2)
-    okk, msg = ns2["_wake_one"]({"name": "cp_x", "port": 5555, "hold": True})
+    okk, msg = ns2["_wake_one"]({"name": "cp_x", "port": 5555, "hold": True}, boot=boot)
     return okk, msg, st, log
 okk, msg, st, log = run_wake(running=True, adb_seen=False, rescue_ok=True)
 ck("máy 'đang chạy' mà 150 giây adb không nối → tắt hẳn + bật lại → lên được", okk and st["rescue"] == 1 and st["waits"][0] == 150 and any("WAKE_STUCK" in x for x in log))
@@ -89,6 +90,10 @@ okk, msg, st, log = run_wake(running=True, adb_seen=False, rescue_ok=True, rescu
 ck("WAKE_RESCUE_RUN=0 → như cũ (chờ 5 phút, không bật lại)", st["rescue"] == 0 and st["waits"] == [300] and msg.startswith("WAKE_FAIL"))
 okk, msg, st, log = run_wake(running=False, adb_seen=False, rescue_ok=True)
 ck("máy tắt → bật → treo → cứu như cũ", okk and st["rescue"] == 1)
+_, _, st_run, _ = run_wake(running=True, adb_seen=False, rescue_ok=True)
+_, _, st_boot, _ = run_wake(running=False, adb_seen=False, rescue_ok=True, boot=True)
+ck("máy vừa bật (khách mở) → gọi _ao_later 1 lần; máy chạy sẵn / đợt bật hàng loạt → không gọi",
+   len(st["ao"]) == 1 and len(st_run["ao"]) == 0 and len(st_boot["ao"]) == 0)
 
 print("3. phonectl — cài APK (com.mumu.store)")
 sys.path.insert(0, os.path.join(R, "windows"))
