@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010103 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010104 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -4932,6 +4932,8 @@ RTC_BUF_MAX = 8 << 20                                                   # cbrtc 
 RTC_STEP = str(C.get("STREAM_RTC_STEP", "1")).strip() != "0"            # 01/01r5 · #162: bộ điều nấc lớn cho bộ nén ffmpeg (NVENC / x264). 0 = luật cũ
 RTC_STEP_GOOD = (4, 8, 16, 32, 60)                                       # số giây yên phải có trước khi nâng, theo số lần nâng hỏng liền trước
 RTC_STEP_K = (1.8, 1.5, 1.35, 1.3, 1.25)                                 # dò lên mỗi lần nhân bấy nhiêu, theo số lần nâng hỏng liền trước
+RTC_STEP_CN = (4, 8, 14, 25, 45)                                         # 01/01r8 · #162: số giây yên trước khi dò vượt sức đường đo được, theo số lần dò hỏng
+RTC_STEP_CK = (1.6, 1.5, 1.45, 1.4, 1.35)                                # 01/01r8 · #162: dò vượt mỗi lần nhân bấy nhiêu, theo số lần dò hỏng
 SEAM_ON = str(C.get("STREAM_SEAM", "1")).strip() != "0"                 # 01/01r5 · #162: đổi bộ nén không đứng hình (bật bộ mới song song rồi mới bỏ bộ cũ)
 SEAM_WAIT_S = max(0.5, min(6.0, _float_conf("STREAM_SEAM_WAIT_S", 2.5)))
 
@@ -6893,6 +6895,7 @@ class Session:
            HẠ chỉ khi có bằng chứng (trễ dồn / mất gói thật / app kẹt giải mã), không vì riêng ước lượng GCC; nghẽn nặng thì hạ 1 lần theo số kbps app nhận được (hoặc BWE).
            Mất gói mà không trễ dồn: hạ thử 1 nấc, 5 giây sau vẫn mất y như cũ → rớt do sóng, hạ không giúp gì → trả mức, 5 phút không hạ vì mức rớt đó nữa.
            NÂNG: yên 4 giây → về mức trước khi nghẽn (vừa nghẽn nặng xong thì bước về đầu chỉ gấp 2 để thử, êm rồi mới về hẳn), rồi dò lên từng nấc (RTC_STEP_K, RTC_STEP_GOOD giây yên).
+           01/01r8: nghẽn nặng mà app báo số kbps thật nhận → nhớ đó là SỨC ĐƯỜNG (cm): giữ 90 % mức đó, dò vượt từng nhịp, dò được mới về mức cũ.
            Nâng mà nghẽn trong 12 giây → lùi thấp hơn mức cũ một chút cho hàng chờ rút hết rồi về đúng mức cũ; lần dò sau chờ lâu hơn + bước nhỏ hơn, nhiều nhất 60 giây là dò lại."""
         f = self._fq_get(); g = self.__dict__.get("_gq")
         if g is None:
@@ -6941,13 +6944,32 @@ class Session:
             try: rx = max(0, int(cs.get("kb") or 0))
             except (TypeError, ValueError): rx = 0
         hole = 0 < rx < sent * 0.6 and ls >= 0.20                                            # 01/01r7 · #162: app chỉ nhận chưa tới 60 % số đã gửi + mất gói thật (RTT lúc này thường chưa kịp báo)
+        # 01/01r8 · #162: nhớ SỨC ĐƯỜNG đo được lúc nghẽn nặng (cm = kbps app thật nhận khi đường đã đầy) → hạ 1 lần còn 60 % cho hàng chờ rút, yên 2 giây về 90 %,
+        #   rồi mới dò vượt (RTC_STEP_CN giây / lần, × RTC_STEP_CK). Dò được thật (app nhận quá mức cũ) → quên cm, về mức trước khi nghẽn.
+        cm = g.get("cm", 0)
+        if cm and now - g["cm_t"] > 120: cm = g["cm"] = 0
+        if cm and cur > cm * 1.15 and g["good"] >= 4 and used and (not rx or rx > cm * 1.08):
+            cm = g["cm"] = 0; g["cf"] = max(0, g.get("cf", 0) - 1); g["fail"] //= 2; g["ceil"] = 0; g["up_t"] = 0.0
+            if g.get("top", 0) > cur * 1.05 and now - g.get("top_t", 0) < 600: g["back"] = int(g["top"]); g["sure"] = False; g["n2"] = 1
         deep = (d >= RTC_Q_SEV or hole) and sent >= cur * 0.4 and not stall                  # nghẽn nặng có bằng chứng → hạ 1 lần cho dưới hẳn sức đường
+        vua = bool(g["up_t"]) and now - g["up_t"] < 12                                       # vừa nâng / vừa dò
+        sp = g.get("sp", 0); g["sp"] = sent
+        g["tn"] = g.get("tn", 0) + 1 if rx and rx < 0.6 * min(sent, sp) and sent >= cur * 0.4 else 0      # 2 giây liền app nhận chưa tới 60 % số đã gửi → đang nghẽn, khỏi chờ RTT / mất gói báo về
+        g["tq"] = g.get("tq", 0) + 1 if cm and vua and cur > cm * 1.05 and rx >= 250 and sent > rx * 1.12 and rx < cm * 1.1 else 0      # dò vượt mà app vẫn chỉ nhận bằng mức cũ → dò hỏng, lùi sớm
+        if (g["tn"] >= 2 or g["tq"] >= 2) and gap >= 2: deep = sev = True
+        if deep and rx >= 250 and cur <= rx * 0.8 and gap < 6: return                        # đã hạ dưới hẳn sức đường, hàng chờ đang rút → không hạ chồng
         if (sev and gap >= (2 if deep and 0 < rx < cur * 0.7 else 3)) or (g["bad"] >= 3 and gap >= 4):
             tgt = cur * (0.5 if sev else 0.65)
             if ls >= 0.05 and sent >= cur * 0.4: tgt = max(cur * 0.3, min(tgt, sent * (1.0 - ls) * 0.9))
             if deep:
-                est = rx * 0.85 if rx else bwe * 0.9
-                if est > 0: tgt = min(tgt, max(cur * 0.2, est))
+                if rx >= 250:                                             # 01/01r8 · #162: biết sức đường → xuống hẳn 60 % sức đường
+                    tgt = min(cur * 0.5, rx * 0.6)
+                    if not cm: g["top"] = max(int(g["up_from"]) if vua else int(cur), int(g["back"])); g["top_t"] = now
+                    if vua: g["cf"] = min(4, g.get("cf", 0) + 1)          # dò hỏng → lần dò sau chờ lâu hơn
+                    cm = g["cm"] = int(rx); g["cm_t"] = now
+                else:
+                    est = rx * 0.85 if rx else bwe * 0.9
+                    if est > 0: tgt = min(tgt, max(cur * 0.2, est))
             elif d >= qm and rx and sent >= cur * 0.4: tgt = max(cur * 0.5, min(cur * 0.85, rx * 0.85))      # biết sức đường → hạ vừa đủ
             over = bool(g["up_t"]) and now - g["up_t"] < 12
             if over:                                                      # vừa nâng đã nghẽn
@@ -6955,7 +6977,7 @@ class Session:
                 g["cx"] = int(max(rx * 1.1, cur * 0.4)) if rx and d >= qm else 0
                 if g["exp"]:                                              # đang dò mức mới → mức cũ vẫn đúng: lùi sâu hơn 1 chút cho hàng chờ rút, 4 giây sau về lại mức cũ
                     g["back"] = int(g["up_from"] * (0.85 if g["lb"] >= 0.02 else 1.0)); g["sure"] = True
-                    tgt = min(g["up_from"] * 0.8, max(tgt, g["up_from"] * (0.4 if deep else 0.6)))
+                    if not (deep and rx >= 250): tgt = min(g["up_from"] * 0.8, max(tgt, g["up_from"] * (0.4 if deep else 0.6)))
             new = int(max(MIN_KBPS, tgt))
             if new < cur * 0.92:
                 if not over: g["back"] = max(int(g["back"]), int(cur)); g["sure"] = False; g["n2"] = 1 if sev else 0
@@ -6968,25 +6990,32 @@ class Session:
                         if callable(sc) and sc(getattr(self, "enc", None)): self._mute = (self.gen, now + 2.0)
                     except Exception: pass
                 self.last_cong = now; self.congest.append(now); self._rate_save(1); vt_note("cut")
-                why = f"trễ dồn +{d} ms" if d >= qm else (f"mất {ls * 100:.0f}% gói" if ls >= 0.04 else ("app không giải mã được" if stall else "app đứng hình"))
+                why = f"trễ dồn +{d} ms" if d >= qm else (f"mất {ls * 100:.0f}% gói" if ls >= 0.04 else ("đường hẹp lại" if deep else ("app không giải mã được" if stall else "app đứng hình")))
                 rxs = f" (app nhận được ~{rx} kbps)" if rx > 0 else ""
                 log(f"  {self.name}: đường UDP {why} → hạ {cur} → {new} kbps{rxs} (nấc lớn)")
             return
         rec = g["back"] > cur * 1.05                                      # đang trên đường về mức đã chạy được
         need = 4 if rec else RTC_STEP_GOOD[min(g["fail"], len(RTC_STEP_GOOD) - 1)]
+        duoi = bool(cm) and cur < cm * 0.75                               # 01/01r8 · #162: đang dưới sức đường đo được → yên 2 giây là về 90 % sức đường
+        if cm:
+            need = 2 if duoi else RTC_STEP_CN[min(g.get("cf", 0), len(RTC_STEP_CN) - 1)]
+            hr = [x[1] for x in h if x[0] > self.rate_t + 2]              # ping từ lúc giữ mức này; vừa tụt hẳn → đường vừa đổi / rộng lại: dò ngay
+            if not duoi and len(hr) >= 7 and max(hr[-2:]) <= min(0.6 * sorted(hr[:-2])[(len(hr) - 2) // 2], sorted(hr[:-2])[(len(hr) - 2) // 2] - 12): need = 2
         if not cap or cur >= cap * 0.97 or g["good"] < need or gap < need: return
         if mob and d >= RTC_UP_D_MOB: return                              # hàng chờ trạm đang dồn → chưa nâng
-        if rec: new = min(g["back"] * (1.0 if g["sure"] else 0.85), cur * (2 if g["n2"] and not g["sure"] else 4)); g["n2"] = 0
+        if duoi: new = cm * 0.9
+        elif cm: new = cur * RTC_STEP_CK[min(g.get("cf", 0), len(RTC_STEP_CK) - 1)]
+        elif rec: new = min(g["back"] * (1.0 if g["sure"] else 0.85), cur * (2 if g["n2"] and not g["sure"] else 4)); g["n2"] = 0
         else:
             new = cur * RTC_STEP_K[min(g["fail"], len(RTC_STEP_K) - 1)] + 100
             if g["ceil"] and now - g["ceil_t"] < min(60, 15 * (1 + g["fail"])): new = min(new, (cur * g["ceil"]) ** 0.5, g["cx"] or 1e9)      # mới nghẽn ở mức đó: chỉ dò tới giữa chừng
             elif used and new > cap * 0.85: new = cap
         if not used: new = min(new, max(cur, rtc_boost_k(self)))         # màn đứng yên: chưa biết đường chịu nổi không → không vượt mức lúc vào UDP
         new = int(min(cap, new))
-        if new < cur * (1.05 if rec or new == cap else 1.2):
+        if new < cur * (1.05 if rec or cm or new == cap else 1.2):
             if rec: g["back"] = 0
             return
-        g["exp"] = not (rec and g["sure"])
+        g["exp"] = (not duoi) if cm else not (rec and g["sure"])
         if rec and new >= g["back"] * 0.8: g["back"] = 0
         g["up_from"] = int(cur); g["up_t"] = now; g["good"] = 0; g["lc"] = None
         g["th"] = min(RTC_LOSS_BAD, max(0.04, g["lb"] * 2 + 0.02))         # vừa nâng mà mất gói tăng hẳn so với nền → coi là nâng quá tay

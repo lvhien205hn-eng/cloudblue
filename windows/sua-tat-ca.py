@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010103 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010104 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        01/01r8 — 📶 #162 tiếp: bộ điều nấc lớn nhớ SỨC ĐƯỜNG đo được lúc nghẽn (kbps app thật nhận): hạ 1 lần còn 60 %, yên 2 giây về 90 %, dò vượt thưa dần; đường rộng lại là về mức cũ nhanh.
+#                 🔌 #158 tiếp: khách khởi động lại / mở máy đang ngủ → Android lên là tắt thật ADB + bật lại root theo app ngay (phonectl adboff TÊN --wait), không chờ vòng 2–5 phút; khoá tệp chống 2 lệnh cùng bật.
 #        01/01r7 — 📶 #162 tiếp: mạng tụt mạnh (app chỉ nhận chưa tới 60 % số đã gửi + mất gói) → hạ thẳng 1 lần đúng sức đường, tạm ngắt luồng cũ (tối đa 2 giây) cho hàng chờ rút;
 #                 web-3.95 chờ tới 6 giây khi gói vẫn về thay vì bỏ UDP sau 2,5 giây. Tắt như cũ: STREAM_RTC_STEP=0 / STREAM_SEAM=0.
 #        01/01r6 — 🔌 #158 CLOUD PHONE: GAME CẤM ADB VÀO ĐƯỢC + RAM TRỐNG HƠN: phonectl dừng hẳn dịch vụ ADB của Android trong máy (game thấy máy không bật gỡ lỗi),
@@ -505,7 +507,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "01/01r7"
+VER = "01/01r8"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
