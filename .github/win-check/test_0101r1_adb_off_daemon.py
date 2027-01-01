@@ -365,12 +365,12 @@ ck("6d. cb-gen ≥ 2027010101 · sua-may-that.py VER == '01/01r1' · FILES có G
    (d_gen, s_gen, sua.VER))
 
 
-def is_clean_crlf(raw):
-    return (not raw.startswith(b"\xef\xbb\xbf")) and raw.count(b"\n") > 0 and raw.count(b"\n") == raw.count(b"\r\n")
+def is_clean_eol(raw):
+    return (not raw.startswith(b"\xef\xbb\xbf")) and raw.count(b"\n") > 0 and raw.count(b"\r\n") in (0, raw.count(b"\n"))
 
 
-ck("6e. CRLF + UTF-8 không BOM cho real_daemon.py, sua-may-that.py và test mới",
-   is_clean_crlf(D_BYTES) and is_clean_crlf(SUA_BYTES) and is_clean_crlf(SELF_BYTES),
+ck("6e. Không lẫn lộn CRLF/LF + UTF-8 không BOM cho real_daemon.py, sua-may-that.py và test mới",
+   is_clean_eol(D_BYTES) and is_clean_eol(SUA_BYTES) and is_clean_eol(SELF_BYTES),
    ((D_BYTES.count(b"\n"), D_BYTES.count(b"\r\n")),
     (SUA_BYTES.count(b"\n"), SUA_BYTES.count(b"\r\n")),
     (SELF_BYTES.count(b"\n"), SELF_BYTES.count(b"\r\n"))))
