@@ -479,7 +479,7 @@ ck(
     and "__" not in scr
     and re.search(r"^PCT=85$", scr, re.M) is not None
     and re.search(r"^NBP=60$", scr, re.M) is not None
-    and rp.GUARD_VER in ("21.12r10", "23.12r1", "26.12r1", "01.01r1"),
+    and rp.GUARD_VER in ("21.12r10", "23.12r1", "26.12r1", "01.01r1", "01.01r2"),
     f"rc={r13.returncode}, err={r13.stderr.strip()}",
 )
 

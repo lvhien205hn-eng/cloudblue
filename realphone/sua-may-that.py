@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010101 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010102 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        01/01r2 — 🎮 #151 tiếp: bo ROM MOD S9+ có dịch vụ cb_guard cứ 5 giây bật lại Gỡ lỗi USB → lúc máy đang tắt ADB cho game thì cho nó đứng tạm,
+#                 thôi tắt thì chạy tiếp; vẫn giữ « Mở khoá OEM » (cbguard 01.01r2).
 #        01/01r1 — 🎮 #151 GAME BÁO « THIẾT BỊ ĐANG BẬT ADB » CHƠI ĐƯỢC: máy có game cấm ADB (S Eternity) → tắt thật Gỡ lỗi USB trên máy, máy chủ điều khiển qua 1 tiến trình adbd riêng ở cổng 5555
 #                 (cbguard 01.01r1). Mất LAN / máy chủ không nối lại được / khởi động lại → tự về như cũ. Thêm game, tắt khẩn từ xa: settings.data.real_adb_off. REAL_ADB_OFF=0 tắt hẳn.
 #        31/12r4 — 📵 #144 ĐIỆN THOẠI RIÊNG KHÔNG TỰ THÀNH MÁY CHO THUÊ: cắm máy có SIM hoặc đang đặt khoá màn hình vào máy chủ → chỉ hiện ở « Máy đang cắm », không tự thêm kho, không tự chuẩn bị; muốn cho thuê thì bấm ➕ Thêm trong admin.
@@ -503,7 +505,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "01/01r1"
+VER = "01/01r2"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -537,7 +539,7 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
          ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "27/12r1"', "cloudphoned"),    # 27/12r1 · Box P30 LAN + lọc members từng box + hiệu chỉnh số khe box theo đèn/USB + gợi ý cứu USB/OTG
-         ("windows/realphone.py", "realphone.py", 'GUARD_VER = "01.01r1"', "cloudphoned"),  # 01/01r1 · #151 game cấm ADB + 26/12r1 · #71 pin luôn đầy bo không pin + #19 khoá trang Cài đặt + vòng đời máy thật + SAI APK installer + chẩn đoán sâu root/model box
+         ("windows/realphone.py", "realphone.py", 'GUARD_VER = "01.01r2"', "cloudphoned"),  # 01/01r1 · #151 game cấm ADB + 26/12r1 · #71 pin luôn đầy bo không pin + #19 khoá trang Cài đặt + vòng đời máy thật + SAI APK installer + chẩn đoán sâu root/model box
          ("windows/realtools.py", "realtools.py", "def real_rootcfg_get(", "cpapi"),       # 17/12r1 · công cụ máy thật + selftest + probe + real_sh_validate
          ("windows/remake.py", "remake.py", "def is_real_phone_row(", None),               # 14/12j · phân tách máy thật khi kiểm làm mới máy khách
          ("windows/bang-may-that.pyw", "bang-may-that.pyw", 'LAN_VER = "17/12r1"', None),   # 17/12r1 · bảng điều khiển máy chủ máy thật (+ cột Khe + dòng tổng Box)

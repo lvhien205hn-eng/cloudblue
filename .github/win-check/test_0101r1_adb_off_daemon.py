@@ -352,15 +352,17 @@ ck("6c. Banner máy thật có đoạn REAL_ADB_OFF=1 / REAL_ADB_OFF=0 ngay sau 
 sua = load_mod("sua_may_that_0101r1", "realphone/sua-may-that.py")
 d_gen = sua.gen_of(D_BYTES)
 s_gen = sua.gen_of(SUA_BYTES)
-ck("6d. cb-gen ≥ 2027010101 · sua-may-that.py VER == '01/01r1' · FILES có GUARD_VER '01.01r1' · MUST đủ 2 hàm mới",
+ck("6d. cb-gen ≥ 2027010101/02 · sua-may-that.py VER == '01/01r2' · FILES có GUARD_VER '01.01r2' · MUST đủ 2 hàm mới",
    d_gen >= 2027010101
-   and s_gen >= 2027010101
-   and sua.VER == "01/01r1"
-   and ("windows/realphone.py", "realphone.py", 'GUARD_VER = "01.01r1"', "cloudphoned") in sua.FILES
+   and s_gen >= 2027010102
+   and sua.VER == "01/01r2"
+   and ("windows/realphone.py", "realphone.py", 'GUARD_VER = "01.01r2"', "cloudphoned") in sua.FILES
    and "def adb_off_pkgs(" in sua.MUST["realphone.py"]
    and "def real_adb_off_plan(" in sua.MUST["cloudphoned.py"]
    and all(mk in D_SRC for mk in sua.MUST["cloudphoned.py"])
+   and "#        01/01r2 — " in SUA_SRC
    and "#        01/01r1 — 🎮 #151" in SUA_SRC
+   and SUA_SRC.index("#        01/01r2 — ") < SUA_SRC.index("#        01/01r1 — ")
    and SUA_SRC.index("#        01/01r1 — ") < SUA_SRC.index("#        31/12r4 — "),
    (d_gen, s_gen, sua.VER))
 

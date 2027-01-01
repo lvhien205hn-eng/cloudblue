@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010101
+# cb-gen: 2027010102
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -1345,7 +1345,7 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     tiến trình riêng chết liên tục → tự bật lại như cũ; khởi động lại máy thì Android tự bật ADB như thường. AOM: 0 tắt · 1 theo danh sách · 2 luôn tắt ADB.
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "01.01r1"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "01.01r2"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
@@ -1358,6 +1358,7 @@ GUARD_VER = "01.01r1"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả 
                        # 23.12r1 · #19: khoá trang Cài đặt làm mất kết nối (tắt điểm vào Ethernet/USB + canh logcat SettingsActivity đóng Cài đặt cho Ethernet/USB/Development/Reset + thông báo CloudBlue + keep_net tự bật lại eth_disabled=0 / nháy eth0 / khởi động lại khi OEM mở)
                        # 26.12r1 · #71: pin luôn đầy cho bo không pin (keep_bat: dumpsys battery set ac 1 / status 5 / level 100 / temp 300, mốc /data/adb/cbguard.bat; BAT=0 hoặc gỡ cbguard → dumpsys battery reset)
                        # 01.01r1 · #151: game cấm ADB → tắt thật Gỡ lỗi USB + adbd riêng cổng 5555 cho máy chủ (AOM / AOP, mốc /data/adb/cbguard.aos)
+                       # 01.01r2 · #151: bo ROM MOD S9+ có dịch vụ cb_guard (cb_rommod.sh guard) cứ ~5 giây bật lại Gỡ lỗi USB → đang tắt thì cho đứng tạm (SIGSTOP) + giữ hộ « Mở khoá OEM », thôi tắt thì chạy tiếp (SIGCONT)
 REAL_GAME_STAB_VER = "15.12f"
 ANTICHEAT_SDCARD_JUNK = (
     "TWRP", "OrangeFox", "Fox", "PBRP", "SHRP", "Magisk",
@@ -2104,6 +2105,11 @@ ad_ok() {
   case "$sc" in Z|X|x) return 1 ;; esac
   return 0
 }
+ao_rom() {   # 01.01r2: ROM MOD S9+ co dich vu rieng cb_guard (cb_rommod.sh guard) cu ~5 giay bat lai Go loi USB -> dang tat thi cho no dung tam ($1=STOP), thoi tat thi chay tiep ($1=CONT)
+  rgp=$(pgrep -f "cb_rommod.sh [g]uard" 2>/dev/null)
+  for p in $rgp; do kill -$1 "$p" 2>/dev/null; done
+  [ -n "$rgp" ]
+}
 ao_want() {
   AOG=
   case "$AOM" in 2) AOG=moi-may; return 0 ;; 1) ;; *) return 1 ;; esac
@@ -2179,6 +2185,7 @@ ao_spawn() {
   return 1
 }
 ao_clean() {
+  ao_rom STOP && [ "$(getprop sys.oem_unlock_allowed)" = 0 ] && service call oem_lock 4 i32 1 >/dev/null 2>&1   # cb_guard dung thi giu ho « Mo khoa OEM »
   [ "$(settings get global adb_enabled 2>/dev/null)" = 0 ] || settings put global adb_enabled 0
   [ "$(settings get global adb_allowed_connection_time 2>/dev/null)" = 0 ] || settings put global adb_allowed_connection_time 0
   case "$(getprop persist.sys.usb.config)" in *adb*) ;; *) setprop persist.sys.usb.config mtp,adb ;; esac
@@ -2193,6 +2200,7 @@ ao_on() {
     [ -s "$AOE.new" ] && mv -f "$AOE.new" "$AOE"
     break
   done
+  ao_rom STOP && lg "ROM MOD: cho dich vu cb_guard dung tam (no cu 5 giay bat lai Go loi USB)"
   settings put global adb_allowed_connection_time 0
   [ "$(settings get global adb_wifi_enabled 2>/dev/null)" = 1 ] && settings put global adb_wifi_enabled 0
   settings put global adb_enabled 0
@@ -2208,14 +2216,19 @@ ao_off() {
   if lan_up || [ -f "$LF" ]; then setprop service.adb.tcp.port 5555; fi
   [ "$(settings get global development_settings_enabled)" = "1" ] || settings put global development_settings_enabled 1
   settings put global adb_enabled 1
+  ao_rom CONT
   i=0; while [ $i -lt 10 ]; do [ -n "$(pidof adbd 2>/dev/null)" ] && return 0; sleep 0.3; i=$((i + 1)); done
   start adbd 2>/dev/null
 }
 ao_init() {
-  [ -f "$AOS" ] || return 0
-  ao_boot; pa=; pb=
-  read pa pb _z < "$AOS" 2>/dev/null
-  if [ "$pb" = "$bi" ] && ad_ok "$pa"; then AO=1; AP=$pa; AOC=0; else rm -f "$AOS"; fi
+  if [ -f "$AOS" ]; then
+    ao_boot; pa=; pb=
+    read pa pb _z < "$AOS" 2>/dev/null
+    if [ "$pb" = "$bi" ] && ad_ok "$pa"; then AO=1; AP=$pa; AOC=0; return 0; fi
+    rm -f "$AOS"
+  fi
+  ao_rom CONT
+  return 0
 }
 ao_tick() {
   if [ $AO = 1 ]; then
