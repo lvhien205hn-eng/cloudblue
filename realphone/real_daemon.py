@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010107 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010201 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -6815,7 +6815,8 @@ def _real_home_up(sr, dv, rented=False):
     - 01/01r7 · #164 · Máy ĐANG CÓ KHÁCH THUÊ (rented=True) khi KHÁC bản:
       * Không ai xem trong 2 phút qua (_real_viewed(sr, grace=120) trả False) → nâng ngay, không cần hỏi màn hình / app ở trước.
       * Đang có người xem (hoặc thiếu _real_viewed → coi như có người xem) → nếu CloudBlue Home ở màn trước + màn sáng thì hoãn
-        tối đa REAL_HOME_UP_DEFER_S (1 giờ) rồi vẫn nâng; mở app khác hoặc màn tắt thì nâng ngay."""
+        tối đa REAL_HOME_UP_DEFER_S (1 giờ) rồi vẫn nâng; mở app khác hoặc màn tắt thì nâng ngay.
+    - 02/01r1 · #165: khớp bản (tối đa 6 giờ / lần / máy) → cấp / kiểm lại 2 quyền CloudBlue Home qua dv.launcher_perms() (nếu có)."""
     if not REAL_HOME_UP or dv is None or not hasattr(dv, "ensure_launcher"):
         return False
     apk = real_launcher_apk()
@@ -6849,6 +6850,11 @@ def _real_home_up(sr, dv, rented=False):
             lch_ok[sr] = (key, now_ts)
             err_t.pop(sr, None)
             defer_t.pop(sr, None)
+            if hasattr(dv, "launcher_perms"):
+                try:
+                    dv.launcher_perms()
+                except Exception:
+                    pass
             return False
     if rented:
         # 01/01r7 · #164: chỉ hoãn khi có người đang xem trong 2 phút qua (redroid/viewers.json);

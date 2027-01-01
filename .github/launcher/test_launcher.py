@@ -3,7 +3,7 @@
    cài → đặt làm màn hình chính → bấm Home → kiểm 1 màn duy nhất (ô tìm + đếm + Settings, không còn drawer) →
    gõ tìm ngay trên màn chính → mở app → Back → bản clone (Clone 1) → đo mượt gfxinfo → cỡ chữ / tiếng Anh / khởi động lại / directBoot.
    python3 .github/launcher/test_launcher.py <cblauncher.apk> <thư mục ảnh> <API>"""
-import os, re, subprocess, sys, time
+import os, re, struct, subprocess, sys, time, zlib
 
 APK, SHOTS, API = sys.argv[1], sys.argv[2], sys.argv[3]
 PKG, HOME = "vn.cloudblue.launcher", "vn.cloudblue.launcher/.Home"
@@ -30,6 +30,74 @@ def shot(name):
         png = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout
         if png[:4] == b"\x89PNG": open(os.path.join(SHOTS, "%s-api%s.png" % (name, API)), "wb").write(png)
     except Exception as e: print("   (chụp ảnh lỗi:", e, ")")
+
+
+def blue_ratio_bottom(png_path):
+    """Đọc PNG 8-bit RGB/RGBA bằng thư viện chuẩn và tính % điểm ảnh xanh đậm khung RAM ở nửa dưới."""
+    if not os.path.isfile(png_path):
+        return 0.0
+    data = open(png_path, "rb").read()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return 0.0
+    pos, w, h, bd, ct = 8, 0, 0, 0, 0
+    idat = bytearray()
+    while pos + 8 <= len(data):
+        ln, ctype = struct.unpack(">I4s", data[pos:pos + 8])
+        chunk = data[pos + 8:pos + 8 + ln]
+        pos += 12 + ln
+        if ctype == b"IHDR" and len(chunk) >= 13:
+            w, h, bd, ct = struct.unpack(">IIBB", chunk[:10])
+        elif ctype == b"IDAT":
+            idat.extend(chunk)
+        elif ctype == b"IEND":
+            break
+    if w <= 0 or h <= 0 or bd != 8 or ct not in (2, 6):
+        return 0.0
+    bpp = 3 if ct == 2 else 4
+    raw = zlib.decompress(bytes(idat))
+    row_bytes = w * bpp
+    stride = row_bytes + 1
+    if len(raw) < h * stride:
+        return 0.0
+    prev = bytearray(row_bytes)
+    y0 = h // 2
+    hit = 0
+    for y in range(h):
+        base = y * stride
+        ftype = raw[base]
+        src = raw[base + 1:base + stride]
+        cur = bytearray(row_bytes)
+        if ftype == 0:
+            cur[:] = src
+        elif ftype == 1:
+            for i in range(row_bytes):
+                cur[i] = (src[i] + (cur[i - bpp] if i >= bpp else 0)) & 0xFF
+        elif ftype == 2:
+            for i in range(row_bytes):
+                cur[i] = (src[i] + prev[i]) & 0xFF
+        elif ftype == 3:
+            for i in range(row_bytes):
+                a = cur[i - bpp] if i >= bpp else 0
+                cur[i] = (src[i] + ((a + prev[i]) >> 1)) & 0xFF
+        elif ftype == 4:
+            for i in range(row_bytes):
+                a = cur[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                cur[i] = (src[i] + pr) & 0xFF
+        else:
+            return 0.0
+        if y >= y0:
+            for i in range(0, row_bytes, bpp):
+                r, g, b = cur[i], cur[i + 1], cur[i + 2]
+                if 8 <= r <= 24 and 22 <= g <= 52 and 55 <= b <= 115 and b - r >= 40:
+                    hit += 1
+        prev = cur
+    total = (h - y0) * w
+    return (100.0 * hit / total) if total > 0 else 0.0
 
 
 def top():
@@ -252,6 +320,60 @@ for _ in range(6):
     if "RAM " not in x_no_ram: break
     time.sleep(2)
 ck("gửi CFG --ei cb_ram 0 → khung RAM biến mất", "RAM " not in x_no_ram, re.findall(r'text="([^"]{2,40})"', x_no_ram)[:16])
+# 02/01 · #165: khung RAM nổi khi mở app kiểm tra phần cứng
+note = lambda: "CloudBlueRamNote" in sh("dumpsys window windows 2>/dev/null | grep -F CloudBlueRamNote")
+
+
+def wait_note(want, sec):
+    t0 = time.time()
+    while time.time() - t0 < sec:
+        if note() == want: return True
+        time.sleep(0.5)
+    return note() == want
+
+
+sh("am start -a android.settings.SETTINGS"); time.sleep(4)
+ck("mặc định máy ảo (chưa bật gì): mở Settings → 4s sau KHÔNG hiện khung RAM nổi", not note())
+try:
+    sh("appops set %s SYSTEM_ALERT_WINDOW allow" % PKG)
+    sh("appops set %s GET_USAGE_STATS allow" % PKG)
+    sh("am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --ei cb_ram 1 --es cb_note_pkgs com.android.settings,com.android.contacts,com.google.android.contacts --ei cb_note 1")
+    sh("input keyevent 3"); time.sleep(3)
+    sh("am start -a android.settings.SETTINGS")
+    ok_show = wait_note(True, 6)
+    shot("7c-ram-noi")
+    t_set = top()
+    ck("cấp quyền + bật cb_ram/cb_note_pkgs → mở Settings hiện khung RAM nổi trong 6s và Settings vẫn trên cùng",
+       ok_show and "com.android.settings" in t_set, (ok_show, t_set))
+    sh("am start -a android.intent.action.DIAL")
+    time.sleep(1.5)
+    if "com.android.settings" in top():
+        sh("am start -a android.intent.action.MAIN -c android.intent.category.APP_CONTACTS")
+    ck("chuyển sang app khác → khung RAM nổi ẩn trong 5s", wait_note(False, 5), top())
+    sh("am start -a android.settings.SETTINGS")
+    ok_re = wait_note(True, 6)
+    sh("input keyevent 3")
+    ok_home = wait_note(False, 3)
+    ck("mở lại Settings hiện lại khung RAM nổi, bấm Home → ẩn trong 3s", ok_re and ok_home, (ok_re, ok_home))
+    sh("am start -a android.intent.action.MAIN -c android.intent.category.APP_CONTACTS")
+    wait_note(True, 8)
+    t_ct = top()
+    if "contacts" not in t_ct.lower():
+        print("   (bỏ qua: máy ảo này không có app Danh bạ)", flush=True)
+    else:
+        shot("7d-ram-noi-app")
+        pct = blue_ratio_bottom(os.path.join(SHOTS, "7d-ram-noi-app-api%s.png" % API))
+        ck("app thường (Danh bạ): khung RAM nổi VẼ RA THẬT (điểm ảnh xanh đậm ở nửa dưới)", pct >= 2.0, "%.2f%%" % pct)
+    sh("input keyevent 3")
+    wait_note(False, 4)
+    sh("am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --ei cb_note 0"); time.sleep(1)
+    sh("am start -a android.settings.SETTINGS"); time.sleep(4)
+    ck("tắt cb_note 0 → mở Settings 4s sau vẫn KHÔNG hiện khung RAM nổi", not note())
+finally:
+    sh("am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --ei cb_note 1 --es cb_note_pkgs ' ' --ei cb_ram 0")
+    sh("appops set %s SYSTEM_ALERT_WINDOW default" % PKG)
+    sh("appops set %s GET_USAGE_STATS default" % PKG)
+    sh("input keyevent 3"); time.sleep(3)
 # 04/12e: KHỞI ĐỘNG LẠI máy với CloudBlue Home là màn chính + directBoot
 dba = sh("dumpsys package %s | grep -m2 -i -e DIRECT_BOOT_AWARE -e directBootAware" % PKG)
 if int(API) >= 29:

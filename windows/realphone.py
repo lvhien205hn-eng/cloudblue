@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010106
+# cb-gen: 2027010201
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -5776,6 +5776,20 @@ class Dev:
         )
         return parse_digest(out)
 
+    def launcher_perms(self) -> bool:
+        """02/01r1 · #165: cấp cho CloudBlue Home 2 quyền « vẽ trên app khác » + « xem app đang mở » để hiện khung « RAM thật + RAM ảo » nổi trên CPU‑Z. Chạy lại bao nhiêu lần cũng được; không hiện gì, không đụng app / cài đặt của khách."""
+        try:
+            _, out = self._sh(
+                f"cmd appops set {LAUNCHER_PKG} SYSTEM_ALERT_WINDOW allow </dev/null; "
+                f"cmd appops set {LAUNCHER_PKG} GET_USAGE_STATS allow </dev/null; "
+                f"cmd appops get {LAUNCHER_PKG} SYSTEM_ALERT_WINDOW </dev/null",
+                timeout=15,
+            )
+            s = str(out or "").lower()
+            return ("allow" in s) and ("error" not in s) and ("exception" not in s)
+        except Exception:
+            return False
+
     def ensure_launcher(self, launcher_apk=None, upgrade: bool = False) -> bool:
         """09/12: cài CloudBlue Home nếu chưa có. Samsung đời cũ (S7 Android 8) bật « Xác minh app qua USB » (Play Protect) →
         lệnh cài qua ADB treo chờ người bấm trên máy → tắt xác minh cho cài qua USB trước khi cài.
@@ -5810,6 +5824,8 @@ class Dev:
                 f"[realphone] nâng CloudBlue Home: "
                 f"{'xong' if ok else 'lỗi ' + str(out).strip()[:120]}"
             )
+            if ok:
+                self.launcher_perms()
             return ok
         if not (launcher_apk and self.install):
             return False
@@ -5822,6 +5838,7 @@ class Dev:
         self.log(f"[realphone] cài CloudBlue Home: {'xong' if ok else 'lỗi ' + str(out).strip()[:120]}")
         if ok:
             self.launcher_cfg()                       # 09/12 (chủ 04:48 "chưa có ảnh nền"): ảnh nền CloudBlue ngay sau khi cài
+            self.launcher_perms()
         return ok
 
     def ensure_gsfid(self, gsfid_apk=None, min_code=None) -> bool:
