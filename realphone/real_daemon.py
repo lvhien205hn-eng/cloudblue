@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010103 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010105 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3649,15 +3649,15 @@ def real_adb_off_changed(d, sr):
 
 
 def real_ram_plan(raw, dev_id="", on=True):
-    """01/01r3 · #152 · Hàm thuần: settings.data.real_ram = {"mode": 0|1, "keep": [tên gói…], "off": [real_devices.id…]} →
-    (chế độ, 'gói gói'). on=False → (0, ''); máy trong "off" → (0, ''); mode chưa đặt / sai kiểu → 1; mode 0 → (0, ''); mode ≥ 1 → (1, keep)."""
+    """01/01r3 · #152 · 01/01r4 · #161 · Hàm thuần: settings.data.real_ram = {"mode": 0|1, "keep": [tên gói…], "off": [real_devices.id…], "swap_gb": 0..8} →
+    (chế độ, 'gói gói', gb). on=False → (0, '', 0); máy trong "off" → (0, '', 0); mode chưa đặt / sai kiểu → 1; mode 0 → (0, '', 0); mode ≥ 1 → (1, keep, gb)."""
     if not on:
-        return 0, ""
+        return 0, "", 0
     cfg = raw if isinstance(raw, dict) else {}
     did = str(dev_id or "")
     off_l = cfg.get("off")
     if did and isinstance(off_l, (list, tuple)) and any(x is not None and str(x) == did for x in off_l):
-        return 0, ""
+        return 0, "", 0
     m = cfg.get("mode", 1)
     if isinstance(m, bool):
         mode = 1 if m else 0
@@ -3669,14 +3669,15 @@ def real_ram_plan(raw, dev_id="", on=True):
         except (TypeError, ValueError):
             mode = 1
     if mode == 0:
-        return 0, ""
+        return 0, "", 0
+    _rpm = globals().get("realphone")
     keep = cfg.get("keep")
     if isinstance(keep, (list, tuple)):
-        _rpm = globals().get("realphone")
         pk = _rpm.adb_off_pkgs(keep) if (_rpm is not None and hasattr(_rpm, "adb_off_pkgs")) else ""
     else:
         pk = ""
-    return 1, pk
+    gb = _rpm.ram_swap_gb(cfg.get("swap_gb")) if (_rpm is not None and hasattr(_rpm, "ram_swap_gb")) else 4
+    return 1, pk, gb
 
 
 def real_ram_for(d):
@@ -5428,7 +5429,7 @@ def real_guard_job(d, sr):
     if callable(_fr):
         try: rm = _fr(d)
         except Exception: rm = None
-    if rm is not None: dv.ram_on, dv.ram_keep = rm                     # 01/01r3 · #152
+    if rm is not None: dv.ram_on, dv.ram_keep, dv.ram_gb = rm          # 01/01r3 · #152 · 01/01r4 · #161
     ok = dv.install_guard()
     if ok and ao is not None: _rl.setdefault("ao_done", {})[sr] = ao
     if ok and rm is not None: _rl.setdefault("ram_done", {})[sr] = rm
