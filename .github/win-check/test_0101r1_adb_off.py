@@ -77,7 +77,7 @@ def read_kv(path: str) -> dict:
 
 def make_env(aom=1, aop=(GAME_PKG,), has_game=True, established=True, sdk=29, eth_ipv4=True,
              bpid=False, adbd_broken=False, adb_enabled="1", tcp_port="5555",
-             aos_content=None, sys_adbd=True, boot_id=BOOT_ID):
+             aos_content=None, sys_adbd=True, boot_id=BOOT_ID, rom="", oem="1"):
     d = tempfile.mkdtemp(prefix="cbg_ao_")
     ds = to_sh_path(d)
 
@@ -126,6 +126,8 @@ def make_env(aom=1, aop=(GAME_PKG,), has_game=True, established=True, sdk=29, et
         f"persist.adb.tcp.port=5555\n"
         f"service.adb.tcp.port={tcp_port}\n"
         f"persist.sys.usb.config=mtp\n"
+        f"sys.oem_unlock_allowed={oem}\n"
+        + (f"init.svc.cb_guard={rom}\n" if rom else "")
     ))
 
     # system/bin/adbd giả: đường dẫn cây giả ghi thẳng bên trong vì env -i xoá CBG_ROOT
@@ -160,14 +162,16 @@ cleanup
     def stub(name, body):
         w(f"bin/{name}", "#!/bin/sh\n" + body + "\n", 0o755)
 
-    for n in ("device_config", "pm", "dumpsys", "resetprop", "magisk", "logcat"):
+    for n in ("device_config", "dumpsys", "resetprop", "magisk", "logcat"):
         stub(n, "exit 0")
+    stub("pm", 'echo "pm $*" >> "$CBG_ROOT/pm.log"\nexit 0')
     stub("setsid", 'exec "$@"')
     stub("runcon", 'shift\nexec "$@"')
     stub("stop", 'echo "stop $*" >> "$CBG_ROOT/svc.log"\nexit 0')
     stub("start", 'echo "start $*" >> "$CBG_ROOT/svc.log"\nexit 0')
     stub("sleep", f'"{REAL_SLEEP}" 0.05')
     stub("pidof", 'if [ "$1" = adbd ]; then cat "$CBG_ROOT/pidof.list" 2>/dev/null; fi\nexit 0')
+    stub("service", 'echo "service $*" >> "$CBG_ROOT/service.log"\nexit 0')
     stub("ip", 'echo "    inet 10.0.0.5/24 brd 10.0.0.255 scope global eth0"' if eth_ipv4 else "exit 0")
     stub("getprop", r'''f="$CBG_ROOT/props.kv"
 [ -f "$f" ] || exit 0
@@ -176,14 +180,20 @@ while IFS= read -r ln; do
 done < "$f"
 exit 0''')
     stub("setprop", r'''f="$CBG_ROOT/props.kv"
+k="$1"; v="$2"
+if [ "$2" = "cb_guard" ] && { [ "$1" = "ctl.stop" ] || [ "$1" = "ctl.start" ]; }; then
+  echo "$1 $2" >> "$CBG_ROOT/svc.log"
+  k="init.svc.cb_guard"
+  if [ "$1" = "ctl.stop" ]; then v="stopped"; else v="running"; fi
+fi
 t="$f.tmp.$$"
 : > "$t"
 if [ -f "$f" ]; then
   while IFS= read -r ln; do
-    case "$ln" in "$1="*) ;; *) printf '%s\n' "$ln" >> "$t" ;; esac
+    case "$ln" in "$k="*) ;; *) printf '%s\n' "$ln" >> "$t" ;; esac
   done < "$f"
 fi
-printf '%s=%s\n' "$1" "$2" >> "$t"
+printf '%s=%s\n' "$k" "$v" >> "$t"
 mv -f "$t" "$f"
 exit 0''')
     stub("settings", r'''f="$CBG_ROOT/settings.kv"
@@ -267,6 +277,8 @@ def run_case(pre_spawn=False, **kw):
             "adbd_env": rd("adbd.env") or "",
             "log": rd("data/adb/cbguard.log") or "",
             "svc": rd("svc.log") or "",
+            "service": rd("service.log") or "",
+            "pm": rd("pm.log") or "",
         }
     finally:
         for p in pids_to_kill:
@@ -517,10 +529,88 @@ ck("o. remove_guard: thân script AOM=0, lệnh rm -f có cbguard.aos và cbguar
 # p) realphone.py không lẫn lộn kiểu xuống dòng + không BOM + cb-gen + GUARD_VER
 src = open(os.path.join(R, "windows", "realphone.py"), "rb").read()
 cg = int(re.search(rb"# cb-gen: (\d+)", src).group(1))
-ck("p. realphone.py không lẫn lộn CRLF/LF, không BOM + cb-gen ≥ 2027010101 + GUARD_VER == 01.01r1",
+ck("p. realphone.py không lẫn lộn CRLF/LF, không BOM + cb-gen ≥ 2027010102 + GUARD_VER == 01.01r2",
    src.count(b"\r\n") in (0, src.count(b"\n")) and not src.startswith(b"\xef\xbb\xbf")
-   and cg >= 2027010101 and rp.GUARD_VER == "01.01r1",
+   and cg >= 2027010102 and rp.GUARD_VER == "01.01r2",
    (src.count(b"\n"), src.count(b"\r\n"), cg, rp.GUARD_VER))
+
+
+# q) ROM MOD, AOM=1 + có game, rom="running", oem="1"
+q_ = run_case(aom=1, aop=[GAME_PKG], has_game=True, rom="running", oem="1")
+ck("q. ROM MOD + AOM=1 + có game, oem=1 → dừng cb_guard (ctl.stop), adb_enabled=0, log đúng, không gọi service/pm restriction",
+   q_["rc"] == 0
+   and q_["settings"].get("global.adb_enabled") == "0"
+   and q_["props"].get("init.svc.cb_guard") == "stopped"
+   and "ctl.stop cb_guard" in q_["svc"]
+   and "ctl.start cb_guard" not in q_["svc"]
+   and "tam dung dich vu cb_guard" in q_["log"]
+   and q_["service"].strip() == ""
+   and "set-user-restriction" not in q_["pm"],
+   (q_["rc"], q_["settings"], q_["props"], q_["svc"], q_["service"], q_["pm"], q_["log"][-200:]))
+
+# r) Đang ở chế độ AO + AOM=0, rom="stopped"
+r_ = run_case(pre_spawn=True, aom=0, aop=[], has_game=True, adb_enabled="0", tcp_port="", sys_adbd=False, rom="stopped")
+ck("r. Đang ở chế độ AO + AOM=0, rom=stopped → adb_enabled=1, cho cb_guard chạy lại (ctl.start), log đúng",
+   r_["rc"] == 0
+   and r_["settings"].get("global.adb_enabled") == "1"
+   and r_["props"].get("init.svc.cb_guard") == "running"
+   and "ctl.start cb_guard" in r_["svc"]
+   and "cho dich vu cb_guard chay lai" in r_["log"],
+   (r_["rc"], r_["settings"], r_["props"], r_["svc"], r_["log"][-200:], r_["err"]))
+
+# r2) Đang ở chế độ AO + AOM=1 + có game + established, rom="running" + adb_enabled="1"
+r2_ = run_case(pre_spawn=True, aom=1, aop=[GAME_PKG], has_game=True, established=True,
+               adb_enabled="1", tcp_port="", sys_adbd=False, rom="running")
+ck("r2. Đang ở chế độ AO + AOM=1 + có game + established, rom=running + adb_enabled=1 → dừng lại cb_guard, adb_enabled=0, adbd riêng vẫn sống",
+   r2_["rc"] == 0
+   and r2_["props"].get("init.svc.cb_guard") == "stopped"
+   and r2_["settings"].get("global.adb_enabled") == "0"
+   and r2_["pre_alive"],
+   (r2_["rc"], r2_["settings"], r2_["props"], r2_["pre_alive"], r2_["svc"], r2_["err"]))
+
+# s) cbguard.aos của boot_id cũ, rom="stopped"
+s_ = run_case(aom=1, aop=[GAME_PKG], has_game=False, adb_enabled="0",
+              aos_content="99999 00000000-old0-0000-0000-000000000000\n", rom="stopped")
+ck("s. cbguard.aos của boot_id cũ, rom=stopped → ao_init cho cb_guard chạy lại (init.svc.cb_guard == running)",
+   s_["rc"] == 0 and s_["props"].get("init.svc.cb_guard") == "running",
+   (s_["rc"], s_["settings"], s_["props"], s_["svc"], s_["err"]))
+
+# t) ROM MOD + oem=0 → giữ hộ Mở khoá OEM; không phải ROM MOD + oem=0 → không gọi service
+t_rom = run_case(aom=1, aop=[GAME_PKG], has_game=True, rom="running", oem="0")
+t_no = run_case(aom=1, aop=[GAME_PKG], has_game=True, rom="", oem="0")
+ck("t. ROM MOD + oem=0 → service.log đúng « service call oem_lock 4 i32 1 » + pm gỡ restriction + log; không phải ROM MOD + oem=0 → rỗng",
+   t_rom["rc"] == 0 and t_rom["service"].strip() == "service call oem_lock 4 i32 1"
+   and "pm set-user-restriction no_factory_reset 0" in t_rom["pm"]
+   and "pm set-user-restriction no_oem_unlock 0" in t_rom["pm"]
+   and "Mo khoa OEM" in t_rom["log"] and "bat lai" in t_rom["log"]
+   and t_no["rc"] == 0 and t_no["service"].strip() == ""
+   and "set-user-restriction" not in t_no["pm"]
+   and "cb_guard" not in t_no["svc"],
+   (t_rom["rc"], t_rom["service"], t_rom["pm"], t_rom["log"][-200:], t_no["rc"], t_no["service"], t_no["pm"], t_no["svc"]))
+
+# u) Kiểm tĩnh ROM MOD trên guard_script
+gs_u = rp.guard_script(85, "SM-G965N", 60, True, 0, 1, [GAME_PKG])
+m_on = re.search(r"(?ms)^ao_on\(\) \{.*?^\}", gs_u)
+m_off = re.search(r"(?ms)^ao_off\(\) \{.*?^\}", gs_u)
+m_init = re.search(r"(?ms)^ao_init\(\) \{.*?^\}", gs_u)
+m_clean = re.search(r"(?ms)^ao_clean\(\) \{.*?^\}", gs_u)
+b_on = m_on.group(0) if m_on else ""
+b_off = m_off.group(0) if m_off else ""
+b_init = m_init.group(0) if m_init else ""
+b_clean = m_clean.group(0) if m_clean else ""
+ck("u. Kiểm tĩnh guard_script ROM MOD: ctl.stop/ctl.start cb_guard mỗi cái 1 lần; không kill -STOP/pgrep; thứ tự ao_rom trong ao_on/ao_off/ao_init/ao_clean",
+   gs_u.count("setprop ctl.stop cb_guard") == 1
+   and gs_u.count("setprop ctl.start cb_guard") == 1
+   and "kill -STOP" not in gs_u
+   and "cb_rommod.sh [g]uard" not in gs_u
+   and "ao_rom stop" in b_on and "settings put global adb_enabled 0" in b_on
+   and b_on.index("ao_rom stop") < b_on.index("settings put global adb_enabled 0")
+   and "ao_rom start" in b_off and "settings put global adb_enabled 1" in b_off
+   and b_off.index("ao_rom start") > b_off.index("settings put global adb_enabled 1")
+   and "ao_rom start" in b_init
+   and "ao_rom stop" in b_clean
+   and re.search(r"(?:re)?setprop\b[^\n]*oem_unlock", gs_u) is None,
+   (gs_u.count("setprop ctl.stop cb_guard"), gs_u.count("setprop ctl.start cb_guard"), bool(b_on), bool(b_off), bool(b_init), bool(b_clean)))
 
 print(f"\nKẾT QUẢ test_0101r1_adb_off: {n_ok[0]}/{n_ok[0] + len(bad)} ĐẠT ({len(bad)} LỖI)")
 sys.exit(1 if bad else 0)
