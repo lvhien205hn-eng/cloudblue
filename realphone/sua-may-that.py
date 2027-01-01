@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010105 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010106 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        01/01r6 — 🏠 #164 điện thoại thật tự nâng CloudBlue Home khi máy chủ có bản mới (so mã tệp APK trên máy với máy chủ): màn hình chính có khung tổng RAM = RAM thật + RAM ảo.
+#                 Máy trong kho nâng ngay; máy khách đang thuê chỉ nâng lúc không đứng ở màn hình chính (chờ tối đa 6 giờ), không đụng app / game. REAL_HOME_UP=0 tắt.
 #        01/01r4 — 🧹 #159 nén RAM sâu hơn khi không ai chạm máy (≥ 15 giây, cbguard 01.01r4): xả Buffers, page-cluster 0, tắt hình nền động Samsung khi màn chính là CloudBlue Home, xem nhanh mỗi 10 giây.
 #                 RAM ảo thêm 4 GB (6 GB thật + 6 GB ảo), settings.data.real_ram.swap_gb = 0..8, 0 = tắt.
 #        01/01r3 — 🧹 #152–#157 giữ RAM trống trên S9 / S9+ (cbguard 01.01r3, tiến trình riêng --ram): tắt app rác Samsung / nhà mạng chạy ngầm (ghi sổ, bật lại được),
@@ -510,7 +512,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "01/01r4"
+VER = "01/01r6"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -573,7 +575,7 @@ MUST = {"cpapi.py": ("realtools.play_swipe(", "def _play_read(", "def win_own(",
         "realweb.py": ("def installed(", "def store_get(", "def harvest(", "def need(", "def idle_ok(", "def apply("),
         "realnet.py": ("def parse_dhcp(", "def judge(", "def listen(", "def box_net_check("),
         "real_block.py": ("def scan_sec(", "def normalize_cfg(", "def check_package(", "def inspect_apk_file(", "def scan_and_remove(", "def apply_private_dns(", "def keep_and_reenable_apps(", "def parse_top_pkg(", "def guard_decide("),
-        "realphone.py": ("ram_ao() {", "ram_tick() {", "def ram_on_mode(", "def restore_lite(", "ram_squeeze() {", "def adb_off_pkgs(", "def battery_pin_plan(", "def parse_power_state(", "def parse_preload_pkgs(", "def is_factory_first_install(", "def detect_factory_base_pkgs(", "def hide_icons(", "def oem_reboot_block(", "def read_gsf(", "def ensure_gsfid(", "def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity(", "def _remove_accounts_ui(", "def parse_account_auth_pkgs(", "def pif_prop_fetch(", "def hide_magisk_manager(", "def ensure_apk_installer(", "APK_INSTALLER_KEEP", "def sai_apk_fetch(", "def root_supported_hw(", "def parse_cmdline_hw(", "def zygisk_assistant_fetch(", "def magisk_apk_fetch(", "def game_stability_cmds(", "def game_anticheat_hardening_cmds(", "def parse_deep_diag(", "def tricky_store_fetch(", "def install_keep(", "crash_hold() {", "own_stop() {", "kill_recent() {", "on_screen() {", "def _b64_in("),
+        "realphone.py": ("def launcher_digests(", "ram_ao() {", "ram_tick() {", "def ram_on_mode(", "def restore_lite(", "ram_squeeze() {", "def adb_off_pkgs(", "def battery_pin_plan(", "def parse_power_state(", "def parse_preload_pkgs(", "def is_factory_first_install(", "def detect_factory_base_pkgs(", "def hide_icons(", "def oem_reboot_block(", "def read_gsf(", "def ensure_gsfid(", "def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity(", "def _remove_accounts_ui(", "def parse_account_auth_pkgs(", "def pif_prop_fetch(", "def hide_magisk_manager(", "def ensure_apk_installer(", "APK_INSTALLER_KEEP", "def sai_apk_fetch(", "def root_supported_hw(", "def parse_cmdline_hw(", "def zygisk_assistant_fetch(", "def magisk_apk_fetch(", "def game_stability_cmds(", "def game_anticheat_hardening_cmds(", "def parse_deep_diag(", "def tricky_store_fetch(", "def install_keep(", "crash_hold() {", "own_stop() {", "kill_recent() {", "on_screen() {", "def _b64_in("),
         "realtools.py": ("def play_swipe(", "def monkey_sh(", "def _play_norm(", "def play_say(", "def win_tach(", "def suggest_stock_firmware(", "def verify_stock_package(", "def real_stock_restore_one(", "def real_rootcfg_get(", "def real_px_apply(", "def real_busy_set(", "def real_req_take_all(", "def real_req_take_ex(", "def real_integrity_apply(", "def real_az_all(", "def real_root_force_now(", "def real_deep_diag(", "def real_sh_validate(", "def real_selftest_run(", "def real_probe_run(", "def real_cert_state(", "def real_lan_persist_diag(", "def real_locate_run("),
         "remake.py": ("def is_real_phone_row(",),
         "bang-may-that.pyw": ("def act_show_stock_fw(", "def adb_devices(", "def _build_lan_tab(", "def act_update_software(", "def act_integrity_all(", "--post-update"),

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026123003 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010101 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -13,7 +13,7 @@
 #                                     (máy MỚI tự nới lúc lên lần đầu theo cấu hình: DISK_TIERS; máy cũ chỉ nới khi khách mua / admin gõ tên)
 #  Máy số N của MEmu ⇄ adb 127.0.0.1:(21503 + 10·N)
 # =====================================================================
-import argparse, atexit, base64, contextlib, ctypes, datetime, glob, hashlib, json, os, re, shutil, subprocess, sys, time
+import argparse, atexit, base64, contextlib, ctypes, datetime, glob, hashlib, json, os, re, shutil, subprocess, sys, threading, time
 
 def _ssl_ca_extra():
     """28/11f · Windows cũ (10 1511 Lite): kho chứng chỉ gốc của Windows có thể thiếu → Python báo CERTIFICATE_VERIFY_FAILED khi tải cpsu / cbwp.apk /
@@ -2518,9 +2518,498 @@ TUNE_ASK_SH = ("_bi=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null); _ta=$(ca
                "case \"$_ta\" in ''|*[!0-9]*) _ta=0;; esac; "
                "[ -n \"$_bi\" ] && [ \"$(cat /data/local/tmp/.cb_tuned 2>/dev/null)\" != \"$_bi\" ] && [ $(( $(date +%s) - _ta )) -gt 3600 ] && echo CB_TUNE_NEED; true")
 TUNE += "; " + TUNED_SH + "; " + KEEP_SH
-PERM_SH += "; " + TUNE_ASK_SH + "; " + KEEP_SH
+# 01/01r6 · #158 · DỌN RAM (chạy cùng lượt perms 5 phút / lần, adb shell thường):
+#   1) com.mumu.acc bị MuMu giấu khỏi `pm list packages` nên LITE2_SH không tắt được → kiểm bằng pidof + tắt, ghi .cb_lite2 để lite --undo bật lại.
+#   2) TRIM_SH: am kill app hệ thống đang nằm nền (mọi tiến trình oom_score_adj ≥ 900) ở 2 lượt liên tiếp (.cb_cu) và cách lần giết gần nhất ≥ 1800 giây (.cb_tr).
+RAM_TRIM = str(CONF.get("RAM_TRIM", "1")).strip() != "0"
+RAM_TRIM_PKGS = (
+    "com.android.vending", "com.google.android.configupdater",
+    "com.android.packageinstaller", "com.google.android.packageinstaller",
+    "com.android.permissioncontroller", "com.google.android.permissioncontroller",
+    "com.android.documentsui", "com.google.android.documentsui",
+    "com.android.gallery3d", "com.mumu.store",
+    "com.android.providers.calendar", "com.android.keychain",
+    "com.android.managedprovisioning",
+)
+_RAM_TRIM_RX = "|".join(p.replace(".", r"\.") for p in RAM_TRIM_PKGS)
+ACC_OFF_SH = (
+    "if [ ! -f /data/local/tmp/.br_lite2_off ] && pidof com.mumu.acc >/dev/null 2>&1; then "
+    "case \"$(pm disable-user --user 0 com.mumu.acc 2>&1)\" in *disabled*) "
+    "grep -qx com.mumu.acc /data/local/tmp/.cb_lite2 2>/dev/null || echo com.mumu.acc >> /data/local/tmp/.cb_lite2;; esac; fi"
+)
+TRIM_SH = (
+    "_tn=$(date +%s 2>/dev/null); case \"$_tn\" in ''|*[!0-9]*) _tn=0;; esac; "
+    "_tr=$(cat /data/local/tmp/.cb_tr 2>/dev/null); case \"$_tr\" in ''|*[!0-9]*) _tr=0;; esac; "
+    "if [ \"$_tr\" -eq 0 ] || [ \"$_tn\" -lt \"$_tr\" ] || [ $((_tn - _tr)) -ge 1800 ]; then "
+    "_o=\" $(cat /data/local/tmp/.cb_cu 2>/dev/null) \"; "
+    f"ps -A -o PID,NAME 2>/dev/null | grep -E ' ({_RAM_TRIM_RX})(:.*)?$' | {{ "
+    "_al=\" \"; _bd=\" \"; "
+    "while read -r _p _c; do _k=${_c%%:*}; _a=; "
+    "[ -r \"/proc/$_p/oom_score_adj\" ] && read -r _a < \"/proc/$_p/oom_score_adj\" 2>/dev/null; "
+    "case \"$_al\" in *\" $_k \"*) ;; *) _al=\"$_al$_k \" ;; esac; "
+    "[ \"${_a:-0}\" -ge 900 ] 2>/dev/null || _bd=\"$_bd$_k \"; "
+    "done; _nw=; _kd=0; "
+    "for _k in $_al; do case \"$_bd\" in *\" $_k \"*) continue ;; esac; "
+    "case \"$_o\" in *\" $_k \"*) am kill \"$_k\" >/dev/null 2>&1; _kd=1 ;; *) _nw=\"$_nw $_k\" ;; esac; "
+    "done; printf '%s\\n' \"$_nw\" > /data/local/tmp/.cb_cu 2>/dev/null; "
+    "[ \"$_kd\" = 1 ] && [ \"$_tn\" -gt 0 ] && printf '%s\\n' \"$_tn\" > /data/local/tmp/.cb_tr 2>/dev/null; "
+    "}; fi; true"
+)
+RAM_SH = ACC_OFF_SH + "; " + TRIM_SH
+_PERM_NO_RAM = PERM_SH + "; " + TUNE_ASK_SH + "; " + KEEP_SH
+_PERM_WITH_RAM = PERM_SH + "; " + RAM_SH + "; " + TUNE_ASK_SH + "; " + KEEP_SH
+PERM_SH += ("; " + RAM_SH if RAM_TRIM else "") + "; " + TUNE_ASK_SH + "; " + KEEP_SH
 # Bản làm bù cho máy khách ĐANG MỞ: bỏ lệnh đưa cỡ chữ về 1.0 (đổi cỡ chữ làm app đang mở vẽ lại từ đầu) — lần bật máy sau TUNE vẫn sửa như cũ.
 TUNE_LIVE = re.sub(r'fs=\$\(settings get system font_scale .*?esac; ', '', TUNE, count=1, flags=re.S)
+
+# 01/01r6 · #158 · TẮT ADB THẬT trên máy ảo MuMu (Android 12 → 15): dừng dịch vụ adbd của Android, chạy adbd riêng ở cổng ngẫu nhiên chỉ nhận từ 10.0.2.2
+#   + bẻ cổng 5555 bằng iptables nên máy chủ vẫn nối 127.0.0.1:<port> như cũ. Khởi động lại máy = về adbd thường.
+CAO_SH = r"""#!/system/bin/sh
+# cbao 1 (CloudBlue, 01/01r6) - tat THAT dich vu ADB cua Android trong may ao (game cam ADB vao duoc), may chu van dieu khien qua 1 tien trinh
+# adbd rieng o cong ngau nhien, CHI nhan ket noi tu may chu (10.0.2.2); app trong may khong noi vao duoc. May khoi dong lai = tro ve nhu cu.
+#   start = chay nen (goi bang root, tra ve ngay) | stop = tra lai nhu cu | fix = vong canh / adbd rieng chet thi tra lai nhu cu | st = trang thai
+#   /data/local/tmp/.cb_ao = "<ban> <bat|khach|cho|loi|tat> <pid adbd rieng> <cong> <boot_id> <ly do>"
+VER=1; umask 077
+R=${CB_R:-}; T=$R/data/local/tmp; D=$R/data/adb/cbao; SF=$T/.cb_ao; L=$T/cbao.log; CG=$R/sys/fs/cgroup
+AD=$R/apex/com.android.adbd/bin/adbd; [ -x "$AD" ] || AD=$R/system/bin/adbd
+HIP=10.0.2.2; HHX=0202000A; OFF=$D/off; PF=$D/pid
+BID=$(cat $R/proc/sys/kernel/random/boot_id 2>/dev/null); [ -n "$BID" ] || BID=-
+now() { nw=; read -r nw _z < $R/proc/uptime; nw=${nw%%.*}; }
+lg() { echo "$(date '+%d/%m %H:%M:%S') $*" >> $L; }
+st() { echo "$VER $1 ${AP:-0} ${P:-0} $BID $2" > $SF.n; chown root:shell $SF.n 2>/dev/null; chmod 640 $SF.n; mv -f $SF.n $SF; }
+alive() { case "$1" in ''|0|*[!0-9]*) return 1 ;; esac; [ -d "$R/proc/$1" ] && grep -q "$2" "$R/proc/$1/cmdline" 2>/dev/null; }
+tcp() { cat $R/proc/net/tcp6 $R/proc/net/tcp 2>/dev/null; }
+# cong $1 (hex) dang nghe / dang co may chu noi vao
+lis() { tcp | grep -qi ":$1 0*:0000 0A "; }
+con() { tcp | grep -qi ":$1 [0-9A-F]*$HHX:[0-9A-F]* 01 "; }
+sysd() { [ "$(getprop init.svc.adbd)" = running ]; }
+rule() {   # $1 = -I | -D | -C
+  rn=1; [ "$1" = -I ] || rn=
+  iptables -w -t nat $1 PREROUTING $rn -s $HIP -p tcp --dport 5555 -j REDIRECT --to-ports $P 2>/dev/null || r1=1
+  iptables -w $1 INPUT $rn -p tcp --dport $P ! -s $HIP -j REJECT --reject-with tcp-reset 2>/dev/null || r1=1
+  ip6tables -w $1 INPUT $rn -p tcp --dport $P -j REJECT 2>/dev/null || r1=1
+}
+rules_on() { r1=; rule -C; [ -z "$r1" ] && return 0; r1=; rule -D; r1=; rule -I; [ -z "$r1" ]; }
+spawn() {
+  setprop service.adb.listen_addrs "tcp:$P"
+  for k in 1 0; do
+    rc="runcon u:r:adbd:s0"; [ $k = 1 ] || rc=
+    ( setsid env -i $(cat $D/env) $rc "$AD" --root_seclabel=u:r:su:s0 </dev/null >/dev/null 2>&1 & echo $! > $D/ap )
+    i=0; while [ $i -lt 30 ]; do
+      AP=; read -r AP < $D/ap 2>/dev/null
+      if alive "$AP" adbd && lis $PX; then setprop service.adb.listen_addrs ""; echo -1000 > $R/proc/$AP/oom_score_adj 2>/dev/null; return 0; fi
+      sleep 0.1; i=$((i + 1))
+    done
+    [ -n "$AP" ] && kill -9 $AP 2>/dev/null
+  done
+  AP=; setprop service.adb.listen_addrs ""; return 1
+}
+# tien trinh may chu da bat qua adb (cbkeep, proxy, phat hinh...) nam trong nhom cua adbd -> dua ra ngoai, dung adbd khong giet lay chung
+cgout() {
+  for p in $S; do
+    c=$(sed -n 's/^0:://p' $R/proc/$p/cgroup 2>/dev/null); [ -n "$c" ] && [ "$c" != / ] && [ -f "$CG$c/cgroup.procs" ] || continue
+    for q in $(cat "$CG$c/cgroup.procs" 2>/dev/null); do case " $S " in *" $q "*) ;; *) echo $q > $CG/cgroup.procs 2>/dev/null ;; esac; done
+  done
+}
+back() {   # tra lai dich vu ADB nhu cu, roi thoat
+  lg "tra lai dich vu ADB nhu cu ($1)"
+  r1=; rule -D; sysd || start adbd
+  i=0; while [ $i -lt 20 ]; do sysd && break; sleep 0.2; i=$((i + 1)); done
+  [ -n "$AP" ] && { kill $AP 2>/dev/null; sleep 0.3; alive "$AP" adbd && kill -9 $AP 2>/dev/null; }
+  AP=; st "${2:-tat}" "$1"; rm -f $PF $OFF; exit 0
+}
+go() {
+  op=; [ -f $PF ] && read -r op _z < $PF
+  if [ -n "$op" ] && [ "$op" != "$$" ] && alive "$op" cbao; then echo "DANG CHAY $op"; exit 0; fi
+  mkdir -p $D; chmod 700 $D; echo "$$" > $PF; rm -f $OFF; echo -1000 > $R/proc/$$/oom_score_adj 2>/dev/null
+  [ -f $L ] && [ "$(stat -c %s $L 2>/dev/null)" -gt 60000 ] 2>/dev/null && tail -n 120 $L > $L.n && mv -f $L.n $L
+  [ -f $L ] || : > $L; chown root:shell $L 2>/dev/null; chmod 640 $L
+  AP=; P=; S=$(pidof adbd)
+  sysd && [ -n "$S" ] || { st cho "dich vu adbd chua chay"; rm -f $PF; exit 0; }
+  con 15B3 || { st cho "may chu chua noi qua $HIP"; rm -f $PF; exit 0; }
+  for p in $S; do tr '\000' '\n' < $R/proc/$p/environ 2>/dev/null | grep -v -e '^ANDROID_SOCKET_' -e '^ASH_STANDALONE' -e ' ' > $D/env; [ -s $D/env ] && break; done
+  [ -s $D/env ] || { st loi "khong doc duoc moi truong adbd"; rm -f $PF; exit 0; }
+  P=$((42000 + RANDOM % 17000)); i=0; PX=$(printf %04X $P)
+  while tcp | grep -qi ":$PX " && [ $i -lt 50 ]; do P=$((P + 1)); PX=$(printf %04X $P); i=$((i + 1)); done
+  spawn || { st loi "khong chay duoc adbd rieng"; rm -f $PF; exit 0; }
+  rules_on || back "khong dat duoc luat mang" loi
+  cgout; stop adbd; i=0
+  while [ $i -lt 40 ] && sysd; do sleep 0.1; i=$((i + 1)); done
+  sysd && back "khong dung duoc dich vu adbd" loi
+  i=0; while [ $i -lt 90 ]; do con $PX && break; sleep 0.5; i=$((i + 1)); done
+  con $PX || back "may chu khong noi lai duoc trong 45 giay" loi
+  lg "da tat dich vu ADB cua Android; dieu khien rieng pid $AP cong $P"; st bat; now; T0=$nw; TC=$nw; TR=$nw; RS=0; SS=0; echo "BAT $AP $P"
+}
+loop() {
+  while :; do
+    sleep 5; now
+    [ -f $OFF ] && back "may chu yeu cau"
+    if ! alive "$AP" adbd; then
+      RS=$((RS + 1)); lg "adbd rieng da dung -> bat lai (lan $RS)"
+      [ $RS -le 6 ] || back "adbd rieng chet lien tuc" loi
+      spawn || back "khong bat lai duoc adbd rieng" loi
+      st bat
+    fi
+    if sysd; then   # co gi do bat lai dich vu ADB: khach tu bat trong Cai dat thi ton trong, con lai thi dung no
+      if [ "$(settings get global adb_enabled 2>/dev/null)" = 1 ]; then [ "$KB" = 1 ] || { KB=1; lg "khach tu bat Go loi USB trong Cai dat -> de nguyen"; st khach; }
+      else SS=$((SS + 1)); [ $SS -le 20 ] || back "dich vu ADB cu bi bat lai" loi; stop adbd; KB=; st bat; fi
+    elif [ "$KB" = 1 ]; then KB=; st bat; fi
+    [ $((nw - TR)) -ge 30 ] || continue
+    TR=$nw; rules_on || lg "luat mang bi mat, dat lai khong duoc"
+    if con $PX; then TC=$nw; RS=0; elif [ $((nw - TC)) -ge 240 ]; then back "4 phut khong co may chu noi vao"; fi
+  done
+}
+case "$1" in
+  start)
+    [ "$(id -u)" = 0 ] || { echo CAO_NOROOT; exit 1; }
+    mkdir -p $D; chmod 700 $D; [ "$0" = $D/cbao.sh ] || { cp "$0" $D/cbao.sh && chmod 700 $D/cbao.sh; } || { echo CAO_NOCP; exit 1; }
+    S=$(pidof adbd); S=${S%% *}; ns=; [ -n "$S" ] && ns="nsenter -t $S -m"
+    setsid $ns sh $D/cbao.sh go </dev/null >/dev/null 2>&1 &
+    echo CAO_GO ;;
+  go) echo $$ > $CG/cgroup.procs 2>/dev/null; go; loop ;;
+  stop|fix)
+    op=; read -r op _z < $PF 2>/dev/null; read -r v0 s0 AP P b0 _z < $SF 2>/dev/null
+    case "$s0" in bat|khach) ;; *) echo CAO_KHONG_BAT; exit 0 ;; esac
+    [ "$b0" = "$BID" ] || { echo CAO_KHONG_BAT; exit 0; }
+    if alive "$op" cbao; then
+      [ "$1" = stop ] || { alive "$AP" adbd && { echo CAO_CON; exit 0; }; }
+      [ "$1" = stop ] && { touch $OFF; echo CAO_STOP; exit 0; }
+      sleep 12; alive "$op" cbao && { echo CAO_CON; exit 0; }
+    fi
+    echo CAO_TRA; back "vong canh khong con" ;;
+  st) cat $SF 2>/dev/null ;;
+esac
+"""
+CAO_ON = str(CONF.get("CLOUD_ADB_OFF", "1")).strip() != "0"
+CAO_V = 1
+CAO_SDK = (31, 35)   # Android 12 → 15 (đã thử thật trên 12 và 15)
+CAO_F = os.path.join(HOME, "redroid", "adb_off.json")
+CAO_ST_F = os.path.join(HOME, "redroid", "adb_off_st.json")
+CAO_FAIL_S = 21600
+CAO_VIEW_S = 90
+CAO_WAIT_S = 3600
+CAO_BUDGET_S = 170
+_CAO_B = CAO_SH.encode("utf-8")
+_CAO_B64 = base64.b64encode(_CAO_B).decode("ascii")
+_CAO_MD5 = hashlib.md5(_CAO_B).hexdigest()
+_CAO_PKG_RX = re.compile(r"^[A-Za-z0-9_.]{3,120}$")
+_CAO_NAME_RX = re.compile(r"^[\w.-]{1,64}$")
+CAO_ASK_SH = (
+    "_ao=$(cat /data/local/tmp/.cb_ao 2>/dev/null | tr '\\r\\n' '  '); "
+    "_up=; [ -r /proc/uptime ] && read -r _up _z < /proc/uptime 2>/dev/null; _up=${_up%%.*}; "
+    "_shz=$(pm path moe.shizuku.privileged.api 2>/dev/null | grep -c '^package:'); "
+    "printf 'CB_AO|%s|%s|%s|%s|%s|%s|%s\\n' \"$_ao\" \"$(getprop init.svc.adbd 2>/dev/null)\" "
+    "\"$(settings get global adb_enabled 2>/dev/null)\" \"$(getprop ro.build.version.sdk 2>/dev/null)\" "
+    "\"${_up:-0}\" \"$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)\" \"${_shz:-0}\"; true"
+)
+
+def cao_cfg(raw):
+    """01/01r6 · #158 · Hàm thuần: chuẩn hoá cấu hình từ adb_off.json → {mode, pkgs, on, off, ram}."""
+    if not isinstance(raw, dict):
+        return {"mode": 0, "pkgs": (), "on": frozenset(), "off": frozenset(), "ram": 1}
+    m = raw.get("mode", 0)
+    if isinstance(m, bool):
+        mode = 1 if m else 0
+    else:
+        try:
+            mode = max(0, min(2, int(str(m).strip()) if isinstance(m, str) else int(m)))
+        except (TypeError, ValueError, OverflowError):
+            mode = 0
+    pkgs, seen_p = [], set()
+    vp = raw.get("pkgs")
+    if isinstance(vp, (list, tuple, set, frozenset)):
+        for x in vp:
+            if not isinstance(x, str): continue
+            s = x.strip()
+            if s in seen_p or not _CAO_PKG_RX.fullmatch(s) or "." not in s or s.startswith(".") or s.endswith(".") or ".." in s:
+                continue
+            seen_p.add(s); pkgs.append(s)
+            if len(pkgs) >= 60: break
+    def _names(v):
+        out = set()
+        if isinstance(v, (list, tuple, set, frozenset)):
+            for x in v:
+                if not isinstance(x, str): continue
+                s = x.strip()
+                if not s or not _CAO_NAME_RX.fullmatch(s): continue
+                out.add(s)
+                if len(out) >= 2000: break
+        return frozenset(out)
+    rv = raw.get("ram", 1)
+    ram = 0 if (rv is False or rv == 0 or (isinstance(rv, str) and rv.strip() == "0")) else 1
+    return {"mode": mode, "pkgs": tuple(pkgs), "on": _names(raw.get("on")), "off": _names(raw.get("off")), "ram": ram}
+
+def cao_want(name, cfg, pkgs=()):
+    """01/01r6 · #158 · Hàm thuần: máy `name` có cần tắt thật ADB theo `cfg` và danh sách gói khách cài `pkgs` không?"""
+    if not isinstance(cfg, dict): return False
+    nm = str(name or "")
+    if nm and nm in (cfg.get("off") or ()): return False
+    if nm and nm in (cfg.get("on") or ()): return True
+    m = cfg.get("mode", 0)
+    if m == 2: return True
+    if m == 1:
+        wp = cfg.get("pkgs") or ()
+        if not wp or not pkgs: return False
+        ps = pkgs if isinstance(pkgs, (set, frozenset)) else set(pkgs)
+        return any(k in ps for k in wp)
+    return False
+
+def cao_parse(o):
+    """01/01r6 · #158 · Hàm thuần: đọc dòng cuối CB_AO|... từ đầu ra CAO_ASK_SH → dict hoặc None."""
+    if not isinstance(o, str): return None
+    hit = None
+    for ln in o.replace("\r", "").splitlines():
+        if ln.startswith("CB_AO|"): hit = ln
+    if not hit: return None
+    parts = hit.split("|")
+    if len(parts) < 8: return None
+    def _i0(x):
+        try: return int(str(x).strip())
+        except (TypeError, ValueError): return 0
+    ao_s = "|".join(parts[1:-6]).strip()
+    ver, st, pid, port, boot, why = 0, "", 0, 0, "", ""
+    if ao_s:
+        toks = ao_s.split(None, 5)
+        if len(toks) >= 2:
+            ver, st = _i0(toks[0]), toks[1]
+            pid = _i0(toks[2]) if len(toks) > 2 else 0
+            port = _i0(toks[3]) if len(toks) > 3 else 0
+            boot = toks[4] if len(toks) > 4 else ""
+            why = toks[5].strip() if len(toks) > 5 else ""
+    svc, en, sdk_s, up_s, bid, shz_s = parts[-6:]
+    return {
+        "ver": ver, "st": st, "pid": pid, "port": port, "boot": boot, "why": why,
+        "svc": svc.strip(), "en": en.strip(), "sdk": _i0(sdk_s),
+        "up": _i0(up_s.strip().split(".", 1)[0]), "bid": bid.strip(), "shz": _i0(shz_s) > 0,
+    }
+
+def cao_plan(info, want, boot=False, seen_age=None, fail_age=None, wait_age=None):
+    """01/01r6 · #158 · Hàm thuần: quyết định ('start'|'stop'|'', lý do) dựa trên trạng thái máy và cấu hình."""
+    if not isinstance(info, dict): return "", "không đọc được"
+    sdk = int(info.get("sdk") or 0)
+    if not (CAO_SDK[0] <= sdk <= CAO_SDK[1]): return "", f"Android {sdk} chưa áp dụng"
+    st = str(info.get("st") or ""); boot_s = str(info.get("boot") or ""); bid = str(info.get("bid") or "")
+    on = st in ("bat", "khach") and bool(bid) and boot_s == bid
+    if on:
+        return ("", st) if want else ("stop", "web tắt")
+    if not want: return "", ""
+    if str(info.get("en") or "") == "1": return "", "khách bật Gỡ lỗi USB"
+    if info.get("shz"): return "", "máy có Shizuku"
+    svc = str(info.get("svc") or "")
+    if svc != "running": return "", f"dịch vụ adbd: {svc or 'trống'}"
+    if fail_age is not None and fail_age < CAO_FAIL_S: return "", "mới lỗi, chờ"
+    if boot: return "start", "lúc máy bật"
+    up = int(info.get("up") or 0)
+    if up < 90: return "", "máy vừa bật"
+    if seen_age is not None and seen_age < CAO_VIEW_S and up > 900 and (wait_age or 0) < CAO_WAIT_S:
+        return "", "đang có người xem, chờ"
+    return "start", ""
+
+def cao_up_cmds(tmp=None, part=12000):
+    """01/01r6 · #158 · Gửi CAO_SH theo từng khúc base64 ≤ 12000, giải mã ra /data/local/tmp/cbao_up.sh, kiểm đủ byte + md5sum."""
+    tmp = tmp or f"/data/local/tmp/.cbao_{os.getpid()}.b64"
+    d, n, md = "/data/local/tmp", len(_CAO_B), _CAO_MD5
+    out = [f"printf %s {_CAO_B64[i:i + part]} {'>>' if i else '>'} {tmp}" for i in range(0, len(_CAO_B64), part)]
+    out.append(
+        f"base64 -d {tmp} > {d}/cbao_up.sh 2>/dev/null; rm -f {tmp}; "
+        f"_m=$(md5sum {d}/cbao_up.sh 2>/dev/null); _m=${{_m%% *}}; "
+        f"if [ \"$(wc -c < {d}/cbao_up.sh | tr -d ' ')\" = {n} ] && [ \"$_m\" = {md} ]; then "
+        f"chmod 700 {d}/cbao_up.sh 2>/dev/null; echo CAO_UP_OK; "
+        f"else rm -f {d}/cbao_up.sh; echo CAO_UP_BAD; fi")
+    return out
+
+def _cao_root(name, p, cmd, timeout=30):
+    """01/01r6 · #158 · Chạy lệnh bằng ROOT (cmd KHÔNG được chứa dấu nháy đơn '): ưu tiên MuMuManager sh (không qua adb), thiếu CAO_ → adb su -c."""
+    assert "'" not in cmd, "cmd trong _cao_root không được chứa dấu nháy đơn"
+    out = ""
+    try:
+        p = p or rec(name) or {"name": name}
+        if EMU == "mumu":
+            try: i = IDX(p)
+            except Exception: i = None
+            if i is not None:
+                try:
+                    r = _mumurun(["sh", "-v", str(i), "-c", cmd], timeout)
+                    out = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
+                    if "CAO_" in out: return out
+                except Exception: pass
+        port = (p or {}).get("port")
+        if port:
+            try:
+                r = adb("-s", f"127.0.0.1:{port}", "shell", f"su -c '{cmd}'", timeout=timeout)
+                o2 = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
+                if "CAO_" in o2 or not out: out = o2
+            except Exception: pass
+    except Exception: pass
+    return out
+
+def cao_start(name, p, port):
+    """01/01r6 · #158 · Gửi cbao.sh và bật ẩn ADB, chờ tối đa 75 giây tới khi st==bat và dịch vụ adbd dừng."""
+    s_ = f"127.0.0.1:{port}"
+    o_up = ""
+    for c_ in cao_up_cmds():
+        r = adb("-s", s_, "shell", c_, timeout=30)
+        o_up = (r.stdout or "") + (r.stderr or "")
+        if r.returncode: break
+    if "CAO_UP_OK" not in o_up:
+        why = (f"gửi script lỗi: {' '.join(o_up.split())}" if o_up.strip() else "gửi script lỗi")[:80]
+        print(f"   ⚠ {name}: chưa tắt được ADB: {why}", flush=True)
+        return False, why
+    ro = _cao_root(name, p, "rm -f /data/local/tmp/.cb_ao; sh /data/local/tmp/cbao_up.sh start; rm -f /data/local/tmp/cbao_up.sh", timeout=30)
+    if "CAO_GO" not in ro:
+        why = (" ".join(ro.split()) or "không có quyền root")[:80]
+        print(f"   ⚠ {name}: chưa tắt được ADB: {why}", flush=True)
+        return False, why
+    t0 = time.time(); bad_prev = False; last_why = ""
+    for _ in range(75):
+        time.sleep(1)
+        if bad_prev:
+            try: adb_connect(port)
+            except Exception: pass
+        r = adb("-s", s_, "shell", CAO_ASK_SH, timeout=15)
+        info = cao_parse(r.stdout or "") if r.returncode == 0 else None
+        bad_prev = (r.returncode != 0 or info is None)
+        if info:
+            same_boot = bool(info["bid"]) and info["boot"] == info["bid"]
+            if info["st"] == "bat" and same_boot and info["svc"] != "running":
+                try:
+                    ko = adb("-s", s_, "shell", KEEP_SH, timeout=30).stdout or ""
+                    if "CBKEEP_NEED" in ko: keep_put(port)
+                except Exception: pass
+                print(f"   🔌 {name}: đã tắt ADB của Android (game cấm ADB vào được)", flush=True)
+                return True, ""
+            if same_boot and info["st"] in ("loi", "cho", "tat"):
+                last_why = (info["why"] or info["st"])[:80]
+                print(f"   ⚠ {name}: chưa tắt được ADB: {last_why}", flush=True)
+                return False, last_why
+        if time.time() - t0 >= 75: break
+    why = (last_why or "quá 75 giây chưa chuyển xong")[:80]
+    print(f"   ⚠ {name}: chưa tắt được ADB: {why}", flush=True)
+    return False, why
+
+def cao_stop(name, p, port):
+    """01/01r6 · #158 · Dừng cbao và trả dịch vụ ADB Android về bình thường (chờ tối đa 20 giây)."""
+    s_ = f"127.0.0.1:{port}"
+    ro = _cao_root(name, p, "sh /data/adb/cbao/cbao.sh stop", timeout=30)
+    if "CAO_KHONG_BAT" in ro: return True, "không bật"
+    t0 = time.time(); bad_prev = False
+    for _ in range(20):
+        time.sleep(1)
+        if bad_prev:
+            try: adb_connect(port)
+            except Exception: pass
+        r = adb("-s", s_, "shell", CAO_ASK_SH, timeout=15)
+        info = cao_parse(r.stdout or "") if r.returncode == 0 else None
+        bad_prev = (r.returncode != 0 or info is None)
+        if info and info["svc"] == "running":
+            print(f"   🔌 {name}: đã bật lại ADB thường của Android", flush=True)
+            return True, ""
+        if time.time() - t0 >= 20: break
+    why = (" ".join(ro.split()) or "quá 20 giây chưa thấy adbd chạy lại")[:80]
+    print(f"   ⚠ {name}: chưa tắt chế độ ẩn ADB: {why}", flush=True)
+    return False, why
+
+def cao_fix(name, p):
+    """01/01r6 · #158 · Cứu máy mất adb khi lần trước đang bật cbao (vòng canh / adbd riêng chết → trả adbd như cũ)."""
+    ro = _cao_root(name, p, "sh /data/adb/cbao/cbao.sh fix", timeout=40)
+    m = re.search(r"CAO_[A-Z0-9_]+", ro)
+    return m.group(0) if m else (" ".join(ro.split()) or "CAO_ERR")[:80]
+
+def _cao_cfg_load():
+    try:
+        with open(CAO_F, encoding="utf-8") as f: return json.load(f)
+    except Exception: return None
+
+def _cao_st_load():
+    try:
+        with open(CAO_ST_F, encoding="utf-8") as f: d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception: return {}
+
+def _cao_st_save(d):
+    try:
+        keep = {str(x.get("name")) for x in (load().get("phones") or []) if isinstance(x, dict) and x.get("name")}
+        d = {k: v for k, v in (d or {}).items() if k in keep and isinstance(v, dict)}
+        os.makedirs(os.path.dirname(CAO_ST_F), exist_ok=True)
+        with open(CAO_ST_F + ".new", "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False)
+        os.replace(CAO_ST_F + ".new", CAO_ST_F)
+    except Exception: pass
+
+_CAO_ST_LK = threading.Lock()
+def _cao_st_put(name, cur):
+    with _CAO_ST_LK:
+        d = _cao_st_load()
+        d[name] = cur
+        _cao_st_save(d)
+
+def cao_tick(name, port, o, boot=False):
+    """01/01r6 · #158 · Đọc trạng thái CB_AO|, xét bật/tắt theo cấu hình web và ghi sổ CAO_ST_F. Không bao giờ ném lỗi."""
+    try:
+        if not CAO_ON or EMU != "mumu": return
+        now_t = time.time()
+        all_st = _cao_st_load()
+        cur = dict(all_st.get(name) or {}) if isinstance(all_st.get(name), dict) else {}
+        info = cao_parse(o)
+        if info is None:
+            cur.update(t=int(now_t), st=cur.get("st", ""), why="không đọc được")
+            _cao_st_put(name, cur); return
+        cfg = cao_cfg(_cao_cfg_load())
+        st_cur = info["st"] if (info["bid"] and info["boot"] == info["bid"]) else ""
+        on = st_cur in ("bat", "khach")
+        sdk_ok = CAO_SDK[0] <= info["sdk"] <= CAO_SDK[1]
+        p = rec(name) or {"name": name, "port": port}
+        if cfg["mode"] == 1 and name not in cfg["on"] and name not in cfg["off"]:
+            if on:
+                want = bool(cfg["pkgs"])
+            elif sdk_ok and cfg["pkgs"]:
+                want = cao_want(name, cfg, _pkgs(p, third=True))
+            else:
+                want = False
+        else:
+            want = cao_want(name, cfg)
+        seen_age = None
+        try:
+            _okv, seen_map = _viewers()
+            ts = float((seen_map or {}).get(str(port)) or 0)
+            if ts > 0: seen_age = max(0.0, now_t - ts)
+        except Exception: pass
+        fail_t = cur.get("fail_t")
+        fail_age = (now_t - float(fail_t)) if isinstance(fail_t, (int, float)) and fail_t > 0 else None
+        want_t = cur.get("want_t")
+        wait_age = (now_t - float(want_t)) if isinstance(want_t, (int, float)) and want_t > 0 else None
+        act, why = cao_plan(info, want, boot=boot, seen_age=seen_age, fail_age=fail_age, wait_age=wait_age)
+        if on or not want:
+            cur.pop("want_t", None)
+        elif act == "" and why == "đang có người xem, chờ" and not want_t:
+            cur["want_t"] = int(now_t)
+        if act == "start":
+            if not boot and (now_t - _HEAL_T0) > CAO_BUDGET_S:
+                cur.update(t=int(now_t), st=st_cur or "cho", why="hết giờ lượt này, để lượt sau", boot=info["bid"])
+                _cao_st_put(name, cur); return
+            ok_s, why_s = cao_start(name, p, port)
+            if ok_s:
+                cur.pop("fail_t", None); cur.pop("want_t", None)
+                cur.update(t=int(time.time()), st="bat", why="", boot=info["bid"])
+            else:
+                cur["fail_t"] = int(time.time())
+                cur.update(t=int(time.time()), st="loi", why=why_s, boot=info["bid"])
+        elif act == "stop":
+            ok_x, why_x = cao_stop(name, p, port)
+            cur.pop("want_t", None)
+            cur.update(t=int(time.time()), st=("tat" if ok_x else st_cur), why=("" if ok_x else why_x), boot=info["bid"])
+        else:
+            if on:
+                cur.update(t=int(now_t), st=st_cur, why=info["why"], boot=info["bid"])
+            else:
+                st_out = st_cur
+                why_out = why
+                if not st_out:
+                    if why in ("đang có người xem, chờ", "máy vừa bật"): st_out = "cho"
+                    elif why == "mới lỗi, chờ": st_out = "loi"; why_out = cur.get("why") or why
+                    elif why == "khách bật Gỡ lỗi USB": st_out = "khach"
+                cur.update(t=int(now_t), st=st_out, why=why_out, boot=info["bid"])
+        _cao_st_put(name, cur)
+    except Exception: pass
 
 def android_ready(port, wait=120):
     """Android SẴN SÀNG THẬT (dịch vụ settings + package chạy) — sys.boot_completed vẫn = 1 khi giao diện đang khởi động lại
@@ -2548,16 +3037,35 @@ def tune(name, port=None):
     print(f"   ⚠ {name}: chưa tối ưu được hết (sẽ làm lại lần khởi động sau)", flush=True)
     return False
 _HEAL_T0 = time.time()
-def grant_perms(name, port=None, heal=True):
+def grant_perms(name, port=None, heal=True, ao=True):
     port = port or (rec(name) or {}).get("port")
     if not port: return
     s_ = f"127.0.0.1:{port}"
     try:
-        o = adb("-s", s_, "shell", PERM_SH, timeout=60).stdout or ""
+        cfg = cao_cfg(_cao_cfg_load())
+        cmd = (PERM_SH if RAM_SH in PERM_SH else _PERM_WITH_RAM) if (RAM_TRIM and cfg["ram"]) else _PERM_NO_RAM
+        do_ao = bool(ao and CAO_ON and EMU == "mumu")
+        if do_ao: cmd += "; " + CAO_ASK_SH
+        r = adb("-s", s_, "shell", cmd, timeout=60)
+        o = r.stdout or ""
         if heal and "CB_TUNE_NEED" in o and time.time() - _HEAL_T0 < 150:       # máy bật từ lúc TUNE còn bị từ chối → tối ưu bù (lượt perms tối đa 300 giây)
             o += adb("-s", s_, "shell", "date +%s > /data/local/tmp/.cb_tune_ask; " + TUNE_LIVE, timeout=90).stdout or ""
             print(f"   ⚙ {name}: tối ưu bù sau khi bật máy", flush=True)
         if "CBKEEP_NEED" in o: keep_put(port)
+        if do_ao:
+            if "CB_AO|" in o:
+                cao_tick(name, port, o)
+            elif r.returncode != 0:
+                all_st = _cao_st_load()
+                cur = all_st.get(name) if isinstance(all_st.get(name), dict) else {}
+                now_t = time.time()
+                fix_t = cur.get("fix_t")
+                if cur.get("st") in ("bat", "khach") and (not isinstance(fix_t, (int, float)) or now_t - float(fix_t) > 600):
+                    res = cao_fix(name, rec(name) or {"name": name, "port": port})
+                    cur = dict(cur); cur["fix_t"] = int(now_t); cur["t"] = int(now_t)
+                    if res == "CAO_TRA": cur["st"] = "tat"; cur["why"] = "tự cứu adbd"
+                    _cao_st_put(name, cur)
+                    print(f"   🔧 {name}: adb không trả lời (đang bật ẩn ADB) → cao_fix: {res}", flush=True)
     except Exception: pass
 
 WP = os.path.join(HOME, "wallpaper.png")
@@ -4509,7 +5017,7 @@ def wait_boot(name, port, apps=True):
         sp0 = _ss_pid(port) if EMU != "ld" else ""
         try: hide_window(name)
         except Exception: pass
-        tune(name, port); grant_perms(name, port)
+        tune(name, port); grant_perms(name, port, ao=False)
         _root_keep({"name": name}, port)
         _proxy_keep({"name": name}, port)                # 22/11: máy có 🌐 proxy riêng → bật lại (iptables + tiến trình mất khi máy tắt)
         if EMU == "mumu" and DISK_FIX: _disk_hook(name, port)     # 19/11: máy MỚI / máy vừa mua thêm bộ nhớ (có dấu disk_new) → nới tới cỡ đích
@@ -4520,6 +5028,11 @@ def wait_boot(name, port, apps=True):
                 if not keystore_heal(name, port, why="giao diện sập"): _fw_wait(port, sp0, 120)
                 android_ready(port, 60)
         if apps: preinstall(name, port)
+    if ok and EMU == "mumu" and CAO_ON:                  # 01/01r6 · #158: máy vừa khởi động xong → tắt thật ADB ngay nếu cấu hình yêu cầu
+        try:
+            ao_o = adb("-s", f"127.0.0.1:{port}", "shell", CAO_ASK_SH, timeout=20).stdout or ""
+            cao_tick(name, port, ao_o, boot=True)
+        except Exception: pass
     return ok
 
 # ---------- cài app sẵn: mọi file .apk trong <BLUE>\apk-cai-san ----------
@@ -6272,6 +6785,63 @@ def cmd_lite(a):
             print(f"   ⚠ {nm}: lite lỗi: {type(e).__name__}: {e}", flush=True)
     if not n:
         print("LITE: không có máy ảo đang chạy nào khớp.", flush=True)
+
+
+def cmd_adboff(a):
+    """01/01r6 · #158 · Tắt thật ADB trên máy ảo MuMu đang chạy.
+       phonectl adboff [TÊN…] [--all] [--on | --off | --st]"""
+    want = set(a.names or [])
+    if not want and not a.all:
+        if not a.on and not a.off:
+            a.all = True
+        else:
+            print("Cách dùng: phonectl adboff TÊN [TÊN…] | --all [--on | --off | --st]", flush=True); return
+    if EMU != "mumu":
+        print(f"ADBOFF: chỉ áp dụng cho MuMu (máy chủ đang dùng {EMU_NAME}).", flush=True); return
+    v = vms(); n = 0
+    for p in load()["phones"]:
+        nm = p["name"]
+        if p.get("kind") in ("gpu", "real"): continue
+        if not ((a.all or nm in want) and is_running(nm, p, v)): continue
+        n += 1; port = p["port"]; s_ = f"127.0.0.1:{port}"
+        adb_connect(port)
+        r = adb("-s", s_, "shell", CAO_ASK_SH, timeout=20)
+        info = cao_parse(r.stdout or "") if r.returncode == 0 else None
+        if a.on:
+            if not info: print(f"ADBOFF {nm}: không đọc được trạng thái", flush=True); continue
+            if not (CAO_SDK[0] <= info["sdk"] <= CAO_SDK[1]): print(f"ADBOFF {nm}: bỏ qua (Android {info['sdk']} chưa áp dụng)", flush=True); continue
+            st_cur = info["st"] if (info["bid"] and info["boot"] == info["bid"]) else ""
+            if st_cur in ("bat", "khach"): print(f"ADBOFF {nm}: đang {st_cur} (pid={info['pid']} port={info['port']})", flush=True); continue
+            if info["en"] == "1": print(f"ADBOFF {nm}: bỏ qua (khách bật Gỡ lỗi USB)", flush=True); continue
+            if info["shz"]: print(f"ADBOFF {nm}: bỏ qua (máy có Shizuku)", flush=True); continue
+            if info["svc"] != "running": print(f"ADBOFF {nm}: bỏ qua (dịch vụ adbd: {info['svc'] or 'trống'})", flush=True); continue
+            ok_s, why_s = cao_start(nm, p, port)
+            cur = dict(_cao_st_load().get(nm) or {})
+            if ok_s:
+                cur.pop("fail_t", None); cur.pop("want_t", None)
+                cur.update(t=int(time.time()), st="bat", why="", boot=info["bid"])
+            else:
+                cur["fail_t"] = int(time.time())
+                cur.update(t=int(time.time()), st="loi", why=why_s, boot=info["bid"])
+            _cao_st_put(nm, cur)
+        elif a.off:
+            if not info: print(f"ADBOFF {nm}: không đọc được trạng thái", flush=True); continue
+            st_cur = info["st"] if (info["bid"] and info["boot"] == info["bid"]) else ""
+            if st_cur not in ("bat", "khach"): print(f"ADBOFF {nm}: chưa bật (svc={info['svc'] or '?'})", flush=True); continue
+            ok_x, why_x = cao_stop(nm, p, port)
+            cur = dict(_cao_st_load().get(nm) or {})
+            cur.pop("want_t", None)
+            cur.update(t=int(time.time()), st=("tat" if ok_x else st_cur), why=("" if ok_x else why_x), boot=info["bid"])
+            _cao_st_put(nm, cur)
+        else:
+            if not info: print(f"ADBOFF {nm}: không đọc được trạng thái", flush=True)
+            else:
+                st_cur = info["st"] if (info["bid"] and info["boot"] == info["bid"]) else ""
+                print(f"ADBOFF {nm}: st={st_cur or '-'} svc={info['svc'] or '-'} en={info['en'] or '-'} sdk={info['sdk']} up={info['up']}s shz={1 if info['shz'] else 0}"
+                      + (f" pid={info['pid']} port={info['port']}" if st_cur in ("bat", "khach") else "")
+                      + (f" ({info['why']})" if info["why"] else ""), flush=True)
+    if not n:
+        print("ADBOFF: không có máy ảo đang chạy nào khớp.", flush=True)
 
 # ---------- 04/12c · 🩺 CHẨN ĐOÁN MÁY KẸT KHỞI ĐỘNG (web admin: công cụ máy chủ → do=diag) ----------
 #   Khách báo 04/12: máy Android 15 màn đen (chỉ còn thanh trạng thái), khởi động lại vẫn không lên — sys.boot_completed không bao giờ = 1.
@@ -10267,6 +10837,10 @@ def main():
     lt = s.add_parser("lite"); lt.add_argument("names", nargs="*"); lt.add_argument("--all", action="store_true")
     lt.add_argument("--dry", action="store_true"); lt.add_argument("--undo", action="store_true"); lt.add_argument("--force", action="store_true")
     lt.set_defaults(f=cmd_lite)                                                                         # 10/12f: máy nhẹ 2 (tắt app hệ thống không cần)
+    ao = s.add_parser("adboff"); ao.add_argument("names", nargs="*"); ao.add_argument("--all", action="store_true")
+    aog = ao.add_mutually_exclusive_group()
+    aog.add_argument("--on", action="store_true"); aog.add_argument("--off", action="store_true"); aog.add_argument("--st", action="store_true")
+    ao.set_defaults(f=cmd_adboff)                                                                       # 01/01r6 · #158: tắt thật ADB (MuMu)
     ml = s.add_parser("mumulock"); ml.add_argument("--fix", action="store_true"); ml.add_argument("--killvm", default=""); ml.set_defaults(f=cmd_mumulock)   # 10/12t
     gk = s.add_parser("gkfix"); gk.add_argument("names", nargs="*"); gk.add_argument("--all", action="store_true")
     gk.add_argument("--show", action="store_true")
@@ -10283,7 +10857,7 @@ def main():
         sys.exit(3)                                                             # 05/12 (soát lỗi): lệnh tạo / xoá / bật… KHÔNG được báo thành công
     global PRIO
     PRIO = a.f in (cmd_create, cmd_wake, cmd_restart, cmd_waitboot, cmd_resize, cmd_reconfig, cmd_ramfix, cmd_renew, cmd_render, cmd_rootcfg, cmd_devset) \
-        or (a.f is cmd_rootfix and not getattr(a, "all", False))   # khách / admin đang chờ (16/11e: + đổi chế độ vẽ, root theo app, root 1 máy)
+        or (a.f in (cmd_rootfix, cmd_adboff) and not getattr(a, "all", False))   # khách / admin đang chờ (16/11e: + đổi chế độ vẽ, root theo app, root 1 máy · 01/01r6: adboff)
     a.f(a)
 
 if __name__ == "__main__":

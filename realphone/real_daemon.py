@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010105 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010106 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4925,6 +4925,10 @@ AUTO_ROOT = REAL_AUTO and _f("AUTO_ROOT", 1) > 0
 REAL_HOME_LOCK = REAL_AUTO and _f("REAL_HOME_LOCK", 1) > 0          # 08/12: khoá màn chính CloudBlue (tắt màn chính gốc) · REAL_HOME_LOCK=0 tắt
 REAL_HOME_LOCK_S = max(30.0, _f("REAL_HOME_LOCK_S", 60))
 REAL_HOME_LOCK_RENTED_S = max(300.0, _f("REAL_HOME_LOCK_RENTED_S", 600))    # 15/12a · #184: máy ĐANG THUÊ 10 phút / lần + 1 lệnh đọc nhẹ, không bấm Home
+REAL_HOME_UP = REAL_AUTO and _f("REAL_HOME_UP", 1) > 0              # 01/01r6 · #164: tự nâng CloudBlue Home khi máy chủ có bản mới hơn · REAL_HOME_UP=0 tắt
+REAL_HOME_UP_ERR_S = 1800.0                                         # 01/01r6 · #164: lỗi nâng → tối đa 1 lần / 30 phút / máy
+REAL_HOME_UP_DEFER_S = 21600.0                                      # 01/01r6 · #164: máy khách đang mở Home ở màn trước → hoãn tối đa 6 giờ rồi vẫn nâng
+REAL_HOME_UP_CHK_S = 21600.0                                        # 01/01r6 · #164: đã khớp digest → 6 giờ sau mới kiểm lại trên máy
 REAL_CHECK_RENTED_S = max(300.0, _f("REAL_CHECK_RENTED_S", 600))            # 15/12a · #184: máy ĐANG THUÊ 10 phút / lần kiểm checklist (giảm nghẽn USB ADB khi chơi game)
 # 09/12n (chủ 09/12 04:48 "chưa có ảnh nền" + 10/12 "xem thay cả ảnh nền, lúc trước làm dở"): ảnh nền CloudBlue trước chỉ đặt lúc vừa cài
 #   CloudBlue Home / admin bấm sửa → máy đã có CloudBlue Home từ trước (S9, S10) vẫn giữ ảnh Samsung. Giờ máy TRONG KHO, KHÔNG ai thuê
@@ -5231,6 +5235,7 @@ _rl = {
     "prep_try": {}, "add_try": {},
     "rooting": None, "root_try": {}, "root_chk": {}, "root_warned": set(),
     "guard_t": {}, "guard_off": set(), "rootall_t": {}, "mute_t": {}, "home_t": {}, "root_bat": set(),
+    "lch_ok": {}, "lch_err_t": {}, "lch_defer_t": {},
 }
 
 def _real_ext_busy(sr):
@@ -6786,11 +6791,110 @@ def real_bg_once_mark(sr, t_now=None):
 
 REAL_ICONS_S = 1800                                            # 20/12r1: 30 phút / lần soát lại app thừa trên máy trong kho
 
+def _lch_ver_of(apk):
+    """01/01r6 · #164: Đọc chuỗi bản (`ver`) từ cblauncher.json cạnh file APK để in log. Không có → ''."""
+    if not apk:
+        return ""
+    try:
+        jp = os.path.join(os.path.dirname(os.path.abspath(str(apk))), "cblauncher.json")
+        with open(jp, encoding="utf-8") as fh:
+            meta = json.load(fh)
+        if isinstance(meta, dict):
+            return str(meta.get("ver") or "").strip()
+    except Exception:
+        pass
+    return ""
+
+
+def _real_home_up(sr, dv, rented=False):
+    """01/01r6 · #164: Tự nâng CloudBlue Home trên máy thật theo mã tệp (digest) APK trên máy chủ.
+    - Công tắc REAL_HOME_UP=0 để tắt.
+    - Ghi nhớ _rl['lch_ok'][sr] = (sha256, ts); trong vòng REAL_HOME_UP_CHK_S (6 giờ) với đúng key → thoát ngay, không gọi adb.
+    - Lỗi / không đọc được digest → chờ REAL_HOME_UP_ERR_S (30 phút) mới thử lại cho máy đó.
+    - Kiểm trước bằng dv.launcher_digest() (1 lệnh nhẹ): khớp → ghi lch_ok, thoát (không xét hoãn, không cài).
+    - Máy ĐANG CÓ KHÁCH THUÊ (rented=True) khi KHÁC bản: chỉ nâng khi CloudBlue Home KHÔNG ở màn trước HOẶC màn hình đang tắt;
+      nếu Home đang ở màn trước thì hoãn, quá REAL_HOME_UP_DEFER_S (6 giờ) thì vẫn nâng."""
+    if not REAL_HOME_UP or dv is None or not hasattr(dv, "ensure_launcher"):
+        return False
+    apk = real_launcher_apk()
+    if not apk:
+        return False
+    _rp = globals().get("realphone")
+    if _rp is None or not hasattr(_rp, "launcher_digests"):
+        return False
+    want = _rp.launcher_digests(apk)
+    key = next((d for d in want if len(d) == 64), "")
+    if not key:
+        return False
+    now_ts = time.time()
+    lch_ok = _rl.setdefault("lch_ok", {})
+    prev = lch_ok.get(sr)
+    if isinstance(prev, tuple) and len(prev) == 2 and prev[0] == key and (now_ts - float(prev[1] or 0)) < REAL_HOME_UP_CHK_S:
+        return False
+    err_t = _rl.setdefault("lch_err_t", {})
+    if now_ts - float(err_t.get(sr, 0) or 0) < REAL_HOME_UP_ERR_S:
+        return False
+    defer_t = _rl.setdefault("lch_defer_t", {})
+    if hasattr(dv, "launcher_digest"):
+        try:
+            cur = dv.launcher_digest()
+        except Exception:
+            cur = ""
+        if not cur:
+            err_t[sr] = now_ts
+            return False
+        if cur in want:
+            lch_ok[sr] = (key, now_ts)
+            err_t.pop(sr, None)
+            defer_t.pop(sr, None)
+            return False
+    if rented:
+        scr_on = None
+        if hasattr(dv, "is_screen_on"):
+            try:
+                scr_on = dv.is_screen_on()
+            except Exception:
+                scr_on = None
+        if scr_on is not False:
+            fg = ""
+            if hasattr(dv, "foreground_pkg"):
+                try:
+                    fg = str(dv.foreground_pkg() or "").strip()
+                except Exception:
+                    fg = ""
+            if fg == LCH_PKG_REAL:
+                first_t = float(defer_t.get(sr, 0) or 0)
+                if first_t <= 0:
+                    defer_t[sr] = now_ts
+                    return False
+                if now_ts - first_t < REAL_HOME_UP_DEFER_S:
+                    return False
+    try:
+        ok = bool(dv.ensure_launcher(apk, upgrade=True))
+    except TypeError:
+        return False
+    except Exception as e:
+        err_t[sr] = now_ts
+        print(f"[máy thật] 🏠 {sr}: lỗi nâng CloudBlue Home: {e!r}", flush=True)
+        return False
+    if ok:
+        lch_ok[sr] = (key, now_ts)
+        err_t.pop(sr, None)
+        defer_t.pop(sr, None)
+        if getattr(dv, "_launcher_upgraded", True):
+            ver_s = _lch_ver_of(apk) or key[:8]
+            print(f"[máy thật] 🏠 {sr}: nâng CloudBlue Home → bản {ver_s}", flush=True)
+        return True
+    err_t[sr] = now_ts
+    return False
+
+
 def _real_home_lock(sr, bg=False, rented=False):
     """08/12 (Claude): khoá màn chính CloudBlue (realphone.py cũ chưa có lock_home → chỉ đặt lại màn chính như trước).
        09/12n: bg=True (máy trong kho, không ai thuê) → kèm đặt ảnh nền CloudBlue (REAL_BG_S giây / lần).
        10/12c: rented=True (máy đang thuê) → đặt ảnh nền CloudBlue đúng 1 lần / máy.
-       14/12m · #170: bg=True → khoá màn dọc mặc định 1 lần cho máy rảnh từ bản cũ."""
+       14/12m · #170: bg=True → khoá màn dọc mặc định 1 lần cho máy rảnh từ bản cũ.
+       01/01r6 · #164: sau lock_home tự nâng CloudBlue Home nếu máy chủ có bản mới hơn."""
     _rg = globals().get("_rbase_get"); _rs = globals().get("_rbase_set"); _radb = globals().get("real_adb")
     if bg and _rg and _rs and _radb and _rg(sr).get("port_ver") != "14.12m":
         try:
@@ -6804,6 +6908,10 @@ def _real_home_lock(sr, bg=False, rented=False):
             r = dv.lock_home(go_home=(not rented))
         except TypeError:
             r = dv.lock_home()
+        try:
+            _real_home_up(sr, dv, rented=rented)
+        except Exception as e:
+            print(f"[máy thật] lỗi nâng CloudBlue Home {sr}: {e!r}")
         if hasattr(dv, "launcher_cfg") and ((bg and real_bg_due(sr)) or (rented and real_bg_once_due(sr))):
             _rl.setdefault("bg_t", {})[sr] = time.time()
             try:

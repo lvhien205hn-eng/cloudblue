@@ -185,7 +185,7 @@ m_gen = re.search(r"cb-gen:\s*(\d+)", DAEMON)
 m_must = re.search(r'(?s)"cloudphoned\.py":\s*\((.*?)\)', SUA)
 must_items = ast.literal_eval("(" + m_must.group(1) + ")") if m_must else ()
 ck('VER == "31/12r4" · cb-gen real_daemon.py ≥ 2026123104 · "def real_own_reason(" trong MUST["cloudphoned.py"]',
-   bool(m_ver and m_ver.group(1) in ("31/12r4", "01/01r1", "01/01r2", "01/01r3", "01/01r4"))
+   bool(m_ver and m_ver.group(1) in ("31/12r4", "01/01r1", "01/01r2", "01/01r3", "01/01r4", "01/01r6"))
    and bool(m_gen and int(m_gen.group(1)) >= 2026123104)
    and "def real_own_reason(" in must_items,
    (m_ver and m_ver.group(1), m_gen and m_gen.group(1), must_items[:3]))

@@ -85,7 +85,7 @@ class StepMay:
         s._rate_save = lambda *a: None
         self.ha = self.len = 0; self.min = self.max = kbps
 
-    def giay(self, n, sent=0.9, loss=0.0, rtt=40, bwe=0, lost=None, frz=False, stall=False):
+    def giay(self, n, sent=0.9, loss=0.0, rtt=40, bwe=0, lost=None, frz=False, stall=False, kb=None):
         for _ in range(n):
             self.ck.t += 1.0; s = self.s; s.restart_req = None
             k = sent * s.kbps_cur if sent <= 1.5 else sent
@@ -95,6 +95,8 @@ class StepMay:
                 s.rtc_cst = {"_t": self.ck.t, "frz": 1 if frz else 0, "pk": 20 if stall else 5, "fd": 0 if stall else 30}
             else:
                 s.rtc_cst = {"_t": self.ck.t, "frz": 0, "pk": 20, "fd": 30}
+            if kb is not None:
+                s.rtc_cst["kb"] = int(kb)
             a = s.kbps_cur
             s._rtc_stats(j)
             if s.kbps_cur < a: self.ha += 1
@@ -352,6 +354,57 @@ avg_l = sum(ks_l) / len(ks_l)
 ck("1l. nhà mạng bóp 3000 kbps (RTT không đổi, 200s, bắt đầu 8000) → ≤ 8 lần hạ, TB ≥ 2200, sau giây 20 không ≥ 6000",
    l_m.ha <= 8 and avg_l >= 2200 and max_after20 < 6000,
    (l_m.ha, round(avg_l, 1), max_after20, l_m.min, l_m.max))
+
+# 1m: đường 20 Mbps tụt còn 700 kbps (mô hình hàng chờ bộ đệm 0,7s như 1d; app báo kb = TB 2s gần nhất của lượng nhận; rtt/loss báo trễ TB 2s), bắt đầu 3000 → trong ≤ 4s mức đã ≤ 700
+m_m = StepMay(m, kbps=3000, cap=8000, net="c")
+q_m = 0.0; kb_h = collections.deque(maxlen=2); rtt_h = collections.deque(maxlen=2); loss_h = collections.deque(maxlen=2)
+for _ in range(5):
+    send_k = m_m.s.kbps_cur * 0.9
+    kb_h.append(send_k); rtt_h.append(40.0); loss_h.append(0.0)
+    m_m.giay(1, send_k, loss=0.0, rtt=40, kb=int(sum(kb_h) / len(kb_h)))
+t_m = None
+for sec in range(1, 15):
+    bw = 700.0; buf = bw * 0.7
+    send_k = m_m.s.kbps_cur * 0.9
+    q_prev = q_m
+    q_m = max(0.0, q_m + send_k - bw)
+    if q_m > buf:
+        mat = min(1.0, (q_m - buf) / max(1.0, send_k)); q_m = buf
+    else:
+        mat = 0.0
+    recv_k = min(bw, q_prev + send_k)
+    rtt_now = 40.0 + q_m / (bw / 1000.0)
+    kb_h.append(recv_k); rtt_h.append(rtt_now); loss_h.append(mat)
+    m_m.giay(1, send_k, loss=round((sum(loss_h) / len(loss_h)) * 256) / 256,
+             rtt=int(sum(rtt_h) / len(rtt_h)), kb=int(sum(kb_h) / len(kb_h)))
+    if t_m is None and m_m.s.kbps_cur <= 700:
+        t_m = sec
+ck("1m. đường 20 Mbps tụt còn 700 kbps (bắt đầu 3000, báo kb/rtt/loss TB 2s) → trong ≤ 4 giây mức đã ≤ 700",
+   t_m is not None and t_m <= 4, (t_m, m_m.s.kbps_cur, m_m.ha, m_m.min))
+
+# 1n: rớt gói 18–26 % từng đợt 13 giây / nghỉ 12 giây, không trễ dồn, mức 3000 = trần, 200 giây → ≤ 2 lần hạ, TB ≥ 2700
+rng_n = random.Random(106)
+n_m = StepMay(m, kbps=3000, cap=3000, net="c")
+ks_n = []
+for sec in range(200):
+    loss_n = rng_n.uniform(0.18, 0.26) if (sec % 25) < 13 else 0.0
+    n_m.giay(1, 0.9, loss=loss_n, rtt=40 + rng_n.randint(0, 12))
+    ks_n.append(n_m.s.kbps_cur)
+avg_n = sum(ks_n) / len(ks_n)
+ck("1n. rớt gói 18–26% từng đợt 13s / nghỉ 12s, không trễ dồn (3000 = trần, 200s) → ≤ 2 lần hạ, TB ≥ 2700",
+   n_m.ha <= 2 and avg_n >= 2700, (n_m.ha, round(avg_n, 1), n_m.min, n_m.s.kbps_cur))
+
+# 1o: không có "kb" (app cũ) và bwe = 400 lúc d ≥ 200 → hạ 1 lần xuống ≤ max(0.2×cur, 360)
+o1 = StepMay(m, kbps=3000, cap=8000, net="c")
+o1.giay(3, 0.9, loss=0.0, rtt=40)
+o1.giay(1, 0.9, loss=0.0, rtt=260, bwe=400)
+o2 = StepMay(m, kbps=1000, cap=8000, net="c")
+o2.giay(3, 0.9, loss=0.0, rtt=40)
+o2.giay(1, 0.9, loss=0.0, rtt=260, bwe=400)
+ck("1o. không có kb (app cũ) + bwe=400 lúc d ≥ 200 → hạ 1 lần xuống ≤ max(0.2×cur, 360)",
+   o1.ha == 1 and o1.s.kbps_cur <= max(int(0.2 * 3000), 360)
+   and o2.ha == 1 and o2.s.kbps_cur <= max(int(0.2 * 1000), 360),
+   ((o1.ha, o1.s.kbps_cur), (o2.ha, o2.s.kbps_cur)))
 
 
 print("== 2. Đổi bộ nén không đứng hình (_seam_can / _seam_start) ==")
@@ -626,7 +679,7 @@ SUA = rd("windows", "sua-tat-ca.py")
 GU = rd(".github", "guard", "check.py")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck("4a. cb-gen ≥ 2027010101 · VER 01/01r5 · MUST (sua-tat-ca + guard) có _rtc_step & _seam_start",
-   gen(BS) >= 2027010101 and gen(SUA) >= 2027010101 and 'VER = "01/01r5"' in SUA
+   gen(BS) >= 2027010101 and gen(SUA) >= 2027010101 and any(f'VER = "{v}"' in SUA for v in ("01/01r5", "01/01r6"))
    and all('"def _rtc_step(", "def _seam_start("' in x for x in (SUA, GU)),
    (gen(BS), gen(SUA)))
 ck("4b. dòng khởi động bản 01/01r5 + thông số admin st['sm'] = self.n_seam",

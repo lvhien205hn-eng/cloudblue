@@ -581,7 +581,7 @@ rp_files_entry = next((x for x in sua.FILES if x[0] == "windows/realphone.py"), 
 
 ck(
     "5a. sua-may-that.py: VER == '01/01r3', cb-gen ≥ 2027010103, FILES có 'GUARD_VER = \"01.01r3\"', MUST có ram_on_mode / restore_lite / real_ram_plan",
-    sua.VER in ("01/01r3", "01/01r4")
+    sua.VER in ("01/01r3", "01/01r4", "01/01r6")
     and sua_gen >= 2027010103
     and rp_gen >= 2027010103
     and rp_files_entry is not None

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010105
+# cb-gen: 2027010106
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -367,6 +367,70 @@ def parse_pkg_version_code(out: str) -> int:
         return int(m.group(1)) if m else 0
     except (TypeError, ValueError):
         return 0
+
+
+_HEX_DIGEST_RE = re.compile(r"^[0-9a-fA-F]{32}(?:[0-9a-fA-F]{32})?$")
+_LAUNCHER_DIGEST_CACHE = {}
+
+
+def launcher_digests(apk) -> set:
+    """01/01r6 · #164: Đọc file APK trên máy chủ, trả {sha256 hex thường, md5 hex thường}.
+    Không đọc được / file < 1000 byte → set() (không nâng). Nhớ đệm theo (đường dẫn, mtime_ns, size)."""
+    if not apk:
+        return set()
+    try:
+        path = os.path.abspath(str(apk))
+        st = os.stat(path)
+        if not os.path.isfile(path) or st.st_size < 1000:
+            return set()
+        key = (path, st.st_mtime_ns, st.st_size)
+        cached = _LAUNCHER_DIGEST_CACHE.get(key)
+        if cached is not None:
+            return set(cached)
+        h_sha = hashlib.sha256()
+        h_md5 = hashlib.md5()
+        total = 0
+        with open(path, "rb") as fh:
+            while True:
+                chunk = fh.read(65536)
+                if not chunk:
+                    break
+                total += len(chunk)
+                h_sha.update(chunk)
+                h_md5.update(chunk)
+        if total < 1000:
+            return set()
+        res = frozenset((h_sha.hexdigest().lower(), h_md5.hexdigest().lower()))
+        if len(_LAUNCHER_DIGEST_CACHE) > 64:
+            _LAUNCHER_DIGEST_CACHE.clear()
+        _LAUNCHER_DIGEST_CACHE[key] = res
+        return set(res)
+    except OSError:
+        return set()
+
+
+def parse_digest(out: str) -> str:
+    """01/01r6 · #164: Lấy từ đầu tiên là hex đúng 64 hoặc 32 ký tự trong kết quả lệnh, chữ thường; không có → ''."""
+    for tok in str(out or "").split():
+        if _HEX_DIGEST_RE.fullmatch(tok):
+            return tok.lower()
+    return ""
+
+
+_FG_PKG_RE = re.compile(r"\b([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+)/")
+
+
+def parse_foreground_pkg(out: str) -> str:
+    """01/01r6 · #164: Trích tên gói app đang ở màn trước từ output `dumpsys window` / `dumpsys activity activities`."""
+    text = str(out or "")
+    for key in ("mCurrentFocus", "topResumedActivity", "mResumedActivity", "mFocusedApp"):
+        for line in text.splitlines():
+            if key not in line:
+                continue
+            m = _FG_PKG_RE.search(line)
+            if m:
+                return m.group(1)
+    return ""
 
 
 def _call_sh_out(sh, cmd: str, timeout: int = 20) -> str:
@@ -5676,17 +5740,83 @@ class Dev:
         )
         return True
 
-    def ensure_launcher(self, launcher_apk=None) -> bool:
-        """09/12: cài CloudBlue Home nếu chưa có. Samsung đời cũ (S7 Android 8) bật « Xác minh app qua USB » (Play Protect) →
-        lệnh cài qua ADB treo chờ người bấm trên máy → tắt xác minh cho cài qua USB trước khi cài."""
-        _, out_all = self._sh("pm list packages")
-        if LAUNCHER_PKG in parse_pkgs(out_all):
+    def foreground_pkg(self) -> str:
+        """01/01r6 · #164: Đọc tên gói app đang ở màn trước (mCurrentFocus / topResumedActivity). Không đọc được → ''."""
+        _, out = self._sh(
+            "dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp';"
+            " dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity'",
+            timeout=15,
+        )
+        return parse_foreground_pkg(out)
+
+    def is_screen_on(self):
+        """01/01r6 · #164: True nếu màn hình đang sáng (Awake), False nếu tắt (Asleep/Dozing), None nếu không đọc được."""
+        _, out = self._sh(
+            "dumpsys power 2>/dev/null | grep -E 'mWakefulness=|Display Power: state='",
+            timeout=10,
+        )
+        s = str(out or "")
+        if "mWakefulness=Awake" in s:
             return True
+        if "mWakefulness=Asleep" in s or "mWakefulness=Dozing" in s:
+            return False
+        if "state=ON" in s:
+            return True
+        if "state=OFF" in s:
+            return False
+        return None
+
+    def launcher_digest(self) -> str:
+        """01/01r6 · #164: Đọc mã tệp (sha256 hoặc md5) của APK CloudBlue Home đang cài trên máy. Không đọc được → ''."""
+        _, out = self._sh(
+            f'p=$(pm path {LAUNCHER_PKG} 2>/dev/null </dev/null | head -n 1); '
+            f'p=${{p#package:}}; '
+            f'[ -n "$p" ] && {{ sha256sum "$p" 2>/dev/null || md5sum "$p" 2>/dev/null; }}',
+            timeout=15,
+        )
+        return parse_digest(out)
+
+    def ensure_launcher(self, launcher_apk=None, upgrade: bool = False) -> bool:
+        """09/12: cài CloudBlue Home nếu chưa có. Samsung đời cũ (S7 Android 8) bật « Xác minh app qua USB » (Play Protect) →
+        lệnh cài qua ADB treo chờ người bấm trên máy → tắt xác minh cho cài qua USB trước khi cài.
+        01/01r6 · #164: upgrade=True → máy đã có mà mã tệp (digest) khác file APK trên máy chủ
+        thì cài đè (self.install → `adb install -r`), đọc lại digest để chắc đã khớp; KHÔNG gỡ app, KHÔNG gửi phím Home,
+        KHÔNG đổi màn chính đang đặt, KHÔNG đụng cài đặt của khách (cb_lang, cb_scale, cb_bg, thứ tự app)."""
+        self._launcher_upgraded = False
+        _, out_all = self._sh("pm list packages")
+        installed = LAUNCHER_PKG in parse_pkgs(out_all)
+        if installed:
+            if not upgrade:
+                return True
+            want = launcher_digests(launcher_apk)
+            if not want:
+                return False
+            cur = self.launcher_digest()
+            if not cur:
+                return False
+            if cur in want:
+                self._launcher_upgraded = False
+                return True
+            if not (launcher_apk and self.install):
+                return False
+            self._sh("settings put global verifier_verify_adb_installs 0")
+            self._sh("settings put global package_verifier_enable 0")
+            code, out = self.install(launcher_apk)
+            self._sh("settings put global package_verifier_enable 1 2>/dev/null; true")
+            new = self.launcher_digest()
+            ok = bool(new) and new in want
+            self._launcher_upgraded = ok
+            self.log(
+                f"[realphone] nâng CloudBlue Home: "
+                f"{'xong' if ok else 'lỗi ' + str(out).strip()[:120]}"
+            )
+            return ok
         if not (launcher_apk and self.install):
             return False
         self._sh("settings put global verifier_verify_adb_installs 0")
         self._sh("settings put global package_verifier_enable 0")
         code, out = self.install(launcher_apk)
+        self._sh("settings put global package_verifier_enable 1 2>/dev/null; true")
         _, out_all = self._sh("pm list packages")
         ok = LAUNCHER_PKG in parse_pkgs(out_all)
         self.log(f"[realphone] cài CloudBlue Home: {'xong' if ok else 'lỗi ' + str(out).strip()[:120]}")
