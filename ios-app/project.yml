@@ -1,0 +1,116 @@
+# 02/01 · #166 — cấu hình dự án iOS CloudBlue (XcodeGen >= 2.42)
+name: CloudBlue
+
+options:
+  bundleIdPrefix: vn.cloudblue
+  deploymentTarget:
+    iOS: "15.0"
+  developmentLanguage: vi
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_BITCODE: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    GENERATE_INFOPLIST_FILE: NO
+    CODE_SIGN_STYLE: Automatic
+    # CI truyền DEVELOPMENT_TEAM qua dòng lệnh xcodebuild khi ký bản phát hành
+    DEVELOPMENT_TEAM: ""
+
+targets:
+  CloudBlue:
+    type: application
+    platform: iOS
+    sources:
+      - path: CloudBlue
+        excludes:
+          - Info.plist
+          - PrivacyInfo.xcprivacy
+      - path: CloudBlue/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: vn.cloudblue.app
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: YES
+    info:
+      path: CloudBlue/Info.plist
+      properties:
+        CFBundleDisplayName: CloudBlue
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations:
+          - vi
+          - en
+        UILaunchStoryboardName: LaunchScreen
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default Configuration
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        "UISupportedInterfaceOrientations~ipad":
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIViewControllerBasedStatusBarAppearance: true
+        CADisableMinimumFrameDurationOnPhone: true
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        UIRequiredDeviceCapabilities:
+          - arm64
+        NSCameraUsageDescription: "CloudBlue dùng máy ảnh khi bạn chọn chụp ảnh để gửi vào máy đang thuê."
+        NSMicrophoneUsageDescription: "CloudBlue dùng micro khi bạn chọn quay video để gửi vào máy đang thuê."
+        NSPhotoLibraryAddUsageDescription: "CloudBlue lưu ảnh chụp màn hình máy vào thư viện Ảnh khi bạn bấm Lưu."
+        NSFaceIDUsageDescription: "CloudBlue dùng Face ID để mở khoá app khi bạn bật khoá app."
+        NSLocalNetworkUsageDescription: "CloudBlue cần quyền này để nhận hình của máy bạn thuê theo đường nhanh nhất. App không dò tìm thiết bị khác trong nhà bạn."
+
+  CloudBlueTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: CloudBlueTests
+    dependencies:
+      - target: CloudBlue
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: vn.cloudblue.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  CloudBlueUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: CloudBlueUITests
+    dependencies:
+      - target: CloudBlue
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: vn.cloudblue.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  CloudBlue:
+    build:
+      targets:
+        CloudBlue: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - CloudBlueTests
+        - CloudBlueUITests
+    archive:
+      config: Release

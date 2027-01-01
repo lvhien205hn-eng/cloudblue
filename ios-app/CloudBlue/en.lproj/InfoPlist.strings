@@ -1,0 +1,7 @@
+/* 02/01 · #166 — App name and permission descriptions in English */
+"CFBundleDisplayName" = "CloudBlue";
+"NSCameraUsageDescription" = "CloudBlue uses the camera when you take a photo to send to your rented machine.";
+"NSMicrophoneUsageDescription" = "CloudBlue uses the microphone when you record a video to send to your rented machine.";
+"NSPhotoLibraryAddUsageDescription" = "CloudBlue saves screenshots of your machine to your Photos library when you tap Save.";
+"NSFaceIDUsageDescription" = "CloudBlue uses Face ID to unlock the app when app lock is turned on.";
+"NSLocalNetworkUsageDescription" = "CloudBlue needs this permission to receive video from your rented machine over the fastest route. The app does not scan for other devices on your network.";

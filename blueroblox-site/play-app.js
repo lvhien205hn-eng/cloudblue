@@ -1989,7 +1989,7 @@ body.cba-lock{overflow:hidden!important}
       const opts = [[1, L("1 ngày", "1d")], [3, L("3 ngày", "3d")], [7, L("7 ngày", "7d")], [30, L("30 ngày", "30d")], [0, L("♾ Vĩnh viễn", "♾ Forever")]];
       body.innerHTML = `<div class="cba-card">
           <b>${esc(L("Chia sẻ dùng chung", "Share access"))}</b>
-          <div class="cba-muted" style="margin:4px 0 8px">${esc(isPc ? L("Tối đa 5 người dùng chung. Không thể gia hạn / huỷ / cài lại.", "Up to 5 shared users. Cannot renew/cancel/reinstall.") : L("Người nhập mã điều khiển máy như bạn, thu hồi lúc nào cũng được.", "Whoever enters the code can control the phone; revoke anytime."))}</div>
+          <div class="cba-muted" style="margin:4px 0 8px">${esc(isPc ? (SHOP ? L("Tối đa 5 người dùng chung. Không thể gia hạn / huỷ / cài lại.", "Up to 5 shared users. Cannot renew/cancel/reinstall.") : L("Tối đa 5 người dùng chung. Không thể huỷ / cài lại.", "Up to 5 shared users. Cannot cancel/reinstall.")) : L("Người nhập mã điều khiển máy như bạn, thu hồi lúc nào cũng được.", "Whoever enters the code can control the phone; revoke anytime."))}</div>
           <div class="cba-chips">${opts.map(o => `<button type="button" class="cba-chip${o[0] === selDays ? " on" : ""}" data-shd="${o[0]}">${esc(o[1])}</button>`).join("")}</div>
           <button type="button" class="cba-btn wide" id="cba-sh-mk">${esc(L("Tạo mã chia sẻ", "Create share code"))}</button>
         </div>
@@ -3489,9 +3489,9 @@ body.cba-lock{overflow:hidden!important}
       </div>
     </div>`;
 
-    // Bảo mật & Lịch sử
-    html += `<button type="button" class="cba-mbtn" data-aact="security"><span>🔐 ${esc(L("Bảo mật & Phiên đăng nhập", "Security & Sessions"))}</span><span class="cba-arr">›</span></button>
-      <button type="button" class="cba-mbtn" data-aact="history"><span>📜 ${esc(L("Lịch sử đơn hàng & Nạp tiền", "Orders & Top-ups history"))}</span><span class="cba-arr">›</span></button>`;
+    // Bảo mật & Lịch sử (02/01 · #166: ẩn Lịch sử đơn hàng & Nạp tiền khi !SHOP)
+    html += `<button type="button" class="cba-mbtn" data-aact="security"><span>🔐 ${esc(L("Bảo mật & Phiên đăng nhập", "Security & Sessions"))}</span><span class="cba-arr">›</span></button>`
+      + (SHOP ? `<button type="button" class="cba-mbtn cba-shop-only" data-aact="history"><span>📜 ${esc(L("Lịch sử đơn hàng & Nạp tiền", "Orders & Top-ups history"))}</span><span class="cba-arr">›</span></button>` : "");
 
     // Ưu đãi (SHOP only)
     if (SHOP && site.ref_on) {
@@ -3522,14 +3522,18 @@ body.cba-lock{overflow:hidden!important}
         <div class="cba-chips">${sups.map(x => `<a class="cba-btn ghost sm" href="${esc(x.href)}" target="_blank" rel="noopener">${esc(x.lb)}</a>`).join("")}</div>`;
     }
 
+    // 02/01 · #166: chỗ neo cho thẻ cài đặt app iOS (play-ios.js)
+    html += `<div id="cba-app-slot"></div>`;
+
     // Pháp lý & Xoá tài khoản (luôn hiện kể cả !SHOP theo quy định App Store)
     html += `<div class="cba-sec">⚖️ ${esc(L("Thông tin & Pháp lý", "Legal & Account"))}</div>
       <a class="cba-mbtn" href="/privacy.html"><span>🔒 ${esc(L("Chính sách bảo mật", "Privacy Policy"))}</span><span class="cba-arr">›</span></a>
       <a class="cba-mbtn bad" href="/xoa-tai-khoan.html"><span>🗑 ${esc(L("Xoá tài khoản", "Delete account"))}</span><span class="cba-arr">›</span></a>
       <button type="button" class="cba-mbtn" data-aact="logout"><span>🚪 ${esc(L("Đăng xuất", "Sign out"))}</span><span class="cba-arr">›</span></button>
-      <div class="cba-muted" style="text-align:center;margin:14px 0 6px">CloudBlue · ${esc(typeof VER !== "undefined" ? VER : "web-3.90")}</div>`;
+      <div class="cba-muted" style="text-align:center;margin:14px 0 6px">CloudBlue · ${esc(typeof VER !== "undefined" ? VER : "web-3.96")}</div>`;
 
     box.innerHTML = html;
+    if (window.CBN && typeof CBN.account === "function") { try { CBN.account(box); } catch (e) {} }
   }
 
   function uaDevice(ua) {
@@ -3644,6 +3648,7 @@ body.cba-lock{overflow:hidden!important}
   }
 
   async function openHistorySheet() {
+    if (!SHOP) return; // 02/01 · #166
     const body = openSheet("📜 " + L("Lịch sử giao dịch", "History"), skelHtml());
     const [ords, tops] = await Promise.all([loadOrders(true), loadTopupHistory(true)]);
     const oHtml = ords.length ? ords.map(x => `<div class="cba-item">
@@ -3705,7 +3710,8 @@ body.cba-lock{overflow:hidden!important}
     renew(id, kind) { openRenew(id, kind || "cp"); },
     upgrade(id) { openUpgrade(id); },
     topup(amount) { if (SHOP) openTopupSheet(amount); },
-    manage(id, kind) { openManage(id, kind || "cp"); }
+    manage(id, kind) { openManage(id, kind || "cp"); },
+    security() { openSecuritySheet(); } // 02/01 · #166
   };
 
   if (document.readyState === "loading") {
