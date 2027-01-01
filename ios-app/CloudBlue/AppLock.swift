@@ -292,7 +292,7 @@ private final class LockScreenController: UIViewController {
     private static let darkTitle = UIColor(red: 240 / 255, green: 246 / 255, blue: 255 / 255, alpha: 1)
 
     var onUnlockTap: (() -> Void)?
-    var orientationsProvider: (() -> UIInterfaceOrientationMask)?
+    var orientationsProvider: (() -> UIInterfaceOrientationMask?)?
 
     private let gradientView = LockGradientView()
     private let logoView = UIImageView()

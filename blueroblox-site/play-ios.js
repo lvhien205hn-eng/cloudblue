@@ -438,6 +438,7 @@
   var fgMounted = false;
   var fgStep = 1;
   var fgEmail = "";
+  var fgVerified = false;
   var fgCd = 0;
   var fgTimer = 0;
   var fgBusy = false;
@@ -497,6 +498,12 @@
         : fgT("Gửi mã", "Send code");
       fgSendBtn.disabled = fgBusy || fgCd > 0;
     }
+    if (fgEmailIn) {
+      fgEmailIn.addEventListener("input", function () {
+        fgVerified = false;
+      });
+    }
+
     if (fgResendBtn) {
       fgResendBtn.textContent = fgCd > 0
         ? fgT("Gửi lại mã (" + fgCd + "s)", "Resend code (" + fgCd + "s)")
@@ -560,6 +567,7 @@
   function fgOpen() {
     var lf = document.getElementById("lf");
     if (!lf || !fgFormEl) return;
+    fgVerified = false;
     var le = document.getElementById("le");
     if (le && fgEmailIn && le.value && le.value.trim()) {
       fgEmailIn.value = le.value.trim();
@@ -577,6 +585,7 @@
 
   function fgClose(clearEmail) {
     var lf = document.getElementById("lf");
+    fgVerified = false;
     if (fgCodeIn) fgCodeIn.value = "";
     if (fgPwIn) fgPwIn.value = "";
     if (clearEmail && fgEmailIn) fgEmailIn.value = "";
@@ -634,6 +643,7 @@
       return;
     }
     fgBusy = true;
+    fgVerified = false;
     if (errBox) errBox.textContent = "";
     fgPaintCool();
 
@@ -649,6 +659,7 @@
           return;
         }
         fgEmail = email;
+        fgVerified = false;
         fgStartCool(60);
         if (goStep2) {
           if (fgErr2) fgErr2.textContent = "";
@@ -664,11 +675,30 @@
       });
   }
 
+  function fgUpdateErr(err) {
+    var m = String((err && err.message) || err || "");
+    var code = String((err && err.code) || "");
+    var s = m + " " + code;
+    if (/should be different|same_password/i.test(s)) {
+      return fgT(
+        "Mật khẩu mới phải khác mật khẩu cũ.",
+        "New password must be different from the old one."
+      );
+    }
+    if (/weak|should be at least|at least/i.test(s)) {
+      return fgT(
+        "Mật khẩu này yếu — chọn mật khẩu khác dài hơn.",
+        "That password is too weak — choose a longer one."
+      );
+    }
+    return fgErrMsg(err);
+  }
+
   function fgDoVerifyAndUpdate() {
     if (fgBusy) return;
     var token = fgCodeIn ? String(fgCodeIn.value || "").trim() : "";
     var pw = fgPwIn ? String(fgPwIn.value || "") : "";
-    if (!token) {
+    if (!fgVerified && !token) {
       if (fgErr2) fgErr2.textContent = fgT("Nhập mã xác nhận trong email.", "Enter the code from your email.");
       return;
     }
@@ -688,21 +718,33 @@
     if (fgApplyBtn) fgApplyBtn.disabled = true;
     if (fgErr2) fgErr2.textContent = "";
 
-    Promise.resolve(client.auth.verifyOtp({ email: fgEmail, token: token, type: "recovery" }))
-      .then(function (r1) {
-        var e1 = r1 && r1.error ? r1.error : null;
-        if (e1) {
-          var m1 = String(e1.message || "");
-          if (/expired|invalid|token|otp/i.test(m1)) {
-            throw new Error(fgT("Mã không đúng hoặc đã hết hạn — thử gửi lại mã.", "Invalid or expired code — try resending."));
-          }
-          throw e1;
-        }
-        return client.auth.updateUser({ password: pw });
+    var emailAtStart = fgEmail;
+    var verifyStep = fgVerified
+      ? Promise.resolve()
+      : Promise.resolve(client.auth.verifyOtp({ email: emailAtStart, token: token, type: "recovery" }))
+          .then(function (r1) {
+            var e1 = r1 && r1.error ? r1.error : null;
+            if (e1) {
+              var m1 = String(e1.message || "");
+              if (/expired|invalid|token|otp/i.test(m1)) {
+                throw new Error(fgT("Mã không đúng hoặc đã hết hạn — thử gửi lại mã.", "Invalid or expired code — try resending."));
+              }
+              throw e1;
+            }
+            if (fgEmail === emailAtStart) fgVerified = true;
+          });
+
+    verifyStep
+      .then(function () {
+        return Promise.resolve(client.auth.updateUser({ password: pw })).then(function (r2) {
+          var e2 = r2 && r2.error ? r2.error : null;
+          if (e2) throw new Error(fgUpdateErr(e2));
+          return r2;
+        }, function (e2) {
+          throw new Error(fgUpdateErr(e2));
+        });
       })
-      .then(function (r2) {
-        var e2 = r2 && r2.error ? r2.error : null;
-        if (e2) throw e2;
+      .then(function () {
         try {
           if (typeof client.rpc === "function") {
             Promise.resolve(client.rpc("pw_changed")).then(function () {}, function () {});
@@ -788,6 +830,12 @@
     var back2 = form.querySelector("#ios-fg-back2");
     if (back1) back1.addEventListener("click", function () { fgClose(false); });
     if (back2) back2.addEventListener("click", function () { fgClose(false); });
+
+    if (fgEmailIn) {
+      fgEmailIn.addEventListener("input", function () {
+        fgVerified = false;
+      });
+    }
 
     if (fgResendBtn) {
       fgResendBtn.addEventListener("click", function () {

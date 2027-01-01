@@ -580,7 +580,7 @@ const sandbox = {
           sent.push(msg);
           if (msg.a === "hello") {
             if (helloFailOnce) { helloFailOnce = false; return Promise.reject(new Error("busy")); }
-            return Promise.resolve({ v: 1, app: "1.0", build: "12", ios: "18.1", model: "iPhone15,2", pad: false, bio: "face", lock: false, notif: "off", hz: 120 });
+            return Promise.resolve({ v: 1, app: "1.0", build: "12", ios: "18.1", model: "iPhone15,2", pad: false, bio: "face", lock: false, notif: "off", hz: 120, rot: true });
           }
           if (msg.a === "clip.get") return Promise.resolve({ s: clipStore });
           if (msg.a === "clip.set") { clipStore = msg.s; return Promise.resolve(true); }
@@ -657,8 +657,14 @@ vm.runInContext(code, sandbox);
   sandbox.document.body.dataset.view = "v-play";
   bodyObs.forEach(fn => fn());
 
-  // Direct open while logged in
-  const directOpen = sandbox.CBN.open("22222222-2222-4222-8222-222222222222", "pc");
+  // Direct open while logged in: (a) other machine -> openPhone once, (b) same active machine -> true & no call, (c) same machine with P.stopped = true -> openPhone again
+  const openOther = sandbox.CBN.open("44444444-4444-4444-8444-444444444444", "pc");
+  const openedAfterOther = opened.length;
+  const openSame = sandbox.CBN.open("22222222-2222-4222-8222-222222222222", "pc");
+  const openedAfterSame = opened.length;
+  sandbox.P.stopped = true;
+  const openStopped = sandbox.CBN.open("22222222-2222-4222-8222-222222222222", "pc");
+  sandbox.P.stopped = false;
 
   // Clipboard via bridge
   const read1 = await sandbox.navigator.clipboard.readText();
@@ -694,12 +700,13 @@ vm.runInContext(code, sandbox);
     helloCount: helloMsgs.length,
     helloWeb: helloMsgs[0] && helloMsgs[0].web,
     info: sandbox.CBN.info,
+    rot: sandbox.CBN.rot,
     viewsBeforeInit,
     views: sent.filter(m => m.a === "view"),
     machWhileLogin,
     machCountAfterDupLoad,
     machinesMsgs: sent.filter(m => m.a === "machines"),
-    badOpen1, badOpen2, queuedOpen, openedWhileLogin, directOpen, opened,
+    badOpen1, badOpen2, queuedOpen, openedWhileLogin, openOther, openedAfterOther, openSame, openedAfterSame, openStopped, opened,
     read1, read2,
     accHasTitle: accHtmlVi.includes("App CloudBlue"),
     accHasFace: accHtmlVi.includes("Khoá app bằng Face ID"),
@@ -719,21 +726,23 @@ vm.runInContext(code, sandbox);
         ck("Node play-ios.js chạy không lỗi", not res2.get("err"), res2)
         if not res2.get("err"):
             ck(
-                "hello: gửi {web: VER} ngay, lỗi tự thử lại và lưu trả lời vào CBN.info",
+                "hello: gửi {web: VER} ngay, lỗi tự thử lại và lưu trả lời vào CBN.info + CBN.rot === true",
                 res2["helloCount"] == 2 and res2["helloWeb"] == "web-3.96"
-                and res2["info"] and res2["info"]["app"] == "1.0" and res2["info"]["build"] == "12",
-                (res2["helloCount"], res2["info"]),
+                and res2["info"] and res2["info"]["app"] == "1.0" and res2["info"]["build"] == "12"
+                and res2["rot"] is True,
+                (res2["helloCount"], res2["info"], res2["rot"]),
             )
             views = res2["views"]
             ck(
-                "view: chưa có data-view không gửi; chỉ gửi khi đổi; v-list có id rỗng; v-play gửi đủ id/name/kind/land/dark/lang",
+                "view: chưa có data-view không gửi; chỉ gửi khi đổi; v-list có id rỗng; v-play gửi đủ id/name/kind/land/ccw/dark/lang",
                 res2["viewsBeforeInit"] == 0
                 and len(views) == 3
                 and views[0]["v"] == "login" and views[0]["id"] == ""
                 and views[1]["v"] == "list" and views[1]["id"] == ""
                 and views[2]["v"] == "play" and views[2]["id"] == "22222222-2222-4222-8222-222222222222"
                 and views[2]["name"] == "GPU 1" and views[2]["kind"] == "pc"
-                and views[2]["land"] is True and views[2]["dark"] is True and views[2]["lang"] == "en",
+                and views[2]["land"] is True and "ccw" in views[2] and isinstance(views[2]["ccw"], bool)
+                and views[2]["dark"] is True and views[2]["lang"] == "en",
                 views,
             )
             mms = res2["machinesMsgs"]
@@ -756,15 +765,18 @@ vm.runInContext(code, sandbox);
                 (res2["read1"], res2["read2"]),
             )
             ck(
-                "CBN.open: từ chối UUID / kind sai; nhớ khi chưa đăng nhập rồi mở khi vào danh sách; mở thẳng khi đã đăng nhập",
+                "CBN.open: từ chối UUID / kind sai; nhớ khi chưa đăng nhập rồi mở khi vào danh sách; mở thẳng khi đã đăng nhập (máy khác / đang xem / đã dừng)",
                 res2["badOpen1"] is False and res2["badOpen2"] is False
                 and res2["queuedOpen"] is True and res2["openedWhileLogin"] == 0
-                and res2["directOpen"] is True
+                and res2["openOther"] is True and res2["openedAfterOther"] == 2
+                and res2["openSame"] is True and res2["openedAfterSame"] == 2
+                and res2["openStopped"] is True
                 and res2["opened"] == [
                     ["11111111-1111-4111-8111-111111111111", ""],
+                    ["44444444-4444-4444-8444-444444444444", "pc"],
                     ["22222222-2222-4222-8222-222222222222", "pc"],
                 ],
-                res2["opened"],
+                (res2["openOther"], res2["openedAfterOther"], res2["openSame"], res2["openedAfterSame"], res2["openStopped"], res2["opened"]),
             )
             ck(
                 "CBN.account + hap: dựng thẻ Face ID / nhắc hạn / phiên bản, ẩn Face ID khi bio rỗng, rung nút & không rung canvas",
