@@ -252,6 +252,49 @@ for _ in range(6):
     if "RAM " not in x_no_ram: break
     time.sleep(2)
 ck("gửi CFG --ei cb_ram 0 → khung RAM biến mất", "RAM " not in x_no_ram, re.findall(r'text="([^"]{2,40})"', x_no_ram)[:16])
+# 02/01 · #165: khung RAM nổi khi mở app kiểm tra phần cứng
+note = lambda: "CloudBlueRamNote" in sh("dumpsys window windows 2>/dev/null | grep -F CloudBlueRamNote")
+
+
+def wait_note(want, sec):
+    t0 = time.time()
+    while time.time() - t0 < sec:
+        if note() == want: return True
+        time.sleep(0.5)
+    return note() == want
+
+
+sh("am start -a android.settings.SETTINGS"); time.sleep(4)
+ck("mặc định máy ảo (chưa bật gì): mở Settings → 4s sau KHÔNG hiện khung RAM nổi", not note())
+try:
+    sh("appops set %s SYSTEM_ALERT_WINDOW allow" % PKG)
+    sh("appops set %s GET_USAGE_STATS allow" % PKG)
+    sh("am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --ei cb_ram 1 --es cb_note_pkgs com.android.settings --ei cb_note 1")
+    sh("input keyevent 3"); time.sleep(3)
+    sh("am start -a android.settings.SETTINGS")
+    ok_show = wait_note(True, 6)
+    shot("7c-ram-noi")
+    t_set = top()
+    ck("cấp quyền + bật cb_ram/cb_note_pkgs → mở Settings hiện khung RAM nổi trong 6s và Settings vẫn trên cùng",
+       ok_show and "com.android.settings" in t_set, (ok_show, t_set))
+    sh("am start -a android.intent.action.DIAL")
+    time.sleep(1.5)
+    if "com.android.settings" in top():
+        sh("am start -a android.intent.action.MAIN -c android.intent.category.APP_CONTACTS")
+    ck("chuyển sang app khác → khung RAM nổi ẩn trong 5s", wait_note(False, 5), top())
+    sh("am start -a android.settings.SETTINGS")
+    ok_re = wait_note(True, 6)
+    sh("input keyevent 3")
+    ok_home = wait_note(False, 3)
+    ck("mở lại Settings hiện lại khung RAM nổi, bấm Home → ẩn trong 3s", ok_re and ok_home, (ok_re, ok_home))
+    sh("am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --ei cb_note 0"); time.sleep(1)
+    sh("am start -a android.settings.SETTINGS"); time.sleep(4)
+    ck("tắt cb_note 0 → mở Settings 4s sau vẫn KHÔNG hiện khung RAM nổi", not note())
+finally:
+    sh("am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --ei cb_note 1 --es cb_note_pkgs ' ' --ei cb_ram 0")
+    sh("appops set %s SYSTEM_ALERT_WINDOW default" % PKG)
+    sh("appops set %s GET_USAGE_STATS default" % PKG)
+    sh("input keyevent 3"); time.sleep(3)
 # 04/12e: KHỞI ĐỘNG LẠI máy với CloudBlue Home là màn chính + directBoot
 dba = sh("dumpsys package %s | grep -m2 -i -e DIRECT_BOOT_AWARE -e directBootAware" % PKG)
 if int(API) >= 29:
