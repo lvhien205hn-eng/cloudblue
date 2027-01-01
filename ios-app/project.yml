@@ -92,12 +92,20 @@ targets:
     platform: iOS
     sources:
       - path: CloudBlueUITests
+        excludes:
+          - Info.plist
     dependencies:
       - target: CloudBlue
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: vn.cloudblue.app.uitests
-        GENERATE_INFOPLIST_FILE: YES
+    info:
+      path: CloudBlueUITests/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
 
 schemes:
   CloudBlue:

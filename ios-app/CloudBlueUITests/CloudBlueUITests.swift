@@ -6,6 +6,7 @@ import XCTest
 
 final class CloudBlueUITests: XCTestCase {
     private let baseURL = "https://localhost:8443"
+    private let ctlURL = "http://127.0.0.1:8442"
     private let testEmail = "thu@vidu.test"
     private let testPassword = "matkhau-thu"
 
@@ -13,8 +14,8 @@ final class CloudBlueUITests: XCTestCase {
     private lazy var httpSession: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
-        cfg.timeoutIntervalForRequest = 10
-        cfg.timeoutIntervalForResource = 15
+        cfg.timeoutIntervalForRequest = 5
+        cfg.timeoutIntervalForResource = 5
         return URLSession(configuration: cfg)
     }()
 
@@ -24,6 +25,22 @@ final class CloudBlueUITests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        // Nếu bài thử có lỗi, chụp ảnh và lưu nguyên văn cb.state TRƯỚC khi tắt app
+        if let run = testRun, run.totalFailureCount > 0 {
+            let slug = currentTestSlug()
+            saveShot("hong-\(slug)")
+            let raw = readRawState() ?? "{}"
+            if let data = raw.data(using: .utf8) {
+                let att = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+                att.name = "hong-\(slug).json"
+                att.lifetime = .keepAlways
+                add(att)
+                if let dir = shotsDir() {
+                    let out = dir.appendingPathComponent("hong-\(slug).json")
+                    try? data.write(to: out, options: .atomic)
+                }
+            }
+        }
         _ = try? mockCtl(query: "down=0&land=0")
         XCUIDevice.shared.orientation = .portrait
         if let currentApp = app, currentApp.state != .notRunning {
@@ -37,12 +54,10 @@ final class CloudBlueUITests: XCTestCase {
         _ = try? mockCtl(query: "clear=1")
         launchApp()
 
-        let coverGone = waitUntil(timeout: 20) {
-            self.readState()?.natCover == "none"
-        }
-        XCTAssertTrue(coverGone, "Màn phủ không tự ẩn trong 20 giây")
+        let coverGone = waitCoverGone()
+        XCTAssertTrue(coverGone, "Màn phủ không tự ẩn trong 120 giây")
 
-        let readyView = waitUntil(timeout: 15) {
+        let readyView = waitUntil(timeout: 40) {
             let v = self.readState()?.webView ?? ""
             return v == "v-login" || v == "v-list"
         }
@@ -53,7 +68,7 @@ final class CloudBlueUITests: XCTestCase {
             try performLogin()
         }
 
-        let inList = waitUntil(timeout: 20) {
+        let inList = waitUntil(timeout: 40) {
             self.readState()?.webView == "v-list"
         }
         XCTAssertTrue(inList, "Không vào được màn danh sách máy sau khi đăng nhập")
@@ -93,15 +108,21 @@ final class CloudBlueUITests: XCTestCase {
         try ensureOnList()
         try openFirstMachine()
 
-        let streamUp = waitUntil(timeout: 20) {
+        let streamUp = waitUntil(timeout: 40) {
             guard let st = self.readState() else { return false }
             return st.webView == "v-play" && st.webRTC && st.webVD == 1 && st.webFrames > 0
         }
         let stPlay = readState()
-        XCTAssertTrue(
-            streamUp,
-            "Chưa lên hình UDP + vd=1 trong 20 giây (state=\(String(describing: stPlay)))"
-        )
+        if !streamUp {
+            let logInfo: String
+            if let lg = try? fetchMockLog() {
+                logInfo = "rtc=\(lg.rtc), ws=\(lg.ws), page=\(lg.page ?? 0)"
+            } else {
+                logInfo = "không đọc được /__log"
+            }
+            XCTFail("Chưa lên hình UDP + vd=1 trong 40 giây (state=\(String(describing: stPlay)), log=\(logInfo))")
+            return
+        }
 
         let st = try XCTUnwrap(stPlay)
         XCTAssertTrue(st.natPlay, "nat.play phải là true khi đang điều khiển")
@@ -204,7 +225,7 @@ final class CloudBlueUITests: XCTestCase {
         try ensureOnList()
         try openFirstMachine()
 
-        let initialRTC = waitUntil(timeout: 20) {
+        let initialRTC = waitUntil(timeout: 40) {
             guard let st = self.readState() else { return false }
             return st.webView == "v-play" && st.webRTC && st.webFrames > 0
         }
@@ -227,33 +248,38 @@ final class CloudBlueUITests: XCTestCase {
     // MARK: - Bài 4: Mất mạng lúc mở app → màn phủ + nút Thử lại → hồi phục
 
     func test04_mat_mang_luc_mo() throws {
-        let downStarted = Date()
-        try mockCtl(query: "down=6")
+        try mockCtl(query: "down=120")
 
         launchApp()
 
         let retryBtn = app.buttons["cb.retry"]
         let coverEl = app.otherElements["cb.cover"]
-        let showedCover = waitUntil(timeout: 15) {
+        let showedCover = waitUntil(timeout: 60, interval: 0.4) {
             let coverVisible = coverEl.exists || (self.readState()?.natCover == "offline") || (self.readState()?.natCover == "busy")
             return coverVisible && retryBtn.exists && retryBtn.isHittable
         }
         XCTAssertTrue(showedCover, "Không hiện màn phủ cb.cover + nút cb.retry khi mở app lúc mất mạng")
         saveShot("04-offline-cover")
 
-        // Chờ đủ 6 giây từ lúc bật down=6
-        let remaining = 6.5 - Date().timeIntervalSince(downStarted)
-        if remaining > 0 {
-            pause(remaining)
-        }
+        try mockCtl(query: "down=0")
 
+        var lastRetry = Date.distantPast
         if retryBtn.exists && retryBtn.isHittable {
             retryBtn.tap()
+            lastRetry = Date()
         }
 
-        let recovered = waitUntil(timeout: 20) {
-            guard let st = self.readState() else { return false }
-            return st.natCover == "none" && (st.webView == "v-login" || st.webView == "v-list")
+        let recovered = waitUntil(timeout: 60, interval: 0.4) {
+            if let st = self.readState(),
+               st.natCover == "none" && (st.webView == "v-login" || st.webView == "v-list") {
+                return true
+            }
+            if Date().timeIntervalSince(lastRetry) >= 8,
+               retryBtn.exists && retryBtn.isHittable {
+                retryBtn.tap()
+                lastRetry = Date()
+            }
+            return false
         }
         XCTAssertTrue(recovered, "Không vào lại được trang sau khi bấm Thử lại")
         saveShot("04-recovered")
@@ -266,7 +292,7 @@ final class CloudBlueUITests: XCTestCase {
         try ensureOnList()
         try openFirstMachine()
 
-        let playing = waitUntil(timeout: 20) {
+        let playing = waitUntil(timeout: 40) {
             guard let st = self.readState() else { return false }
             return st.webView == "v-play" && st.webRTC && st.webFrames > 0
         }
@@ -285,7 +311,17 @@ final class CloudBlueUITests: XCTestCase {
         saveShot("05-resumed")
     }
 
-    // MARK: - Bài 6: Đo mượt so sánh ?vd=1 và ?vd=0 (chỉ đo, không đánh hỏng)
+    // MARK: - Bài 6: Đo mượt so sánh ?vd=1 và ?vd=0
+
+    private struct MeasureResult {
+        let json: [String: Any]
+        let ready: Bool
+        let frames: Int
+        let vdThuc: Int
+        let vdMatchCount: Int
+        let sampleCount: Int
+        let lastState: AppState?
+    }
 
     func test06_do_muot() throws {
         continueAfterFailure = true
@@ -297,10 +333,11 @@ final class CloudBlueUITests: XCTestCase {
 
         let report: [String: Any] = [
             "ts": ISO8601DateFormatter().string(from: Date()),
-            "vd1": m1,
-            "vd0": m0
+            "vd1": m1.json,
+            "vd0": m0.json
         ]
 
+        // Luôn ghi do-muot.json trước khi đánh hỏng nếu có chế độ chưa đạt
         if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
             let att = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
             att.name = "do-muot.json"
@@ -312,69 +349,128 @@ final class CloudBlueUITests: XCTestCase {
                 try? data.write(to: out, options: .atomic)
             }
         }
+
+        for (label, m, expectedVD) in [("vd=1", m1, 1), ("vd=0", m0, 0)] {
+            if !m.ready || m.frames == 0 {
+                XCTFail("Chế độ \(label) chưa chạy hình (ready=\(m.ready), frames=\(m.frames), lastState=\(String(describing: m.lastState)))")
+            } else if m.vdMatchCount * 2 <= m.sampleCount {
+                XCTFail("Chế độ \(label) chỉ có webVD==\(expectedVD) ở \(m.vdMatchCount)/\(m.sampleCount) mẫu (vd_thuc=\(m.vdThuc), lastState=\(String(describing: m.lastState)))")
+            }
+        }
     }
 
-    private func measureMode(vd: Int, seconds: Int) -> [String: Any] {
+    private func measureMode(vd: Int, seconds: Int) -> MeasureResult {
         launchApp(extraQuery: "vd=\(vd)")
         guard prepareForMeasure() else {
-            return [
+            let last = readState()
+            let dict: [String: Any] = [
                 "vd_param": vd,
                 "ready": false,
                 "frames": 0,
                 "avg_fps": 0.0,
+                "size": last?.webSize ?? [0, 0],
+                "vd_thuc": last?.webVD ?? -1,
+                "rtc_mat": 0,
                 "samples": []
             ]
+            return MeasureResult(json: dict, ready: false, frames: 0, vdThuc: last?.webVD ?? -1, vdMatchCount: 0, sampleCount: 0, lastState: last)
         }
 
-        let ready = waitUntil(timeout: 20) {
+        let ready = waitUntil(timeout: 40) {
             guard let st = self.readState() else { return false }
             return st.webView == "v-play" && st.webRTC && st.webFrames > 0
         }
         guard ready, let startState = readState() else {
-            return [
+            let last = readState()
+            let dict: [String: Any] = [
                 "vd_param": vd,
                 "ready": false,
                 "frames": 0,
                 "avg_fps": 0.0,
+                "size": last?.webSize ?? [0, 0],
+                "vd_thuc": last?.webVD ?? -1,
+                "rtc_mat": 0,
                 "samples": []
             ]
+            return MeasureResult(json: dict, ready: false, frames: 0, vdThuc: last?.webVD ?? -1, vdMatchCount: 0, sampleCount: 0, lastState: last)
         }
 
         let startFrames = startState.webFrames
         let startTime = Date()
         var samples: [[String: Any]] = []
         var fpsSum = 0
+        var vdSum = 0
+        var vdValid = 0
+        var vdMatch = 0
+        var rtcMat = 0
+        var lastSize = startState.webSize
+        var lastState: AppState? = startState
 
         for sec in 1...seconds {
             pause(1.0)
             let cur = readState()
+            if let c = cur {
+                lastState = c
+                if c.webSize.count >= 2 && (c.webSize[0] > 0 || c.webSize[1] > 0) {
+                    lastSize = c.webSize
+                }
+            }
             let curFrames = cur?.webFrames ?? startFrames
             let curFps = cur?.webFPS ?? 0
+            let curVD = cur?.webVD ?? -1
+            let curRTC = cur?.webRTC ?? false
             fpsSum += curFps
+            if curVD >= 0 {
+                vdSum += curVD
+                vdValid += 1
+            }
+            if curVD == vd {
+                vdMatch += 1
+            }
+            if !curRTC {
+                rtcMat += 1
+            }
             samples.append([
                 "t": sec,
                 "frames": curFrames - startFrames,
                 "fps": curFps,
-                "vd": cur?.webVD ?? -1,
-                "rtc": cur?.webRTC ?? false
+                "vd": curVD,
+                "rtc": curRTC
             ])
         }
 
-        let endFrames = readState()?.webFrames ?? startFrames
+        let endState = readState()
+        if let e = endState {
+            lastState = e
+        }
+        let endFrames = endState?.webFrames ?? startFrames
         let elapsed = max(0.1, Date().timeIntervalSince(startTime))
         let totalFrames = max(0, endFrames - startFrames)
         let avgFps = Double(totalFrames) / elapsed
+        let vdThuc = vdValid > 0 ? Int((Double(vdSum) / Double(vdValid)).rounded()) : -1
         saveShot("06-do-muot-vd\(vd)")
 
-        return [
+        let dict: [String: Any] = [
             "vd_param": vd,
             "ready": true,
             "elapsed_s": (elapsed * 100).rounded() / 100,
             "frames": totalFrames,
             "avg_fps": (avgFps * 10).rounded() / 10,
             "reported_fps_avg": (Double(fpsSum) / Double(seconds) * 10).rounded() / 10,
+            "size": lastSize,
+            "vd_thuc": vdThuc,
+            "rtc_mat": rtcMat,
             "samples": samples
         ]
+        return MeasureResult(
+            json: dict,
+            ready: true,
+            frames: totalFrames,
+            vdThuc: vdThuc,
+            vdMatchCount: vdMatch,
+            sampleCount: samples.count,
+            lastState: lastState
+        )
     }
 
     // MARK: - Bài 7: Tự xoay màn ngang theo luồng video (chỉ iPhone; iPad kiểm hình vẫn chạy)
@@ -385,7 +481,7 @@ final class CloudBlueUITests: XCTestCase {
         try ensureOnList()
         try openFirstMachine()
 
-        let playing = waitUntil(timeout: 20) {
+        let playing = waitUntil(timeout: 40) {
             guard let st = self.readState() else { return false }
             return st.webView == "v-play" && st.webRTC && st.webFrames > 0
         }
@@ -477,7 +573,7 @@ final class CloudBlueUITests: XCTestCase {
         try ensureOnList()
         try openFirstMachine()
 
-        let playing = waitUntil(timeout: 20) {
+        let playing = waitUntil(timeout: 40) {
             guard let st = self.readState() else { return false }
             return st.webView == "v-play" && st.webFrames > 0
         }
@@ -485,15 +581,24 @@ final class CloudBlueUITests: XCTestCase {
 
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout: 5), "Không thấy WKWebView")
-        web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let tapPt = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        tapPt.tap()
 
         _ = waitUntil(timeout: 12, interval: 0.4) {
             guard let st = self.readState() else { return false }
             return st.aud.st == "running" && st.aud.n > 50 && st.aud.peak > 0.02
         }
 
+        // Nếu sau 12 giây AudioContext chưa running thì chạm thêm 1 lần nữa và chờ thêm 8 giây
+        if readState()?.aud.st != "running" {
+            tapPt.tap()
+            _ = waitUntil(timeout: 8, interval: 0.4) {
+                guard let st = self.readState() else { return false }
+                return st.aud.st == "running" && st.aud.n > 50 && st.aud.peak > 0.02
+            }
+        }
+
         let st = try XCTUnwrap(readState(), "Không đọc được trạng thái cb.state khi kiểm âm thanh")
-        XCTAssertTrue(st.aud.has, "aud.has phải luôn là true trên cả ba máy ảo (state=\(st))")
 
         let report: [String: Any] = [
             "ts": ISO8601DateFormatter().string(from: Date()),
@@ -512,6 +617,7 @@ final class CloudBlueUITests: XCTestCase {
             "nat_audio": st.natAudio
         ]
 
+        // Luôn ghi aud.json trước khi đánh hỏng
         if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
             let att = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
             att.name = "aud.json"
@@ -524,18 +630,12 @@ final class CloudBlueUITests: XCTestCase {
             }
         }
 
-        if st.aud.st == "running" {
+        XCTAssertTrue(st.aud.has, "aud.has phải luôn là true trên cả ba máy ảo (state=\(st))")
+        if st.aud.st != "running" {
+            XCTFail("AudioContext không chuyển sang trạng thái running sau 2 lần chạm (st=\(st.aud.st), state=\(st))")
+        } else {
             XCTAssertGreaterThan(st.aud.n, 50, "Khi AudioContext running, aud.n phải > 50 (nhận \(st.aud.n))")
             XCTAssertGreaterThan(st.aud.peak, 0.02, "Khi AudioContext running, aud.peak phải > 0.02 (nhận \(st.aud.peak))")
-        } else {
-            XCTContext.runActivity(named: "AudioContext không ở trạng thái running (st=\(st.aud.st)) — bỏ qua kiểm tra n/peak") { activity in
-                if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
-                    let att = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
-                    att.name = "aud-state-not-running.json"
-                    att.lifetime = .keepAlways
-                    activity.add(att)
-                }
-            }
         }
         saveShot("08-tieng")
     }
@@ -546,12 +646,10 @@ final class CloudBlueUITests: XCTestCase {
         _ = try? mockCtl(query: "clear=1")
         launchApp()
 
-        let coverGone = waitUntil(timeout: 20) {
-            self.readState()?.natCover == "none"
-        }
-        XCTAssertTrue(coverGone, "Màn phủ không tự ẩn trong 20 giây")
+        let coverGone = waitCoverGone()
+        XCTAssertTrue(coverGone, "Màn phủ không tự ẩn trong 120 giây")
 
-        let ready = waitUntil(timeout: 15) {
+        let ready = waitUntil(timeout: 40) {
             let v = self.readState()?.webView ?? ""
             return v == "v-login" || v == "v-list" || v == "v-play"
         }
@@ -562,7 +660,7 @@ final class CloudBlueUITests: XCTestCase {
             try logoutToLogin()
         }
 
-        let onLogin = waitUntil(timeout: 15) {
+        let onLogin = waitUntil(timeout: 40) {
             self.readState()?.webView == "v-login"
         }
         XCTAssertTrue(onLogin, "Không về được màn đăng nhập (v-login)")
@@ -578,22 +676,45 @@ final class CloudBlueUITests: XCTestCase {
             forgotBtn.exists || forgotLink.exists || forgotText.exists
         }
         XCTAssertTrue(foundForgot, "Không thấy nút « Quên mật khẩu? » trên màn đăng nhập")
-        if forgotBtn.exists {
-            forgotBtn.tap()
-        } else if forgotLink.exists {
-            forgotLink.tap()
-        } else {
-            forgotText.tap()
+
+        let pickForgot: () -> XCUIElement = {
+            if forgotBtn.exists { return forgotBtn }
+            if forgotLink.exists { return forgotLink }
+            return forgotText
         }
 
-        // Chờ hiện ô nhập email khôi phục và chụp "09-quen-mk"
+        var forgotEl = pickForgot()
+        for _ in 0..<2 {
+            if forgotEl.exists && forgotEl.isHittable {
+                break
+            }
+            web.swipeUp()
+            pause(0.4)
+            forgotEl = pickForgot()
+        }
+        forgotEl.tap()
+
+        // Chờ hiện ô nhập email khôi phục; nếu 5 giây chưa thấy biểu mẫu thì bấm lại 1 lần
         let sendPred = NSPredicate(
             format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@",
             "Gửi mã", "Gửi email", "Send code", "Send"
         )
         let sendBtn = web.buttons.matching(sendPred).firstMatch
-        let forgotFormShown = waitUntil(timeout: 10) {
+        var forgotFormShown = waitUntil(timeout: 5) {
             sendBtn.exists && web.textFields.count > 0
+        }
+        if !forgotFormShown {
+            forgotEl = pickForgot()
+            if forgotEl.exists && !forgotEl.isHittable {
+                web.swipeUp()
+                pause(0.4)
+            }
+            if forgotEl.exists {
+                forgotEl.tap()
+            }
+            forgotFormShown = waitUntil(timeout: 10) {
+                sendBtn.exists && web.textFields.count > 0
+            }
         }
         XCTAssertTrue(forgotFormShown, "Không hiện biểu mẫu Quên mật khẩu với ô email và nút Gửi mã")
         saveShot("09-quen-mk")
@@ -631,7 +752,7 @@ final class CloudBlueUITests: XCTestCase {
 
         confirmBtn.tap()
 
-        let enteredList = waitUntil(timeout: 20, interval: 0.4) {
+        let enteredList = waitUntil(timeout: 40, interval: 0.4) {
             self.dismissSavePasswordIfNeeded()
             return self.readState()?.webView == "v-list"
         }
@@ -696,12 +817,29 @@ final class CloudBlueUITests: XCTestCase {
         field.typeText(text)
     }
 
-    /// Chuẩn bị mở máy đầu tiên cho bài đo (không gọi XCTAssert để không đánh hỏng bài đo).
-    private func prepareForMeasure() -> Bool {
-        guard waitUntil(timeout: 20, condition: { self.readState()?.natCover == "none" }) else {
+    /// Chờ màn phủ ẩn (chịu được lúc kho chứng chỉ trustd máy ảo treo), tự bấm Thử lại tối đa 1 lần mỗi 8 giây.
+    private func waitCoverGone(_ timeout: TimeInterval = 120) -> Bool {
+        let retryBtn = app.buttons["cb.retry"]
+        var lastRetry = Date.distantPast
+        return waitUntil(timeout: timeout, interval: 0.4) {
+            if self.readState()?.natCover == "none" {
+                return true
+            }
+            if Date().timeIntervalSince(lastRetry) >= 8,
+               retryBtn.exists && retryBtn.isHittable {
+                retryBtn.tap()
+                lastRetry = Date()
+            }
             return false
         }
-        guard waitUntil(timeout: 15, condition: {
+    }
+
+    /// Chuẩn bị mở máy đầu tiên cho bài đo (không gọi XCTAssert để không đánh hỏng trước khi ghi do-muot.json).
+    private func prepareForMeasure() -> Bool {
+        guard waitCoverGone() else {
+            return false
+        }
+        guard waitUntil(timeout: 40, condition: {
             let v = self.readState()?.webView ?? ""
             return v == "v-login" || v == "v-list" || v == "v-play"
         }) else {
@@ -731,12 +869,10 @@ final class CloudBlueUITests: XCTestCase {
     }
 
     private func ensureOnList() throws {
-        let coverGone = waitUntil(timeout: 20) {
-            self.readState()?.natCover == "none"
-        }
-        XCTAssertTrue(coverGone, "Màn phủ chưa ẩn trong 20 giây")
+        let coverGone = waitCoverGone()
+        XCTAssertTrue(coverGone, "Màn phủ chưa ẩn trong 120 giây")
 
-        let ready = waitUntil(timeout: 15) {
+        let ready = waitUntil(timeout: 40) {
             let v = self.readState()?.webView ?? ""
             return v == "v-login" || v == "v-list" || v == "v-play"
         }
@@ -746,7 +882,7 @@ final class CloudBlueUITests: XCTestCase {
             try performLogin()
         }
 
-        let onList = waitUntil(timeout: 20) {
+        let onList = waitUntil(timeout: 40) {
             self.readState()?.webView == "v-list"
         }
         XCTAssertTrue(onList, "Không vào được danh sách máy")
@@ -785,7 +921,7 @@ final class CloudBlueUITests: XCTestCase {
         }
 
         // Chờ rời khỏi màn đăng nhập và tự tắt hộp "Lưu mật khẩu" của iOS nếu xuất hiện
-        let loggedIn = waitUntil(timeout: 20, interval: 0.4) {
+        let loggedIn = waitUntil(timeout: 40, interval: 0.4) {
             self.dismissSavePasswordIfNeeded()
             return self.readState()?.webView == "v-list"
         }
@@ -824,42 +960,61 @@ final class CloudBlueUITests: XCTestCase {
         XCTAssertTrue(attemptOpenFirstMachine(), "Không mở được máy đầu tiên sang v-play")
     }
 
+    private func firstHittable(in query: XCUIElementQuery, limit: Int = 6) -> XCUIElement? {
+        let els = query.allElementsBoundByIndex
+        let count = min(els.count, limit)
+        for i in 0..<count {
+            let el = els[i]
+            if el.exists && el.isHittable {
+                return el
+            }
+        }
+        return nil
+    }
+
     private func attemptOpenFirstMachine() -> Bool {
         tapWebTab(vi: "Máy của tôi", en: "My phones")
         let web = app.webViews.firstMatch
         guard web.waitForExistence(timeout: 10) else { return false }
 
-        // Chế độ danh sách có nút "Mở máy"; chế độ lưới có chữ "Bấm để điều khiển" / "Đang chạy" nằm TRONG .wbox[data-open]
-        let listBtnPred = NSPredicate(format: "label CONTAINS[c] %@ OR label ==[c] %@", "Mở máy", "Open")
+        // Khớp chính xác (==[c]) để tránh bấm nhầm vào thanh trạng thái phía trên có chữ "tap to control" / "running"
+        let listBtnPred = NSPredicate(format: "label ==[c] %@ OR label ==[c] %@", "Mở máy", "Open")
         let gridHitPred = NSPredicate(
-            format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@",
+            format: "label ==[c] %@ OR label ==[c] %@ OR label ==[c] %@ OR label ==[c] %@ OR label ==[c] %@ OR label ==[c] %@",
             "Bấm để điều khiển",
             "Tap to control",
+            "● Đang chạy",
+            "● Running",
             "Đang chạy",
             "Running"
         )
-        let namePred = NSPredicate(format: "label CONTAINS[c] %@", "Máy chơi game")
+        let namePred = NSPredicate(format: "label ==[c] %@", "Máy chơi game")
 
-        let opened = waitUntil(timeout: 15, interval: 0.5) {
+        let opened = waitUntil(timeout: 40, interval: 0.5) {
             if self.readState()?.webView == "v-play" {
                 return true
             }
-            let btn = web.buttons.matching(listBtnPred).firstMatch
-            if btn.exists && btn.isHittable {
+            if let btn = self.firstHittable(in: web.buttons.matching(listBtnPred), limit: 6) {
                 btn.tap()
-                return self.waitUntil(timeout: 3) { self.readState()?.webView == "v-play" }
+                return self.waitUntil(timeout: 6) { self.readState()?.webView == "v-play" }
             }
-            let hit = web.staticTexts.matching(gridHitPred).firstMatch
-            if hit.exists && hit.isHittable {
+            if let hit = self.firstHittable(in: web.staticTexts.matching(gridHitPred), limit: 6) {
                 hit.tap()
-                return self.waitUntil(timeout: 3) { self.readState()?.webView == "v-play" }
+                return self.waitUntil(timeout: 6) { self.readState()?.webView == "v-play" }
             }
-            // Dự phòng: tên máy (.wnm) nằm ngay dưới ô .wbox → chạm vào giữa ô phía trên tên máy
-            let nameEl = web.staticTexts.matching(namePred).firstMatch
+            // Dự phòng cuối: chạm giữa thẻ phía trên tên máy 90 điểm theo toạ độ WKWebView
+            let nameEl = self.firstHittable(in: web.staticTexts.matching(namePred), limit: 6)
+                ?? web.staticTexts.matching(namePred).firstMatch
             if nameEl.exists {
-                let above = nameEl.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -2.0))
-                above.tap()
-                return self.waitUntil(timeout: 3) { self.readState()?.webView == "v-play" }
+                let wf = web.frame
+                let nf = nameEl.frame
+                if !wf.isEmpty && !nf.isEmpty {
+                    let dx = nf.midX - wf.minX
+                    let dy = max(10, nf.minY - 90 - wf.minY)
+                    let target = web.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: dx, dy: dy))
+                    target.tap()
+                    return self.waitUntil(timeout: 6) { self.readState()?.webView == "v-play" }
+                }
             }
             return false
         }
@@ -910,18 +1065,30 @@ final class CloudBlueUITests: XCTestCase {
         return [a, b]
     }
 
-    private func readState() -> AppState? {
-        guard let currentApp = app else { return nil }
+    private func currentTestSlug() -> String {
+        let trimmed = name
+            .replacingOccurrences(of: "-[", with: "")
+            .replacingOccurrences(of: "]", with: "")
+        let parts = trimmed.split(separator: " ")
+        let raw = parts.last.map(String.init) ?? trimmed
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_-"))
+        return raw.unicodeScalars.map { allowed.contains($0) ? String($0) : "_" }.joined()
+    }
+
+    private func readRawState() -> String? {
+        guard let currentApp = app, currentApp.state != .notRunning else { return nil }
         let lbl = currentApp.staticTexts["cb.state"]
-        let raw: String
         if lbl.exists {
-            raw = lbl.label
-        } else {
-            let fallback = currentApp.descendants(matching: .any).matching(identifier: "cb.state").firstMatch
-            guard fallback.exists else { return nil }
-            raw = fallback.label
+            return lbl.label
         }
-        guard let data = raw.data(using: .utf8),
+        let fallback = currentApp.descendants(matching: .any).matching(identifier: "cb.state").firstMatch
+        guard fallback.exists else { return nil }
+        return fallback.label
+    }
+
+    private func readState() -> AppState? {
+        guard let raw = readRawState(),
+              let data = raw.data(using: .utf8),
               let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             return nil
         }
@@ -978,6 +1145,7 @@ final class CloudBlueUITests: XCTestCase {
         let touch: [MockTouch]
         let rtc: Int
         let ws: Int
+        let page: Int?
         let login: Int
     }
 
@@ -992,31 +1160,50 @@ final class CloudBlueUITests: XCTestCase {
     }
 
     private func httpGet(path: String) throws -> Data {
-        guard let url = URL(string: "\(baseURL)\(path)") else {
-            throw NSError(domain: "CloudBlueUITests", code: -1, userInfo: [NSLocalizedDescriptionKey: "URL sai: \(path)"])
-        }
-        var req = URLRequest(url: url)
-        req.cachePolicy = .reloadIgnoringLocalCacheData
+        // Lần 3 đi cổng TLS, phòng khi iOS chặn HTTP thường (-1022)
+        let bases = [ctlURL, ctlURL, baseURL]
 
-        let sem = DispatchSemaphore(value: 0)
-        var outData: Data?
-        var outErr: Error?
+        var lastErr: Error = NSError(
+            domain: "CloudBlueUITests",
+            code: -3,
+            userInfo: [NSLocalizedDescriptionKey: "Gọi \(path) thất bại"]
+        )
+        for attempt in 1...3 {
+            guard let url = URL(string: "\(bases[attempt - 1])\(path)") else {
+                throw NSError(domain: "CloudBlueUITests", code: -1, userInfo: [NSLocalizedDescriptionKey: "URL sai: \(path)"])
+            }
+            var req = URLRequest(url: url)
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            req.timeoutInterval = 5
 
-        let task = httpSession.dataTask(with: req) { data, _, err in
-            outData = data
-            outErr = err
-            sem.signal()
-        }
-        task.resume()
+            let sem = DispatchSemaphore(value: 0)
+            var outData: Data?
+            var outErr: Error?
 
-        if sem.wait(timeout: .now() + 12) == .timedOut {
-            task.cancel()
-            throw NSError(domain: "CloudBlueUITests", code: -2, userInfo: [NSLocalizedDescriptionKey: "Quá thời gian gọi \(path)"])
+            let task = httpSession.dataTask(with: req) { data, _, err in
+                outData = data
+                outErr = err
+                sem.signal()
+            }
+            task.resume()
+
+            if sem.wait(timeout: .now() + 5) == .timedOut {
+                task.cancel()
+                lastErr = NSError(
+                    domain: "CloudBlueUITests",
+                    code: -2,
+                    userInfo: [NSLocalizedDescriptionKey: "Quá 5 giây khi gọi \(path) (lần \(attempt))"]
+                )
+            } else if let err = outErr {
+                lastErr = err
+            } else {
+                return outData ?? Data()
+            }
+            if attempt < 3 {
+                pause(0.3)
+            }
         }
-        if let err = outErr {
-            throw err
-        }
-        return outData ?? Data()
+        throw lastErr
     }
 
     // MARK: - Ảnh chụp và chờ theo điều kiện

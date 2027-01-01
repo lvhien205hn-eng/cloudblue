@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -404,5 +405,117 @@ func TestLandAndAudioAndForgotEndpoints(t *testing.T) {
 				gotPortSize = true
 			}
 		}
+	}
+}
+
+func TestIceIPOK(t *testing.T) {
+	cases := []struct {
+		raw  string
+		ip   net.IP
+		want bool
+	}{
+		{"127.0.0.1", net.ParseIP("127.0.0.1"), true},
+		{"192.168.64.3", net.ParseIP("192.168.64.3"), true},
+		{"10.0.0.5", net.ParseIP("10.0.0.5"), true},
+		{"172.20.1.1", net.ParseIP("172.20.1.1"), true},
+		{"100.64.1.1", net.ParseIP("100.64.1.1"), true},
+		{"169.254.1.1", net.ParseIP("169.254.1.1"), false},
+		{"8.8.8.8", net.ParseIP("8.8.8.8"), false},
+		{"::1", net.ParseIP("::1"), false},
+		{"nil", nil, false},
+		{"172.15.255.255", net.ParseIP("172.15.255.255"), false},
+		{"172.32.0.1", net.ParseIP("172.32.0.1"), false},
+		{"100.63.255.255", net.ParseIP("100.63.255.255"), false},
+		{"100.128.0.1", net.ParseIP("100.128.0.1"), false},
+	}
+	for _, tc := range cases {
+		if got := iceIPOK(tc.ip); got != tc.want {
+			t.Errorf("iceIPOK(%s) = %v, muốn %v", tc.raw, got, tc.want)
+		}
+	}
+}
+
+func TestCtlServerWhenDownAndPageLog(t *testing.T) {
+	rawPort, err := os.ReadFile(filepath.Join("..", "clip.h264"))
+	if err != nil {
+		t.Fatalf("đọc clip.h264: %v", err)
+	}
+	logPath := filepath.Join(t.TempDir(), "mock.jsonl")
+	ms, err := newMockServer("127.0.0.1:0", filepath.Join("..", "..", "..", "blueroblox-site"), parseAnnexB(rawPort), nil, nil, logPath)
+	if err != nil {
+		t.Fatalf("newMockServer: %v", err)
+	}
+	defer ms.closeLog()
+
+	mainSrv := httptest.NewServer(ms)
+	defer mainSrv.Close()
+	ctlSrv := httptest.NewServer(ms.ctlHandler())
+	defer ctlSrv.Close()
+
+	// Tải /play.html?nong=1 phải tăng bộ đếm page và ghi JSONL kind="page"
+	resp, err := http.Get(mainSrv.URL + "/play.html?nong=1")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /play.html?nong=1 lỗi: err=%v resp=%v", err, resp)
+	}
+	_ = resp.Body.Close()
+
+	// Đường dẫn lạ trên cổng ctl phải trả 404
+	r404, err := http.Get(ctlSrv.URL + "/play.html")
+	if err != nil || r404.StatusCode != http.StatusNotFound {
+		t.Fatalf("cổng ctl phải trả 404 cho /play.html, nhận err=%v resp=%v", err, r404)
+	}
+	_ = r404.Body.Close()
+
+	// Bật down=10 qua cổng ctl thường
+	rDown, err := http.Get(ctlSrv.URL + "/__ctl?down=10")
+	if err != nil || rDown.StatusCode != http.StatusOK {
+		t.Fatalf("cổng ctl /__ctl?down=10 lỗi: %v", err)
+	}
+	_ = rDown.Body.Close()
+
+	// Máy chủ chính phải trả 503 khi down
+	rMain, err := http.Get(mainSrv.URL + "/api/geo")
+	if err != nil || rMain.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("máy chủ chính khi down phải trả 503, nhận err=%v resp=%v", err, rMain)
+	}
+	_ = rMain.Body.Close()
+
+	// Cổng ctl thường vẫn trả lời /__log kể cả khi đang down, có CORS và trường page=1
+	rLog, err := http.Get(ctlSrv.URL + "/__log")
+	if err != nil || rLog.StatusCode != http.StatusOK {
+		t.Fatalf("cổng ctl /__log khi down thất bại: err=%v resp=%v", err, rLog)
+	}
+	if rLog.Header.Get("Access-Control-Allow-Origin") == "" {
+		t.Fatalf("cổng ctl /__log thiếu tiêu đề CORS")
+	}
+	var lg struct {
+		Page int `json:"page"`
+	}
+	if err := json.NewDecoder(rLog.Body).Decode(&lg); err != nil {
+		t.Fatalf("giải mã /__log lỗi: %v", err)
+	}
+	_ = rLog.Body.Close()
+	if lg.Page != 1 {
+		t.Fatalf("kỳ vọng page=1, nhận %d", lg.Page)
+	}
+
+	// Gỡ down=0 qua cổng ctl
+	rUp, err := http.Get(ctlSrv.URL + "/__ctl?down=0")
+	if err != nil || rUp.StatusCode != http.StatusOK {
+		t.Fatalf("cổng ctl /__ctl?down=0 lỗi: %v", err)
+	}
+	_ = rUp.Body.Close()
+	if ms.isDown() {
+		t.Fatal("sau down=0 thì isDown() phải là false")
+	}
+
+	// Kiểm tra tệp JSONL có bản ghi kind="page" với q="nong=1"
+	ms.closeLog()
+	rawLog, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("đọc mock.jsonl lỗi: %v", err)
+	}
+	if !strings.Contains(string(rawLog), `"kind":"page"`) || !strings.Contains(string(rawLog), `"q":"nong=1"`) {
+		t.Fatalf("mock.jsonl thiếu bản ghi page/nong=1: %s", string(rawLog))
 	}
 }

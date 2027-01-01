@@ -747,6 +747,7 @@ html.dock body.mopen .toast{margin-left:-150px}
 /* #113 · 02/01 · #166: CSS tối thiểu cho nút play-app và chế độ App Store (CBA_STORE) */
 body:not(.cba-ready) .cba-card-acts,body:not(.cba-ready) .cba-tile-more{display:none!important}
 html.cba-store .cba-shop-only,html.cba-store #lg-foot,html.cba-store #v-list .foot,html.cba-store #tb-nap,html.cba-store #tb-renew,html.cba-store #tb-bal-box,html.cba-store #di-nap,html.cba-store #di-renew,html.cba-store #drw-info .di-bal,html.cba-store #menu [data-a="renew"]{display:none!important}
+html.cb-iosapp body:not([data-view="v-play"]):not([data-view="v-multi"])::before{content:"";position:fixed;top:0;left:0;right:0;height:var(--sat);background:var(--hdr);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);pointer-events:none;z-index:30}
 .cba-card-acts{grid-column:1/-1;display:flex;flex-wrap:wrap;margin:8px -6px -6px 0;padding-top:8px;border-top:1px solid var(--line)}
 .cba-card-acts>*{margin:0 6px 6px 0}
 .cba-card-acts .cba-btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:10px;padding:6px 11px;min-height:34px;font-size:12.5px;font-weight:700;background:var(--grad);color:#fff;cursor:pointer}
@@ -1525,7 +1526,7 @@ function showLogin(msg) {
   listCacheDrop();                                                              // web-3.85: hết phiên / đăng xuất → xoá bản lưu danh sách máy (ô xem trước không xoá hộ trang cha)
   stopPlay(); parkCloseAll();                                                   // 04/12d: đăng xuất / hết phiên → đóng hết kết nối đỗ nền
   view("v-login"); $("lerr").textContent = msg || "";
-  setTimeout(() => $("le").focus(), 50);
+  if (!IOSAPP) setTimeout(() => $("le").focus(), 50);
 }
 $("lf").addEventListener("submit", async e => {
   e.preventDefault();
@@ -1542,6 +1543,7 @@ $("lf").addEventListener("submit", async e => {
 /* ---------------- danh sách máy ---------------- */
 const CBA_STORE = /\bCBiOS\b/.test(navigator.userAgent) && !/\bCBiOSPay\b/.test(navigator.userAgent);
 if (CBA_STORE) document.documentElement.classList.add("cba-store");
+if (IOSAPP) document.documentElement.classList.add("cb-iosapp");
 const ST = { active: ["Đang chạy", "ok"], pending: ["Đang tạo máy…", "wait"], creating: ["Đang tạo máy…", "wait"], expired: [CBA_STORE ? "Đã hết hạn" : "Đã hết hạn — bấm Gia hạn", "bad"],
              error: ["Máy lỗi — liên hệ hỗ trợ", "bad"], cancelling: ["Đang huỷ", "bad"] };
 const fmtT = s => { try { return new Date(s).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }); } catch { return ""; } };

@@ -568,6 +568,94 @@ def main():
             ck("(d) Không có chữ cấm (gia hạn / nạp / thuê thêm / mua / renew / top up / rent more / buy) ở mọi màn hình VI & EN",
                len(bad_hits) == 0, bad_hits)
 
+            # ==================== (f) Đăng nhập không tự focus trong app iOS + dải an toàn mép trên ====================
+            print("\n(f) Kiểm showLogin không tự focus trong app iOS & dải vùng an toàn mép trên (cb-iosapp)")
+            page.evaluate("""() => {
+              if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+              showLogin();
+            }""")
+            page.wait_for_timeout(400)
+            f_app_login = page.evaluate("""() => ({
+              view: document.body.dataset.view,
+              activeId: document.activeElement ? document.activeElement.id : "",
+              hasIosAppCls: document.documentElement.classList.contains("cb-iosapp")
+            })""")
+            ck('(f1) UA app (CBiOS/): vào màn đăng nhập sau 400 ms document.activeElement KHÔNG phải #le',
+               f_app_login["view"] == "v-login" and f_app_login["activeId"] != "le" and f_app_login["hasIosAppCls"] is True,
+               f_app_login)
+
+            f_strip = page.evaluate("""() => {
+              const read = () => {
+                const cs = getComputedStyle(document.body, "::before");
+                return { content: cs.content, position: cs.position, height: cs.height, pointerEvents: cs.pointerEvents, zIndex: cs.zIndex, bg: cs.backgroundColor };
+              };
+              const zero = read();
+              document.documentElement.style.setProperty("--ios-top", "47px");
+              const onLogin = read();
+              document.documentElement.setAttribute("data-theme", "dark");
+              const onDark = read();
+              document.documentElement.setAttribute("data-theme", "light");
+              view("v-list");
+              const onList = read();
+              view("v-play");
+              const onPlay = read();
+              view("v-multi");
+              const onMulti = read();
+              view("v-login");
+              return { zero, onLogin, onDark, onList, onPlay, onMulti };
+            }""")
+            ck('(f2) UA app: dải trên cao = --sat (0px → 47px), position:fixed, pointer-events:none, đổi màu sáng/tối, ẩn ở v-play & v-multi',
+               f_strip["zero"]["height"] == "0px"
+               and f_strip["onLogin"]["content"] != "none"
+               and f_strip["onLogin"]["position"] == "fixed"
+               and f_strip["onLogin"]["height"] == "47px"
+               and f_strip["onLogin"]["pointerEvents"] == "none"
+               and f_strip["onLogin"]["bg"] != f_strip["onDark"]["bg"]
+               and f_strip["onList"]["height"] == "47px"
+               and f_strip["onPlay"]["content"] == "none"
+               and f_strip["onMulti"]["content"] == "none",
+               f_strip)
+
+            # Bấm nút đổi ngôn ngữ phía dưới dải vẫn ăn
+            lang_before = page.evaluate("() => LANG")
+            page.locator("#v-login .langb").click()
+            page.wait_for_timeout(100)
+            lang_after = page.evaluate("() => LANG")
+            ck('(f3) UA app: bấm nút đổi ngôn ngữ (#v-login .langb) khi dải trên cao 47px vẫn ăn',
+               lang_after != lang_before, {"before": lang_before, "after": lang_after})
+            page.evaluate('() => document.documentElement.style.setProperty("--ios-top", "0px")')
+
+            # Kiểm tra với UA Safari iPhone thường (không có CBiOS/)
+            dev_web = dict(pw.devices["iPhone 13"])
+            dev_web["locale"] = "vi-VN"
+            ctx_web = browser.new_context(**dev_web)
+            page_web = ctx_web.new_page()
+            page_web.route("**/*", route_handler)
+            page_web.goto(base_url + "/play.html", wait_until="load")
+            page_web.wait_for_function("() => typeof showLogin === 'function'", timeout=10000)
+            page_web.evaluate("""() => {
+              if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+              showLogin();
+            }""")
+            page_web.wait_for_timeout(400)
+            f_web = page_web.evaluate("""() => {
+              document.documentElement.style.setProperty("--ios-top", "47px");
+              const cs = getComputedStyle(document.body, "::before");
+              return {
+                IOSAPP: typeof IOSAPP !== "undefined" ? IOSAPP : null,
+                hasIosAppCls: document.documentElement.classList.contains("cb-iosapp"),
+                view: document.body.dataset.view,
+                activeId: document.activeElement ? document.activeElement.id : "",
+                beforeContent: cs.content
+              };
+            }""")
+            ck('(f4) UA Safari iPhone thường: sau 400 ms document.activeElement VẪN là #le và không có dải trên',
+               f_web["IOSAPP"] is False and f_web["hasIosAppCls"] is False
+               and f_web["view"] == "v-login" and f_web["activeId"] == "le"
+               and f_web["beforeContent"] == "none",
+               f_web)
+            ctx_web.close()
+
             browser.close()
     finally:
         httpd.shutdown()

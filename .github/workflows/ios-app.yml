@@ -18,6 +18,10 @@ on:
         description: "Đẩy bản dựng lên TestFlight (cần đủ 4 secret Apple)"
         type: boolean
         default: false
+      ios_tai:
+        description: "Chỉ thử trên 1 đời iOS cũ phải tải thêm, vd 16.4"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -48,20 +52,16 @@ jobs:
   sim:
     needs: mock
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-26
-            uu_tien: "iPhone 17 Pro Max|iPhone 16 Pro Max"
-            ten: "iphone-lon"
-          - runner: macos-26
-            uu_tien: "iPad Pro 13|iPad Pro|iPad Air 13"
-            ten: "ipad"
-          - runner: macos-15
-            uu_tien: "iPhone SE \\(3rd generation\\)|iPhone 16e|iPhone 16"
-            ten: "iphone-nho"
+        include: >-
+          ${{ fromJSON(
+          (github.event_name == 'workflow_dispatch' && inputs.ios_tai != '')
+          && format('[{{ "runner": "macos-15", "uu_tien": "iPhone SE \\(3rd generation\\)|iPhone 8|iPhone SE", "ten": "iphone-cu", "doi": "cu", "tai": "{0}" }}]', inputs.ios_tai)
+          || '[{"runner":"macos-26","uu_tien":"iPhone 17 Pro Max|iPhone 16 Pro Max","ten":"iphone-lon","doi":"moi","tai":""},{"runner":"macos-26","uu_tien":"iPad Pro 13|iPad Pro|iPad Air 13","ten":"ipad","doi":"moi","tai":""},{"runner":"macos-15","uu_tien":"iPhone SE \\(3rd generation\\)|iPhone 16e|iPhone 16","ten":"iphone-nho","doi":"cu","tai":""}]'
+          ) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -77,9 +77,14 @@ jobs:
         run: go build -o "$RUNNER_TEMP/cbmock" .
       - name: Tạo chứng chỉ thử HTTPS
         run: bash ios-app/ci/chung-chi.sh "$RUNNER_TEMP/certs"
+      - name: Tải thêm đời iOS yêu cầu (${{ matrix.tai }})
+        if: ${{ matrix.tai != '' }}
+        run: |
+          xcodebuild -downloadPlatform iOS -buildVersion "${{ matrix.tai }}"
+          xcrun simctl list runtimes
       - name: Chọn máy ảo iOS, khởi động và nạp chứng chỉ gốc
         run: |
-          IFS=$'\t' read -r SIM_UDID SIM_NAME SIM_IOS < <(python3 ios-app/ci/chon-may.py "${{ matrix.uu_tien }}" --github-env "$GITHUB_ENV")
+          IFS=$'\t' read -r SIM_UDID SIM_NAME SIM_IOS < <(python3 ios-app/ci/chon-may.py "${{ matrix.uu_tien }}" --doi "${{ matrix.doi }}" --github-env "$GITHUB_ENV")
           echo "Dang khoi dong may ao: $SIM_NAME ($SIM_IOS) [$SIM_UDID]"
           xcrun simctl boot "$SIM_UDID" || true
           xcrun simctl bootstatus "$SIM_UDID" -b
@@ -91,6 +96,7 @@ jobs:
           echo "SHOTS_DIR=$SHOTS" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/cbmock" \
             -addr 127.0.0.1:8443 \
+            -ctl 127.0.0.1:8442 \
             -cert "$RUNNER_TEMP/certs/srv.pem" \
             -key "$RUNNER_TEMP/certs/srv.key" \
             -site "$PWD/blueroblox-site" \
@@ -102,13 +108,13 @@ jobs:
           bash ios-app/ci/do-cpu.sh "$SHOTS/cpu.csv" > /dev/null 2>&1 &
           echo "CPU_PID=$!" >> "$GITHUB_ENV"
           for i in $(seq 1 30); do
-            if curl -kfsS https://127.0.0.1:8443/__log >/dev/null 2>&1; then
+            if curl -fsS http://127.0.0.1:8442/__log >/dev/null 2>&1; then
               echo "cbmock da san sang"
               exit 0
             fi
             sleep 0.5
           done
-          echo "::error::cbmock khong phan hoi tren cong 8443"
+          echo "::error::cbmock khong phan hoi tren cong 8442"
           cat "$SHOTS/cbmock.log" || true
           exit 1
       - name: Sinh dự án Xcode bằng XcodeGen
@@ -125,6 +131,28 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee "$SHOTS_DIR/xcodebuild-build.log"
+      - name: Làm nóng kho chứng chỉ của máy ảo
+        run: |
+          xcrun simctl openurl "$SIM_UDID" "https://localhost:8443/play.html?nong=1" || true
+          OK=0
+          for sec in $(seq 1 150); do
+            PAGE=$(curl -fsS http://127.0.0.1:8442/__log 2>/dev/null \
+              | python3 -c 'import json,sys; print(int(json.load(sys.stdin).get("page", 0)))' 2>/dev/null || echo 0)
+            if [ "${PAGE:-0}" -ge 1 ]; then
+              echo "Kho chung chi da san sang sau ${sec}s (page=$PAGE)"
+              OK=1
+              break
+            fi
+            if [ $((sec % 30)) -eq 0 ] && [ "$sec" -lt 150 ]; then
+              echo "Chua thay tai trang sau ${sec}s, mo lai Safari..."
+              xcrun simctl openurl "$SIM_UDID" "https://localhost:8443/play.html?nong=1" || true
+            fi
+            sleep 1
+          done
+          xcrun simctl terminate "$SIM_UDID" com.apple.mobilesafari || true
+          if [ "$OK" -ne 1 ]; then
+            echo "::warning::Het 150s lam nong kho chung chi ma chua thay /play.html duoc tai (page=0), van tiep tuc chay bai thu."
+          fi
       - name: Chạy bài thử trên máy ảo (test-without-building)
         id: run_tests
         run: |
@@ -261,7 +289,7 @@ jobs:
           if-no-files-found: ignore
 
   ipa:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.testflight == true) }}
+    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.testflight == true || inputs.ios_tai != '')) }}
     runs-on: macos-26
     timeout-minutes: 25
     steps:

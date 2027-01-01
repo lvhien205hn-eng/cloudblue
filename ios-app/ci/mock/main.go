@@ -254,6 +254,7 @@ type mockServer struct {
 	downUntil atomic.Int64 // unix nano
 	wsCount   atomic.Int64
 	rtcCount  atomic.Int64
+	pageCount atomic.Int64
 
 	connsMu sync.Mutex
 	wsConns map[*wsSession]struct{}
@@ -553,6 +554,24 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+func (m *mockServer) ctlHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeCORS(w, r)
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		switch r.URL.Path {
+		case "/__log":
+			m.handleLog(w, r)
+		case "/__ctl":
+			m.handleCtl(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
 func (m *mockServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	writeCORS(w, r)
 	if r.Method == http.MethodOptions {
@@ -612,6 +631,7 @@ func (m *mockServer) handleLog(w http.ResponseWriter, _ *http.Request) {
 		"cmd":   cmds,
 		"rtc":   m.rtcCount.Load(),
 		"ws":    m.wsCount.Load(),
+		"page":  m.pageCount.Load(),
 		"login": logins,
 	})
 }
@@ -1178,6 +1198,8 @@ func (m *mockServer) handleStatic(w http.ResponseWriter, r *http.Request) {
 		}
 		txt := strings.ReplaceAll(string(raw), supabaseOrigURL, m.originURL)
 		if base == "play.html" {
+			m.pageCount.Add(1)
+			m.writeJSONL("page", map[string]any{"q": r.URL.RawQuery})
 			if idx := strings.LastIndex(strings.ToLower(txt), "</body>"); idx >= 0 {
 				txt = txt[:idx] + cbTestStateScript + txt[idx:]
 			} else {
@@ -1294,7 +1316,8 @@ func (m *mockServer) handleWS(w http.ResponseWriter, r *http.Request) {
 	m.connsMu.Lock()
 	m.wsConns[sess] = struct{}{}
 	m.connsMu.Unlock()
-	m.wsCount.Add(1)
+	wsN := m.wsCount.Add(1)
+	m.writeJSONL("ws", map[string]any{"n": wsN})
 
 	defer func() {
 		sess.closeRTC()
@@ -1596,6 +1619,61 @@ func mockH264Codecs() []webrtc.RTPCodecParameters {
 	}
 }
 
+// iceIPOK lọc địa chỉ IPv4 loopback hoặc IPv4 riêng (RFC1918 và 100.64/10), loại 169.254/16 và IP công cộng / IPv6.
+func iceIPOK(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	v4 := ip.To4()
+	if v4 == nil {
+		return false
+	}
+	if v4[0] == 127 {
+		return true
+	}
+	if v4[0] == 10 {
+		return true
+	}
+	if v4[0] == 172 && v4[1] >= 16 && v4[1] <= 31 {
+		return true
+	}
+	if v4[0] == 192 && v4[1] == 168 {
+		return true
+	}
+	if v4[0] == 100 && v4[1] >= 64 && v4[1] <= 127 {
+		return true
+	}
+	return false
+}
+
+// selectedPairLabel trả chuỗi "local→remote" chỉ gồm loại ứng viên và giao thức, không ghi địa chỉ IP.
+func selectedPairLabel(pc *webrtc.PeerConnection, sender *webrtc.RTPSender) string {
+	var iceTr *webrtc.ICETransport
+	if sender != nil {
+		if dtls := sender.Transport(); dtls != nil {
+			iceTr = dtls.ICETransport()
+		}
+	}
+	if iceTr == nil && pc != nil {
+		if sctp := pc.SCTP(); sctp != nil {
+			if dtls := sctp.Transport(); dtls != nil {
+				iceTr = dtls.ICETransport()
+			}
+		}
+	}
+	if iceTr == nil {
+		return ""
+	}
+	pair, err := iceTr.GetSelectedCandidatePair()
+	if err != nil || pair == nil || pair.Local == nil || pair.Remote == nil {
+		return ""
+	}
+	return fmt.Sprintf("%s/%s→%s/%s",
+		pair.Local.Typ.String(), pair.Local.Protocol.String(),
+		pair.Remote.Typ.String(), pair.Remote.Protocol.String(),
+	)
+}
+
 func (s *wsSession) startRTC(offerSDP string) {
 	s.closeRTC()
 
@@ -1615,9 +1693,7 @@ func (s *wsSession) startRTC(offerSDP string) {
 	se := webrtc.SettingEngine{}
 	se.SetIncludeLoopbackCandidate(true)
 	se.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
-	se.SetIPFilter(func(ip net.IP) bool {
-		return ip != nil && ip.IsLoopback() && ip.To4() != nil
-	})
+	se.SetIPFilter(iceIPOK)
 
 	api := webrtc.NewAPI(
 		webrtc.WithMediaEngine(m),
@@ -1680,6 +1756,13 @@ func (s *wsSession) startRTC(offerSDP string) {
 	})
 
 	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
+		rec := map[string]any{"st": st.String()}
+		if st == webrtc.PeerConnectionStateConnected {
+			if pair := selectedPairLabel(pc, sender); pair != "" {
+				rec["pair"] = pair
+			}
+		}
+		s.srv.writeJSONL("rtc", rec)
 		switch st {
 		case webrtc.PeerConnectionStateConnected:
 			wantRTCKey.Store(true)
@@ -1802,6 +1885,7 @@ func (s *wsSession) startRTC(offerSDP string) {
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8443", "địa chỉ lắng nghe HTTPS/WSS")
+	ctlAddr := flag.String("ctl", "127.0.0.1:8442", "địa chỉ HTTP thường cho /__ctl và /__log (rỗng = tắt)")
 	certPath := flag.String("cert", "", "đường dẫn chứng chỉ TLS PEM")
 	keyPath := flag.String("key", "", "đường dẫn khoá riêng TLS PEM")
 	siteDir := flag.String("site", "blueroblox-site", "thư mục trang web blueroblox-site")
@@ -1880,12 +1964,30 @@ func main() {
 		log.Fatalf("không mở được cổng %s: %v", *addr, err)
 	}
 
+	var ctlSrv *http.Server
+	if *ctlAddr != "" {
+		ctlLn, err := net.Listen("tcp", *ctlAddr)
+		if err != nil {
+			_ = ln.Close()
+			log.Fatalf("không mở được cổng điều khiển HTTP %s: %v", *ctlAddr, err)
+		}
+		ctlSrv = &http.Server{
+			Addr:    *ctlAddr,
+			Handler: ms.ctlHandler(),
+		}
+		go func() {
+			if err := ctlSrv.Serve(ctlLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Printf("lỗi phục vụ cổng điều khiển HTTP %s: %v", *ctlAddr, err)
+			}
+		}()
+	}
+
 	opusPkts := 0
 	if opus != nil {
 		opusPkts = len(opus.Packets)
 	}
-	log.Printf("cbmock chạy tại %s (clip dọc: %d khung, ngang: %d khung, tiếng: %d gói Opus, site: %s)",
-		ms.originURL, len(ausPort), len(ausLand), opusPkts, *siteDir)
+	log.Printf("cbmock chạy tại %s (ctl: %s, clip dọc: %d khung, ngang: %d khung, tiếng: %d gói Opus, site: %s)",
+		ms.originURL, *ctlAddr, len(ausPort), len(ausLand), opusPkts, *siteDir)
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
@@ -1894,10 +1996,21 @@ func main() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		ms.dropAllConnections()
+		if ctlSrv != nil {
+			_ = ctlSrv.Shutdown(ctx)
+		}
 		_ = srv.Shutdown(ctx)
 	}()
 
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if ctlSrv != nil {
+			_ = ctlSrv.Close()
+		}
 		log.Fatalf("lỗi phục vụ HTTPS: %v", err)
+	}
+	if ctlSrv != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = ctlSrv.Shutdown(ctx)
+		cancel()
 	}
 }
