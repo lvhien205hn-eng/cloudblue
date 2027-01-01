@@ -63,6 +63,12 @@ print("== CloudBlue Home 2.0 trên Android API", API)
 sh("input keyevent 82")                                           # mở khoá màn hình nếu có
 r = adb("install", "-r", APK, t=300)
 ck("cài được APK", "Success" in (r.stdout or ""), (r.stdout or "") + (r.stderr or ""))
+vc_env = (os.environ.get("VER_CODE") or "").strip()
+if vc_env.isdigit():
+    dp = sh("dumpsys package %s | grep -m1 'versionCode='" % PKG)
+    mvc = re.search(r"versionCode=(\d+)", dp)
+    got_vc = mvc.group(1) if mvc else ""
+    ck("số bản đã cài khớp APK (versionCode=%s)" % vc_env, got_vc == vc_env, dp)
 o = sh("cmd package set-home-activity %s" % HOME)
 ck("đặt làm màn hình chính mặc định (cmd package set-home-activity)", "uccess" in o, o)
 sh("input keyevent 3"); time.sleep(5)
@@ -78,6 +84,8 @@ ck("màn chính có SẴN EditText 'Tìm ứng dụng' + dòng 'N ứng dụng' 
    x1[:700])
 ck("màn chính có sẵn ô Settings / Cài đặt", "Settings" in x1 or "Cài đặt" in x1, re.findall(r'content-desc="([^"]+)"', x1)[:20])
 ck("màn chính KHÔNG còn nút / tấm 'tất cả ứng dụng'", "Tất cả ứng dụng" not in x1 and "All apps" not in x1, re.findall(r'content-desc="([^"]+)"', x1)[:20])
+# 01/01 · #164: mặc định trên máy ảo KHÔNG hiện khung RAM
+ck("mặc định trên máy ảo KHÔNG có khung RAM ('RAM ')", "RAM " not in x1, re.findall(r'text="([^"]{2,40})"', x1)[:16])
 
 # Gõ 'sett' vào ô tìm NGAY trên màn chính
 eb = bounds(x1, r'class="android\.widget\.EditText"')
@@ -214,6 +222,36 @@ for lg in ("en", "vi"):
 xc = wait_h(lambda h: h > 0)
 ck("… rồi đổi tiếng 2 lần (màn dựng lại 2 lần) → cỡ GIỮ NGUYÊN, không tự to thêm", hb > 0 and abs(hgt(xc) - hb) <= 2, (hb, hgt(xc)))
 sh("am start -n %s --ei cb_scale 1" % HOME); time.sleep(4)
+# 01/01 · #164: khung tổng RAM — bật qua CFG --ei cb_ram 1, chạm mở hộp thoại có 'CPU' và đóng được, cb_ram 0 thì ẩn
+sh("am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --ei cb_ram 1"); time.sleep(4)
+x_ram = ""
+for _ in range(6):
+    x_ram = dump()
+    if "RAM" in x_ram: break
+    time.sleep(2)
+ck("gửi CFG --ei cb_ram 1 → màn chính hiện khung 'RAM'", "RAM" in x_ram, re.findall(r'text="([^"]{2,40})"', x_ram)[:16])
+shot("7b-ram")
+rb = bounds(x_ram, r'text="RAM [^"]*"') or bounds(x_ram, r'content-desc="[^"]*RAM[^"]*"')
+if rb:
+    tap(rb); time.sleep(2)
+    x_dlg = dump()
+    ck("chạm khung RAM → hộp thoại giải thích có 'CPU'", "CPU" in x_dlg, re.findall(r'text="([^"]{2,80})"', x_dlg)[:12])
+    cb_btn = bounds(x_dlg, r'text="Đóng"') or bounds(x_dlg, r'text="Close"')
+    if cb_btn:
+        tap(cb_btn)
+    else:
+        sh("input keyevent 4"); time.sleep(1.5)
+    x_closed = dump()
+    ck("đóng được hộp thoại RAM", "CPU" not in x_closed and "RAM" in x_closed, re.findall(r'text="([^"]{2,40})"', x_closed)[:12])
+else:
+    ck("tìm thấy khung RAM để chạm", False, x_ram[:500])
+sh("am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --ei cb_ram 0"); time.sleep(4)
+x_no_ram = ""
+for _ in range(6):
+    x_no_ram = dump()
+    if "RAM " not in x_no_ram: break
+    time.sleep(2)
+ck("gửi CFG --ei cb_ram 0 → khung RAM biến mất", "RAM " not in x_no_ram, re.findall(r'text="([^"]{2,40})"', x_no_ram)[:16])
 # 04/12e: KHỞI ĐỘNG LẠI máy với CloudBlue Home là màn chính + directBoot
 dba = sh("dumpsys package %s | grep -m2 -i -e DIRECT_BOOT_AWARE -e directBootAware" % PKG)
 if int(API) >= 29:

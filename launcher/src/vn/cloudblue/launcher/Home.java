@@ -16,6 +16,7 @@ import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -23,19 +24,24 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.UserHandle;
 import android.os.UserManager;
 import android.provider.Settings;
@@ -70,6 +76,7 @@ import android.widget.TextClock;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.FileInputStream;
 import java.text.Collator;
 import java.text.Normalizer;
 import java.util.ArrayList;
@@ -108,7 +115,9 @@ public class Home extends Activity {
     static final int NAVY = 0xFF0B1026, BLUE = 0xFF2B6BFF, CYAN = 0xFF28C7FA, VIOLET = 0xFF7B61FF;
     static final DecelerateInterpolator DECEL = new DecelerateInterpolator();
     static final float[] SCALES = {0.86f, 1f, 1.16f, 1.34f};      // cỡ hiển thị: Nhỏ · Vừa · To · Rất to
-    static final String[] CFG_KEYS = {"cb_lang", "cb_scale", "cb_scale_step", "cb_bg"};
+    static final String[] CFG_KEYS = {"cb_lang", "cb_scale", "cb_scale_step", "cb_bg", "cb_ram"}; // 01/01 · #164
+    static final int[] RAM_TIERS = {1, 2, 3, 4, 6, 8, 10, 12, 16, 18, 24}; // 01/01 · #164 · các mức RAM thật danh nghĩa (GB)
+    static final long RAM_MIN_SWAP_KB = 3L * 1024L * 1024L;       // 01/01 · #164 · tự nhận máy thật khi SwapTotal >= 3 GiB
     static boolean reopenSettings;
     static Home self;
 
@@ -139,6 +148,16 @@ public class Home extends Activity {
     GridAdapter gridAd;
     EditText search;
     TextView dateTv, countTv, banner, brandPill, clearBtn;
+    // 01/01 · #164 · khung tổng RAM (chỉ dựng trên máy thật hoặc khi cb_ram=1)
+    LinearLayout ramCard;
+    TextView ramTitleTv, ramSubTv, ramFreeTv;
+    RamBar ramBar;
+    int ramCfg = -1;
+    long[] lastMem;
+    HandlerThread ramThread;
+    Handler ramBg;
+    volatile boolean ramRunning;
+    AlertDialog ramDlg;
     Bitmap wallFit;
     int wallW, wallH;
     boolean wallMissing;
@@ -208,7 +227,7 @@ public class Home extends Activity {
         } catch (Throwable e) { }
     }
 
-    /** Ghi cài đặt gửi từ ngoài: cb_lang vi|en · cb_scale 0..3 · cb_scale_step ±1 · cb_bg 0..2. */
+    /** Ghi cài đặt gửi từ ngoài: cb_lang vi|en · cb_scale 0..3 · cb_scale_step ±1 · cb_bg 0..2 · cb_ram -1|0|1. */
     static boolean applyCfg(SharedPreferences sp, Intent i) {
         if (i == null || sp == null) return false;
         boolean ch = false; SharedPreferences.Editor e = sp.edit();
@@ -219,6 +238,9 @@ public class Home extends Activity {
         if (k >= 0 && k < SCALES.length && k != cur) { e.putInt("scale", k); ch = true; }
         int g = i.getIntExtra("cb_bg", -1), bg = sp.contains("bg") ? sp.getInt("bg", 1) : 1;
         if (g >= 0 && g <= 2 && g != bg) { e.putInt("bg", g); ch = true; }
+        // 01/01 · #164 · cb_ram: 1 = luôn hiện · 0 = luôn ẩn · -1 = tự nhận máy thật
+        int r = i.getIntExtra("cb_ram", -2), ram = sp.getInt("ram", -1);
+        if (r >= -1 && r <= 1 && r != ram) { e.putInt("ram", r); ch = true; }
         if (ch) e.commit();
         return ch;
     }
@@ -261,6 +283,7 @@ public class Home extends Activity {
         sp = getSharedPreferences(PREF, MODE_PRIVATE);
         dp = getResources().getDisplayMetrics().density;
         vi = isVi(sp); self = this; sysDpi = android.content.res.Resources.getSystem().getDisplayMetrics().densityDpi;
+        ramCfg = sp.getInt("ram", -1);                            // 01/01 · #164
         showLabels = on("labels", true);
         Window w = getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
@@ -310,6 +333,9 @@ public class Home extends Activity {
     }
 
     @Override protected void onDestroy() {
+        stopRamPoll();                                            // 01/01 · #164
+        if (ramDlg != null) { try { ramDlg.dismiss(); } catch (Throwable e) { } ramDlg = null; }
+        if (ramThread != null) { try { ramThread.quitSafely(); } catch (Throwable e) { } ramThread = null; ramBg = null; }
         ui.removeCallbacks(unlockPoll);
         ui.removeCallbacks(reload);
         if (locked) { try { unregisterReceiver(unlockRx); } catch (Throwable e) { } }
@@ -324,12 +350,18 @@ public class Home extends Activity {
         super.onDestroy();
     }
 
+    @Override protected void onPause() {
+        stopRamPoll();                                            // 01/01 · #164
+        super.onPause();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         if (locked) { if (unlocked(this)) afterUnlock(); return; }
         if (wallFit == null && root != null && root.getWidth() > 0 && root.getHeight() > 0) applyWindowBg(root.getWidth(), root.getHeight());
         if (loadedOnce && android.os.SystemClock.elapsedRealtime() - lastLoad > 45000) loadApps();
         showBanner(); paintDate();
+        if (ramCard != null) startRamPoll();                      // 01/01 · #164
     }
 
     @Override protected void onNewIntent(Intent i) {
@@ -538,6 +570,14 @@ public class Home extends Activity {
         date.setShadowLayer(px(2), 0, px(1), 0x55000000);
         date.setPadding(px(24), px(2), px(22), px(10));
         homeBox.addView(date);
+
+        // 01/01 · #164 · khung tổng RAM (máy thật Exynos + SwapTotal >= 3 GiB, hoặc bật bằng cb_ram=1; máy ảo mặc định không thêm view)
+        if (ramCfg == 1 || (ramCfg == -1 && isExynosHw(Build.HARDWARE))) {
+            buildRamCard();
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+            rlp.setMargins(px(18), 0, px(18), px(8));
+            homeBox.addView(ramCard, rlp);
+        }
 
         // ô tìm viên thuốc kính mờ — gõ là lọc NGAY trên lưới chính
         LinearLayout searchPill = new LinearLayout(this);
@@ -1108,6 +1148,383 @@ public class Home extends Activity {
 
     void hideKeys() {
         try { if (root != null) ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(root.getWindowToken(), 0); } catch (Throwable e) { }
+    }
+
+    // ------------------------------------------------------------------ 01/01 · #164 · khung tổng RAM (RAM thật + RAM ảo từ /proc/meminfo)
+    static boolean isExynosHw(String hw) {
+        if (hw == null) return false;
+        String s = hw.toLowerCase(Locale.US);
+        return s.startsWith("samsungexynos") || s.startsWith("exynos") || s.startsWith("s5e");
+    }
+
+    static boolean shouldShowRam(int cfg, String hw, long swapTotalKb) {
+        if (cfg == 1) return true;
+        if (cfg == 0) return false;
+        return isExynosHw(hw) && swapTotalKb >= RAM_MIN_SWAP_KB;
+    }
+
+    /** 01/01 · #164 · tách /proc/meminfo → {MemTotal, MemFree, Cached, SwapTotal, SwapFree} (kB, thiếu = 0; không lẫn SwapCached). */
+    static long[] memParse(String meminfo) {
+        long[] out = new long[5];
+        if (meminfo == null || meminfo.length() == 0) return out;
+        int len = meminfo.length(), pos = 0;
+        while (pos < len) {
+            int nl = meminfo.indexOf('\n', pos);
+            int end = nl < 0 ? len : nl;
+            if (end > pos && meminfo.charAt(end - 1) == '\r') end--;
+            int idx = -1, klen = 0;
+            if (meminfo.startsWith("MemTotal:", pos)) { idx = 0; klen = 9; }
+            else if (meminfo.startsWith("MemFree:", pos)) { idx = 1; klen = 8; }
+            else if (meminfo.startsWith("Cached:", pos)) { idx = 2; klen = 7; }
+            else if (meminfo.startsWith("SwapTotal:", pos)) { idx = 3; klen = 10; }
+            else if (meminfo.startsWith("SwapFree:", pos)) { idx = 4; klen = 9; }
+            if (idx >= 0) {
+                int p = pos + klen;
+                while (p < end && (meminfo.charAt(p) == ' ' || meminfo.charAt(p) == '\t')) p++;
+                long v = 0L;
+                boolean any = false;
+                while (p < end) {
+                    char ch = meminfo.charAt(p);
+                    if (ch < '0' || ch > '9') break;
+                    v = v * 10L + (ch - '0');
+                    any = true;
+                    p++;
+                }
+                if (any) out[idx] = v;
+            }
+            if (nl < 0) break;
+            pos = nl + 1;
+        }
+        return out;
+    }
+
+    /** RAM thật danh nghĩa: số nhỏ nhất trong RAM_TIERS >= MemTotal (GiB). */
+    static int ramRealGb(long memTotalKb) {
+        if (memTotalKb <= 0L) return 0;
+        double gib = memTotalKb / 1048576.0;
+        for (int tier : RAM_TIERS) if (tier >= gib) return tier;
+        return (int) Math.ceil(gib);
+    }
+
+    /** RAM ảo: làm tròn SwapTotal (GiB) tới số nguyên gần nhất. */
+    static int ramVirtGb(long swapTotalKb) {
+        if (swapTotalKb <= 0L) return 0;
+        return (int) Math.round(swapTotalKb / 1048576.0);
+    }
+
+    /** Trống thật = MemFree + Cached (đúng cách CPU‑Z tính Available RAM). */
+    static long ramFreeRealKb(long[] m) {
+        if (m == null || m.length < 3) return 0L;
+        long f = Math.max(0L, m[1]) + Math.max(0L, m[2]);
+        return m[0] > 0L ? Math.min(m[0], f) : f;
+    }
+
+    static long ramFreeVirtKb(long[] m) {
+        if (m == null || m.length < 5) return 0L;
+        long f = Math.max(0L, m[4]);
+        return m[3] > 0L ? Math.min(m[3], f) : 0L;
+    }
+
+    /** GB hiển thị = kB / 1048576, 1 chữ số lẻ (tiếng Việt dấu phẩy, tiếng Anh dấu chấm). */
+    static String ramGb1(long kb, boolean vi) {
+        long tenths = Math.round(Math.max(0L, kb) * 10.0 / 1048576.0);
+        return (tenths / 10L) + (vi ? "," : ".") + (tenths % 10L);
+    }
+
+    static int ramFreePct(long[] m) {
+        if (m == null || m.length < 5) return 0;
+        long memTot = Math.max(0L, m[0]);
+        long swapTot = ramVirtGb(m[3]) > 0 ? Math.max(0L, m[3]) : 0L;
+        long tot = memTot + swapTot;
+        if (tot <= 0L) return 0;
+        long free = ramFreeRealKb(m) + (swapTot > 0L ? ramFreeVirtKb(m) : 0L);
+        return Math.max(0, Math.min(100, (int) Math.round(free * 100.0 / tot)));
+    }
+
+    /** Trả về {tỉ lệ RAM thật đang dùng, tỉ lệ RAM ảo đang dùng} trên tổng (thật + ảo). */
+    static float[] ramBarFracs(long[] m) {
+        if (m == null || m.length < 5) return new float[]{0f, 0f};
+        long memTot = Math.max(0L, m[0]);
+        long swapTot = ramVirtGb(m[3]) > 0 ? Math.max(0L, m[3]) : 0L;
+        long tot = memTot + swapTot;
+        if (tot <= 0L) return new float[]{0f, 0f};
+        long usedReal = Math.max(0L, memTot - ramFreeRealKb(m));
+        long usedVirt = swapTot > 0L ? Math.max(0L, swapTot - ramFreeVirtKb(m)) : 0L;
+        float rf = Math.max(0f, Math.min(1f, (float) usedReal / (float) tot));
+        float vf = Math.max(0f, Math.min(1f - rf, (float) usedVirt / (float) tot));
+        return new float[]{rf, vf};
+    }
+
+    /** Trả về {tiêu đề trái, mô tả giữa, phần trống phải, contentDescription đọc màn hình}. */
+    static String[] ramLine(long[] m, boolean vi) {
+        long memTot = m != null && m.length > 0 ? Math.max(0L, m[0]) : 0L;
+        long swapTot = m != null && m.length > 3 ? Math.max(0L, m[3]) : 0L;
+        int realGb = ramRealGb(memTot);
+        int virtGb = ramVirtGb(swapTot);
+        boolean hasVirt = virtGb > 0;
+        int totGb = realGb + (hasVirt ? virtGb : 0);
+        long freeKb = ramFreeRealKb(m) + (hasVirt ? ramFreeVirtKb(m) : 0L);
+        String freeStr = ramGb1(freeKb, vi);
+        String title = "RAM " + totGb + " GB";
+        String sub = hasVirt
+                ? (vi ? (realGb + " GB thật + " + virtGb + " GB ảo") : (realGb + " GB real + " + virtGb + " GB virtual"))
+                : "";
+        String free = vi ? ("trống " + freeStr + " GB") : (freeStr + " GB free");
+        String desc = hasVirt
+                ? (vi ? ("Bộ nhớ RAM " + totGb + " GB, gồm " + realGb + " GB thật và " + virtGb + " GB ảo, còn trống " + freeStr + " GB")
+                      : ("Memory " + totGb + " GB RAM, " + realGb + " GB real and " + virtGb + " GB virtual, " + freeStr + " GB free"))
+                : (vi ? ("Bộ nhớ RAM " + totGb + " GB, còn trống " + freeStr + " GB")
+                      : ("Memory " + totGb + " GB RAM, " + freeStr + " GB free"));
+        return new String[]{title, sub, free, desc};
+    }
+
+    /** Nội dung hộp thoại « Bộ nhớ RAM » khi chạm vào khung. */
+    static String ramDialogText(long[] m, boolean vi) {
+        long memTot = m != null && m.length > 0 ? Math.max(0L, m[0]) : 0L;
+        long swapTot = m != null && m.length > 3 ? Math.max(0L, m[3]) : 0L;
+        int realGb = ramRealGb(memTot);
+        int virtGb = ramVirtGb(swapTot);
+        boolean hasVirt = virtGb > 0;
+        long freeReal = ramFreeRealKb(m);
+        long freeVirt = hasVirt ? ramFreeVirtKb(m) : 0L;
+        long freeTot = freeReal + freeVirt;
+        int pct = ramFreePct(m);
+        StringBuilder sb = new StringBuilder();
+        if (vi) {
+            sb.append("RAM thật: ").append(realGb).append(" GB (Android dùng được ").append(ramGb1(memTot, true))
+              .append(" GB) · trống ").append(ramGb1(freeReal, true)).append(" GB\n");
+            if (hasVirt) {
+                sb.append("RAM ảo: ").append(virtGb).append(" GB · trống ").append(ramGb1(freeVirt, true)).append(" GB\n");
+                sb.append("Tổng: ").append(realGb + virtGb).append(" GB · trống ").append(ramGb1(freeTot, true))
+                  .append(" GB (").append(pct).append(" %)\n");
+            } else {
+                sb.append("Tổng: ").append(realGb).append(" GB · trống ").append(ramGb1(freeReal, true))
+                  .append(" GB (").append(pct).append(" %)\n");
+            }
+            sb.append("\nRAM ảo là bộ nhớ nén và bộ nhớ trong của máy, dùng thay RAM khi mở nhiều app. CPU‑Z và các app kiểm tra phần cứng chỉ đếm RAM thật nên hiện số nhỏ hơn.");
+        } else {
+            sb.append("Real RAM: ").append(realGb).append(" GB (Android usable ").append(ramGb1(memTot, false))
+              .append(" GB) · ").append(ramGb1(freeReal, false)).append(" GB free\n");
+            if (hasVirt) {
+                sb.append("Virtual RAM: ").append(virtGb).append(" GB · ").append(ramGb1(freeVirt, false)).append(" GB free\n");
+                sb.append("Total: ").append(realGb + virtGb).append(" GB · ").append(ramGb1(freeTot, false))
+                  .append(" GB free (").append(pct).append("%)\n");
+            } else {
+                sb.append("Total: ").append(realGb).append(" GB · ").append(ramGb1(freeReal, false))
+                  .append(" GB free (").append(pct).append("%)\n");
+            }
+            sb.append("\nVirtual RAM is compressed memory and internal storage used as extra RAM when opening many apps. CPU‑Z and hardware info apps only count real RAM, so they show a smaller number.");
+        }
+        return sb.toString();
+    }
+
+    static long[] readMemInfo() {
+        FileInputStream in = null;
+        try {
+            in = new FileInputStream("/proc/meminfo");
+            byte[] buf = new byte[4096];
+            StringBuilder sb = new StringBuilder(2048);
+            int n;
+            while ((n = in.read(buf)) > 0 && sb.length() < 32768) {
+                sb.append(new String(buf, 0, n, "US-ASCII"));
+            }
+            return memParse(sb.toString());
+        } catch (Throwable e) {
+            return new long[5];
+        } finally {
+            if (in != null) try { in.close(); } catch (Throwable ignored) { }
+        }
+    }
+
+    void buildRamCard() {
+        ramCard = new LinearLayout(this);
+        ramCard.setOrientation(LinearLayout.VERTICAL);
+        ramCard.setPadding(px(14), px(8), px(14), px(8));
+        GradientDrawable rbg = new GradientDrawable();
+        rbg.setColor(0x22FFFFFF);
+        rbg.setStroke(Math.max(1, px(1)), 0x33FFFFFF);
+        rbg.setCornerRadius(px(18));
+        GradientDrawable rmask = new GradientDrawable();
+        rmask.setColor(Color.WHITE);
+        rmask.setCornerRadius(px(18));
+        ramCard.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), rbg, rmask));
+        ramCard.setClickable(true);
+        ramCard.setFocusable(true);
+        ramCard.setVisibility(View.GONE);
+        ramCard.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showRamDialog(); }
+        });
+
+        // hàng 1: 1 dòng không xuống dòng — phần giữa có weight=1 + ellipsize để không bao giờ đè / cắt phần trống bên phải
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        row1.setGravity(Gravity.CENTER_VERTICAL);
+
+        ramTitleTv = new TextView(this);
+        ramTitleTv.setTextColor(Color.WHITE);
+        ramTitleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        ramTitleTv.setTypeface(Typeface.DEFAULT_BOLD);
+        ramTitleTv.setSingleLine(true);
+        ramTitleTv.setMaxLines(1);
+        row1.addView(ramTitleTv, new LinearLayout.LayoutParams(-2, -2));
+
+        ramSubTv = new TextView(this);
+        ramSubTv.setTextColor(0xB3FFFFFF);
+        ramSubTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        ramSubTv.setSingleLine(true);
+        ramSubTv.setMaxLines(1);
+        ramSubTv.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        subLp.setMargins(px(6), 0, px(6), 0);
+        row1.addView(ramSubTv, subLp);
+
+        ramFreeTv = new TextView(this);
+        ramFreeTv.setTextColor(0xFF8FE3FF);
+        ramFreeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        ramFreeTv.setTypeface(Typeface.DEFAULT_BOLD);
+        ramFreeTv.setSingleLine(true);
+        ramFreeTv.setMaxLines(1);
+        ramFreeTv.setGravity(Gravity.END);
+        row1.addView(ramFreeTv, new LinearLayout.LayoutParams(-2, -2));
+
+        ramCard.addView(row1, new LinearLayout.LayoutParams(-1, -2));
+
+        // hàng 2: thanh 5dp bo tròn tự vẽ
+        ramBar = new RamBar(this);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(-1, px(5));
+        barLp.setMargins(0, px(6), 0, 0);
+        ramCard.addView(ramBar, barLp);
+    }
+
+    boolean isScreenOn() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isInteractive();
+        } catch (Throwable e) { return true; }
+    }
+
+    final Runnable ramPollTask = new Runnable() {
+        @Override public void run() {
+            if (!ramRunning || isFinishing() || isDestroyed()) return;
+            final long[] m = readMemInfo();
+            final boolean show = shouldShowRam(ramCfg, Build.HARDWARE, m[3]);
+            ui.post(new Runnable() {
+                @Override public void run() {
+                    if (isFinishing() || isDestroyed() || ramCard == null) return;
+                    if (!show) { ramCard.setVisibility(View.GONE); return; }
+                    applyRam(m);
+                }
+            });
+            if (ramRunning && ramBg != null && isScreenOn()) {
+                ramBg.postDelayed(this, show ? 4000L : 20000L);
+            }
+        }
+    };
+
+    void startRamPoll() {
+        if (ramCard == null) return;
+        if (ramThread == null) {
+            ramThread = new HandlerThread("cb-ram", android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            ramThread.start();
+            ramBg = new Handler(ramThread.getLooper());
+        }
+        ramRunning = true;
+        ramBg.removeCallbacks(ramPollTask);
+        ramBg.post(ramPollTask);
+    }
+
+    void stopRamPoll() {
+        ramRunning = false;
+        if (ramBg != null) ramBg.removeCallbacks(ramPollTask);
+    }
+
+    void applyRam(long[] m) {
+        lastMem = m;
+        String[] parts = ramLine(m, vi);
+        ramTitleTv.setText(parts[0]);
+        ramSubTv.setText(parts[1]);
+        ramFreeTv.setText(parts[2]);
+        ramCard.setContentDescription(parts[3]);
+        float[] f = ramBarFracs(m);
+        ramBar.setFracs(f[0], f[1]);
+        if (ramCard.getVisibility() != View.VISIBLE) ramCard.setVisibility(View.VISIBLE);
+    }
+
+    void showRamDialog() {
+        if (lastMem == null || isFinishing() || isDestroyed()) return;
+        if (ramDlg != null) { try { ramDlg.dismiss(); } catch (Throwable e) { } }
+        ramDlg = new AlertDialog.Builder(this)
+                .setTitle(t("Bộ nhớ RAM", "Memory (RAM)"))
+                .setMessage(ramDialogText(lastMem, vi))
+                .setPositiveButton(t("Đóng", "Close"), null)
+                .show();
+    }
+
+    /** 01/01 · #164 · thanh RAM 5dp bo tròn: BLUE→CYAN (thật đang dùng) nối tiếp VIOLET (ảo đang dùng), không cấp phát trong onDraw. */
+    static final class RamBar extends View {
+        final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint realPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint virtPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final RectF bgRect = new RectF();
+        final RectF segRect = new RectF();
+        final Path clipPath = new Path();
+        float realFrac, virtFrac;
+        float lastShaderW = -1f;
+
+        RamBar(Context c) {
+            super(c);
+            bgPaint.setColor(0x26FFFFFF);
+            realPaint.setColor(BLUE);
+            virtPaint.setColor(VIOLET);
+        }
+
+        void setFracs(float rf, float vf) {
+            realFrac = Math.max(0f, Math.min(1f, rf));
+            virtFrac = Math.max(0f, Math.min(1f - realFrac, vf));
+            updateShader(getWidth());
+            invalidate();
+        }
+
+        void updateShader(int w) {
+            if (w <= 0) return;
+            float rw = Math.max(1f, w * realFrac);
+            if (Math.abs(rw - lastShaderW) > 0.5f) {
+                lastShaderW = rw;
+                realPaint.setShader(new LinearGradient(0f, 0f, rw, 0f, BLUE, CYAN, Shader.TileMode.CLAMP));
+            }
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            bgRect.set(0f, 0f, w, h);
+            float r = h * 0.5f;
+            clipPath.reset();
+            clipPath.addRoundRect(bgRect, r, r, Path.Direction.CW);
+            lastShaderW = -1f;
+            updateShader(w);
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float r = h * 0.5f;
+            c.drawRoundRect(bgRect, r, r, bgPaint);
+            float rw = w * realFrac;
+            float vw = w * virtFrac;
+            float tw = Math.min((float) w, rw + vw);
+            if (tw <= 0.5f) return;
+            c.save();
+            c.clipPath(clipPath);
+            if (vw > 0.5f) {
+                segRect.set(0f, 0f, tw, h);
+                c.drawRoundRect(segRect, r, r, virtPaint);
+                if (rw > 0.5f) c.drawRect(0f, 0f, rw, h, realPaint);
+            } else {
+                segRect.set(0f, 0f, rw, h);
+                c.drawRoundRect(segRect, r, r, realPaint);
+            }
+            c.restore();
+        }
     }
 
     // ------------------------------------------------------------------ lưới (ô cố định chiều cao · tái dùng · co 0.93 khi chạm)
