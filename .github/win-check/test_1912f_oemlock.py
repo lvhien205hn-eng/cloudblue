@@ -14,7 +14,7 @@ def guard(state):
     def sh(c, t=30):
         seen.append(c)
         if c == rp.OEM_STATE_SH: return 0, state
-        return 0, "GW_OK"
+        return 0, "GW_OK UP_OK"
     d = rp.RealPhone.__new__(rp.RealPhone) if hasattr(rp, "RealPhone") else None
     cls = type(d) if d is not None else next(v for v in vars(rp).values() if isinstance(v, type) and hasattr(v, "install_guard"))
     d = cls.__new__(cls); d.sh = sh; d.log = logs.append; d.model = "SM-G965F"

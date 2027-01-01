@@ -283,7 +283,7 @@ ck("3 tệp realtools.py, real_api.py, sua-may-that.py cb-gen >= 2026123103",
    all(gen(x) >= 2026123103 for x in (S_RT, S_RA, S_MT)),
    (gen(S_RT), gen(S_RA), gen(S_MT)))
 ck('VER trong sua-may-that.py là 31/12r3/r4 và còn nhật ký 31/12r3',
-   bool(re.search(r'(?m)^VER = "31/12r[34]"$', S_MT)) and "31/12r3 — " in S_MT)
+   bool(re.search(r'(?m)^VER = "(?:31/12r[34]|01/01r1)"$', S_MT)) and "31/12r3 — " in S_MT)
 ck("MUST có def play_swipe(, def monkey_sh( và realtools.play_swipe(",
    '"def play_swipe("' in S_MT and '"def monkey_sh("' in S_MT and '"realtools.play_swipe("' in S_MT)
 def khong_crlf(p):

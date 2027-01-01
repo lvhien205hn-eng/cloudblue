@@ -93,7 +93,7 @@ print("1. Hằng số & guard_script (23.12r1)")
 RP_SRC = rd("windows", "realphone.py")
 gen_rp = int(re.search(r"cb-gen:\s*(\d+)", RP_SRC).group(1))
 ck("1a. Hằng số GUARD_VER/GUARD_LPID/PAGE_LOCK/PAGE_LOCK_MSG & cb-gen >= 2026122301",
-   rp.GUARD_VER == "26.12r1"
+   rp.GUARD_VER == "01.01r1"
    and rp.GUARD_LPID == "/data/adb/cbguard.lpid"
    and rp.PAGE_LOCK is True
    and rp.PAGE_LOCK_MSG == "Mục này đã khoá để máy không bị mất kết nối. (Locked to keep this phone connected.)"
@@ -528,6 +528,8 @@ def sim_install(cur_pg, want_pg):
         if "GUARD_ST" in cmd:
             pgv = want_pg if written[0] else cur_pg
             return 0, f"GUARD_OK\ncbguard {rp.GUARD_VER}\nPCT=85\nNBP=60\nPG={pgv}\nGUARD_ST\n"
+        if "UP_OK" in cmd:
+            return 0, "UP_OK\n"
         if "GW_OK" in cmd:
             written[0] = True
             return 0, "GW_OK\n"
@@ -552,12 +554,20 @@ ck("5b. install_guard bỏ qua khi PG khớp, cài lại khi PG đổi và dừn
    and any(rp.GUARD_LPID in c and "kill $p" in c and 'pkill -f "SettingsActivity:[D]"' in c and "/data/adb/cbguard.pq" in c for c in c2),
    (ok1, wr1, ok2, wr2))
 
-rm_cmds = []
+rm_cmds, rm_up, rm_bodies = [], {}, {}
 def sh_rm(cmd, timeout=30):
     rm_cmds.append(cmd)
     if "su -c id" in cmd:
         return 0, "uid=0(root)"
+    if "UP_OK" in cmd:
+        m = re.search(r"printf %s ([A-Za-z0-9+/=]+) (>>|>) (\S+) && echo UP_OK", cmd)
+        if m:
+            rm_up[m.group(3)] = (rm_up.get(m.group(3), "") if m.group(2) == ">>" else "") + m.group(1)
+        return 0, "UP_OK\n"
     if "GR_OK" in cmd:
+        m = re.search(r"\{ cat (\S+); rm -f \S+; \} \| base64 -d", cmd)
+        if m and m.group(1) in rm_up:
+            rm_bodies[cmd] = base64.b64decode(rm_up.pop(m.group(1))).decode("utf-8")
         return 0, "GR_OK"
     return 0, ""
 
@@ -566,7 +576,7 @@ dev_rm._root = True
 ok_rm = dev_rm.remove_guard()
 rm_line = next((c for c in rm_cmds if "GR_OK" in c), "")
 rm_b64 = re.search(r"echo ([A-Za-z0-9+/=]+) \| base64 -d", rm_line)
-rm_body = base64.b64decode(rm_b64.group(1)).decode("utf-8") if rm_b64 else ""
+rm_body = base64.b64decode(rm_b64.group(1)).decode("utf-8") if rm_b64 else rm_bodies.get(rm_line, "")
 ck("5c. remove_guard dừng GUARD_LPID, chạy CBG_ONCE với PG=0 (mở lại mục Cài đặt) & dọn cbguard.pq/net/lpid",
    ok_rm
    and rp.GUARD_LPID in rm_line
@@ -619,9 +629,9 @@ spec = importlib.util.spec_from_file_location("sua_may_that_2312r1", os.path.joi
 sua = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sua)
 ck("6b. sua-may-that.py VER == '23/12r1', cb-gen >= 2026122301, FILES đòi GUARD_VER = '23.12r1', có dòng nhật ký 23/12r1",
-   sua.VER in ("23/12r1", "23/12r2", "26/12r1", "27/12r1", "29/12r1", "29/12r2", "30/12r1", "30/12r2", "30/12r3", "30/12r4", "31/12r1", "31/12r2", "31/12r3", "31/12r4")
+   sua.VER in ("23/12r1", "23/12r2", "26/12r1", "27/12r1", "29/12r1", "29/12r2", "30/12r1", "30/12r2", "30/12r3", "30/12r4", "31/12r1", "31/12r2", "31/12r3", "31/12r4", "01/01r1")
    and sua.gen_of(SUA_SRC.encode()) >= 2026122301
-   and ("windows/realphone.py", "realphone.py", 'GUARD_VER = "26.12r1"', "cloudphoned") in sua.FILES
+   and ("windows/realphone.py", "realphone.py", 'GUARD_VER = "01.01r1"', "cloudphoned") in sua.FILES
    and "#        23/12r1 — " in SUA_SRC,
    (sua.VER, sua.gen_of(SUA_SRC.encode())))
 

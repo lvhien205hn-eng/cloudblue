@@ -259,6 +259,17 @@ class FakePhone:
         self.freeform = "0"
         self.guard = True         # 05/12 15:01: cbguard đang chạy đúng bản
         self.guard_pct = rp.PERF_PCT
+        self.b64_chunks = {}      # 01/01r1: _b64_in gửi từng khúc khi cbguard.sh vượt B64_ONE_MAX
+        self.b64_bodies = {}      # cmd -> nội dung đã giải lúc thực thi (tránh tệp tạm bị cbkeep ghi đè)
+
+    def decode_b64_cmd(self, c):
+        m = re.search(r"echo ([A-Za-z0-9+/=]+) \| base64 -d", c)
+        if m:
+            return base64.b64decode(m.group(1)).decode()
+        m2 = re.search(r"\{ cat ([^;]+); rm -f [^}]+\} \| base64 -d", c)
+        if m2:
+            return base64.b64decode(self.b64_chunks.get(m2.group(1), "")).decode()
+        return ""
 
     def install(self, apk_path):
         self.installs.append(apk_path)
@@ -273,13 +284,18 @@ class FakePhone:
         c = cmd.strip()
 
         # 05/12 15:01 · cbguard
+        m_up = re.search(r"printf %s ([A-Za-z0-9+/=]+) (>>|>) (\S+) && echo UP_OK", c)
+        if m_up:
+            data, op, path = m_up.group(1), m_up.group(2), m_up.group(3)
+            self.b64_chunks[path] = (self.b64_chunks.get(path, "") + data) if op == ">>" else data
+            return 0, "UP_OK"
         if "GUARD_ST" in c:
             if not self.rooted:
                 return 1, "sh: su: not found"
             return 0, ("GUARD_OK\n" if self.guard else "") + f"cbguard {rp.GUARD_VER}\nPCT={self.guard_pct}\nNBP={rp.NOBAT_PCT}\nPG={1 if rp.PAGE_LOCK else 0}\nBAT={rp.BAT_FULL}\nGUARD_ST"
         if "GW_OK" in c:
-            m = re.search(r"echo ([A-Za-z0-9+/=]+) \| base64 -d", c)
-            body = base64.b64decode(m.group(1)).decode() if m else ""
+            body = self.decode_b64_cmd(c)
+            self.b64_bodies[cmd] = body
             pm = re.search(r"^PCT=(\d+)", body, re.M)
             self.guard_pct = int(pm.group(1)) if pm else 0
             return 0, "GW_OK"
@@ -287,6 +303,7 @@ class FakePhone:
             self.guard = True
             return 0, ""
         if "GR_OK" in c:
+            self.b64_bodies[cmd] = self.decode_b64_cmd(c)
             self.guard = False
             return 0, "GR_OK"
 
@@ -1474,7 +1491,7 @@ class TestGuard(unittest.TestCase):
         self.assertTrue(res["guard"])
         w = [c for c in phone.cmds if "base64 -d > /data/adb/service.d/cbguard.sh.new" in c]
         self.assertEqual(len(w), 1)
-        body = base64.b64decode(re.search(r"echo ([A-Za-z0-9+/=]+) \| base64 -d", w[0]).group(1)).decode()
+        body = phone.b64_bodies.get(w[0]) or phone.decode_b64_cmd(w[0])
         self.assertIn("RB=reboot,recovery", body)
         self.assertTrue(any("setsid sh /data/adb/service.d/cbguard.sh" in c for c in phone.cmds))
         self.assertIn("su -c 'pm set-user-restriction no_factory_reset 1'", phone.cmds)
@@ -1510,7 +1527,7 @@ class TestGuard(unittest.TestCase):
         self.assertTrue(dev.remove_guard())
         self.assertIn("su -c 'pm set-user-restriction no_factory_reset 0'", phone.cmds)
         rm = next(c for c in phone.cmds if "GR_OK" in c)                  # gỡ: tắt cbguard TRƯỚC rồi chạy 1 vòng bản 100% để trả xung về gốc
-        b = base64.b64decode(re.search(r"echo ([A-Za-z0-9+/=]+) \| base64 -d", rm).group(1)).decode()
+        b = phone.b64_bodies.get(rm) or phone.decode_b64_cmd(rm)
         self.assertIn("PCT=100", b)
         self.assertLess(rm.index("kill $p"), rm.index("CBG_ONCE=1 sh"))
         v = dev.verify({"user_pkgs": ["vn.cloudblue.launcher"]})
@@ -1576,7 +1593,7 @@ class TestGuard(unittest.TestCase):
     @unittest.skipUnless(shutil.which("sh"), "cần sh để chạy thử script")
     def test_guard_usb_reconnect(self):
         """06/12a + 14/12d · máy chủ sập / khởi động lại → cbguard tự rút-cắm mềm USB (nhưng bỏ qua khi Box P30 chạy OTG/LAN)."""
-        self.assertIn(rp.GUARD_VER, ("14.12d", "14.12e", "14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "19.12r5", "19.12r7", "21.12r9", "21.12r10", "23.12r1", "26.12r1"))
+        self.assertIn(rp.GUARD_VER, ("14.12d", "14.12e", "14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "19.12r5", "19.12r7", "21.12r9", "21.12r10", "23.12r1", "26.12r1", "01.01r1"))
         self.assertIn("usb_fix", rp.guard_script(85, "SM-G973F"))
         self.assertIn("keep_lan_adb", rp.guard_script(85, "SM-G973F"))
 

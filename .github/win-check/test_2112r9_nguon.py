@@ -407,6 +407,8 @@ def test_install_guard(cur_nb, want_nb):
         if "GUARD_ST" in cmd:
             nb_val = want_nb if written[0] else cur_nb
             return 0, f"GUARD_OK\ncbguard {rp.GUARD_VER}\nPCT=85\nNBP={nb_val}\nPG=1\nGUARD_ST\n"
+        if "UP_OK" in cmd:
+            return 0, "UP_OK\n"
         if "GW_OK" in cmd:
             written[0] = True
             return 0, "GW_OK\n"
@@ -477,7 +479,7 @@ ck(
     and "__" not in scr
     and re.search(r"^PCT=85$", scr, re.M) is not None
     and re.search(r"^NBP=60$", scr, re.M) is not None
-    and rp.GUARD_VER in ("21.12r10", "23.12r1", "26.12r1"),
+    and rp.GUARD_VER in ("21.12r10", "23.12r1", "26.12r1", "01.01r1"),
     f"rc={r13.returncode}, err={r13.stderr.strip()}",
 )
 

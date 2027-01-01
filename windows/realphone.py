@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026123003
+# cb-gen: 2027010101
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -1340,9 +1340,12 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #   · 26/12r1 · #71 PIN LUÔN ĐẦY: bo trong Box không có pin, ăn điện thẳng → Android vẫn tưởng đang xả (AC false, % tụt dần, cảnh báo pin yếu,
 #     0 % là tự tắt máy). cbguard ghim BatteryService: ac 1 · status 5 (đầy, không hiện thông báo sạc) · level 100 · temp 30 °C (dumpsys battery set,
 #     không đụng phần cứng), canh lại mỗi 30 giây và sau mỗi lần khởi động. REAL_BAT_FULL: 0 tắt (trả số thật) · 1 chỉ bo không pin (mặc định) · 2 mọi máy.
+#   · 01/01r1 · #151 GAME CẤM ADB: có game trong danh sách (AOP) → tắt THẬT Gỡ lỗi USB (adb_enabled=0, Android tự dừng dịch vụ adbd, xoá service.adb.tcp.port)
+#     và chạy 1 tiến trình adbd riêng ở cổng 5555 cho máy chủ. Chỉ Android 9–10 đã root + đang nối dây LAN; mất LAN / máy chủ không nối lại được trong 2 phút /
+#     tiến trình riêng chết liên tục → tự bật lại như cũ; khởi động lại máy thì Android tự bật ADB như thường. AOM: 0 tắt · 1 theo danh sách · 2 luôn tắt ADB.
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "26.12r1"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "01.01r1"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
@@ -1354,6 +1357,7 @@ GUARD_VER = "26.12r1"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả 
                        # 21.12r9 · #52 #53: bo không pin (battery/temp <= -100) → trần mặc định NOBAT_PCT (60%), tự học hạ 5% (tối thiểu 45%) khi sụt áp SP* và hồi sau 3 ngày ổn định; giữ trần CPU liên tục 0,5s không nâng lên
                        # 23.12r1 · #19: khoá trang Cài đặt làm mất kết nối (tắt điểm vào Ethernet/USB + canh logcat SettingsActivity đóng Cài đặt cho Ethernet/USB/Development/Reset + thông báo CloudBlue + keep_net tự bật lại eth_disabled=0 / nháy eth0 / khởi động lại khi OEM mở)
                        # 26.12r1 · #71: pin luôn đầy cho bo không pin (keep_bat: dumpsys battery set ac 1 / status 5 / level 100 / temp 300, mốc /data/adb/cbguard.bat; BAT=0 hoặc gỡ cbguard → dumpsys battery reset)
+                       # 01.01r1 · #151: game cấm ADB → tắt thật Gỡ lỗi USB + adbd riêng cổng 5555 cho máy chủ (AOM / AOP, mốc /data/adb/cbguard.aos)
 REAL_GAME_STAB_VER = "15.12f"
 ANTICHEAT_SDCARD_JUNK = (
     "TWRP", "OrangeFox", "Fox", "PBRP", "SHRP", "Magisk",
@@ -2079,8 +2083,177 @@ NOBAT_MIN = 45             # trần thấp nhất khi tự học hạ áp bo kh�
 NOBAT_STEP = 5             # mỗi lần sụt áp SP* hạ 5% / sau 3 ngày ổn định hồi 5%
 BAT_FULL = 1               # 26/12r1 · #71: cloudphoned / real_daemon đặt theo REAL_BAT_FULL — 0 tắt · 1 ghim pin 100% cho bo không pin · 2 ghim mọi máy thật
 GUARD_BAT = "/data/adb/cbguard.bat"   # mốc « cbguard đang ghim pin » (để BAT=0 / gỡ cbguard biết mà trả lại số thật)
+GUARD_AOS = "/data/adb/cbguard.aos"      # 01/01r1 · #151: « pid boot_id » của tiến trình adbd riêng khi đang tắt Gỡ lỗi USB
+GUARD_AOE = "/data/adb/cbguard.aoenv"    # biến môi trường của adbd gốc (để adbd riêng có PATH của Magisk)
 BAT_PIN_CMD = ("dumpsys battery set ac 1; dumpsys battery set status 5; "
                "dumpsys battery set level 100; dumpsys battery set temp 300")
+
+_GUARD_AO_SH = r"""# ===== 01.01r1 · #151: TAT THAT « Go loi USB » khi may co game cam ADB (adb_enabled=0, dich vu adbd cua Android dung),
+# may chu van dieu khien qua 1 tien trinh adbd rieng o cong 5555 tren day LAN. Co su co la tra lai nhu cu. =====
+AOM=__AOM__
+AOP="__AOP__"
+AOS=$R/data/adb/cbguard.aos
+AOE=$R/data/adb/cbguard.aoenv
+AO=0; AP=; AOG=; AOX=0; AOC=0; AOF=0; AOW=0; AOB=; AOR=0; AOK=0; AOQ=0; AOZ=0
+ao_boot() { bi=; read bi < $R/proc/sys/kernel/random/boot_id 2>/dev/null; }
+ad_ok() {
+  case "$1" in ''|*[!0-9]*) return 1 ;; esac
+  sa=; sb=; sc=
+  read sa sb sc _z < "$R/proc/$1/stat" 2>/dev/null
+  [ "$sb" = "(adbd)" ] || return 1
+  case "$sc" in Z|X|x) return 1 ;; esac
+  return 0
+}
+ao_want() {
+  AOG=
+  case "$AOM" in 2) AOG=moi-may; return 0 ;; 1) ;; *) return 1 ;; esac
+  for g in $AOP; do
+    for d in "$R/data/data/$g" "$R"/data/user/*/"$g"; do [ -d "$d" ] && { AOG=$g; return 0; }; done
+  done
+  return 1
+}
+ao_idle() {
+  for f in $R/proc/[0-9]*/stat; do
+    sp=; read sa sb sc sp _z < "$f" 2>/dev/null
+    [ "$sp" = "$1" ] && return 1
+  done
+  return 0
+}
+ao_conn() { grep -i ":15B3 [0-9A-F]*:[0-9A-F]* 01 " $R/proc/net/tcp $R/proc/net/tcp6 2>/dev/null | grep -qvi "0100007F:[0-9A-F]* 01 "; }
+ao_listen() { grep -qi ":15B3 [0-9A-F]*:[0-9A-F]* 0A " $R/proc/net/tcp $R/proc/net/tcp6 2>/dev/null; }
+ao_can() {
+  [ -n "$AOB" ] || return 1
+  [ -n "$CBG_ONCE" ] || [ $((n - AOB)) -ge 90 ] || return 1
+  [ "$n" -ge "$AOX" ] || return 1
+  case "$(getprop ro.build.version.sdk)" in 28|29) ;; *) lg "tat Go loi USB: chua ho tro ban Android nay -> bo qua"; AOM=0; return 1 ;; esac
+  [ -x "$R/system/bin/adbd" ] || { lg "tat Go loi USB: khong thay adbd -> bo qua"; AOM=0; return 1; }
+  [ "$(getprop persist.adb.tcp.port)" = 5555 ] || return 1
+  [ -f "$R/dev/.cb_adbwd/bpid" ] && return 1
+  eth_ip || return 1
+  ao_conn || return 1
+  return 0
+}
+ao_sys() {   # adbd cua he thong con chay khong (bo qua tien trinh rieng + con cua no) -> lv
+  lv=
+  for p in $(pidof adbd 2>/dev/null); do
+    [ "$p" = "$AP" ] && continue
+    sb=; sc=; sp=; read sa sb sc sp _z < "$R/proc/$p/stat" 2>/dev/null
+    [ "$sb" = "(adbd)" ] || continue
+    case "$sc" in Z|X|x) continue ;; esac
+    [ -n "$AP" ] && [ "$sp" = "$AP" ] && continue
+    lv="$lv $p"
+  done
+  [ -n "$lv" ]
+}
+ao_quiet() {
+  i=0
+  while [ $i -lt 30 ]; do
+    ao_sys || return 0
+    [ $i -eq 10 ] && stop adbd 2>/dev/null
+    [ $i -eq 22 ] && kill -9 $lv 2>/dev/null
+    sleep 0.2; i=$((i + 1))
+  done
+  return 1
+}
+ao_run() {
+  rc="runcon u:r:adbd:s0"; [ "$1" = 1 ] || rc=
+  if [ -s "$AOE" ]; then
+    ( setsid env -i $(cat "$AOE") $rc "$R/system/bin/adbd" </dev/null >/dev/null 2>&1 & echo "$! $bi" > "$AOS" )
+  else
+    ( PATH=/sbin:/system/sbin:/product/bin:/apex/com.android.runtime/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin:$PATH setsid $rc "$R/system/bin/adbd" </dev/null >/dev/null 2>&1 & echo "$! $bi" > "$AOS" )
+  fi
+}
+ao_spawn() {
+  ao_boot
+  for k in 1 0; do
+    ao_run $k; i=0
+    while [ $i -lt 25 ]; do
+      AP=; read AP _z < "$AOS" 2>/dev/null
+      if ad_ok "$AP" && ao_listen; then echo -1000 > "$R/proc/$AP/oom_score_adj" 2>/dev/null; return 0; fi
+      [ $i -gt 5 ] && [ ! -d "$R/proc/$AP" ] && break
+      sleep 0.2; i=$((i + 1))
+    done
+    [ -n "$AP" ] && kill -9 "$AP" 2>/dev/null
+    AP=; rm -f "$AOS"
+  done
+  return 1
+}
+ao_clean() {
+  [ "$(settings get global adb_enabled 2>/dev/null)" = 0 ] || settings put global adb_enabled 0
+  [ "$(settings get global adb_allowed_connection_time 2>/dev/null)" = 0 ] || settings put global adb_allowed_connection_time 0
+  case "$(getprop persist.sys.usb.config)" in *adb*) ;; *) setprop persist.sys.usb.config mtp,adb ;; esac
+  ao_sys && { lg "dich vu adbd cua he thong tu bat lai -> dung"; stop adbd 2>/dev/null; }
+  [ -z "$(getprop service.adb.tcp.port)" ] || setprop service.adb.tcp.port ""
+}
+ao_on() {
+  lg "can tat Go loi USB ($AOG) -> tat that, dieu khien chay rieng qua mang day"
+  for p in $(pidof adbd 2>/dev/null); do
+    ad_ok "$p" || continue
+    tr '\000' '\n' < "$R/proc/$p/environ" 2>/dev/null | grep -v -e '^ANDROID_SOCKET_' -e '^ASH_STANDALONE' > "$AOE.new"
+    [ -s "$AOE.new" ] && mv -f "$AOE.new" "$AOE"
+    break
+  done
+  settings put global adb_allowed_connection_time 0
+  [ "$(settings get global adb_wifi_enabled 2>/dev/null)" = 1 ] && settings put global adb_wifi_enabled 0
+  settings put global adb_enabled 0
+  ao_quiet; ao_clean
+  if ao_spawn; then AO=1; AOC=$n; AOF=0; AOW=0; AOR=0; AOZ=0; lg "da tat Go loi USB; tien trinh dieu khien rieng $AP"; return 0; fi
+  ao_off "khong bat duoc tien trinh dieu khien rieng"; AOX=$((n + 3600))
+  return 1
+}
+ao_off() {
+  lg "tra lai Go loi USB nhu cu ($1)"
+  a=$AP; AO=0; AP=; AOK=0; AOQ=0; rm -f "$AOS"
+  if ad_ok "$a"; then kill "$a" 2>/dev/null; sleep 0.5; ad_ok "$a" && kill -9 "$a" 2>/dev/null; fi
+  if lan_up || [ -f "$LF" ]; then setprop service.adb.tcp.port 5555; fi
+  [ "$(settings get global development_settings_enabled)" = "1" ] || settings put global development_settings_enabled 1
+  settings put global adb_enabled 1
+  i=0; while [ $i -lt 10 ]; do [ -n "$(pidof adbd 2>/dev/null)" ] && return 0; sleep 0.3; i=$((i + 1)); done
+  start adbd 2>/dev/null
+}
+ao_init() {
+  [ -f "$AOS" ] || return 0
+  ao_boot; pa=; pb=
+  read pa pb _z < "$AOS" 2>/dev/null
+  if [ "$pb" = "$bi" ] && ad_ok "$pa"; then AO=1; AP=$pa; AOC=0; else rm -f "$AOS"; fi
+}
+ao_tick() {
+  if [ $AO = 1 ]; then
+    if [ $((n % 2)) -eq 0 ] && ! ad_ok "$AP"; then
+      AOR=$((AOR + 1)); lg "tien trinh dieu khien rieng da dung -> bat lai (lan $AOR)"
+      ao_quiet
+      if [ $AOR -gt 5 ] || ! ao_spawn; then ao_off "tien trinh dieu khien rieng chet lien tuc"; AOX=$((n + 3600)); return; fi
+    fi
+    [ $((n % 10)) -eq 0 ] || return
+    if [ "$AOM" = 0 ]; then
+      [ $n -ge 20 ] || [ -n "$CBG_ONCE" ] || return
+      ao_off "da tat trong cau hinh"; return
+    fi
+    if ao_want; then AOZ=0
+    else
+      AOZ=$((AOZ + 1))
+      if [ $AOZ -ge 360 ] && ao_idle "$AP"; then ao_off "khong con game can tat"; return; fi
+    fi
+    if lan_up; then AOW=0; else AOW=$((AOW + 1)); [ $AOW -ge 3 ] && { ao_off "mat mang day"; return; }; fi
+    [ $((n % 60)) -eq 0 ] || return
+    ao_clean
+    if ao_conn; then AOC=$n; AOF=1; AOR=0
+    elif [ $AOF = 0 ] && [ $((n - AOC)) -ge 240 ]; then ao_off "may chu khong noi lai duoc trong 2 phut"; AOX=$((n + 7200))
+    elif [ $((n - AOC)) -ge 1200 ]; then ao_off "10 phut khong co may chu noi vao"; fi
+    return
+  fi
+  [ $((n % 10)) -eq 0 ] || return
+  [ "$AOM" = 0 ] && return
+  [ -n "$AOB" ] || { [ "$(getprop sys.boot_completed)" = 1 ] && AOB=$n; }
+  if ao_want; then AOK=$((AOK + 1)); else AOK=0; AOQ=0; return; fi
+  [ $AOK -ge 3 ] || [ -n "$CBG_ONCE" ] || return
+  ao_can || return
+  for p in $(pidof adbd 2>/dev/null); do
+    ad_ok "$p" && ! ao_idle "$p" && { AOQ=$((AOQ + 1)); [ $AOQ -lt 6 ] && return; break; }
+  done
+  AOQ=0; ao_on
+}
+"""
 
 _GUARD_SH = """#!/system/bin/sh
 # cbguard __VER__ (CloudBlue) - may that cho thue: TAT NGUON -> KHOI DONG LAI; giu Go loi USB + tu noi lai USB; CPU/GPU toi da __PCT__%
@@ -2347,6 +2520,7 @@ keep_bat() {
   if [ -z "$KBL" ]; then KBL=1; lg "bo khong pin: pin bao ${kl:-?}% -> ghim 100% (day, cam sac)"; fi
 }
 keep_adb() {
+  [ "$AO" = 1 ] && return 0
   case "$(getprop sys.usb.config)" in *adb*) return 0 ;; esac
   [ "$(settings get global development_settings_enabled)" = "1" ] || settings put global development_settings_enabled 1
   [ "$(settings get global adb_enabled)" = "1" ] || { settings put global adb_enabled 1; lg "bat lai Go loi USB"; }
@@ -2364,6 +2538,7 @@ lan_up() {
   return 1
 }
 keep_lan_adb() {
+  [ "$AO" = 1 ] && return 0
   # 14.12d: Box P30 OTG/LAN — co mang day eth0/usb0 hoac co /data/adb/cb_lan_adb -> giu mo cong ADB TCP (5555)
   lp=
   if [ -f "$LF" ]; then
@@ -2516,12 +2691,15 @@ keep_game_stab() {
   device_config set_sync_disabled_for_tests persistent >/dev/null 2>&1 || true
   device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2>&1 || true
 }
+__AO_SH__
 [ -z "$CBG_ONCE" ] && start_watch
 [ -z "$CBG_ONCE" ] && start_pages
 eff_pct
-lg "chay ban __VER__ (PCT=$PCT NBP=$NBP E=$E RB=$RB PG=$PG BAT=$BAT canh=$WATCH trang=$PAGES ngu=$ZF)"
+lg "chay ban __VER__ (PCT=$PCT NBP=$NBP E=$E RB=$RB PG=$PG BAT=$BAT canh=$WATCH trang=$PAGES ngu=$ZF tat-adb=$AOM)"
 n=0
+ao_init
 while true; do
+  ao_tick
   if [ "$WATCH" != 1 ]; then sd "$(getprop sys.shutdown.requested)" || { [ -n "$CBG_ONCE" ] || sleep 5; }; fi
   if [ $((n % 60)) -eq 0 ]; then
     cap; keep_adb; keep_lan_adb; usb_fix; keep_net
@@ -2660,7 +2838,47 @@ def _bat_mode(bat_full=None) -> int:
         return 1
 
 
-def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None, page_lock=None, bat_full=None) -> str:
+_AO_PKG_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+")
+
+
+def adb_off_mode(v) -> int:
+    """01/01r1 · #151: chế độ tắt Gỡ lỗi USB 0 / 1 / 2 (None / sai kiểu = 0; True = 1)."""
+    if isinstance(v, bool):
+        return 1 if v else 0
+    if v is None:
+        return 0
+    try:
+        return max(0, min(2, int(v)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def adb_off_pkgs(v) -> str:
+    r"""01/01r1 · #151: danh sách tên gói (list / tuple / set hoặc chuỗi cách nhau bằng khoảng trắng, phẩy, chấm phẩy) → chuỗi 'a.b c.d':
+    chỉ giữ tên gói Android hợp lệ (re.fullmatch [A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+, ≤ 120 ký tự), bỏ trùng, giữ thứ tự, tối đa 40 gói. Sai kiểu → ''."""
+    if isinstance(v, str):
+        items = re.split(r"[\s,;]+", v)
+    elif isinstance(v, (list, tuple, set)):
+        items = v
+    else:
+        return ""
+    out = []
+    seen = set()
+    for it in items:
+        if not isinstance(it, str):
+            continue
+        p = it.strip()
+        if not p or len(p) > 120 or p in seen or not _AO_PKG_RE.fullmatch(p):
+            continue
+        seen.add(p)
+        out.append(p)
+        if len(out) >= 40:
+            break
+    return " ".join(out)
+
+
+def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None, page_lock=None, bat_full=None,
+                 adb_off=0, adb_pkgs=()) -> str:
     """Hàm thuần: nội dung cbguard.sh. S10 (root qua recovery) khởi động lại vào recovery để giữ Magisk."""
     try:
         pct = int(perf_pct)
@@ -2675,8 +2893,13 @@ def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None, page_lock=N
     pg = 1 if (PAGE_LOCK if page_lock is None else bool(page_lock)) else 0
     pgmsg = base64.b64encode(PAGE_LOCK_MSG.encode("utf-8")).decode("ascii")
     rb = "reboot,recovery" if model_root_via_recovery(model) else "reboot,cbguard"
+    aom = adb_off_mode(adb_off)
+    aop = adb_off_pkgs(adb_pkgs) if aom == 1 else ""
     return (
-        _GUARD_SH.replace("__VER__", GUARD_VER)
+        _GUARD_SH.replace("__AO_SH__\n", _GUARD_AO_SH)
+        .replace("__AOM__", str(aom))
+        .replace("__AOP__", aop)
+        .replace("__VER__", GUARD_VER)
         .replace("__PCT__", str(pct))
         .replace("__NBP__", str(nbp))
         .replace("__RB__", rb)
@@ -3704,13 +3927,14 @@ def magisk_apk_fetch(dirs, get=None, log=None) -> str:
 
 
 def parse_guard_status(out: str) -> dict:
-    """Hàm thuần: kết quả lệnh kiểm cbguard → {'alive': bool, 'ver': str, 'pct': int, 'nb': int, 'pg': int} (+ 'bat': int khi script có dòng BAT=, từ 26.12r1)."""
+    """Hàm thuần: kết quả lệnh kiểm cbguard → {'alive': bool, 'ver': str, 'pct': int, 'nb': int, 'pg': int} (+ 'bat': int từ 26.12r1; 'ao': int, 'aop': str, 'ao_on': bool khi có dòng AOM=, từ 01.01r1)."""
     s = out or ""
     m = re.search(r"cbguard ([0-9][0-9A-Za-z.]*)", s)
     p = re.search(r"^PCT=(\d+)\s*$", s, re.M)
     nb = re.search(r"^NBP=(\d+)\s*$", s, re.M)
     pg = re.search(r"^PG=(\d+)\s*$", s, re.M)
     bt = re.search(r"^BAT=(\d+)\s*$", s, re.M)
+    ao = re.search(r"^AOM=(\d+)\s*$", s, re.M)
     st = {
         "alive": "GUARD_OK" in s,
         "ver": m.group(1) if m else "",
@@ -3720,6 +3944,11 @@ def parse_guard_status(out: str) -> dict:
     }
     if bt:
         st["bat"] = int(bt.group(1))   # bản trước 26.12r1 không có dòng này — đã khác GUARD_VER nên vẫn được cài lại
+    if ao:
+        ap = re.search(r'^AOP="([^"]*)"\s*$', s, re.M)
+        st["ao"] = int(ao.group(1))
+        st["aop"] = ap.group(1).strip() if ap else ""
+        st["ao_on"] = bool(re.search(r"^AO_RUN\s*$", s, re.M))
     return st
 
 
@@ -4342,6 +4571,10 @@ def launcher_due(json_path, now=None, every=LAUNCHER_FETCH_S) -> bool:
 class Dev:
     """Điều khiển vòng đời 1 điện thoại thật thông qua hàm `sh` (không tự gọi adb)."""
 
+    adb_off = None       # 01/01r1 · #151: None = giữ nguyên chế độ đang có trên máy · 0/1/2 do real_daemon đặt trước khi gọi install_guard()
+    adb_off_pkgs = ()    # danh sách gói game cấm ADB (chỉ dùng khi adb_off == 1)
+    last_guard = None    # kết quả guard_status() gần nhất
+
     def __init__(self, sh, install=None, model="", log=print, serial=""):
         self.sh = sh
         self.install = install
@@ -4744,7 +4977,9 @@ class Dev:
             f"su -c 'p=$(cat {GUARD_PID} 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && echo GUARD_OK; "
             f"head -n 2 {GUARD_DEV} 2>/dev/null | grep -o \"cbguard [0-9][0-9A-Za-z.]*\"; "
             f"grep -m1 \"^PCT=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^NBP=\" {GUARD_DEV} 2>/dev/null; "
-            f"grep -m1 \"^PG=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^BAT=\" {GUARD_DEV} 2>/dev/null; echo GUARD_ST'",
+            f"grep -m1 \"^PG=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^BAT=\" {GUARD_DEV} 2>/dev/null; "
+            f"grep -m1 \"^AOM=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^AOP=\" {GUARD_DEV} 2>/dev/null; "
+            f"[ -f {GUARD_AOS} ] && echo AO_RUN; echo GUARD_ST'",
             timeout=15,
         )
         return parse_guard_status(out)
@@ -4786,11 +5021,14 @@ class Dev:
         want_pg = 1 if (PAGE_LOCK if page_lock is None else bool(page_lock)) else 0
         want_bat = _bat_mode(bat_full)
         st = self.guard_status()
+        self.last_guard = st
+        want_ao = st.get("ao", 0) if self.adb_off is None else adb_off_mode(self.adb_off)
+        want_ap = (st.get("aop", "") if self.adb_off is None else adb_off_pkgs(self.adb_off_pkgs)) if want_ao == 1 else ""
         if (st["alive"] and st["ver"] == GUARD_VER and st["pct"] == want_pct and st["nb"] == want_nb and st.get("pg") == want_pg
-                and st.get("bat", want_bat) == want_bat):
+                and st.get("bat", want_bat) == want_bat and st.get("ao", want_ao) == want_ao and st.get("aop", want_ap) == want_ap):
             return True
         model = model or self._resolve_model(self.model)
-        body = guard_script(want_pct, model, want_nb, want_pg, want_bat)
+        body = guard_script(want_pct, model, want_nb, want_pg, want_bat, want_ao, want_ap)
         src = self._b64_in(base64.b64encode(body.encode("utf-8")).decode("ascii"))     # 30/12r3: dài quá mức Windows nhận thì tự gửi từng khúc
         if not src:
             self.log("[realphone] chưa gửi được cbguard vào máy (adb chập chờn) — lượt sau thử lại")
@@ -4815,7 +5053,8 @@ class Dev:
         if oem["stock"] and oem["s9"] and oem["bit"] == 0:
             self.log("[realphone] ⚠ " + OEM_REBOOT_MSG)
         for _ in range(6):
-            if self.guard_status()["alive"]:
+            self.last_guard = self.guard_status()
+            if self.last_guard["alive"]:
                 return True
             time.sleep(0.5)
         self.log("[realphone] cbguard chưa chạy sau khi cài")
@@ -5159,6 +5398,7 @@ class Dev:
             self.log(f"[realphone] gỡ cbkeep: {e}")
         # tắt cbguard trước, rồi chạy 1 vòng bản 100% + PG=0 (CBG_ONCE) để trả CPU / GPU về xung gốc và mở lại mục Cài đặt — không thì máy kẹt tới lần khởi động lại sau
         # 26/12r1 · #71: vòng đó chạy BAT=0 → đang ghim pin (có mốc cbguard.bat) thì dumpsys battery reset, trả lại số pin thật
+        # 01/01r1 · #151: vòng đó chạy AOM=0 → đang tắt Gỡ lỗi USB (có mốc cbguard.aos) thì dừng adbd riêng và bật lại Gỡ lỗi USB như cũ
         src = self._b64_in(base64.b64encode(guard_script(100, "", page_lock=False, bat_full=0).encode("utf-8")).decode("ascii")) or "true"
         tmp = "/data/local/tmp/cbg-uncap.sh"
         _, out = self._sh(
@@ -5166,7 +5406,7 @@ class Dev:
             f"pkill -f \"SettingsActivity:[D]\" 2>/dev/null; "
             f"{src} | base64 -d > {tmp} && CBG_ONCE=1 sh {tmp} </dev/null >/dev/null 2>&1; "
             f"[ -f {GUARD_BAT} ] && dumpsys battery reset >/dev/null 2>&1; "
-            f"rm -f {tmp} {GUARD_PID} {GUARD_WPID} {GUARD_LPID} {GUARD_BAT} /data/adb/cbguard.fifo /data/adb/cbguard.pq /data/adb/cbguard.net /data/adb/cbguard.netrb {GUARD_DEV}; echo GR_OK'",
+            f"rm -f {tmp} {GUARD_PID} {GUARD_WPID} {GUARD_LPID} {GUARD_BAT} {GUARD_AOS} {GUARD_AOE} /data/adb/cbguard.fifo /data/adb/cbguard.pq /data/adb/cbguard.net /data/adb/cbguard.netrb {GUARD_DEV}; echo GR_OK'",
             timeout=30,
         )
         self._sh("su -c 'pm set-user-restriction no_factory_reset 0'", timeout=20)

@@ -200,7 +200,7 @@ ck("k1. sh -n cbguard.sh OK", syn.returncode == 0, syn.stderr)
 ck("k2. Không sót __BAT__ / __PG__, có BAT= và keep_bat trong vòng 30 giây (dòng cũ giữ nguyên)",
    "__BAT__" not in body and "__PG__" not in body and re.search(r"^BAT=1$", body, re.M)
    and "    cap; keep_adb; keep_lan_adb; usb_fix; keep_net\n    keep_bat\n" in body)
-ck("k3. GUARD_VER = 26.12r1, BAT_FULL mặc định 1", rp.GUARD_VER == "26.12r1" and rp.BAT_FULL == 1)
+ck("k3. GUARD_VER = 01.01r1, BAT_FULL mặc định 1", rp.GUARD_VER == "01.01r1" and rp.BAT_FULL == 1)
 ck("k4. guard_script kẹp bat_full: None→BAT_FULL · True→1 · False→0 · 9→2 · -3→0 · 'x'→1",
    all(re.search(rf"^BAT={v}$", rp.guard_script(85, "", bat_full=a_), re.M) for a_, v in ((None, 1), (True, 1), (False, 0), (9, 2), (-3, 0), ("x", 1))))
 ck("k5. Không đụng eff_pct / cold_cap / sd(): chuỗi gốc còn nguyên",
@@ -211,8 +211,20 @@ st0 = rp.parse_guard_status(f"GUARD_OK\ncbguard 23.12r1\nPCT=85\nNBP=60\nPG=1\nG
 ck("k6. parse_guard_status đọc BAT (bản cũ không có dòng → không có khoá bat)", st1.get("bat") == 2 and "bat" not in st0, (st1, st0))
 
 
+def _up_chunk(up, cmd):
+    m = re.search(r"printf %s ([A-Za-z0-9+/=]+) (>>|>) (\S+) && echo UP_OK", cmd)
+    if m:
+        up[m.group(3)] = (up.get(m.group(3), "") if m.group(2) == ">>" else "") + m.group(1)
+
+
+def _snap_body(up, bodies, cmd):
+    m = re.search(r"\{ cat (\S+); rm -f \S+; \} \| base64 -d", cmd)
+    if m and m.group(1) in up:
+        bodies[cmd] = base64.b64decode(up.pop(m.group(1))).decode("utf-8")
+
+
 def sim_install(cur_bat, want_bat):
-    cmds = []
+    cmds, up, bodies = [], {}, {}
     written = [False]
 
     def sh(cmd, timeout=30):
@@ -222,36 +234,46 @@ def sim_install(cur_bat, want_bat):
         if "GUARD_ST" in cmd:
             bv = want_bat if written[0] else cur_bat
             return 0, f"GUARD_OK\ncbguard {rp.GUARD_VER}\nPCT=85\nNBP=60\nPG=1\nBAT={bv}\nGUARD_ST\n"
+        if "UP_OK" in cmd:
+            _up_chunk(up, cmd)
+            return 0, "UP_OK\n"
         if "GW_OK" in cmd:
             written[0] = True
+            _snap_body(up, bodies, cmd)
             return 0, "GW_OK\n"
         return 0, ""
 
     dev = rp.Dev(sh, model="SM-G965F", log=lambda *a: None)
     dev._root = True
     ok = dev.install_guard(85, "SM-G965F", 60, True, want_bat)
-    return ok, written[0], cmds
+    return ok, written[0], cmds, bodies
 
 
-ok1, wr1, c1 = sim_install(1, 1)
-ok2, wr2, c2 = sim_install(1, 0)
+ok1, wr1, c1, _ = sim_install(1, 1)
+ok2, wr2, c2, bodies2 = sim_install(1, 0)
 body2 = ""
 for c_ in c2:
     m = re.search(r"echo ([A-Za-z0-9+/=]+) \| base64 -d > " + re.escape(rp.GUARD_DEV), c_)
     if m and not body2:
         body2 = base64.b64decode(m.group(1)).decode("utf-8")
+    elif not body2 and c_ in bodies2 and re.search(r"\{ cat (\S+); rm -f \S+; \} \| base64 -d > " + re.escape(rp.GUARD_DEV), c_):
+        body2 = bodies2[c_]
 ck("k7. install_guard bỏ qua khi BAT khớp, cài lại khi BAT đổi (script mới có BAT=0)",
    ok1 and not wr1 and ok2 and wr2 and re.search(r"^BAT=0$", body2, re.M) is not None, (ok1, wr1, ok2, wr2))
 ck("k8. guard_status đọc thêm dòng ^BAT=", any('grep -m1 \\"^BAT=\\"' in c_ or 'grep -m1 "^BAT="' in c_ for c_ in c1), [c_[:200] for c_ in c1 if "GUARD_ST" in c_][:1])
 
-rm_cmds = []
+rm_cmds, rm_up, rm_bodies = [], {}, {}
 
 
 def sh_rm(cmd, timeout=30):
     rm_cmds.append(cmd)
     if "su -c id" in cmd:
         return 0, "uid=0(root)"
+    if "UP_OK" in cmd:
+        _up_chunk(rm_up, cmd)
+        return 0, "UP_OK\n"
     if "GR_OK" in cmd:
+        _snap_body(rm_up, rm_bodies, cmd)
         return 0, "GR_OK"
     return 0, ""
 
@@ -261,7 +283,7 @@ dv._root = True
 ok_rm = dv.remove_guard()
 rm_line = next((c_ for c_ in rm_cmds if "GR_OK" in c_), "")
 m = re.search(r"echo ([A-Za-z0-9+/=]+) \| base64 -d", rm_line)
-rm_body = base64.b64decode(m.group(1)).decode("utf-8") if m else ""
+rm_body = base64.b64decode(m.group(1)).decode("utf-8") if m else rm_bodies.get(rm_line, "")
 ck("k9. remove_guard: vòng CBG_ONCE chạy BAT=0 (trả số pin thật), reset khi còn mốc, xoá mốc cbguard.bat",
    ok_rm and re.search(r"^BAT=0$", rm_body, re.M) is not None and re.search(r"^PCT=100$", rm_body, re.M) is not None
    and f"[ -f {rp.GUARD_BAT} ] && dumpsys battery reset" in rm_line and f" {rp.GUARD_BAT} " in rm_line, rm_line[:200])
