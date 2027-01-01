@@ -1,10 +1,10 @@
 name: ios-app
 # 02/01 · #166 — Quy trình kiểm thử và dựng ứng dụng iOS CloudBlue (Swift + UIKit).
-#   · mock       : kiểm tra cbmock (go vet + go test)
+#   · mock       : kiểm tra cbmock (go vet + go test) và bài thử kịch bản TestFlight
 #   · sim        : dựng và chạy XCUITest trên 3 máy ảo iOS (iPhone lớn, iPad, iPhone nhỏ) với cbmock
-#   · ipa        : dựng bản Release .ipa (không ký) với Xcode mới nhất trên macos-26, kiểm sạch CB_URL / CB_TEST
+#   · ipa        : dựng bản Release .xcarchive/.ipa (không ký) với Xcode mới nhất trên macos-26, kiểm sạch CB_URL / CB_TEST và thử đường TestFlight
 #   · keep       : gom ảnh chụp + nhật ký (cắt 3000 dòng cuối) + .ipa vào nhánh ios-shots (ghi đè 1 commit)
-#   · testflight : chỉ chạy khi kích hoạt thủ công với testflight=true và đủ 4 secret Apple
+#   · testflight : chỉ chạy khi kích hoạt thủ công với testflight=true và đủ 4 secret Apple (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8)
 on:
   push:
     branches: [main, "ios-app-**"]
@@ -23,11 +23,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: ios-app-${{ github.ref }}
+  group: ios-app-${{ github.ref }}${{ inputs.testflight == true && '-testflight' || '' }}
   cancel-in-progress: true
 
 jobs:
   mock:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.testflight == true) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -41,6 +42,8 @@ jobs:
         run: |
           go vet ./...
           go test -v ./...
+      - name: Chạy bài thử kịch bản đẩy TestFlight
+        run: bash ios-app/ci/thu-len-testflight.sh
 
   sim:
     needs: mock
@@ -258,6 +261,7 @@ jobs:
           if-no-files-found: ignore
 
   ipa:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.testflight == true) }}
     runs-on: macos-26
     timeout-minutes: 25
     steps:
@@ -276,19 +280,17 @@ jobs:
           xcodebuild -version
           brew install xcodegen
           (cd ios-app && xcodegen generate)
-      - name: Dựng bản Release (iphoneos, không ký)
+      - name: Dựng kho lưu trữ bản Release (không ký)
         run: |
           set -o pipefail
-          xcodebuild \
+          xcodebuild archive \
             -project ios-app/CloudBlue.xcodeproj \
             -scheme CloudBlue \
             -configuration Release \
-            -sdk iphoneos \
             -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/CloudBlue.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            -derivedDataPath dd \
-            build \
             2>&1 | tee "$RUNNER_TEMP/ipa-build.log"
       - name: Soi cảnh báo dựng ipa (nearly matches & warning CloudBlue)
         if: always()
@@ -314,7 +316,7 @@ jobs:
           fi
       - name: Đóng gói .ipa và kiểm tra bản Release
         run: |
-          APP="dd/Build/Products/Release-iphoneos/CloudBlue.app"
+          APP="$RUNNER_TEMP/CloudBlue.xcarchive/Products/Applications/CloudBlue.app"
           if [ ! -d "$APP" ]; then
             echo "::error::Khong tim thay $APP"
             exit 1
@@ -338,6 +340,8 @@ jobs:
             exit 1
           fi
           echo "Ban Release sach CB_URL / CB_TEST."
+      - name: Thử đường TestFlight tới bước ký
+        run: bash ios-app/ci/len-testflight.sh kiem "$RUNNER_TEMP/CloudBlue.xcarchive"
       - name: Tải lên tệp .ipa
         uses: actions/upload-artifact@v4
         with:
@@ -346,7 +350,7 @@ jobs:
 
   keep:
     needs: [mock, sim, ipa]
-    if: always()
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.testflight == true) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -376,80 +380,32 @@ jobs:
   testflight:
     if: github.event_name == 'workflow_dispatch' && inputs.testflight == true
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
-      - name: Kiểm tra 4 secret Apple bắt buộc
-        env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
-        run: |
-          missing=""
-          [ -z "$APPLE_TEAM_ID" ] && missing="$missing APPLE_TEAM_ID"
-          [ -z "$ASC_KEY_ID" ] && missing="$missing ASC_KEY_ID"
-          [ -z "$ASC_ISSUER_ID" ] && missing="$missing ASC_ISSUER_ID"
-          [ -z "$ASC_KEY_P8_B64" ] && missing="$missing ASC_KEY_P8_B64"
-          if [ -n "$missing" ]; then
-            echo "::error::Thiếu secret để đẩy lên TestFlight:$missing. Hãy khai báo đủ 4 secret APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_B64 trong cài đặt kho mã."
-            exit 1
-          fi
-          echo "Đã kiểm tra đủ 4 secret Apple."
       - uses: actions/checkout@v4
-      - name: Cài XcodeGen và sinh dự án
+      - name: Chọn Xcode mới nhất trên macos-26, cài XcodeGen và sinh dự án
         run: |
+          ls -d /Applications/Xcode*.app || true
+          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1 || true)
+          if [ -z "$LATEST" ]; then
+            LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+          if [ -n "$LATEST" ] && [ -d "$LATEST/Contents/Developer" ]; then
+            echo "Chọn Xcode: $LATEST"
+            sudo xcode-select -s "$LATEST/Contents/Developer"
+          fi
+          xcodebuild -version
           brew install xcodegen
           (cd ios-app && xcodegen generate)
-      - name: Lưu trữ (archive) và tải lên TestFlight
+      - name: Ký và đẩy bản dựng lên TestFlight
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
-        run: |
-          set -euo pipefail
-          KEY_FILE="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
-          printf '%s' "$ASC_KEY_P8_B64" | tr -d ' \r\n\t' | base64 --decode > "$KEY_FILE"
-          chmod 600 "$KEY_FILE"
-
-          xcodebuild archive \
-            -project ios-app/CloudBlue.xcodeproj \
-            -scheme CloudBlue \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/CloudBlue.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_FILE" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CURRENT_PROJECT_VERSION="${{ github.run_number }}"
-
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key>
-            <string>app-store-connect</string>
-            <key>destination</key>
-            <string>upload</string>
-            <key>signingStyle</key>
-            <string>automatic</string>
-            <key>teamID</key>
-            <string>${APPLE_TEAM_ID}</string>
-          </dict>
-          </plist>
-          EOF
-
-          xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/CloudBlue.xcarchive" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
-            -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_FILE" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          BUILD_NO: ${{ github.run_number }}
+        run: bash ios-app/ci/len-testflight.sh len
       - name: Xoá khoá tạm khỏi máy chạy CI
         if: always()
-        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/ExportOptions.plist"
+        run: rm -rf "$RUNNER_TEMP/khoa"

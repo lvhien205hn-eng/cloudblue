@@ -11,6 +11,8 @@ Thư mục này chứa hạ tầng chạy thử tự động cho ứng dụng iO
 - `chung-chi.sh` — Sinh CA thử và chứng chỉ TLS cho `localhost` / `127.0.0.1` (30 ngày) lúc chạy CI; chứng chỉ không đưa vào kho mã.
 - `chon-may.py` — Chọn máy ảo iOS có sẵn theo danh sách ưu tiên từ `xcrun simctl list devices available -j`.
 - `do-cpu.sh` — Ghi nhận mức dùng CPU mỗi giây của tiến trình `com.apple.WebKit.*` và `CloudBlue` trên máy ảo.
+- `len-testflight.sh` — Kịch bản dựng kho lưu trữ không ký, ký đám mây (cloud signing), kiểm tra `.ipa` và đẩy bản dựng lên TestFlight; hỗ trợ chế độ `kiem` để thử tới bước ký không cần khoá.
+- `thu-len-testflight.sh` — Bài thử tự động cho `len-testflight.sh` bằng bộ công cụ giả lập (chạy được trên Linux và Git Bash).
 
 ## Lệnh tạo `clip.h264`, `clip-ngang.h264` và `tone.ogg`
 
@@ -83,3 +85,26 @@ bash ios-app/ci/chung-chi.sh /tmp/cb-certs
   -tone ios-app/ci/tone.ogg \
   -log /tmp/cbmock.jsonl
 ```
+
+## Đẩy lên TestFlight
+
+### 4 secret cần khai báo trong GitHub Actions
+
+Vào **Settings → Secrets and variables → Actions** của kho mã và tạo 4 secret:
+
+- `APPLE_TEAM_ID` — Mã đội Apple Developer (10 ký tự).
+- `ASC_KEY_ID` — Key ID của khoá App Store Connect API (quyền **Admin**).
+- `ASC_ISSUER_ID` — Issuer ID của App Store Connect API.
+- `ASC_KEY_P8` — Mở tệp `AuthKey_*.p8` bằng Notepad, chép hết toàn bộ nội dung (gồm cả dòng `-----BEGIN PRIVATE KEY-----` và `-----END PRIVATE KEY-----`) rồi dán trực tiếp (cũng hỗ trợ thay bằng `ASC_KEY_P8_B64` dạng base64).
+
+### Cách chạy
+
+Vào tab **Actions → ios-app → Run workflow**, bật tuỳ chọn `testflight=true` rồi bấm chạy. Khi bật `testflight=true`, các job `mock`, `sim`, `ipa`, `keep` tự bỏ qua để tiết kiệm thời gian chạy.
+
+### Vì sao dựng `archive` không ký trước
+
+Tài khoản Apple Developer mới chưa đăng ký thiết bị iPhone nào sẽ bị lỗi không tạo được hồ sơ *development* khi chạy `xcodebuild archive` có ký tự động. Vì vậy `len-testflight.sh` dựng `.xcarchive` không ký (`CODE_SIGNING_ALLOWED=NO`), sau đó dùng `xcodebuild -exportArchive` để Apple ký bằng chứng chỉ phân phối lưu trên đám mây (*cloud signing*) qua khoá App Store Connect API. Nếu cách 1 thất bại, kịch bản tự thử dự phòng bằng `archive` có ký tự động.
+
+### Bảo mật nhật ký trên kho mã công khai
+
+Toàn bộ đầu ra của `xcodebuild` được ghi vào thư mục tạm của runner, không in thẳng ra màn hình và không tải `.ipa` đã ký hay nhật ký lên artifact. Các dòng lỗi/trạng thái in ra đều đi qua bộ lọc che tên chủ tài khoản (`Apple Distribution: ***`), tên đội và địa chỉ e-mail; thư mục khoá `.p8` tạm luôn bị xoá ngay khi kết thúc.
