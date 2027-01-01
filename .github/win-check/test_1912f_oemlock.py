@@ -35,7 +35,7 @@ ck("chặn khởi động lại: S9+ gốc + OEM tắt", "OEM Lock" in B(lambda 
 ck("không chặn: OEM bật · không đọc được · S10 · Box", not any(B(lambda c, s=s: s) for s in (S9 + "OBIT=1", S9, S9 + "OBIT=", S10 + "OBIT=0", BOX + "OBIT=0", "")))
 ck("adb lỗi → không ném lỗi, không chặn", B(lambda c: 1 / 0) == "")
 g = rp.guard_script(85, "SM-G965F") + rp.integrity_props_script()
-ck("không giả giá trị « Mở khoá OEM » nữa", "oem_unlock" not in g)
+ck("không giả giá trị « Mở khoá OEM » nữa", not __import__("re").search(r"(?:re)?setprop\b[^\n]*oem_unlock", g))
 D = open(os.path.join(R, "realphone", "real_daemon.py"), encoding="utf-8").read(); A = open(os.path.join(R, "realphone", "real_api.py"), encoding="utf-8").read()
 ck("dọn máy sau thuê + chuẩn bị + nút khởi động lại đều hỏi trước", D.count("_real_oem_block(sr, d)") == 2 and "if _omsg: raise RuntimeError(_omsg)" in A)
 ck("máy đang tắt « Mở khoá OEM » không được lên Sẵn sàng (#400)", "if _om: issues.append(_om)" in D.split("def real_do_prep(")[1].split("Sẵn sàng\")")[0])

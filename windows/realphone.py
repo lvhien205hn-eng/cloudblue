@@ -1358,7 +1358,7 @@ GUARD_VER = "01.01r2"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả 
                        # 23.12r1 · #19: khoá trang Cài đặt làm mất kết nối (tắt điểm vào Ethernet/USB + canh logcat SettingsActivity đóng Cài đặt cho Ethernet/USB/Development/Reset + thông báo CloudBlue + keep_net tự bật lại eth_disabled=0 / nháy eth0 / khởi động lại khi OEM mở)
                        # 26.12r1 · #71: pin luôn đầy cho bo không pin (keep_bat: dumpsys battery set ac 1 / status 5 / level 100 / temp 300, mốc /data/adb/cbguard.bat; BAT=0 hoặc gỡ cbguard → dumpsys battery reset)
                        # 01.01r1 · #151: game cấm ADB → tắt thật Gỡ lỗi USB + adbd riêng cổng 5555 cho máy chủ (AOM / AOP, mốc /data/adb/cbguard.aos)
-                       # 01.01r2 · #151: bo ROM MOD S9+ có dịch vụ cb_guard (cb_rommod.sh guard) cứ ~5 giây bật lại Gỡ lỗi USB → đang tắt thì cho đứng tạm (SIGSTOP) + giữ hộ « Mở khoá OEM », thôi tắt thì chạy tiếp (SIGCONT)
+                       # 01.01r2 · #151: bo ROM MOD S9+ có dịch vụ cb_guard (cb_rommod.sh guard) cứ ~5 giây bật lại Gỡ lỗi USB → đang tắt thì dừng dịch vụ đó (ctl.stop) + giữ hộ « Mở khoá OEM », thôi tắt thì cho chạy lại (ctl.start)
 REAL_GAME_STAB_VER = "15.12f"
 ANTICHEAT_SDCARD_JUNK = (
     "TWRP", "OrangeFox", "Fox", "PBRP", "SHRP", "Magisk",
@@ -2095,7 +2095,7 @@ AOM=__AOM__
 AOP="__AOP__"
 AOS=$R/data/adb/cbguard.aos
 AOE=$R/data/adb/cbguard.aoenv
-AO=0; AP=; AOG=; AOX=0; AOC=0; AOF=0; AOW=0; AOB=; AOR=0; AOK=0; AOQ=0; AOZ=0
+rgs=; AO=0; AP=; AOG=; AOX=0; AOC=0; AOF=0; AOW=0; AOB=; AOR=0; AOK=0; AOQ=0; AOZ=0
 ao_boot() { bi=; read bi < $R/proc/sys/kernel/random/boot_id 2>/dev/null; }
 ad_ok() {
   case "$1" in ''|*[!0-9]*) return 1 ;; esac
@@ -2105,10 +2105,20 @@ ad_ok() {
   case "$sc" in Z|X|x) return 1 ;; esac
   return 0
 }
-ao_rom() {   # 01.01r2: ROM MOD S9+ co dich vu rieng cb_guard (cb_rommod.sh guard) cu ~5 giay bat lai Go loi USB -> dang tat thi cho no dung tam ($1=STOP), thoi tat thi chay tiep ($1=CONT)
-  rgp=$(pgrep -f "cb_rommod.sh [g]uard" 2>/dev/null)
-  for p in $rgp; do kill -$1 "$p" 2>/dev/null; done
-  [ -n "$rgp" ]
+ao_rom() {   # 01.01r2: bo ROM MOD S9+ co dich vu init « cb_guard » (cb_rommod.sh guard) cu ~5 giay bat lai Go loi USB -> dang tat thi dung no, thoi tat thi cho chay lai. $1 = stop | start
+  rgs=$(getprop init.svc.cb_guard)
+  case "$1:$rgs" in
+    stop:running|stop:restarting) lg "ROM MOD: tam dung dich vu cb_guard (no cu 5 giay bat lai Go loi USB)"; setprop ctl.stop cb_guard ;;
+    start:stopped|start:stopping) lg "ROM MOD: cho dich vu cb_guard chay lai"; setprop ctl.start cb_guard ;;
+    *) return 1 ;;
+  esac
+}
+ao_oem() {   # cb_guard dang dung thi giu ho « Mo khoa OEM » (bat that qua dich vu cua Android, y nhu cb_guard): tat ma khoi dong lai la bo bi chan
+  [ "$(getprop sys.oem_unlock_allowed)" = 0 ] || return 0
+  lg "ROM MOD: « Mo khoa OEM » vua bi tat -> bat lai"
+  pm set-user-restriction no_factory_reset 0 >/dev/null 2>&1
+  pm set-user-restriction no_oem_unlock 0 >/dev/null 2>&1
+  service call oem_lock 4 i32 1 >/dev/null 2>&1
 }
 ao_want() {
   AOG=
@@ -2185,7 +2195,7 @@ ao_spawn() {
   return 1
 }
 ao_clean() {
-  ao_rom STOP && [ "$(getprop sys.oem_unlock_allowed)" = 0 ] && service call oem_lock 4 i32 1 >/dev/null 2>&1   # cb_guard dung thi giu ho « Mo khoa OEM »
+  ao_rom stop; [ -n "$rgs" ] && ao_oem
   [ "$(settings get global adb_enabled 2>/dev/null)" = 0 ] || settings put global adb_enabled 0
   [ "$(settings get global adb_allowed_connection_time 2>/dev/null)" = 0 ] || settings put global adb_allowed_connection_time 0
   case "$(getprop persist.sys.usb.config)" in *adb*) ;; *) setprop persist.sys.usb.config mtp,adb ;; esac
@@ -2200,7 +2210,7 @@ ao_on() {
     [ -s "$AOE.new" ] && mv -f "$AOE.new" "$AOE"
     break
   done
-  ao_rom STOP && lg "ROM MOD: cho dich vu cb_guard dung tam (no cu 5 giay bat lai Go loi USB)"
+  ao_rom stop
   settings put global adb_allowed_connection_time 0
   [ "$(settings get global adb_wifi_enabled 2>/dev/null)" = 1 ] && settings put global adb_wifi_enabled 0
   settings put global adb_enabled 0
@@ -2216,7 +2226,7 @@ ao_off() {
   if lan_up || [ -f "$LF" ]; then setprop service.adb.tcp.port 5555; fi
   [ "$(settings get global development_settings_enabled)" = "1" ] || settings put global development_settings_enabled 1
   settings put global adb_enabled 1
-  ao_rom CONT
+  ao_rom start
   i=0; while [ $i -lt 10 ]; do [ -n "$(pidof adbd 2>/dev/null)" ] && return 0; sleep 0.3; i=$((i + 1)); done
   start adbd 2>/dev/null
 }
@@ -2227,7 +2237,7 @@ ao_init() {
     if [ "$pb" = "$bi" ] && ad_ok "$pa"; then AO=1; AP=$pa; AOC=0; return 0; fi
     rm -f "$AOS"
   fi
-  ao_rom CONT
+  ao_rom start
   return 0
 }
 ao_tick() {
@@ -2247,6 +2257,7 @@ ao_tick() {
       AOZ=$((AOZ + 1))
       if [ $AOZ -ge 360 ] && ao_idle "$AP"; then ao_off "khong con game can tat"; return; fi
     fi
+    [ -n "$rgs" ] && ao_rom stop && ao_clean   # khung Android khoi dong lai thi init tu bat cb_guard len
     if lan_up; then AOW=0; else AOW=$((AOW + 1)); [ $AOW -ge 3 ] && { ao_off "mat mang day"; return; }; fi
     [ $((n % 60)) -eq 0 ] || return
     ao_clean

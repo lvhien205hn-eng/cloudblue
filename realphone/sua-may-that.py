@@ -2,8 +2,8 @@
 # cb-gen: 2027010102 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
-#        01/01r2 — 🎮 #151 tiếp: bo ROM MOD S9+ có dịch vụ cb_guard cứ 5 giây bật lại Gỡ lỗi USB → lúc máy đang tắt ADB cho game thì cho nó đứng tạm,
-#                 thôi tắt thì chạy tiếp; vẫn giữ « Mở khoá OEM » (cbguard 01.01r2).
+#        01/01r2 — 🎮 #151 tiếp: bo ROM MOD S9+ có dịch vụ cb_guard cứ 5 giây bật lại Gỡ lỗi USB → lúc máy đang tắt ADB cho game thì tạm dừng dịch vụ đó,
+#                 thôi tắt thì cho chạy lại; vẫn giữ « Mở khoá OEM » (cbguard 01.01r2).
 #        01/01r1 — 🎮 #151 GAME BÁO « THIẾT BỊ ĐANG BẬT ADB » CHƠI ĐƯỢC: máy có game cấm ADB (S Eternity) → tắt thật Gỡ lỗi USB trên máy, máy chủ điều khiển qua 1 tiến trình adbd riêng ở cổng 5555
 #                 (cbguard 01.01r1). Mất LAN / máy chủ không nối lại được / khởi động lại → tự về như cũ. Thêm game, tắt khẩn từ xa: settings.data.real_adb_off. REAL_ADB_OFF=0 tắt hẳn.
 #        31/12r4 — 📵 #144 ĐIỆN THOẠI RIÊNG KHÔNG TỰ THÀNH MÁY CHO THUÊ: cắm máy có SIM hoặc đang đặt khoá màn hình vào máy chủ → chỉ hiện ở « Máy đang cắm », không tự thêm kho, không tự chuẩn bị; muốn cho thuê thì bấm ➕ Thêm trong admin.
