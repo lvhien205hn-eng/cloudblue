@@ -529,9 +529,9 @@ ck("o. remove_guard: thân script AOM=0, lệnh rm -f có cbguard.aos và cbguar
 # p) realphone.py không lẫn lộn kiểu xuống dòng + không BOM + cb-gen + GUARD_VER
 src = open(os.path.join(R, "windows", "realphone.py"), "rb").read()
 cg = int(re.search(rb"# cb-gen: (\d+)", src).group(1))
-ck("p. realphone.py không lẫn lộn CRLF/LF, không BOM + cb-gen ≥ 2027010102 + GUARD_VER == 01.01r2",
+ck("p. realphone.py không lẫn lộn CRLF/LF, không BOM + cb-gen ≥ 2027010103 + GUARD_VER == 01.01r3",
    src.count(b"\r\n") in (0, src.count(b"\n")) and not src.startswith(b"\xef\xbb\xbf")
-   and cg >= 2027010102 and rp.GUARD_VER == "01.01r2",
+   and cg >= 2027010103 and rp.GUARD_VER == "01.01r3",
    (src.count(b"\n"), src.count(b"\r\n"), cg, rp.GUARD_VER))
 
 

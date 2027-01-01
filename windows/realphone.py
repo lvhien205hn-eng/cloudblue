@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010102
+# cb-gen: 2027010103
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -1345,7 +1345,7 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     tiến trình riêng chết liên tục → tự bật lại như cũ; khởi động lại máy thì Android tự bật ADB như thường. AOM: 0 tắt · 1 theo danh sách · 2 luôn tắt ADB.
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "01.01r2"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "01.01r3"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
@@ -1359,6 +1359,7 @@ GUARD_VER = "01.01r2"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả 
                        # 26.12r1 · #71: pin luôn đầy cho bo không pin (keep_bat: dumpsys battery set ac 1 / status 5 / level 100 / temp 300, mốc /data/adb/cbguard.bat; BAT=0 hoặc gỡ cbguard → dumpsys battery reset)
                        # 01.01r1 · #151: game cấm ADB → tắt thật Gỡ lỗi USB + adbd riêng cổng 5555 cho máy chủ (AOM / AOP, mốc /data/adb/cbguard.aos)
                        # 01.01r2 · #151: bo ROM MOD S9+ có dịch vụ cb_guard (cb_rommod.sh guard) cứ ~5 giây bật lại Gỡ lỗi USB → đang tắt thì dừng dịch vụ đó (ctl.stop) + giữ hộ « Mở khoá OEM », thôi tắt thì cho chạy lại (ctl.start)
+                       # 01.01r3 · #152–#157: giữ RAM trống trên S9 / S9+ Android 10 (tiến trình riêng --ram): tắt app rác Samsung / nhà mạng chạy ngầm (ghi sổ, bật lại được), đóng app hệ thống nặng nằm nền, lúc không chơi game thì xả hồ đệm hình + nén RAM nguội
 REAL_GAME_STAB_VER = "15.12f"
 ANTICHEAT_SDCARD_JUNK = (
     "TWRP", "OrangeFox", "Fox", "PBRP", "SHRP", "Magisk",
@@ -2086,6 +2087,89 @@ BAT_FULL = 1               # 26/12r1 · #71: cloudphoned / real_daemon đặt th
 GUARD_BAT = "/data/adb/cbguard.bat"   # mốc « cbguard đang ghim pin » (để BAT=0 / gỡ cbguard biết mà trả lại số thật)
 GUARD_AOS = "/data/adb/cbguard.aos"      # 01/01r1 · #151: « pid boot_id » của tiến trình adbd riêng khi đang tắt Gỡ lỗi USB
 GUARD_AOE = "/data/adb/cbguard.aoenv"    # biến môi trường của adbd gốc (để adbd riêng có PATH của Magisk)
+GUARD_RPID = "/data/adb/cbguard.rpid"    # 01/01r3 · #152: tiến trình con --ram (giữ RAM trống), chạy từng lượt rồi thoát
+GUARD_LITE = "/data/adb/cb_lite_off"     # sổ gói hệ thống cbguard đã tắt, mỗi dòng « d:gói » (pm disable-user) hoặc « u:gói » (pm uninstall -k --user 0) — để bật lại đúng những gói đó
+GUARD_RAMBOOT = "/data/adb/post-fs-data.d/cbram.sh"   # đặt ngưỡng app nền rỗng của Samsung (30 → 12) lúc khởi động
+RAM_ON = True            # real_daemon đặt theo REAL_RAM trong cloudphone.conf
+RAM_LIST_VER = "2"       # đổi 4 danh sách dưới đây thì tăng số này (máy tự bật lại gói không còn trong danh sách)
+# 75 gói app rác Samsung / nhà mạng chạy ngầm: tắt bằng pm disable-user (ghi sổ GUARD_LITE để bật lại được)
+RAM_OFF_PKGS = (
+    # Nhà mạng Hàn Quốc / tin tức cài sẵn
+    "com.skt.skaf.OA00199800", "com.skt.skaf.OA00018282", "com.sktelecom.smartcard.SmartcardService",
+    "com.kt.olleh.servicemenu", "com.expway.embmsserver", "de.axelspringer.yana.zeropage",
+    # Đối tác Microsoft / Facebook cài sẵn
+    "com.microsoft.appmanager", "com.facebook.appmanager", "com.facebook.services", "com.facebook.system",
+    # Định vị & quét mạng chạy nền của Samsung
+    "com.sec.location.nsflp2", "com.samsung.android.server.wifi.mobilewips.client",
+    "com.samsung.android.beaconmanager", "com.samsung.android.ipsgeofence",
+    "com.samsung.android.samsungpositioning", "com.samsung.android.networkdiagnostic", "com.sec.bcservice",
+    # Màn hình cạnh (Edge)
+    "com.samsung.android.app.cocktailbarservice", "com.samsung.android.app.appsedge",
+    "com.samsung.android.app.clipboardedge", "com.samsung.android.app.taskedge",
+    "com.samsung.android.app.sbrowseredge", "com.samsung.android.service.peoplestripe", "com.sec.android.app.quicktool",
+    # Sức khoẻ số / nhận diện ảnh & câu chuyện thư viện
+    "com.samsung.android.forest", "com.samsung.cmh", "com.samsung.faceservice",
+    "com.samsung.storyservice", "com.samsung.ipservice", "com.samsung.mlp", "com.samsung.android.provider.filterprovider",
+    # Thu thập dữ liệu / chẩn đoán / Knox phụ
+    "com.samsung.android.dqagent", "com.samsung.android.bbc.bbcagent", "com.samsung.android.dsms",
+    "com.samsung.android.sdm.config", "com.samsung.android.knox.analytics.uploader", "com.samsung.knox.securefolder",
+    # DeX / kết nối máy tính & chia sẻ màn hình
+    "com.sec.android.desktopmode.uiservice", "com.samsung.android.mdx", "com.samsung.android.mdx.kit",
+    "com.samsung.android.mdx.quickboard", "com.samsung.android.mdecservice", "com.samsung.android.mcfserver",
+    "com.samsung.android.smartmirroring",
+    # Chia sẻ nhanh / thiết bị xung quanh
+    "com.samsung.android.app.sharelive", "com.samsung.android.aware.service",
+    "com.samsung.android.allshare.service.fileshare", "com.samsung.android.allshare.service.mediashare",
+    "com.samsung.android.app.simplesharing",
+    # Kho ứng dụng / giao diện / trình cài sẵn Samsung
+    "com.sec.spp.push", "com.sec.android.widgetapp.samsungapps", "com.samsung.android.themestore",
+    "com.samsung.android.app.omcagent", "com.samsung.android.easysetup", "com.samsung.android.svcagent",
+    "com.samsung.android.kidsinstaller", "com.sec.android.preloadinstaller",
+    # Dịch vụ cá nhân hoá / AOD / nhắc việc / Game Optimizing Service
+    "com.samsung.android.rubin.app", "com.samsung.android.runa", "com.sec.android.daemonapp",
+    "com.samsung.android.app.galaxyfinder", "com.samsung.android.app.reminder", "com.samsung.android.app.aodservice",
+    "com.samsung.android.timezone.updater", "com.samsung.android.game.gos",
+    # Cảm biến ANT+
+    "com.dsi.ant.server", "com.dsi.ant.service.socket", "com.dsi.ant.plugins.antplus",
+    # Tiện ích Google ít dùng trên máy thuê
+    "com.google.android.as", "com.google.android.apps.restore", "com.google.android.partnersetup",
+    "com.google.android.projection.gearhead", "com.google.android.apps.turbo", "com.google.android.feedback",
+    # Quản lý thiết bị IMS nhà mạng
+    "com.ims.dm",
+)
+# Nhóm tài khoản Samsung — chỉ tắt khi máy KHÔNG đăng nhập tài khoản Samsung
+RAM_SS_PKGS = (
+    "com.osp.app.signin", "com.samsung.android.mobileservice", "com.samsung.android.scloud",
+    "com.samsung.android.fmm", "com.samsung.android.authfw", "com.samsung.android.rlc",
+)
+# Gói « persistent »: disable-user rồi vẫn tự chạy lúc khởi động → gỡ khỏi user 0, giữ dữ liệu, cài lại được
+RAM_RM_PKGS = (
+    "com.ktpns.pa", "com.kt.serviceagent", "com.skt.skaf.OA00412131",
+    "com.sec.android.diagmonagent",
+)
+# VoLTE / VoWiFi — chỉ gỡ khi máy KHÔNG có SIM
+RAM_IMS_PKGS = (
+    "com.sec.imsservice", "com.sec.ims", "com.sec.imslogger",
+    "com.sec.epdg", "com.sec.epdgtestapp", "com.sec.sve", "com.sec.unifiedwfc",
+)
+# Đã thử thật: tắt là hỏng (thiếu com.android.nfc thì trang NFC của Cài đặt văng) — không bao giờ được thêm vào 4 danh sách trên
+RAM_MUST_KEEP = (
+    # Trợ năng (khách bật auto-click ở đây), trang Pin, bảo vệ / nhiệt / TEE / chính sách hệ thống Samsung
+    "com.samsung.accessibility", "com.samsung.android.lool", "com.samsung.android.kgclient", "com.sec.android.sdhms",
+    "com.trustonic.teeservice", "com.samsung.android.sm.policy", "com.samsung.android.sm.provider",
+    "com.samsung.android.da.daagent", "com.samsung.android.cidmanager", "com.sec.android.app.launcher",
+    # Bàn phím, điện thoại, giao diện, âm thanh, chụp màn hình Samsung
+    "com.samsung.android.honeyboard", "com.samsung.android.app.telephonyui", "com.samsung.android.themecenter",
+    "com.sec.android.app.soundalive", "com.samsung.android.app.smartcapture",
+    # Thành phần cốt lõi Android, Google Play & GMS
+    "com.android.systemui", "com.android.settings", "com.android.phone", "com.android.bluetooth",
+    "com.android.nfc", "com.android.se",
+    "com.android.chrome", "com.android.vending", "com.google.android.gms", "com.google.android.gsf",
+    # WebView, bộ cài APK, quyền, quản lý tệp, Magisk & CloudBlue Home
+    "com.google.android.webview", "com.android.packageinstaller", "com.android.permissioncontroller",
+    "com.google.android.packageinstaller", "com.google.android.permissioncontroller",
+    "com.android.documentsui", "com.sec.android.app.myfiles", "com.topjohnwu.magisk", "vn.cloudblue.launcher",
+)
 BAT_PIN_CMD = ("dumpsys battery set ac 1; dumpsys battery set status 5; "
                "dumpsys battery set level 100; dumpsys battery set temp 300")
 
@@ -2279,6 +2363,248 @@ ao_tick() {
 }
 """
 
+_GUARD_RAM_SH = r"""# ===== 01.01r3 · #152-#157: GIU RAM TRONG (S9 / S9+ Exynos, Android 10 - da do that) =====
+# Chay rieng: sh cbguard.sh --ram (vong canh goi moi 2 phut, 10 phut dau sau khi chay thi moi 30 giay). Moi luot:
+#  1) tat app rac Samsung / nha mang chay ngam (ghi so $RLF de bat lai duoc), go khoi user 0 nhung goi "persistent" tat roi van tu chay
+#  2) dong app HE THONG nang (>= 8 MB) dang nam nen; luon chua lai du so app nen, vi Android doan "thieu RAM" theo SO app nen
+#     (it hon CUR_TRIM_EMPTY_PROCESSES la no giet app lon moi khi co tin bao + bao game xa bo nho)
+#  3) luc KHONG choi game nang: xa ho dem hinh (ION pool) + cho nhan nen phan RAM nguoi vao zram
+# KHONG BAO GIO dong / tat app khach cai (pm list packages -3).
+RAMM=__RAMM__
+RKP="__RKP__"
+RLV=__RLV__
+RLO="__RLO__"
+RLS="__RLS__"
+RLU="__RLU__"
+RLI="__RLI__"
+RPF=$R/data/adb/cbguard.rpid
+RLF=$R/data/adb/cb_lite_off
+RVF=$R/data/adb/cbguard.rv
+RCF=$R/data/adb/cbguard.rc
+RSF=$R/data/adb/cbguard.rs
+RQF=$R/data/adb/cbguard.sq
+RBF=$R/data/adb/cbguard.rb
+RPB=$R/data/adb/post-fs-data.d/cbram.sh
+VMX=$R/proc/sys/vm/extra_free_kbytes
+VMS=$R/proc/sys/vm/swappiness
+ram_mem() {
+  mF=0; mC=0; mA=0; mS=0; mB=0
+  while read -r k v _z; do
+    case "$k" in MemFree:) mF=$((v / 1024)) ;; Cached:) mC=$((v / 1024)) ;; AnonPages:) mA=$((v / 1024)) ;; SwapFree:) mS=$((v / 1024)) ;; Buffers:) mB=$((v / 1024)) ;; esac
+  done < $R/proc/meminfo
+  mT=$((mF + mC))
+}
+ram_vm_back() {
+  # tra lai 2 so cua nhan (ghi trong $RQF truoc khi doi) - ke ca khi luot truoc bi dung giua chung
+  [ -f $RQF ] || return 0
+  e0=; s0=; read -r e0 s0 _z < $RQF
+  [ "$e0" -ge 1000 ] 2>/dev/null && [ "$s0" -ge 10 ] 2>/dev/null && { echo "$e0" > $VMX; echo "$s0" > $VMS; }
+  rm -f $RQF
+}
+ram_name() { c=$(tr '\0' ' ' < $1/cmdline 2>/dev/null); c=${c%% *}; }
+ram_mine() { o=; [ -f $RPF ] && read -r o _z < $RPF; [ "$o" = "$$" ]; }
+ram_lv() {
+  # TE = so app nen rong toi thieu Android can de coi la du RAM; LV = muc thieu RAM Android dang tinh (0 = binh thuong)
+  TE=15; LV=0
+  ap=$(dumpsys activity processes 2>/dev/null | grep -E 'CUR_TRIM_EMPTY_PROCESSES|mLastMemoryLevel')
+  case "$ap" in *CUR_TRIM_EMPTY_PROCESSES[:=]*) TE=${ap#*CUR_TRIM_EMPTY_PROCESSES[:=]}; TE=${TE%%[!0-9]*} ;; esac
+  case "$ap" in *mLastMemoryLevel=*) LV=${ap#*mLastMemoryLevel=}; LV=${LV%%[!0-9]*} ;; esac
+  [ -n "$TE" ] || TE=15; [ -n "$LV" ] || LV=0
+}
+ram_on() {
+  case "$1" in
+    d:*) pm enable --user 0 ${1#d:} </dev/null >/dev/null 2>&1 ;;
+    u:*) cmd package install-existing --user 0 ${1#u:} </dev/null >/dev/null 2>&1 ;;
+  esac
+}
+ram_off() {
+  # $1 = d (pm disable-user) | u (pm uninstall -k --user 0); $2 = goi. Da tat / khong co tren may thi bo qua
+  case "$en" in *" package:$2 "*) ;; *) return 0 ;; esac
+  case " $RKP " in *" $2 "*) return 0 ;; esac
+  [ $k -lt $mx ] || { left=$((left + 1)); return 0; }
+  [ -n "$CBG_ONCE" ] || ram_mine || exit 0
+  k=$((k + 1))
+  if [ "$1" = u ]; then
+    o=$(pm uninstall -k --user 0 $2 </dev/null 2>&1); case "$o" in *Success*) ;; *) return 0 ;; esac
+  else
+    o=$(pm disable-user --user 0 $2 </dev/null 2>&1); case "$o" in *disabled-user*) ;; *) return 0 ;; esac
+  fi
+  case "$rec" in *" $1:$2 "*) ;; *) echo "$1:$2" >> $RLF; rec="$rec$1:$2 " ;; esac
+  RO=$((RO + 1))
+}
+ram_lite() {
+  RO=0
+  key="$BID|$RLV|$RAMM|$RKP"; vv=
+  [ -f $RVF ] && IFS= read -r vv < $RVF
+  [ "$vv" = "$key" ] && return 0
+  [ "$vv" = "$key|u" ] && [ "${TE:-15}" -gt 8 ] && return 0   # nhom go da xong, con cho lan khoi dong sau de tat nhom con lai
+  lo=; ls=; lu=; li=
+  if [ "$RAMM" = 1 ]; then
+    lo=$RLO; ls=$RLS; lu=$RLU; li=$RLI
+    # co SIM -> giu goi goi dien VoLTE
+    case ",$(getprop gsm.sim.state)," in *,READY,*|*,LOADED,*|*,PIN_REQUIRED,*|*,PUK_REQUIRED,*|*,NETWORK_LOCKED,*) li= ;; esac
+    # da dang nhap tai khoan Samsung -> giu nhom tai khoan Samsung
+    [ -n "$ls" ] && dumpsys account 2>/dev/null | grep -qE 'Account \{name=.*, type=com\.osp\.app\.signin\}' && ls=
+  fi
+  # goi da tat ma nay khong con can tat (doi danh sach / chu shop dan giu / tat tinh nang) -> bat lai
+  if [ -f $RLF ]; then
+    w=" $lo $ls $lu $li "; kf=
+    for x in $(cat $RLF); do
+      p=${x#?:}; h=0
+      case "$w" in *" $p "*) h=1 ;; esac
+      case " $RKP " in *" $p "*) h=0 ;; esac
+      if [ $h = 1 ]; then kf="$kf$x
+"; else ram_on $x; RO=$((RO + 1)); fi
+    done
+    if [ -n "$kf" ]; then printf '%s' "$kf" > $RLF; else rm -f $RLF; fi
+  fi
+  if [ "$RAMM" != 1 ]; then rm -f $RPB; echo "$key" > $RVF; lg "giu RAM: TAT (bat lai $RO goi)"; return 0; fi
+  en=" $(pm list packages -s -e 2>/dev/null </dev/null | tr '\n' ' ') "
+  case "$en" in *" package:com.android.settings "*) ;; *) return 1 ;; esac
+  rec=" "; [ -f $RLF ] && rec=" $(tr '\n' ' ' < $RLF) "
+  k=0; left=0; mx=300; [ "$RBZ" = 1 ] && mx=3
+  for x in $lu $li; do ram_off u $x; done
+  # app rac thuong: chi tat khi nguong app nen da ha (tu lan khoi dong sau khi co $RPB), khong thi so app nen xuong duoi nguong
+  if [ "$TE" -le 8 ]; then
+    for x in $lo $ls; do ram_off d $x; done
+    [ $left = 0 ] && echo "$key" > $RVF
+  elif [ $left = 0 ]; then echo "$key|u" > $RVF
+  fi
+  return 0
+}
+ram_boot() {
+  # Samsung giu toi 30 app nen rong: ha con 12 tu lan khoi dong sau (doc 1 lan luc khoi dong). Khong doi so app co man hinh (24)
+  v=$(getprop ro.cfg.dha_empty_max); case "$v" in ''|*[!0-9]*) return 0 ;; esac
+  grep -q "^# cbram $RLV " $RPB 2>/dev/null && return 0
+  mkdir -p ${RPB%/*} 2>/dev/null
+  cat > $RPB.new <<Y
+#!/system/bin/sh
+# cbram $RLV (CloudBlue) - so app nen rong Android giu lai: 30 -> 12
+command -v resetprop >/dev/null 2>&1 || exit 0
+[ "\$(getprop ro.cfg.dha_empty_max)" -gt 12 ] 2>/dev/null || exit 0
+resetprop -n ro.cfg.dha_empty_max 12 2>/dev/null
+resetprop -n ro.cfg.dha_empty_init 12 2>/dev/null
+Y
+  chmod 755 $RPB.new && mv -f $RPB.new $RPB
+}
+ram_scan() {
+  # RBZ=1: khach dang mo / vua dung app nang. can = app he thong nang dang nam nen, du so luot thi dong duoc
+  RBZ=0; RBN=; RK=0; can=
+  sy=" $(pm list packages -s -U 2>/dev/null </dev/null | sed -n 's/.*uid:\([0-9]*\).*/\1/p' | sort -u | tr '\n' ' ') "
+  case "$sy" in *" 1000 "*) ;; *) return 1 ;; esac
+  ob=; old=; new=; fs=1
+  [ -f $RCF ] && read -r ob old < $RCF
+  if [ "$ob" = "$BID" ]; then fs=0; old=" $old "; else old=" "; fi
+  ps0=$(stat -c '%u %n' $R/proc/[0-9]* 2>/dev/null)
+  while read -r u d; do
+    [ "$u" -ge 1000 ] 2>/dev/null && [ "$u" != 2000 ] || continue
+    a=; { read -r a < $d/oom_score_adj; } 2>/dev/null
+    [ "$a" -ge 0 ] 2>/dev/null || continue
+    rs=0; sh=0; { read -r _a rs sh _z < $d/statm; } 2>/dev/null
+    rs=$(((${rs:-0} - ${sh:-0}) / 256))
+    if [ "$a" -lt 900 ] && { [ $rs -ge 200 ] || { [ "$a" -lt 200 ] && [ $rs -ge 120 ]; }; }; then
+      ram_name $d
+      case "$c" in ''|vn.cloudblue.*|com.google.android.gms*|com.samsung.android.honeyboard*) ;; *) RBZ=1; RBN="$c(${rs}MB,$a)" ;; esac
+    fi
+    [ "$a" -ge 850 ] || continue
+    RK=$((RK + 1))
+    [ $rs -ge 8 ] || continue
+    ram_name $d; lim=2; [ $fs = 1 ] && lim=1
+    case "$c" in
+      ''|vn.cloudblue.*|com.samsung.android.kgclient*|com.sec.android.app.launcher*) continue ;;
+      com.android.chrome*) lim=8 ;;
+      com.google.android.verifier*|com.google.android.safetycore*|com.google.android.contactkeys*) ;;
+      *) case "$sy" in *" $((u % 100000)) "*) ;; *) continue ;; esac ;;
+    esac
+    p=${d##*/}; n=1
+    case "$old" in *" $p:"*) n=${old#*" $p:"}; n=$((${n%% *} + 1)) ;; esac
+    new="$new$p:$n "
+    [ $n -ge $lim ] && can="$can$rs $p ${c#com.}
+"
+  done <<X
+$ps0
+X
+  echo "$BID $new" > $RCF
+  return 0
+}
+ram_kill() {
+  RN=0; RL=
+  [ "$LV" = 0 ] || return 0
+  mx=$((RK - TE - 4)); [ $mx -gt 0 ] || return 0
+  while read -r rs p c; do
+    [ -n "$p" ] || continue
+    [ $RN -lt $mx ] || break
+    a=; { read -r a < $R/proc/$p/oom_score_adj; } 2>/dev/null
+    [ "$a" -ge 850 ] 2>/dev/null || continue
+    ${CBG_KILL:-kill} -9 $p 2>/dev/null && { RN=$((RN + 1)); RL="$RL $c($rs)"; }
+  done <<X
+$(echo "$can" | sort -rn)
+X
+}
+ram_pool() {
+  for f in $R/sys/kernel/debug/ion/heaps/*_shrink; do [ -f $f ] && echo 0 > $f 2>/dev/null; done
+  ram_mem; [ $mB -ge 100 ] || return 0
+  now=$(date +%s); tl=0; [ -f $RBF ] && read -r tl _z < $RBF; case "$tl" in ''|*[!0-9]*) tl=0 ;; esac
+  [ $((now - tl)) -ge 21600 ] || [ "$tl" -gt "$now" ] || return 0
+  echo "$now" > $RBF; echo 3 > $R/proc/sys/vm/drop_caches 2>/dev/null
+}
+ram_squeeze() {
+  # nang extra_free_kbytes vai giay cho kswapd nen RAM rieng dang nguoi vao zram; swappiness 200 = chi nen RAM rieng, khong vut cache file
+  [ -f $VMX ] && [ -f $VMS ] || return 0
+  ram_mem; la=0; lb=; [ -f $RSF ] && read -r la lb _z < $RSF
+  [ "$lb" = "$BID" ] || la=0; case "$la" in ''|*[!0-9]*) la=0 ;; esac
+  [ $mA -ge 560 ] && [ $mA -ge $((la + 120)) ] && [ $mC -ge 600 ] && [ $mS -ge 600 ] || return 0
+  need=$((mA - 380)); [ $need -gt 900 ] && need=900; [ $need -gt $((mS - 300)) ] && need=$((mS - 300))
+  e0=$(cat $VMX 2>/dev/null); s0=$(cat $VMS 2>/dev/null)   # /proc/sys phai doc bang cat: lenh read doc tung ky tu chi ra 1 chu so
+  [ "$e0" -ge 1000 ] 2>/dev/null && [ "$s0" -ge 10 ] 2>/dev/null || return 0
+  echo "$e0 $s0" > $RQF
+  trap 'ram_vm_back; rm -f $RPF; exit 0' TERM INT HUP
+  echo 200 > $VMS 2>/dev/null
+  if [ "$(cat $VMS 2>/dev/null)" = 200 ]; then
+    echo $(((mF + need) * 1024)) > $VMX 2>/dev/null
+    i=0; while [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); ram_mem; [ $mA -le 400 ] && break; done
+  fi
+  ram_vm_back; trap - TERM INT HUP
+  sleep 1; ram_mem; echo "$mA $BID" > $RSF
+}
+ram_run() {
+  export TMPDIR=$R/data/local/tmp
+  [ "$(getprop ro.hardware):$(getprop ro.build.version.sdk)" = "samsungexynos9810:29" ] || return 0
+  [ "$(getprop sys.boot_completed)" = 1 ] || return 0
+  up=; read -r up _z < $R/proc/uptime; up=${up%%.*}; [ "${up:-0}" -ge 150 ] 2>/dev/null || return 0
+  BID=$(cat $R/proc/sys/kernel/random/boot_id 2>/dev/null); [ -n "$BID" ] || BID=-
+  ram_vm_back
+  if [ "$RAMM" != 1 ]; then ram_lite; return 0; fi
+  ram_mem; t0=$mT; a0=$mA
+  ram_boot; ram_lv
+  ram_scan || return 0
+  ram_lite; RN=0; RL=
+  [ $RO = 0 ] && ram_kill
+  [ $((RN + RO)) -gt 0 ] && sleep 1
+  if [ $RBZ = 0 ]; then ram_pool; ram_squeeze; fi
+  ram_mem
+  [ $((RN + RO)) -gt 0 ] || [ $((mT - t0)) -ge 100 ] || return 0
+  lg "RAM trong $t0 -> $mT MB (rieng $a0 -> $mA; app nen $RK, can > $TE, muc $LV; dang dung: ${RBN:-khong}); tat $RO goi, dong $RN:$RL"
+}
+if [ "$1" = "--ram" ]; then
+  [ -n "$CBG_ONCE" ] || echo "$$ $(date +%s)" > $RPF
+  ram_run
+  rm -f $RPF
+  exit 0
+fi
+ram_go() {
+  [ -z "$CBG_ONCE" ] || return 0
+  [ "$RAMM" = 1 ] || [ -f $RLF ] || return 0
+  rq=; rt=; [ -f $RPF ] && read -r rq rt _z < $RPF
+  if [ -n "$rq" ] && grep -q cbguard /proc/$rq/cmdline 2>/dev/null; then
+    case "$rt" in ''|*[!0-9]*) return 0 ;; esac
+    [ $(($(date +%s) - rt)) -ge 900 ] || return 0
+    kill -9 $rq 2>/dev/null; lg "giu RAM: luot truoc treo -> dung, chay lai"
+  fi
+  sh $0 --ram </dev/null >/dev/null 2>&1 &
+}
+"""
+
 _GUARD_SH = """#!/system/bin/sh
 # cbguard __VER__ (CloudBlue) - may that cho thue: TAT NGUON -> KHOI DONG LAI; giu Go loi USB + tu noi lai USB; CPU/GPU toi da __PCT__%
 PCT=__PCT__
@@ -2355,6 +2681,7 @@ if [ "$1" = "--pages" ]; then
     sleep 5
   done
 fi
+__RAM_SH__
 if [ "$1" = "--watch" ]; then
   # tien trinh canh tat nguon: resetprop -w cho sys.shutdown.requested doi (khong ton CPU khi cho)
   rp=
@@ -2741,6 +3068,9 @@ while true; do
   if [ $((n % 600)) -eq 0 ]; then
     hide_root_apps; keep_game_stab
   fi
+  # 01.01r3 (#152): giu RAM trong - tien trinh rieng (khong chan vong canh), 10 phut dau moi 30 giay roi moi 2 phut
+  if [ $n -lt 1200 ]; then gi=60; else gi=240; fi
+  [ $((n % gi)) -eq 0 ] && ram_go
   # GPU: dich vu epic cua Samsung nha khoa gpu_max_clock vai giay / lan -> dat lai ngay (read la lenh san cua shell, khong tao tien trinh)
   if [ -n "$GT" ]; then gv=; read gv < $GF 2>/dev/null; [ "$gv" = "$GT" ] || echo $GT > $GF 2>/dev/null; fi
   # CPU: giu tran scaling_max_freq moi 0,5 giay, khong nang len khi Samsung dang de thap hon (khong tao tien trinh con)
@@ -2901,8 +3231,23 @@ def adb_off_pkgs(v) -> str:
     return " ".join(out)
 
 
+def ram_on_mode(v=None) -> int:
+    """01/01r3 · #152: giữ RAM trống 1 = bật, 0 = tắt. None = theo RAM_ON; True/False; số > 0 = 1; sai kiểu = theo RAM_ON."""
+    dflt = 1 if RAM_ON else 0
+    if v is None:
+        return dflt
+    if isinstance(v, bool):
+        return 1 if v else 0
+    if isinstance(v, float):
+        return (1 if v > 0 else 0) if v == v else dflt
+    try:
+        return 1 if int(v) > 0 else 0
+    except (TypeError, ValueError):
+        return dflt
+
+
 def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None, page_lock=None, bat_full=None,
-                 adb_off=0, adb_pkgs=()) -> str:
+                 adb_off=0, adb_pkgs=(), ram=None, ram_keep=()) -> str:
     """Hàm thuần: nội dung cbguard.sh. S10 (root qua recovery) khởi động lại vào recovery để giữ Magisk."""
     try:
         pct = int(perf_pct)
@@ -2919,8 +3264,18 @@ def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None, page_lock=N
     rb = "reboot,recovery" if model_root_via_recovery(model) else "reboot,cbguard"
     aom = adb_off_mode(adb_off)
     aop = adb_off_pkgs(adb_pkgs) if aom == 1 else ""
+    ramm = ram_on_mode(ram)
+    rkp = adb_off_pkgs(ram_keep)
     return (
-        _GUARD_SH.replace("__AO_SH__\n", _GUARD_AO_SH)
+        _GUARD_SH.replace("__RAM_SH__\n", _GUARD_RAM_SH)
+        .replace("__AO_SH__\n", _GUARD_AO_SH)
+        .replace("__RAMM__", str(ramm))
+        .replace("__RKP__", rkp)
+        .replace("__RLV__", str(RAM_LIST_VER))
+        .replace("__RLO__", " ".join(RAM_OFF_PKGS))
+        .replace("__RLS__", " ".join(RAM_SS_PKGS))
+        .replace("__RLU__", " ".join(RAM_RM_PKGS))
+        .replace("__RLI__", " ".join(RAM_IMS_PKGS))
         .replace("__AOM__", str(aom))
         .replace("__AOP__", aop)
         .replace("__VER__", GUARD_VER)
@@ -3951,7 +4306,7 @@ def magisk_apk_fetch(dirs, get=None, log=None) -> str:
 
 
 def parse_guard_status(out: str) -> dict:
-    """Hàm thuần: kết quả lệnh kiểm cbguard → {'alive': bool, 'ver': str, 'pct': int, 'nb': int, 'pg': int} (+ 'bat': int từ 26.12r1; 'ao': int, 'aop': str, 'ao_on': bool khi có dòng AOM=, từ 01.01r1)."""
+    """Hàm thuần: kết quả lệnh kiểm cbguard → {'alive': bool, 'ver': str, 'pct': int, 'nb': int, 'pg': int} (+ 'bat': int từ 26.12r1; 'ao': int, 'aop': str, 'ao_on': bool khi có dòng AOM=, từ 01.01r1; 'ram': int, 'rkp': str khi có dòng RAMM=, từ 01.01r3)."""
     s = out or ""
     m = re.search(r"cbguard ([0-9][0-9A-Za-z.]*)", s)
     p = re.search(r"^PCT=(\d+)\s*$", s, re.M)
@@ -3959,6 +4314,7 @@ def parse_guard_status(out: str) -> dict:
     pg = re.search(r"^PG=(\d+)\s*$", s, re.M)
     bt = re.search(r"^BAT=(\d+)\s*$", s, re.M)
     ao = re.search(r"^AOM=(\d+)\s*$", s, re.M)
+    rm = re.search(r"^RAMM=(\d+)\s*$", s, re.M)
     st = {
         "alive": "GUARD_OK" in s,
         "ver": m.group(1) if m else "",
@@ -3973,6 +4329,10 @@ def parse_guard_status(out: str) -> dict:
         st["ao"] = int(ao.group(1))
         st["aop"] = ap.group(1).strip() if ap else ""
         st["ao_on"] = bool(re.search(r"^AO_RUN\s*$", s, re.M))
+    if rm:
+        rk = re.search(r'^RKP="([^"]*)"\s*$', s, re.M)
+        st["ram"] = int(rm.group(1))
+        st["rkp"] = rk.group(1).strip() if rk else ""
     return st
 
 
@@ -4597,6 +4957,8 @@ class Dev:
 
     adb_off = None       # 01/01r1 · #151: None = giữ nguyên chế độ đang có trên máy · 0/1/2 do real_daemon đặt trước khi gọi install_guard()
     adb_off_pkgs = ()    # danh sách gói game cấm ADB (chỉ dùng khi adb_off == 1)
+    ram_on = None        # 01/01r3 · #152: None = giữ nguyên chế độ đang có trên máy (chưa có thì theo RAM_ON) · 0/1 do real_daemon đặt trước khi gọi install_guard()
+    ram_keep = ()        # gói chủ shop dặn giữ lại (không tắt / gỡ khi giữ RAM trống)
     last_guard = None    # kết quả guard_status() gần nhất
 
     def __init__(self, sh, install=None, model="", log=print, serial=""):
@@ -5003,6 +5365,7 @@ class Dev:
             f"grep -m1 \"^PCT=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^NBP=\" {GUARD_DEV} 2>/dev/null; "
             f"grep -m1 \"^PG=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^BAT=\" {GUARD_DEV} 2>/dev/null; "
             f"grep -m1 \"^AOM=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^AOP=\" {GUARD_DEV} 2>/dev/null; "
+            f"grep -m1 \"^RAMM=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^RKP=\" {GUARD_DEV} 2>/dev/null; "
             f"[ -f {GUARD_AOS} ] && echo AO_RUN; echo GUARD_ST'",
             timeout=15,
         )
@@ -5048,11 +5411,16 @@ class Dev:
         self.last_guard = st
         want_ao = st.get("ao", 0) if self.adb_off is None else adb_off_mode(self.adb_off)
         want_ap = (st.get("aop", "") if self.adb_off is None else adb_off_pkgs(self.adb_off_pkgs)) if want_ao == 1 else ""
+        want_ram = st.get("ram", ram_on_mode(None)) if self.ram_on is None else ram_on_mode(self.ram_on)
+        if not RAM_ON:
+            want_ram = 0
+        want_rk = st.get("rkp", "") if self.ram_on is None else adb_off_pkgs(self.ram_keep)
         if (st["alive"] and st["ver"] == GUARD_VER and st["pct"] == want_pct and st["nb"] == want_nb and st.get("pg") == want_pg
-                and st.get("bat", want_bat) == want_bat and st.get("ao", want_ao) == want_ao and st.get("aop", want_ap) == want_ap):
+                and st.get("bat", want_bat) == want_bat and st.get("ao", want_ao) == want_ao and st.get("aop", want_ap) == want_ap
+                and st.get("ram", want_ram) == want_ram and st.get("rkp", want_rk) == want_rk):
             return True
         model = model or self._resolve_model(self.model)
-        body = guard_script(want_pct, model, want_nb, want_pg, want_bat, want_ao, want_ap)
+        body = guard_script(want_pct, model, want_nb, want_pg, want_bat, want_ao, want_ap, want_ram, want_rk)
         src = self._b64_in(base64.b64encode(body.encode("utf-8")).decode("ascii"))     # 30/12r3: dài quá mức Windows nhận thì tự gửi từng khúc
         if not src:
             self.log("[realphone] chưa gửi được cbguard vào máy (adb chập chờn) — lượt sau thử lại")
@@ -5066,9 +5434,9 @@ class Dev:
             self.log(f"[realphone] chưa ghi được cbguard: {out.strip()[:120]}")
             return False
         self._sh(
-            f"su -c 'for f in {GUARD_PID} {GUARD_WPID} {GUARD_LPID}; do p=$(cat $f 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && kill $p; done; "
+            f"su -c 'for f in {GUARD_PID} {GUARD_WPID} {GUARD_LPID} {GUARD_RPID}; do p=$(cat $f 2>/dev/null); p=${{p%% *}}; [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && kill $p; done; "
             f"pkill -f \"SettingsActivity:[D]\" 2>/dev/null; "   # logcat mồ côi của vòng canh trang (tiến trình mẹ chết đột ngột) — [D] để không khớp chính dòng lệnh này
-            f"rm -f {GUARD_PID} {GUARD_WPID} {GUARD_LPID} /data/adb/cbguard.pq; setsid sh {GUARD_DEV} </dev/null >/dev/null 2>&1 &'",
+            f"rm -f {GUARD_PID} {GUARD_WPID} {GUARD_LPID} {GUARD_RPID} /data/adb/cbguard.pq; setsid sh {GUARD_DEV} </dev/null >/dev/null 2>&1 &'",
             timeout=20,
         )
         oem = parse_oem_state(self._sh(OEM_STATE_SH, timeout=20)[1])
@@ -5423,18 +5791,68 @@ class Dev:
         # tắt cbguard trước, rồi chạy 1 vòng bản 100% + PG=0 (CBG_ONCE) để trả CPU / GPU về xung gốc và mở lại mục Cài đặt — không thì máy kẹt tới lần khởi động lại sau
         # 26/12r1 · #71: vòng đó chạy BAT=0 → đang ghim pin (có mốc cbguard.bat) thì dumpsys battery reset, trả lại số pin thật
         # 01/01r1 · #151: vòng đó chạy AOM=0 → đang tắt Gỡ lỗi USB (có mốc cbguard.aos) thì dừng adbd riêng và bật lại Gỡ lỗi USB như cũ
-        src = self._b64_in(base64.b64encode(guard_script(100, "", page_lock=False, bat_full=0).encode("utf-8")).decode("ascii")) or "true"
+        # 01/01r3 · #152: trả lại thông số nhân (cbguard.sq) nếu --ram đang dở tay, gỡ cbram.sh và bật lại các gói trong sổ GUARD_LITE
+        src = self._b64_in(base64.b64encode(guard_script(100, "", page_lock=False, bat_full=0, ram=0).encode("utf-8")).decode("ascii")) or "true"
         tmp = "/data/local/tmp/cbg-uncap.sh"
         _, out = self._sh(
-            f"su -c 'for f in {GUARD_PID} {GUARD_WPID} {GUARD_LPID}; do p=$(cat $f 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && kill $p; done; "
+            f"su -c 'for f in {GUARD_PID} {GUARD_WPID} {GUARD_LPID} {GUARD_RPID}; do p=$(cat $f 2>/dev/null); p=${{p%% *}}; [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && kill $p; done; "
+            f"[ -f /data/adb/cbguard.sq ] && {{ read a b < /data/adb/cbguard.sq; [ \"$a\" -ge 1000 ] && [ \"$b\" -ge 10 ] && {{ echo $a > /proc/sys/vm/extra_free_kbytes; echo $b > /proc/sys/vm/swappiness; }}; rm -f /data/adb/cbguard.sq; }}; "
             f"pkill -f \"SettingsActivity:[D]\" 2>/dev/null; "
             f"{src} | base64 -d > {tmp} && CBG_ONCE=1 sh {tmp} </dev/null >/dev/null 2>&1; "
             f"[ -f {GUARD_BAT} ] && dumpsys battery reset >/dev/null 2>&1; "
-            f"rm -f {tmp} {GUARD_PID} {GUARD_WPID} {GUARD_LPID} {GUARD_BAT} {GUARD_AOS} {GUARD_AOE} /data/adb/cbguard.fifo /data/adb/cbguard.pq /data/adb/cbguard.net /data/adb/cbguard.netrb {GUARD_DEV}; echo GR_OK'",
+            f"rm -f {tmp} {GUARD_PID} {GUARD_WPID} {GUARD_LPID} {GUARD_RPID} {GUARD_BAT} {GUARD_AOS} {GUARD_AOE} {GUARD_RAMBOOT} /data/adb/cbguard.fifo /data/adb/cbguard.pq /data/adb/cbguard.net /data/adb/cbguard.netrb /data/adb/cbguard.rv /data/adb/cbguard.rc /data/adb/cbguard.rs /data/adb/cbguard.rb {GUARD_DEV}; echo GR_OK'",
             timeout=30,
         )
         self._sh("su -c 'pm set-user-restriction no_factory_reset 0'", timeout=20)
+        try:
+            self.restore_lite()
+        except Exception as e:
+            self.log(f"[realphone] bật lại gói giữ RAM: {e}")
         return "GR_OK" in out
+
+    def restore_lite(self) -> int:
+        """01/01r3 · #152: bật lại đúng những gói cbguard đã tắt để giữ RAM (sổ GUARD_LITE) khi admin TẮT HẲN máy / đem máy đi. Trả số gói."""
+        _, out = self._sh(f"su -c 'cat {GUARD_LITE} 2>/dev/null'", timeout=15)
+        dis, un = [], []
+        seen_d, seen_u = set(), set()
+        for raw in (out or "").splitlines():
+            ln = raw.strip()
+            if len(ln) < 4 or ln[1] != ":" or ln[0] not in ("d", "u"):
+                continue
+            pkg = ln[2:]
+            if len(pkg) > 120 or not _AO_PKG_RE.fullmatch(pkg):
+                continue
+            if ln[0] == "d":
+                if pkg not in seen_d:
+                    seen_d.add(pkg)
+                    dis.append(pkg)
+            else:
+                if pkg not in seen_u:
+                    seen_u.add(pkg)
+                    un.append(pkg)
+        if not dis and not un:
+            return 0
+        all_ok = True
+        done = 0
+        for i in range(0, len(dis), 12):
+            batch = dis[i:i + 12]
+            chunk = " ".join(batch)
+            _, o = self._sh(f"su -c 'for p in {chunk}; do pm enable --user 0 $p; done >/dev/null 2>&1; echo RL_OK'", timeout=40)
+            if "RL_OK" in o:
+                done += len(batch)
+            else:
+                all_ok = False
+        for i in range(0, len(un), 12):
+            batch = un[i:i + 12]
+            chunk = " ".join(batch)
+            _, o = self._sh(f"su -c 'for p in {chunk}; do cmd package install-existing --user 0 $p; done >/dev/null 2>&1; echo RL_OK'", timeout=40)
+            if "RL_OK" in o:
+                done += len(batch)
+            else:
+                all_ok = False
+        if all_ok:
+            self._sh(f"su -c 'rm -f {GUARD_LITE}'", timeout=15)
+        return done
 
     def remove_keep(self) -> bool:
         """22/12 · Gỡ cbkeep (dừng tiến trình + xoá script và trình khởi động Magisk service.d)."""

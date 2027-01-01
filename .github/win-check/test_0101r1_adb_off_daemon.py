@@ -342,8 +342,8 @@ ck("6a. real_daemon.py còn đúng 4 lần 'dv.install_guard()'",
    D_SRC.count("dv.install_guard()") == 4,
    D_SRC.count("dv.install_guard()"))
 
-ck("6b. Vòng canh cbguard dùng (60 if real_adb_off_changed(d, sr) else 600) và giữ nguyên dòng real_job",
-   'time.time() - _rl["guard_t"].get(sr, 0) >= (60 if real_adb_off_changed(d, sr) else 600):' in D_SRC
+ck("6b. Vòng canh cbguard dùng (60 if (real_adb_off_changed(d, sr) or real_ram_changed(d, sr)) else 600) và giữ nguyên dòng real_job",
+   'time.time() - _rl["guard_t"].get(sr, 0) >= (60 if (real_adb_off_changed(d, sr) or real_ram_changed(d, sr)) else 600):' in D_SRC
    and 'real_job(sr, "guard", lambda d=d, sr=sr: real_guard_job(d, sr)); continue' in D_SRC)
 
 ck("6c. Banner máy thật có đoạn REAL_ADB_OFF=1 / REAL_ADB_OFF=0 ngay sau đoạn ghim pin",
@@ -352,11 +352,11 @@ ck("6c. Banner máy thật có đoạn REAL_ADB_OFF=1 / REAL_ADB_OFF=0 ngay sau 
 sua = load_mod("sua_may_that_0101r1", "realphone/sua-may-that.py")
 d_gen = sua.gen_of(D_BYTES)
 s_gen = sua.gen_of(SUA_BYTES)
-ck("6d. cb-gen ≥ 2027010101/02 · sua-may-that.py VER == '01/01r2' · FILES có GUARD_VER '01.01r2' · MUST đủ 2 hàm mới",
+ck("6d. cb-gen ≥ 2027010101/03 · sua-may-that.py VER == '01/01r3' · FILES có GUARD_VER '01.01r3' · MUST đủ 2 hàm mới",
    d_gen >= 2027010101
-   and s_gen >= 2027010102
-   and sua.VER == "01/01r2"
-   and ("windows/realphone.py", "realphone.py", 'GUARD_VER = "01.01r2"', "cloudphoned") in sua.FILES
+   and s_gen >= 2027010103
+   and sua.VER == "01/01r3"
+   and ("windows/realphone.py", "realphone.py", 'GUARD_VER = "01.01r3"', "cloudphoned") in sua.FILES
    and "def adb_off_pkgs(" in sua.MUST["realphone.py"]
    and "def real_adb_off_plan(" in sua.MUST["cloudphoned.py"]
    and all(mk in D_SRC for mk in sua.MUST["cloudphoned.py"])

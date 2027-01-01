@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010101 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010103 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3648,6 +3648,59 @@ def real_adb_off_changed(d, sr):
         return False
 
 
+def real_ram_plan(raw, dev_id="", on=True):
+    """01/01r3 · #152 · Hàm thuần: settings.data.real_ram = {"mode": 0|1, "keep": [tên gói…], "off": [real_devices.id…]} →
+    (chế độ, 'gói gói'). on=False → (0, ''); máy trong "off" → (0, ''); mode chưa đặt / sai kiểu → 1; mode 0 → (0, ''); mode ≥ 1 → (1, keep)."""
+    if not on:
+        return 0, ""
+    cfg = raw if isinstance(raw, dict) else {}
+    did = str(dev_id or "")
+    off_l = cfg.get("off")
+    if did and isinstance(off_l, (list, tuple)) and any(x is not None and str(x) == did for x in off_l):
+        return 0, ""
+    m = cfg.get("mode", 1)
+    if isinstance(m, bool):
+        mode = 1 if m else 0
+    elif m is None:
+        mode = 1
+    else:
+        try:
+            mode = 1 if int(m) >= 1 else 0
+        except (TypeError, ValueError):
+            mode = 1
+    if mode == 0:
+        return 0, ""
+    keep = cfg.get("keep")
+    if isinstance(keep, (list, tuple)):
+        _rpm = globals().get("realphone")
+        pk = _rpm.adb_off_pkgs(keep) if (_rpm is not None and hasattr(_rpm, "adb_off_pkgs")) else ""
+    else:
+        pk = ""
+    return 1, pk
+
+
+def real_ram_for(d):
+    """#152: chế độ giữ RAM trống của máy d lúc này; None = chưa đọc được cấu hình web (giữ nguyên chế độ đang có trên máy)."""
+    s = _real_settings_data()
+    if not isinstance(s, dict) or not s:
+        return None
+    _rpm = globals().get("realphone")
+    if _rpm is None or not hasattr(_rpm, "adb_off_pkgs"):
+        return None
+    did = str((d if isinstance(d, dict) else {}).get("id") or "")
+    return real_ram_plan(s.get("real_ram"), did, REAL_RAM)
+
+
+def real_ram_changed(d, sr):
+    """#152: cấu hình giữ RAM trống trên web vừa đổi so với lần kiểm trước của máy này → kiểm cbguard ngay (60 giây thay vì 10 phút)."""
+    try:
+        old = (_rl.get("ram_done") or {}).get(sr)
+        new = real_ram_for(d)
+        return old is not None and new is not None and old != new
+    except Exception:
+        return False
+
+
 def real_boxes_cfg(force=False):
     """17/12r1 · C2: Danh sách cấu hình box từ settings.data.real_boxes (đệm 60 giây)."""
     d = _real_settings_data(force=force)
@@ -4857,6 +4910,7 @@ REAL_PAGE_LOCK = _f("REAL_PAGE_LOCK", 1) > 0                        # 23/12r1 ·
 REAL_BAT_FULL = int(max(0, min(2, _f("REAL_BAT_FULL", 1))))         # 26/12r1 · #71: ghim pin 100 % / đầy cho bo Box không pin (tránh tụt pin / kẹt chờ pin). REAL_BAT_FULL=0 tắt, =2 ghim mọi máy
 REAL_ADB_OFF = bool(globals().get("REAL_AUTO", REAL_ON)) and _f("REAL_ADB_OFF", 1) > 0              # 01/01r1 · #151: máy có game cấm ADB → cbguard tắt THẬT Gỡ lỗi USB, máy chủ điều khiển qua adbd riêng. REAL_ADB_OFF=0 tắt hẳn
 REAL_ADB_OFF_PKGS = ("com.shaiyaeternity.game",) + tuple(str((globals().get("CFG") or {}).get("REAL_ADB_OFF_PKGS", "") or "").replace(",", " ").split())   # S Eternity + gói thêm trong cloudphone.conf; thêm từ xa: settings.data.real_adb_off.pkgs
+REAL_RAM = bool(globals().get("REAL_AUTO", REAL_ON)) and _f("REAL_RAM", 1) > 0   # 01/01r3 · #152: giữ RAM trống trên S9 / S9+ (cbguard --ram). REAL_RAM=0 tắt hẳn + bật lại app đã tắt
 # 05/12d · 05/12c: máy thật im tuyệt đối (tắt loa + tắt rung + chặn PLAY_AUDIO đồng hồ, định kỳ 180 giây cho MỌI máy trong kho đang cắm; REAL_MUTE=0 để tắt)
 REAL_MUTE = REAL_ON and _f("REAL_MUTE", 1) > 0
 REAL_MUTE_EVERY = 180                                            # 3 phút / lần (05/12d: giảm từ 240 xuống 180 giây)
@@ -4865,7 +4919,7 @@ REAL_BLOCK_RENTED_S = max(REAL_MUTE_RENTED_EVERY, int(_f("REAL_BLOCK_RENTED_S", 
 REAL_KEEP_FIX_VER = "17.12r2"
 REAL_KEEP_SYNC_S = max(600.0, _f("REAL_KEEP_SYNC_S", 600))   # 17/12r2 · #210: máy chưa thuê gộp app cài sẵn vào baseline ≥ 10 phút/lần
 if realphone is not None:
-    realphone.GUARD_ON = REAL_GUARD; realphone.PERF_PCT = REAL_PERF_PCT; realphone.NOBAT_PCT = REAL_NOBAT_PCT; realphone.PAGE_LOCK = REAL_PAGE_LOCK; realphone.BAT_FULL = REAL_BAT_FULL; realphone.MUTE_ON = REAL_MUTE
+    realphone.GUARD_ON = REAL_GUARD; realphone.PERF_PCT = REAL_PERF_PCT; realphone.NOBAT_PCT = REAL_NOBAT_PCT; realphone.PAGE_LOCK = REAL_PAGE_LOCK; realphone.BAT_FULL = REAL_BAT_FULL; realphone.MUTE_ON = REAL_MUTE; realphone.RAM_ON = REAL_RAM
 AUTO_ROOT = REAL_AUTO and _f("AUTO_ROOT", 1) > 0
 REAL_HOME_LOCK = REAL_AUTO and _f("REAL_HOME_LOCK", 1) > 0          # 08/12: khoá màn chính CloudBlue (tắt màn chính gốc) · REAL_HOME_LOCK=0 tắt
 REAL_HOME_LOCK_S = max(30.0, _f("REAL_HOME_LOCK_S", 60))
@@ -5370,8 +5424,14 @@ def real_guard_job(d, sr):
         try: ao = _fa(d)
         except Exception: ao = None
     if ao is not None: dv.adb_off, dv.adb_off_pkgs = ao                # 01/01r1 · #151
+    _fr = globals().get("real_ram_for"); rm = None
+    if callable(_fr):
+        try: rm = _fr(d)
+        except Exception: rm = None
+    if rm is not None: dv.ram_on, dv.ram_keep = rm                     # 01/01r3 · #152
     ok = dv.install_guard()
     if ok and ao is not None: _rl.setdefault("ao_done", {})[sr] = ao
+    if ok and rm is not None: _rl.setdefault("ram_done", {})[sr] = rm
     _lg = getattr(dv, "last_guard", None)
     if isinstance(_lg, dict) and "ao_on" in _lg: _rl.setdefault("ao_on", {})[sr] = bool(_lg.get("ao_on"))
     fn = getattr(dv, "power_state", None)
@@ -7496,7 +7556,7 @@ def real_auto_tick(seen, devs):
                 _rl["prep_try"][sr] = time.time()
                 real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr)); continue
         # 05/12 15:01: cbguard — 10 phút kiểm 1 lần (đúng bản + đang chạy thì chỉ 1 lệnh đọc), kể cả máy đang thuê: không làm gián đoạn khách
-        if REAL_GUARD and b.get("baseline") and st in ("new", "ready", "rented", "maint") and time.time() - _rl["guard_t"].get(sr, 0) >= (60 if real_adb_off_changed(d, sr) else 600):
+        if REAL_GUARD and b.get("baseline") and st in ("new", "ready", "rented", "maint") and time.time() - _rl["guard_t"].get(sr, 0) >= (60 if (real_adb_off_changed(d, sr) or real_ram_changed(d, sr)) else 600):
             _rl["guard_t"][sr] = time.time(); _rl["guard_off"].discard(sr)
             real_job(sr, "guard", lambda d=d, sr=sr: real_guard_job(d, sr)); continue
         # 21/12r4 · #39: canh adbd treo khi Box chuyển USB → LAN — máy rảnh, đã chuẩn bị; chưa tới lượt thì bỏ qua
@@ -8362,6 +8422,7 @@ if __name__ == "__main__":
               + (f" · chống phá máy (cbguard): BẬT — tắt nguồn → khởi động lại, CPU/GPU ≤ {REAL_PERF_PCT}%" + (" · khoá trang Cài đặt: BẬT" if REAL_PAGE_LOCK else " · khoá trang Cài đặt: TẮT (REAL_PAGE_LOCK=0)") if REAL_GUARD else " · cbguard: TẮT")
               + (" · ghim pin 100%: BẬT (mọi máy, REAL_BAT_FULL=2)" if REAL_BAT_FULL >= 2 else (" · ghim pin 100%: BẬT (bo không pin)" if REAL_BAT_FULL == 1 else " · ghim pin 100%: TẮT (REAL_BAT_FULL=0)"))
               + (" · game cấm ADB: tự tắt thật Gỡ lỗi USB (REAL_ADB_OFF=1)" if REAL_ADB_OFF else " · game cấm ADB: TẮT (REAL_ADB_OFF=0)")
+              + (" · giữ RAM trống: BẬT (S9/S9+, REAL_RAM=1)" if REAL_RAM else " · giữ RAM trống: TẮT (REAL_RAM=0)")
               + (" · khoá âm thanh máy thật: BẬT (REAL_MUTE=1, loa + rung = 0)" if REAL_MUTE else " · khoá âm thanh máy thật: TẮT (REAL_MUTE=0)"))
         print(real_root_banner())
     alive_mark(start=True)                                     # 28/11f: máy chủ vừa tắt bao lâu → không tính vào thời gian máy khách không dùng
