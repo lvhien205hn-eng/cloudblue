@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121950 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010101 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -1013,10 +1013,10 @@ def patch(pid, fields):
 # Hạn chờ từng lệnh phonectl (giây). Trước 13/11 KHÔNG có hạn → 1 lệnh treo (giả lập / adb không trả lời) làm vòng nhận đơn đứng
 # MÃI: luồng báo cáo vẫn báo "còn sống" 30 phút nên web vẫn chia đơn cho máy chủ này, mà máy chủ không nhận, không làm gì.
 # Quá hạn → tắt riêng lệnh đó (mã 124), máy chủ chạy tiếp. Hạn rộng hơn hẳn thời gian thật (tạo máy MuMu nhân bản vài phút…).
-PCTL_T = {"connect-all": 300, "perms": 300, "list": 120, "show": 120, "hide": 120, "capacity": 120, "engine": 300, "memfix": 600,
+PCTL_T = {"connect-all": 300, "perms": 300, "adboff": 300, "list": 120, "show": 120, "hide": 120, "capacity": 120, "engine": 300, "memfix": 600,
           "idle": 900, "preinstall": 1800, "stop": 600, "start": 900, "waitboot": 1200, "renew": 1200, "delete": 1200,
           "resize": 1800, "create": 2400, "disk": 600,
-          "moveout": 3600, "moveset": 3600, "movedrop": 1200, "moveback": 1200, "moveabort": 1200, "movefin": 120, "movesize": 120}   # 27/11n: chuyển máy
+          "moveout": 3600, "moveset": 3600, "movedrop": 1200, "moveback": 1200, "moveabort": 1200, "movefin": 120, "movesize": 120}   # 27/11n: chuyển máy · 01/01r6: adboff
 PCTL_T_DEF = 1800
 _pc_main = {"args": None, "t": 0.0, "to": 0}     # lệnh phonectl mà VÒNG NHẬN ĐƠN đang chờ → luồng tự kiểm biết nó đứng vì đâu
 
@@ -1779,11 +1779,80 @@ def _clock_job():
                "chưa chỉnh được giờ Windows (vẫn tự bù khi tính giờ). Vào máy chủ chỉnh giờ / bật đồng bộ giờ."))
         if ok: _CLK["s"].clear(); _CLK["off"] = 0.0
 
+# 01/01r6 · #158 · Cấu hình tắt thật ADB + dọn RAM cho cloud phone (web settings.data → redroid/adb_off.json) & báo cáo trạng thái từ redroid/adb_off_st.json
+CLOUD_ADB_F = os.path.join(os.path.dirname(PHONES_JSON), "adb_off.json")
+CLOUD_ADB_ST_F = os.path.join(os.path.dirname(PHONES_JSON), "adb_off_st.json")
+
+def cloud_ao_plan(site):
+    """01/01r6 · #158 · Hàm thuần: settings.data → dict ghi redroid/adb_off.json {mode, pkgs, on, off, ram}."""
+    s = site if isinstance(site, dict) else {}
+    ao = s.get("cloud_adb_off")
+    ao = ao if isinstance(ao, dict) else {}
+    m = ao.get("mode", 0)
+    if isinstance(m, bool):
+        mode = 1 if m else 0
+    else:
+        try: mode = max(0, min(2, int(str(m).strip()) if isinstance(m, str) else int(m)))
+        except (TypeError, ValueError, OverflowError): mode = 0
+    def _sl(v, lim):
+        if not isinstance(v, (list, tuple)): return []
+        out, seen = [], set()
+        for x in v:
+            if not isinstance(x, str): continue
+            t = x.strip()
+            if not t or t in seen: continue
+            seen.add(t); out.append(t)
+            if len(out) >= lim: break
+        return out
+    rm = s.get("cloud_ram")
+    if isinstance(rm, dict) and "mode" in rm:
+        rv = rm.get("mode")
+        ram = 0 if (rv is False or rv == 0 or (isinstance(rv, str) and rv.strip() == "0")) else 1
+    else:
+        ram = 1
+    return {"mode": mode, "pkgs": _sl(ao.get("pkgs"), 60), "on": _sl(ao.get("on"), 2000), "off": _sl(ao.get("off"), 2000), "ram": ram}
+
+def _cao_write():
+    """01/01r6 · #158 · Ghi cấu hình cloud_adb_off / cloud_ram từ web ra redroid/adb_off.json khi đổi."""
+    site = _site_data(60)
+    if not isinstance(site, dict) or not site: return
+    txt = json.dumps(cloud_ao_plan(site), ensure_ascii=False, sort_keys=True)
+    try:
+        with open(CLOUD_ADB_F, encoding="utf-8") as h: cur = h.read()
+    except OSError: cur = None
+    if cur == txt: return
+    os.makedirs(os.path.dirname(CLOUD_ADB_F), exist_ok=True)
+    with open(CLOUD_ADB_F + ".new", "w", encoding="utf-8") as h: h.write(txt)
+    os.replace(CLOUD_ADB_F + ".new", CLOUD_ADB_F)
+
+def cao_info(path=None, now=None):
+    """01/01r6 · #158 · Đọc redroid/adb_off_st.json (mới hơn 1 giờ) → thống kê gọn gửi trong metrics.sw.ao."""
+    f = path or CLOUD_ADB_ST_F; t = time.time() if now is None else now
+    try:
+        if t - os.path.getmtime(f) > 3600: return None
+        with open(f, encoding="utf-8") as h: d = json.load(h)
+    except Exception: return None
+    if not isinstance(d, dict) or not d: return None
+    out = {"n": 0, "bat": 0, "khach": 0, "cho": 0, "loi": 0, "khac": 0}; whys = {}
+    for _, e in d.items():
+        if not isinstance(e, dict): continue
+        out["n"] += 1
+        st = str(e.get("st") or "")
+        if st in ("bat", "khach", "cho", "loi"): out[st] += 1
+        else: out["khac"] += 1
+        w = str(e.get("why") or "").strip()[:40]
+        if w: whys[w] = whys.get(w, 0) + 1
+    if not out["n"]: return None
+    out["why"] = dict(sorted(whys.items(), key=lambda kv: (-kv[1], kv[0]))[:5])
+    return out
+
 def _bg_apps():
     try:
         r = phonectl(["preinstall", "--all"])
         for ln in (r.stdout or "").splitlines():
             if ln.strip(): print("  ", ln.strip())
+        try: _cao_write()
+        except Exception as e: print("lỗi ghi cấu hình tắt ADB / dọn RAM:", e)
         phonectl(["perms"])
     except Exception as e: print("lỗi cài app sẵn / mở quyền APK:", e)
 
@@ -1877,7 +1946,7 @@ def sw_info():
     tu, iv = sw_tune(st)
     return {"ver": st.get("ver"), "at": st.get("at"), "upd": bool(st.get("upd")), "ok": bool(st.get("ok")), "auto": bool(st.get("auto")),
             "run": sw_running(st), "last": last, "cpd": CPD_VER, "follow": FOLLOW_ON, "first": True, "win": WIN, "tune": tu, "inv": iv,
-            "home": home_info(), "brand": brand_info(), "feat": (_small(st.get("feat"), 700) if isinstance(st.get("feat"), dict) else None), "channel": "cloud"}   # 03/12h: công tắc chức năng · 15/12g: tách kênh cloud/real
+            "home": home_info(), "brand": brand_info(), "ao": _small(cao_info(), 500), "feat": (_small(st.get("feat"), 700) if isinstance(st.get("feat"), dict) else None), "channel": "cloud"}   # 03/12h: công tắc chức năng · 15/12g: tách kênh cloud/real · 01/01r6: ao
 
 # 03/12b · 🏠 CLOUDBLUE HOME (màn hình chính riêng trong máy khách) + 🔒 tách ổ chung của giả lập + 🔎 quét nhãn giả lập:
 #   công tắc web admin settings.data.launcher_on:

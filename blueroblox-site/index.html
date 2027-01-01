@@ -11375,7 +11375,7 @@ function renderCloud() {
     const lk = run && !rlBlock && (!!p.stream_url || rl);  // máy thật không cần stream_url cũ vẫn mở được 🔓 Root & 🌐 Proxy
     const rlTrial = !!(rl && (p.real_test || +p.trial_hours > 0));   // 13/12b · #137 bán thử máy thật: máy thật thử không gia hạn
     const canRenew = !p.shared && !p.is_free && !rlTrial && !locked && (p.status === "active" || (p.status === "expired" && g > 0));
-    return `<div class="vmi${rl ? " real" : ""}"><div class="top"><div class="nm">📱 ${esc(p.name)}<small>${rl && window.REALSHOP ? REALSHOP.tag(p) + " · " : ""}${p.is_free ? "🎁 " + esc(cbPhoneTag(p)) + " · " : ""}Android ${esc(p.android || "9")} · ${p.ram}GB · ${p.cpu} nhân${cpPaidTag(p)}${+p.disk_gb > 0 ? ` · 💾 ${+p.disk_gb}GB` : ""} · ${esc(p.res || "")} · ${p.fps || 30} FPS${cpSrvName(p.node) ? ` · 🖥 ${esc(cpSrvName(p.node))}` : ""}</small></div>${cpPill(p)}</div>
+    return `<div class="vmi${rl ? " real" : ""}"><div class="top"><div class="nm">📱 ${esc(p.name)}<small>${rl && window.REALSHOP ? REALSHOP.tag(p) + " · " : ""}${p.is_free ? "🎁 " + esc(cbPhoneTag(p)) + " · " : ""}Android ${esc(p.android || "9")} · ${p.ram}GB${rl ? rlVramTxt(p.real_model, [p.real_device, p.id]) : ""} · ${p.cpu} nhân${cpPaidTag(p)}${+p.disk_gb > 0 ? ` · 💾 ${+p.disk_gb}GB` : ""} · ${esc(p.res || "")} · ${p.fps || 30} FPS${cpSrvName(p.node) ? ` · 🖥 ${esc(cpSrvName(p.node))}` : ""}</small></div>${cpPill(p)}</div>
       ${exp ? `<div class="exp">${L("Hết hạn", "Expires")}: ${exp.toLocaleString(LANG === "en" ? "en-GB" : "vi-VN")}${left ? " · " + left : ""}</div>` : ""}
       ${cpIdleNote(p)}
       ${+p.pending_renew_days > 0 && !p.shared ? `<div class="exp" style="color:var(--gold-hi)">⏳ ${L(`Đang cộng thêm <b>${+p.pending_renew_days} ngày</b> — máy chủ ghi hạn mới trong khoảng 15–60 giây, trang tự cập nhật.`, `Adding <b>${+p.pending_renew_days} days</b> — the new expiry shows within ~15–60 seconds.`)}</div>` : ""}
@@ -19714,7 +19714,7 @@ const I18X_NUM = [[/^(\d+) ngày$/, m => m[1] === "1" ? "1 day" : m[1] + " days"
   [/^(\d+) giây$/, m => m[1] + " s"], [/^Số ngày phải từ (\d+) đến (\d+)\.$/, m => `Choose ${m[1]} to ${m[2]} days.`]];
 const I18X_TOK = [[/^Cho phép: /, "Allowed: "], [/(\d+)–(\d+) nhân\b/g, "$1–$2 cores"], [/(\d+)–(\d+) ngày\b/g, "$1–$2 days"], [/(\d+) nhân\b/g, (a, d) => d + (d === "1" ? " core" : " cores")], [/(\d+) ngày\b/g, (a, d) => d + (d === "1" ? " day" : " days")],
   [/(\d+) máy\b/g, (a, d) => d + (d === "1" ? " phone" : " phones")], [/(\d+) phút\b/g, "$1 min"], [/(\d+) giờ/g, (a, d) => d + (d === "1" ? " hour" : " hours")],
-  [/(\d+) giây/g, "$1 s"], [/ · Hết hạn /g, " · Expires "], [/^Hết hạn: /, "Expires: "], [/\bcòn\b/g, "left"]];
+  [/(\d+) giây/g, "$1 s"], [/ · Hết hạn /g, " · Expires "], [/^Hết hạn: /, "Expires: "], [/\bcòn\b/g, "left"], [/RAM ảo/g, "virtual RAM"]];
 const i18xVn = t => SRV_VN.test(String(t).replace(/\d[\d.,]*\s?đ/g, ""));         // còn chữ Việt (bỏ qua giá "290đ")
 function i18xText(t) {
   const k = String(t).replace(/\s+/g, " ").trim(); if (!k || !i18xVn(k) || I18X_KEEP.has(k)) return null;
@@ -24708,6 +24708,29 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
    Khách: dòng sản phẩm ở trang chủ (mẫu máy · giá / ngày · còn máy) → hộp thuê (mẫu + số ngày) → máy nằm chung "Máy của tôi" (mở máy,
    chia sẻ, đổi tên như ĐT đám mây; không đổi Android / nâng cấp được) · gia hạn theo giá mẫu máy.
    Admin: Máy cho thuê › 📱 Máy thật — tên sản phẩm, bật / tắt bán, mẫu máy (1 ô giá / ngày), máy đang cắm → thêm vào kho → ✅ Sẵn sàng. */
+function rlVram(model, devId, cfg) {
+  const m = String(model || "").trim();
+  if (!m || !/g96[05]|s9/i.test(m)) return 0;
+  let c = cfg;
+  if (c === undefined) {
+    try { c = typeof SITE !== "undefined" && SITE ? SITE.real_ram : null; } catch (e) { c = null; }
+  }
+  if (c && typeof c === "object") {
+    if (c.mode === 0 || String(c.mode).trim() === "0" || c.mode === false) return 0;
+    if (Array.isArray(c.off)) {
+      const ids = Array.isArray(devId) ? devId : (devId != null && String(devId) !== "" ? [devId] : []);
+      if (ids.some(id => id != null && String(id) !== "" && c.off.some(x => x != null && String(x) === String(id)))) return 0;
+    }
+    const s = c.swap_gb;
+    const swap = typeof s === "number" && Number.isFinite(s) && s >= 0 && s <= 8 ? s : 4;
+    return swap + 2;
+  }
+  return 6;
+}
+function rlVramTxt(model, devId, cfg) {
+  const v = rlVram(model, devId, cfg);
+  return v > 0 ? ` + ${v}GB ${L("RAM ảo", "virtual RAM")}` : "";
+}
 (() => {
   const RS = window.REALSHOP = { cat: null, catAt: 0, adm: null, miss: false };
   const $i = id => document.getElementById(id);
@@ -25443,8 +25466,11 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
                     `Under ${dpC.split_days}d: ${fmt(cv(dpShortDay(x, dpC)))}/day · ${dpC.split_days}d+: ${fmt(cv(dpLongDay(x, dpC)))}/day`)}`
           : "";
         const pTxt = isTest && t && !notAllowed ? `${fmt(testPriceOf(t))}/${L(`${testHoursOf(t)} giờ thử`, `${testHoursOf(t)}h trial`)}` : `${dpV104() ? L("chỉ từ ", "from ") : qb ? L("từ ", "from ") : ""}${fmt(pDay)}/${L("ngày", "day")}${saveTag}${splitSub}${fxTag}`;
-        const h = [`Android ${x.android}`, `${N(x.ram)}GB RAM`, pTxt, notAllowed ? L("Không áp dụng thử", "Not in trial") : so ? L("Hết máy", "Sold out") : L(`Còn ${shown(x)} máy`, `${shown(x)} left`)];
-        return `<button type="button" data-rlm="${esc(x.id)}" class="${on ? "on" : ""}${so || notAllowed ? " off" : ""}" aria-pressed="${on}"${dis ? " disabled" : ""}${notAllowed ? ' style="opacity:.42"' : ""}>`
+        const vrKey = `${x.id || ""} ${x.name || ""}`, vr = rlVram(vrKey), vrTxt = rlVramTxt(vrKey);
+        const ramLbl = vr > 0 ? `${N(x.ram)}+${vr}GB RAM` : `${N(x.ram)}GB RAM`;
+        const ramTtl = vr > 0 ? `${N(x.ram)}GB RAM${vrTxt}` : "";
+        const h = [`Android ${x.android}`, ramLbl, pTxt, notAllowed ? L("Không áp dụng thử", "Not in trial") : so ? L("Hết máy", "Sold out") : L(`Còn ${shown(x)} máy`, `${shown(x)} left`)];
+        return `<button type="button" data-rlm="${esc(x.id)}" class="${on ? "on" : ""}${so || notAllowed ? " off" : ""}" aria-pressed="${on}"${dis ? " disabled" : ""}${ramTtl ? ` title="${esc(ramTtl)}"` : ""}${notAllowed ? ' style="opacity:.42"' : ""}>`
           + `<span class="av-name"><em>${esc(x.name)}</em></span><small class="av-h">${esc(h[2])} · ${esc(h[3])}<span class="av-h2"> · ${esc(h[0])} · ${esc(h[1])}</span></small><i class="av-ck" aria-hidden="true">✓</i></button>`;
       };
       // 13/12b · #137 bán thử máy thật: hộp chọn chế độ thử trong bảng thuê
@@ -25503,7 +25529,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         </div></div>
         <div class="cpfoot">
           <div class="cpsum">
-            <div class="cpp" style="--t:#7cbcff"><span class="cpp-ic" aria-hidden="true">📱</span><span class="cpp-t"><b>${esc(d.name)}</b><small>Android ${esc(d.android)} · ${N(d.ram)}GB RAM · ${L("điện thoại thật", "real phone")}</small></span></div>
+            <div class="cpp" style="--t:#7cbcff"><span class="cpp-ic" aria-hidden="true">📱</span><span class="cpp-t"><b>${esc(d.name)}</b><small>Android ${esc(d.android)} · ${N(d.ram)}GB RAM${rlVramTxt(`${d.id || ""} ${d.name || ""}`)} · ${L("điện thoại thật", "real phone")}</small></span></div>
             <div class="sum"><span>${L("Cách tính", "Price")}</span><span id="rl-calc"></span></div>
             <div id="rl-dp-hint" hidden></div>
             <div id="rl-qd" class="qd-box" hidden></div>
@@ -29389,7 +29415,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     };
   }
   if (typeof setTab === "function") { const _st = setTab; setTab = function (t) { _st(t); try { show("pane-real", t === "real"); if (t === "real") admLoad(); else rlAutoStop(); } catch (e) {} }; }
-  RS.rowOn = rowOn; RS.row = rowHtml; RS.li = liHtml; RS.from = () => { const regP = regLowDay(); return useTrialPrice() ? testPriceOf(testOf()) : regP; }; RS.load = cat; RS.buy = buyOpen; RS.renew = renew; RS.isReal = isReal; RS.isTrial = isTrial; RS.trialBadge = trialBadge; RS.tag = tag; RS.admLoad = admLoad; RS.mName = mName; RS.maint = realMaint; RS.maintMsg = realMaintMsg; RS.maintBar = realMaintBar; RS._dp = { norm: dpNorm, price: dpPrice, fromDay: dpFromDay, fromMeta: dpFromMeta, active: dpActive, daysList: dpDaysList, customOn: dpCustomOn, shortDay: dpShortDay, longDay: dpLongDay };
+  RS.rowOn = rowOn; RS.row = rowHtml; RS.li = liHtml; RS.from = () => { const regP = regLowDay(); return useTrialPrice() ? testPriceOf(testOf()) : regP; }; RS.load = cat; RS.buy = buyOpen; RS.renew = renew; RS.isReal = isReal; RS.isTrial = isTrial; RS.trialBadge = trialBadge; RS.tag = tag; RS.admLoad = admLoad; RS.mName = mName; RS.maint = realMaint; RS.maintMsg = realMaintMsg; RS.maintBar = realMaintBar; RS.vram = rlVram; RS.vramTxt = rlVramTxt; RS._dp = { norm: dpNorm, price: dpPrice, fromDay: dpFromDay, fromMeta: dpFromMeta, active: dpActive, daysList: dpDaysList, customOn: dpCustomOn, shortDay: dpShortDay, longDay: dpLongDay };
   cat().then(() => { try { if (rowOn()) renderGrid(); } catch (e) {} });
 })();
 </script>

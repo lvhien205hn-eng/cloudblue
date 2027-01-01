@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010101 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010102 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        01/01r6 — 🔌 #158 CLOUD PHONE: GAME CẤM ADB VÀO ĐƯỢC + RAM TRỐNG HƠN: phonectl dừng hẳn dịch vụ ADB của Android trong máy (game thấy máy không bật gỡ lỗi),
+#                 máy chủ điều khiển qua adbd riêng chỉ nhận từ máy chủ (CAO_SH · cao_tick). Công tắc web settings.data.cloud_adb_off {mode 0|1|2, pkgs, on, off}, chưa đặt = tắt;
+#                 riêng máy chủ: CLOUD_ADB_OFF=0. Dọn RAM: tắt com.mumu.acc (MuMu giấu khỏi pm list), đóng app hệ thống nằm nền (30 phút / lần) — tắt: cloud_ram.mode = 0 / RAM_TRIM=0.
+#                 #162 tiếp: bộ điều nấc lớn lấy tốc độ app thật nhận (kb) → nghẽn nặng hạ 1 lần đúng mức, hết nghẽn lên lại nhanh gấp đôi, không rơi sang TCP.
 #        01/01r5 — 📶 #162 CLOUD PHONE MẠNG YẾU 1 LÚC RỒI TỰ NÉT LẠI + ĐỔI BỘ NÉN KHÔNG ĐỨNG HÌNH: từ 28/12 cloud phone nén bằng NVENC/x264
 #                 qua ffmpeg (Encoder) nên không qua _rtc_fast → bị hạ oan theo ước lượng GCC dù 0 % mất gói và mất 5–8 phút mới nâng lại từng chút.
 #                 Nay bluestream có bộ điều « nấc lớn » (_rtc_step) hạ theo bằng chứng thật, yên vài giây là nâng nhanh về gần mức cũ rồi lên trần;
@@ -499,7 +503,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "01/01r5"
+VER = "01/01r6"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -534,7 +538,7 @@ MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", 
         "bluestream.py": ("sess.last_rx = time.time()", "def rtc_ev(", "def rtc_mob(", "def rtc_capk(", "if time.time() - self.last_rx <= 15:", "def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "def hr_us(", "class PtsMap", "class TsGrid", "def _rtc_fall_mem(", "DIMS_UP_LAG_S = ", "def cmd_jar_ok(", "def _ask_key(", "RTC_RS_CUT = ", "def over_next(", "self._over_tick(n, key, bool(fm))", "class NemuSource", "def nemu_lib(", "def nemu_acquire(", "def _rtc_step(", "def _seam_start("),
         "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _is_real_node_row(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all("),
         "panel.py": ("def ask_identity(", "def handoff_admin("),
-        "phonectl.py": ("def gfx_boot_fix(", "def keep_put(", "CB_TUNE_NEED", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan(", "KEEP_UP_SH = (", "crash_hold() {", "own_stop() {"),
+        "phonectl.py": ("def gfx_boot_fix(", "def keep_put(", "CB_TUNE_NEED", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan(", "KEEP_UP_SH = (", "crash_hold() {", "own_stop() {", "def cao_tick(", "CAO_SH = r"),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
         "vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
         "vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
