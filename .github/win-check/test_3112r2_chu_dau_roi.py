@@ -164,7 +164,7 @@ ck("realtools.py và sua-may-that.py cb-gen >= 2026123102",
    gen(S_RT) >= 2026123102 and gen(S_MT) >= 2026123102,
    (gen(S_RT), gen(S_MT)))
 ck('VER trong sua-may-that.py là 31/12r2/r3/r4 và còn nhật ký 31/12r2',
-   bool(re.search(r'(?m)^VER = "31/12r[234]"$', S_MT)) and "31/12r2 — " in S_MT)
+   bool(re.search(r'(?m)^VER = "(?:31/12r[234]|01/01r1)"$', S_MT)) and "31/12r2 — " in S_MT)
 ck("MUST của realtools.py có def _play_norm(",
    '"def _play_norm("' in S_MT)
 def khong_crlf(p):
