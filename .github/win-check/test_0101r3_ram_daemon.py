@@ -110,20 +110,23 @@ finally:
 ck("1a. rp.ram_on_mode: None/True/False/0/1/2/'abc' (cả RAM_ON=True lẫn RAM_ON=False)", m_on_ok and m_off_ok, (m_on_ok, m_off_ok))
 
 st_with = rp.parse_guard_status(
-    f'GUARD_OK\ncbguard {rp.GUARD_VER}\nPCT=85\nNBP=60\nPG=1\nBAT=1\nAOM=0\nAOP=""\nRAMM=1\nRKP="a.b c.d "\nGUARD_ST\n'
+    f'GUARD_OK\ncbguard {rp.GUARD_VER}\nPCT=85\nNBP=60\nPG=1\nBAT=1\nAOM=0\nAOP=""\nRAMM=1\nRKP="a.b c.d "\nRAO=6\nGUARD_ST\n'
 )
 st_zero = rp.parse_guard_status(
-    f'GUARD_OK\ncbguard {rp.GUARD_VER}\nPCT=85\nNBP=60\nPG=1\nBAT=1\nRAMM=0\nRKP=""\nGUARD_ST\n'
+    f'GUARD_OK\ncbguard {rp.GUARD_VER}\nPCT=85\nNBP=60\nPG=1\nBAT=1\nRAMM=0\nRKP=""\nRAO=0\nGUARD_ST\n'
 )
 st_without = rp.parse_guard_status("GUARD_OK\ncbguard 01.01r2\nPCT=85\nNBP=60\nPG=1\nBAT=1\nGUARD_ST\n")
 ck(
-    "1b. rp.parse_guard_status: có dòng RAMM=/RKP='a.b c.d ' → ram=1, rkp='a.b c.d'; RAMM=0 → ram=0, rkp=''; không có RAMM= → không thêm khoá",
+    "1b. rp.parse_guard_status: có dòng RAMM=/RKP='a.b c.d '/RAO=6 → ram=1, rkp='a.b c.d', rao=6; RAMM=0/RAO=0 → 0; không có → không thêm khoá",
     st_with.get("ram") == 1
     and st_with.get("rkp") == "a.b c.d"
+    and st_with.get("rao") == 6
     and st_zero.get("ram") == 0
     and st_zero.get("rkp") == ""
+    and st_zero.get("rao") == 0
     and "ram" not in st_without
-    and "rkp" not in st_without,
+    and "rkp" not in st_without
+    and "rao" not in st_without,
     (st_with, st_zero, st_without),
 )
 
@@ -133,11 +136,11 @@ ck(
 print("2. realphone.py — Dev._install_guard (RAMM/RKP, RAM_ON=False, lệnh dừng)", flush=True)
 
 
-def sim_install(cur_ram, cur_rkp, dev_ram, dev_keep=(), cur_ver=None):
+def sim_install(cur_ram, cur_rkp, dev_ram, dev_keep=(), cur_ver=None, cur_rao=4, dev_gb=None):
     cmds = []
     chunks = {}
     written_body = [""]
-    cur = [cur_ram, cur_rkp, cur_ver or rp.GUARD_VER]
+    cur = [cur_ram, cur_rkp, cur_ver or rp.GUARD_VER, cur_rao]
 
     def extract_b64(cmd):
         m1 = re.search(r"echo ([A-Za-z0-9+/=]+) \| base64 -d", cmd)
@@ -160,16 +163,18 @@ def sim_install(cur_ram, cur_rkp, dev_ram, dev_keep=(), cur_ver=None):
         if "GUARD_ST" in cmd:
             return 0, (
                 f"GUARD_OK\ncbguard {cur[2]}\nPCT=85\nNBP=60\nPG=1\nBAT=1\n"
-                f'AOM=0\nAOP=""\nRAMM={cur[0]}\nRKP="{cur[1]}"\nGUARD_ST\n'
+                f'AOM=0\nAOP=""\nRAMM={cur[0]}\nRKP="{cur[1]}"\nRAO={cur[3]}\nGUARD_ST\n'
             )
         if "GW_OK" in cmd:
             body = extract_b64(cmd)
             written_body[0] = body
             mr = re.search(r"^RAMM=(\d+)$", body, re.M)
             mk = re.search(r'^RKP="([^"]*)"$', body, re.M)
+            mo = re.search(r"^RAO=(\d+)$", body, re.M)
             cur[0] = int(mr.group(1)) if mr else 0
             cur[1] = mk.group(1) if mk else ""
             cur[2] = rp.GUARD_VER
+            cur[3] = int(mo.group(1)) if mo else 0
             return 0, "GW_OK\n"
         return 0, ""
 
@@ -177,6 +182,7 @@ def sim_install(cur_ram, cur_rkp, dev_ram, dev_keep=(), cur_ver=None):
     dev._root = True
     dev.ram_on = dev_ram
     dev.ram_keep = dev_keep
+    dev.ram_gb = dev_gb
     ok = dev._install_guard(85, "SM-G965F", 60, True, 1)
     return ok, written_body[0], cmds
 
@@ -184,11 +190,12 @@ def sim_install(cur_ram, cur_rkp, dev_ram, dev_keep=(), cur_ver=None):
 ok_same, wb_same, cmds_same = sim_install(1, "com.keep.a", 1, ("com.keep.a",))
 gs_cmd = next((c for c in cmds_same if "GUARD_ST" in c), "")
 ck(
-    "2a. Đúng bản + đúng RAMM/RKP → không cài lại; guard_status có grep ^RAMM= và ^RKP=",
+    "2a. Đúng bản + đúng RAMM/RKP/RAO → không cài lại; guard_status có grep ^RAMM=, ^RKP= và ^RAO=",
     ok_same
     and wb_same == ""
     and ('grep -m1 \\"^RAMM=\\"' in gs_cmd or 'grep -m1 "^RAMM="' in gs_cmd)
-    and ('grep -m1 \\"^RKP=\\"' in gs_cmd or 'grep -m1 "^RKP="' in gs_cmd),
+    and ('grep -m1 \\"^RKP=\\"' in gs_cmd or 'grep -m1 "^RKP="' in gs_cmd)
+    and ('grep -m1 \\"^RAO=\\"' in gs_cmd or 'grep -m1 "^RAO="' in gs_cmd),
     (ok_same, bool(wb_same), gs_cmd),
 )
 
@@ -214,17 +221,21 @@ ck(
     (ok_rkp, re.findall(r"^(?:RAMM|RKP)=.*$", wb_rkp, re.M)),
 )
 
-ok_none_same, wb_none_same, _ = sim_install(0, "com.keep.old", None, ("com.ignored.new",))
-ok_none_upg, wb_none_upg, _ = sim_install(0, "com.keep.old", None, ("com.ignored.new",), cur_ver="01.01r2")
+ok_none_same, wb_none_same, _ = sim_install(0, "com.keep.old", None, ("com.ignored.new",), cur_rao=0)
+ok_none_upg, wb_none_upg, _ = sim_install(0, "com.keep.old", None, ("com.ignored.new",), cur_ver="01.01r2", cur_rao=0)
+ok_rao_chg, wb_rao_chg, _ = sim_install(1, "", 1, (), cur_rao=4, dev_gb=6)
 ck(
-    "2d. ram_on=None → giữ nguyên RAMM/RKP đang có (đúng bản không cài lại; nâng bản vẫn giữ nguyên RAMM/RKP cũ)",
+    "2d. ram_on=None → giữ nguyên RAMM/RKP đang có (đúng bản không cài lại; nâng bản vẫn giữ nguyên RAMM/RKP cũ); ram_gb đổi → cài lại RAO mới",
     ok_none_same
     and wb_none_same == ""
     and ok_none_upg
     and wb_none_upg != ""
     and re.search(r"^RAMM=0$", wb_none_upg, re.M) is not None
-    and re.search(r'^RKP="com\.keep\.old"$', wb_none_upg, re.M) is not None,
-    (ok_none_same, bool(wb_none_same), ok_none_upg, re.findall(r"^(?:RAMM|RKP)=.*$", wb_none_upg, re.M)),
+    and re.search(r'^RKP="com\.keep\.old"$', wb_none_upg, re.M) is not None
+    and ok_rao_chg
+    and wb_rao_chg != ""
+    and re.search(r"^RAO=6$", wb_rao_chg, re.M) is not None,
+    (ok_none_same, bool(wb_none_same), ok_none_upg, re.findall(r"^(?:RAMM|RKP|RAO)=.*$", wb_rao_chg, re.M)),
 )
 
 try:
@@ -368,6 +379,9 @@ ck(
     and re.search(r"^RAMM=0$", rm_body, re.M) is not None
     and rp.GUARD_RPID in rm_line
     and rp.GUARD_RAMBOOT in rm_line
+    and f"swapoff {rp.GUARD_RAMSW}" in rm_line
+    and rp.GUARD_RAMSW in rm_line
+    and "cbguard.sw" in rm_line
     and "cbguard.sq" in rm_line
     and "cbguard.rv" in rm_line
     and "cbguard.rc" in rm_line
@@ -427,51 +441,61 @@ G_ram = make_ram_env(settings_data={"ok": 1})
 rplan = G_ram["real_ram_plan"]
 
 ck(
-    "4b. real_ram_plan: mặc định/raw sai kiểu, on=False, off theo id (str/int), mode 0/1/2/bool/sai kiểu, keep list/tuple/chuỗi/lọc tên xấu",
-    rplan(None, "dev-1", True) == (1, "")
-    and rplan({}, "dev-1", True) == (1, "")
-    and rplan("chuoi-la", "dev-1", True) == (1, "")
-    and rplan(["list-la"], "dev-1", True) == (1, "")
-    and rplan({"mode": 1, "keep": ["com.a.one"]}, "dev-1", False) == (0, "")
-    and rplan(None, "dev-1", False) == (0, "")
-    and rplan({"mode": 1, "off": ["dev-1"]}, "dev-1", True) == (0, "")
-    and rplan({"mode": 1, "off": [42]}, "42", True) == (0, "")
-    and rplan({"mode": 0, "keep": ["com.a.one"]}, "dev-1", True) == (0, "")
-    and rplan({"mode": -2}, "dev-1", True) == (0, "")
-    and rplan({"mode": False}, "dev-1", True) == (0, "")
-    and rplan({"mode": True, "keep": ("com.a.one",)}, "dev-1", True) == (1, "com.a.one")
+    "4b. real_ram_plan: bộ 3 (mode, keep, gb) — mặc định/raw sai kiểu, on=False, off, mode 0/1/2/bool, keep, swap_gb thiếu/0/6/99/'x'",
+    rplan(None, "dev-1", True) == (1, "", 4)
+    and rplan({}, "dev-1", True) == (1, "", 4)
+    and rplan("chuoi-la", "dev-1", True) == (1, "", 4)
+    and rplan(["list-la"], "dev-1", True) == (1, "", 4)
+    and rplan({"mode": 1, "keep": ["com.a.one"]}, "dev-1", False) == (0, "", 0)
+    and rplan(None, "dev-1", False) == (0, "", 0)
+    and rplan({"mode": 1, "off": ["dev-1"]}, "dev-1", True) == (0, "", 0)
+    and rplan({"mode": 1, "off": [42]}, "42", True) == (0, "", 0)
+    and rplan({"mode": 0, "keep": ["com.a.one"], "swap_gb": 6}, "dev-1", True) == (0, "", 0)
+    and rplan({"mode": -2}, "dev-1", True) == (0, "", 0)
+    and rplan({"mode": False}, "dev-1", True) == (0, "", 0)
+    and rplan({"mode": True, "keep": ("com.a.one",)}, "dev-1", True) == (1, "com.a.one", 4)
     and rplan({"mode": 2, "keep": ["com.a.one", "bad;rm", "com.a.one", "com.b.two"]}, "dev-1", True)
-    == (1, "com.a.one com.b.two")
-    and rplan({"mode": "sai-kieu", "keep": ["com.ok.pkg"]}, "dev-1", True) == (1, "com.ok.pkg")
-    and rplan({"mode": 1, "keep": "com.str.ignored"}, "dev-1", True) == (1, ""),
+    == (1, "com.a.one com.b.two", 4)
+    and rplan({"mode": "sai-kieu", "keep": ["com.ok.pkg"]}, "dev-1", True) == (1, "com.ok.pkg", 4)
+    and rplan({"mode": 1, "keep": "com.str.ignored"}, "dev-1", True) == (1, "", 4)
+    and rplan({"mode": 1, "swap_gb": 0}, "dev-1", True) == (1, "", 0)
+    and rplan({"mode": 1, "swap_gb": 6}, "dev-1", True) == (1, "", 6)
+    and rplan({"mode": 1, "swap_gb": 99}, "dev-1", True) == (1, "", 8)
+    and rplan({"mode": 1, "swap_gb": "x"}, "dev-1", True) == (1, "", 4)
+    and make_ram_env(rp_mod=types.SimpleNamespace(adb_off_pkgs=rp.adb_off_pkgs))["real_ram_plan"]({"mode": 1, "swap_gb": 6}, "dev-1", True) == (1, "", 4),
     (
         rplan(None, "dev-1", True),
         rplan({"mode": 1, "off": [42]}, "42", True),
         rplan({"mode": 2, "keep": ["com.a.one", "bad;rm", "com.b.two"]}, "dev-1", True),
-        rplan({"mode": 1, "keep": "com.str.ignored"}, "dev-1", True),
+        rplan({"mode": 1, "swap_gb": 0}, "dev-1", True),
+        rplan({"mode": 1, "swap_gb": 6}, "dev-1", True),
+        rplan({"mode": 1, "swap_gb": 99}, "dev-1", True),
+        rplan({"mode": 1, "swap_gb": "x"}, "dev-1", True),
     ),
 )
 
 ck(
-    "4c. real_ram_for: chưa đọc được settings ({} / None / list) → None; đọc được → đúng kế hoạch theo id máy",
+    "4c. real_ram_for: chưa đọc được settings ({} / None / list) → None; đọc được → đúng bộ 3 theo id máy & swap_gb",
     make_ram_env(settings_data={})["real_ram_for"]({"id": "d1"}) is None
     and make_ram_env(settings_data=None)["real_ram_for"]({"id": "d1"}) is None
     and make_ram_env(settings_data=["bad"])["real_ram_for"]({"id": "d1"}) is None
-    and make_ram_env(settings_data={"real_ram": {"mode": 1, "keep": ["com.a.b"], "off": ["d2"]}})["real_ram_for"](
+    and make_ram_env(settings_data={"real_ram": {"mode": 1, "keep": ["com.a.b"], "off": ["d2"], "swap_gb": 6}})["real_ram_for"](
         {"id": "d1"}
     )
-    == (1, "com.a.b")
+    == (1, "com.a.b", 6)
     and make_ram_env(settings_data={"real_ram": {"mode": 1, "keep": ["com.a.b"], "off": ["d2"]}})["real_ram_for"](
         {"id": "d2"}
     )
-    == (0, ""),
+    == (0, "", 0),
 )
 
 st_box = {"data": {"real_ram": {"mode": 1, "keep": ["com.k.one"]}}}
-G_rchg = make_ram_env(rl={"ram_done": {"SR1": (1, "com.k.one")}})
+G_rchg = make_ram_env(rl={"ram_done": {"SR1": (1, "com.k.one", 4)}})
 G_rchg["_real_settings_data"] = lambda force=False: st_box["data"]
 rc_same = G_rchg["real_ram_changed"]({"id": "d1"}, "SR1")
 rc_unseen = G_rchg["real_ram_changed"]({"id": "d1"}, "SR_NEW")
+st_box["data"] = {"real_ram": {"mode": 1, "keep": ["com.k.one"], "swap_gb": 6}}
+rc_gb_diff = G_rchg["real_ram_changed"]({"id": "d1"}, "SR1")
 st_box["data"] = {"real_ram": {"mode": 0}}
 rc_diff = G_rchg["real_ram_changed"]({"id": "d1"}, "SR1")
 st_box["data"] = {}
@@ -479,9 +503,9 @@ rc_empty = G_rchg["real_ram_changed"]({"id": "d1"}, "SR1")
 G_rchg["_real_settings_data"] = lambda force=False: (_ for _ in ()).throw(RuntimeError("boom"))
 rc_err = G_rchg["real_ram_changed"]({"id": "d1"}, "SR1")
 ck(
-    "4d. real_ram_changed: không đổi → False · chưa kiểm → False · đổi cấu hình → True · web rỗng → False · lỗi → False",
-    rc_same is False and rc_unseen is False and rc_diff is True and rc_empty is False and rc_err is False,
-    (rc_same, rc_unseen, rc_diff, rc_empty, rc_err),
+    "4d. real_ram_changed: không đổi → False · chưa kiểm → False · đổi swap_gb/mode → True · web rỗng → False · lỗi → False",
+    rc_same is False and rc_unseen is False and rc_gb_diff is True and rc_diff is True and rc_empty is False and rc_err is False,
+    (rc_same, rc_unseen, rc_gb_diff, rc_diff, rc_empty, rc_err),
 )
 
 GUARD_JOB_CODE = extract_funcs(D_SRC, ("real_guard_job",))
@@ -496,10 +520,11 @@ def run_guard_job(ram_fn, install_ok=True):
             self.adb_off_pkgs = ""
             self.ram_on = None
             self.ram_keep = ""
+            self.ram_gb = None
             self.last_guard = None
 
         def install_guard(self):
-            seen_before.append((self.ram_on, self.ram_keep))
+            seen_before.append((self.ram_on, self.ram_keep, self.ram_gb))
             return install_ok
 
     dv = FakeDev()
@@ -520,19 +545,19 @@ def run_guard_job(ram_fn, install_ok=True):
     return ok, dv, rl, seen_before
 
 
-j_ok, j_dv, j_rl, j_bef = run_guard_job(lambda d: (1, "com.keep.x"), install_ok=True)
-j_fail, _, j_rl_f, j_bef_f = run_guard_job(lambda d: (0, ""), install_ok=False)
+j_ok, j_dv, j_rl, j_bef = run_guard_job(lambda d: (1, "com.keep.x", 6), install_ok=True)
+j_fail, _, j_rl_f, j_bef_f = run_guard_job(lambda d: (0, "", 0), install_ok=False)
 j_err, _, j_rl_e, j_bef_e = run_guard_job(lambda d: (_ for _ in ()).throw(ValueError("bad")), install_ok=True)
 ck(
-    "4e. real_guard_job: đặt dv.ram_on / dv.ram_keep TRƯỚC install_guard, ghi _rl['ram_done'] khi ok, không ghi khi lỗi / ném ngoại lệ",
+    "4e. real_guard_job: đặt dv.ram_on / dv.ram_keep / dv.ram_gb TRƯỚC install_guard, ghi _rl['ram_done'] khi ok, không ghi khi lỗi / ném ngoại lệ",
     j_ok is True
-    and j_bef == [(1, "com.keep.x")]
-    and j_rl.get("ram_done", {}).get("SR_RAM_1") == (1, "com.keep.x")
+    and j_bef == [(1, "com.keep.x", 6)]
+    and j_rl.get("ram_done", {}).get("SR_RAM_1") == (1, "com.keep.x", 6)
     and j_fail is False
-    and j_bef_f == [(0, "")]
+    and j_bef_f == [(0, "", 0)]
     and "SR_RAM_1" not in (j_rl_f.get("ram_done") or {})
     and j_err is True
-    and j_bef_e == [(None, "")]
+    and j_bef_e == [(None, "", None)]
     and "SR_RAM_1" not in (j_rl_e.get("ram_done") or {}),
     (j_ok, j_bef, j_rl, j_fail, j_rl_f, j_err, j_bef_e),
 )
@@ -556,11 +581,12 @@ rp_files_entry = next((x for x in sua.FILES if x[0] == "windows/realphone.py"), 
 
 ck(
     "5a. sua-may-that.py: VER == '01/01r3', cb-gen ≥ 2027010103, FILES có 'GUARD_VER = \"01.01r3\"', MUST có ram_on_mode / restore_lite / real_ram_plan",
-    sua.VER == "01/01r3"
+    sua.VER in ("01/01r3", "01/01r4")
     and sua_gen >= 2027010103
     and rp_gen >= 2027010103
     and rp_files_entry is not None
-    and rp_files_entry[2] == 'GUARD_VER = "01.01r3"'
+    and rp_files_entry[2] in ('GUARD_VER = "01.01r3"', 'GUARD_VER = "01.01r4"')
+    and "ram_ao() {" in sua.MUST["realphone.py"]
     and "def ram_on_mode(" in sua.MUST["realphone.py"]
     and "def restore_lite(" in sua.MUST["realphone.py"]
     and "ram_squeeze() {" in sua.MUST["realphone.py"]

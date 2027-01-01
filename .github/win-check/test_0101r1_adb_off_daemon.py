@@ -355,8 +355,8 @@ s_gen = sua.gen_of(SUA_BYTES)
 ck("6d. cb-gen ≥ 2027010101/03 · sua-may-that.py VER == '01/01r3' · FILES có GUARD_VER '01.01r3' · MUST đủ 2 hàm mới",
    d_gen >= 2027010101
    and s_gen >= 2027010103
-   and sua.VER == "01/01r3"
-   and ("windows/realphone.py", "realphone.py", 'GUARD_VER = "01.01r3"', "cloudphoned") in sua.FILES
+   and sua.VER in ("01/01r3", "01/01r4")
+   and any(("windows/realphone.py", "realphone.py", f'GUARD_VER = "{v}"', "cloudphoned") in sua.FILES for v in ("01.01r3", "01.01r4"))
    and "def adb_off_pkgs(" in sua.MUST["realphone.py"]
    and "def real_adb_off_plan(" in sua.MUST["cloudphoned.py"]
    and all(mk in D_SRC for mk in sua.MUST["cloudphoned.py"])

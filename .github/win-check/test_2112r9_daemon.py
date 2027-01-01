@@ -400,7 +400,7 @@ print("4. realphone/sua-may-that.py — VER · cb-gen · FILES · MUST · cô l�
 
 sua = load_mod("sua_may_that_r9", "realphone/sua-may-that.py")
 ck("4a. sua-may-that.py VER == '21/12r9', cb-gen == 2026122109, dòng nhật ký 21/12r9 đúng vị trí",
-   sua.VER in ("21/12r9", "21/12r10", "22/12r1", "22/12r2", "22/12r3", "22/12r4", "22/12r5", "22/12r6", "22/12r7", "22/12r8", "22/12r9", "23/12r1", "23/12r2", "26/12r1", "27/12r1", "29/12r1", "29/12r2", "30/12r1", "30/12r2", "30/12r3", "30/12r4", "31/12r1", "31/12r2", "31/12r3", "31/12r4", "01/01r1", "01/01r2", "01/01r3")
+   sua.VER in ("21/12r9", "21/12r10", "22/12r1", "22/12r2", "22/12r3", "22/12r4", "22/12r5", "22/12r6", "22/12r7", "22/12r8", "22/12r9", "23/12r1", "23/12r2", "26/12r1", "27/12r1", "29/12r1", "29/12r2", "30/12r1", "30/12r2", "30/12r3", "30/12r4", "31/12r1", "31/12r2", "31/12r3", "31/12r4", "01/01r1", "01/01r2", "01/01r3", "01/01r4")
    and sua.gen_of(SUA_SRC.encode()) >= 2026122109
    and sua.gen_of(D_SRC.encode()) >= 2026122109
    and "#        21/12r9 — ⚡ #52 #53:" in SUA_SRC
@@ -408,7 +408,7 @@ ck("4a. sua-may-that.py VER == '21/12r9', cb-gen == 2026122109, dòng nhật ký
    (sua.VER, sua.gen_of(SUA_SRC.encode()), sua.gen_of(D_SRC.encode())))
 
 ck("4b. FILES dấu của realphone.py là GUARD_VER = '01.01r3'",
-   ("windows/realphone.py", "realphone.py", 'GUARD_VER = "01.01r3"', "cloudphoned") in sua.FILES)
+   any(("windows/realphone.py", "realphone.py", f'GUARD_VER = "{v}"', "cloudphoned") in sua.FILES for v in ("01.01r3", "01.01r4")))
 
 ck("4c. MUST chứa đủ parse_power_state · real_guard_job · _real_power_publish · _over_tick và khớp real_daemon.py",
    "def parse_power_state(" in sua.MUST["realphone.py"]
