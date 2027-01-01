@@ -679,7 +679,7 @@ SUA = rd("windows", "sua-tat-ca.py")
 GU = rd(".github", "guard", "check.py")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck("4a. cb-gen ≥ 2027010101 · VER 01/01r5 · MUST (sua-tat-ca + guard) có _rtc_step & _seam_start",
-   gen(BS) >= 2027010101 and gen(SUA) >= 2027010101 and any(f'VER = "{v}"' in SUA for v in ("01/01r5", "01/01r6"))
+   gen(BS) >= 2027010101 and gen(SUA) >= 2027010101 and any(f'VER = "{v}"' in SUA for v in ("01/01r5", "01/01r6", "01/01r7"))
    and all('"def _rtc_step(", "def _seam_start("' in x for x in (SUA, GU)),
    (gen(BS), gen(SUA)))
 ck("4b. dòng khởi động bản 01/01r5 + thông số admin st['sm'] = self.n_seam",
@@ -689,6 +689,91 @@ raw_sua = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), "rb").read()
 ck("4c. giữ nguyên CRLF (không lẫn LF)",
    raw_bs.count(b"\r\n") == raw_bs.count(b"\n") and raw_sua.count(b"\r\n") == raw_sua.count(b"\n"),
    ((raw_bs.count(b"\r\n"), raw_bs.count(b"\n")), (raw_sua.count(b"\r\n"), raw_sua.count(b"\n"))))
+
+
+print("== 5. 01/01r7 · #162: tụt mạnh không kịp báo RTT (hole) · ngắt khung cũ (_mute) · chờ UDP trên web ==")
+# 5a: cur 3000, sent ~2950, rx 660, loss 0.5, rtt chưa báo (không có trễ dồn) → đúng 1 lần hạ, mức mới 500..620
+p5a = StepMay(m, kbps=3000, cap=8000, net="c")
+p5a.giay(1, 2950, loss=0.0, rtt=0, kb=2950)
+p5a.giay(1, 2950, loss=0.5, rtt=0, kb=660)
+ck("5a. 01/01r7: cur 3000, sent 2950, rx 660, loss 50%, chưa báo RTT (hole) → đúng 1 lần hạ, mức mới 500..620",
+   p5a.ha == 1 and 500 <= p5a.s.kbps_cur <= 620, (p5a.ha, p5a.s.kbps_cur))
+
+# 5b: rớt sóng 35 % (rx = 0,65 × sent) → không coi là hole (mức mới như luật cũ)
+p5b = StepMay(m, kbps=3000, cap=8000, net="c")
+p5b.giay(1, 2950, loss=0.0, rtt=0, kb=2950)
+p5b.giay(2, 2950, loss=0.35, rtt=0, kb=int(2950 * 0.65))
+ck("5b. 01/01r7: rớt sóng 35% (rx = 0,65×sent) → không coi là hole, mức mới như luật cũ (1500)",
+   p5b.ha == 1 and p5b.s.kbps_cur == 1500, (p5b.ha, p5b.s.kbps_cur))
+
+# 5c: hạ kiểu deep + đổi êm được → _mute đặt đúng; _on_au bỏ gen cũ trong hạn, gen mới qua, hết hạn gen cũ qua lại;
+#     hạ không deep → không có _mute; _seam_can False → không có _mute
+p5c = StepMay(m, kbps=3000, cap=8000, net="c")
+p5c.s.gen = 7; p5c.s.wait_key = False; p5c.s._seam_can = lambda old=None: True
+enq_5c = []
+p5c.s.loop = types.SimpleNamespace(call_soon_threadsafe=lambda fn, arg: enq_5c.append(arg))
+p5c.s._enqueue = lambda it: None
+p5c.s._on_au = types.MethodType(m.Session._on_au, p5c.s)
+p5c.giay(1, 2950, loss=0.0, rtt=0, kb=2950)
+p5c.giay(1, 2950, loss=0.5, rtt=0, kb=660)
+mu_5c = p5c.s.__dict__.get("_mute")
+t_drop = m.time.t
+# Trong hạn: gen cũ (7) bị bỏ
+enq_5c.clear()
+p5c.s._on_au(7, b"OLD_MUTED", False, False, 10)
+old_muted_ok = len(enq_5c) == 0
+# Gen mới (8): qua được (giống _seam_start tăng gen rồi gọi _on_au(g, ...)) và KHÔNG đổi wait_key
+p5c.s.gen = 8; p5c.s.wait_key = False
+p5c.s._on_au(8, b"NEW_KEY", True, True, 20)
+p5c.s._on_au(8, b"NEW_P", False, False, 25)
+new_pass_ok = (len(enq_5c) == 2 and enq_5c[0][0] == 8 and enq_5c[0][1] == b"NEW_KEY"
+               and enq_5c[1][1] == b"NEW_P" and p5c.s.wait_key is False)
+# Hết hạn + khung P của gen cũ (7): khung vẫn vào _enqueue, _mute = None, wait_key thành True
+enq_5c.clear(); p5c.s.gen = 7; p5c.s.wait_key = False; m.time.t = t_drop + 2.1
+p5c.s._on_au(7, b"OLD_AFTER_P", False, False, 30)
+after_exp_p_ok = (len(enq_5c) == 1 and enq_5c[0][1] == b"OLD_AFTER_P"
+                  and p5c.s._mute is None and p5c.s.wait_key is True)
+# Hết hạn + khung khoá của gen cũ (7): vào _enqueue, _mute = None, wait_key giữ nguyên False
+enq_5c.clear(); p5c.s.gen = 7; p5c.s.wait_key = False; p5c.s._mute = (7, t_drop + 2.0)
+p5c.s._on_au(7, b"OLD_AFTER_KEY", True, True, 40)
+after_exp_k_ok = (len(enq_5c) == 1 and enq_5c[0][1] == b"OLD_AFTER_KEY"
+                  and p5c.s._mute is None and p5c.s.wait_key is False)
+
+# Hạ không deep (rớt sóng 35%, _seam_can True) → không có _mute
+p5c_nd = StepMay(m, kbps=3000, cap=8000, net="c")
+p5c_nd.s.gen = 3; p5c_nd.s._seam_can = lambda old=None: True
+p5c_nd.giay(1, 2950, loss=0.0, rtt=0, kb=2950)
+p5c_nd.giay(2, 2950, loss=0.35, rtt=0, kb=int(2950 * 0.65))
+no_mute_nd = p5c_nd.ha == 1 and p5c_nd.s.__dict__.get("_mute") is None
+
+# Hạ deep nhưng _seam_can trả False → không có _mute
+p5c_ns = StepMay(m, kbps=3000, cap=8000, net="c")
+p5c_ns.s.gen = 4; p5c_ns.s._seam_can = lambda old=None: False
+p5c_ns.giay(1, 2950, loss=0.0, rtt=0, kb=2950)
+p5c_ns.giay(1, 2950, loss=0.5, rtt=0, kb=660)
+no_mute_ns = p5c_ns.ha == 1 and p5c_ns.s.__dict__.get("_mute") is None
+
+ck("5c. 01/01r7: deep + _seam_can → đặt _mute (gen, ≤ 2s), bỏ khung gen cũ trong hạn, gen mới qua không đổi wait_key; không deep / _seam_can=False → không đặt",
+   mu_5c is not None and mu_5c[0] == 7 and 0 < mu_5c[1] - t_drop <= 2.0
+   and old_muted_ok and new_pass_ok and no_mute_nd and no_mute_ns,
+   (mu_5c, old_muted_ok, new_pass_ok, no_mute_nd, no_mute_ns))
+ck("5c+. 01/01r7: hết hạn _mute + khung P gen cũ → vào _enqueue, _mute = None, wait_key thành True",
+   after_exp_p_ok, (enq_5c, p5c.s._mute, p5c.s.wait_key))
+ck("5c++. 01/01r7: hết hạn _mute + khung khoá gen cũ → vào _enqueue, _mute = None, wait_key giữ nguyên False",
+   after_exp_k_ok, (enq_5c, p5c.s._mute, p5c.s.wait_key))
+
+# 5d: kiểm tĩnh play.html (ngưỡng 6000 & 2500 trong rtcTick, RT.inT đặt trong rtcStats và khởi tạo về 0)
+PLAY = rd("blueroblox-site", "play.html")
+m_tick = re.search(r"function rtcTick\(\)\s*\{.*?\n\}", PLAY, re.S)
+m_stats = re.search(r"async function rtcStats\(\)\s*\{.*?\n\}", PLAY, re.S)
+tick_src = m_tick.group(0) if m_tick else ""
+stats_src = m_stats.group(0) if m_stats else ""
+raw_play = open(os.path.join(ROOT, "blueroblox-site", "play.html"), "rb").read()
+ck("5d. 01/01r7: play.html có ngưỡng 6000 và 2500 trong rtcTick · RT.inT trong rtcTick/rtcStats/khởi tạo · giữ CRLF",
+   "6000" in tick_src and "2500" in tick_src and "RT.inT" in tick_src and "RT.lossT" in tick_src
+   and "RT.inT = now" in stats_src and "> 4000" in stats_src and "RT.inT = 0" in PLAY
+   and raw_play.count(b"\r\n") == raw_play.count(b"\n"),
+   (bool(m_tick), bool(m_stats), "6000" in tick_src, "RT.inT" in tick_src, "RT.inT = now" in stats_src))
 
 print(f"\nTổng kết 01/01r5: {OK}/{OK + FAIL} đạt")
 sys.exit(1 if FAIL else 0)

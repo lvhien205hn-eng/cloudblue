@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010102 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010103 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -6041,6 +6041,11 @@ class Session:
 
     def _on_au(self, gen, data, key, cfg, pts):                # luồng bộ nén → vòng chính
         if gen != self.gen or self.closed: return
+        mu = self.__dict__.get("_mute")                        # 01/01r7 · #162: vừa hạ sâu và đang đổi êm → bỏ khung bộ cũ (tối đa 2 giây) cho hàng chờ rút
+        if mu and mu[0] == gen:
+            if time.time() < mu[1]: return
+            self._mute = None
+            if not key: self.wait_key = True                   # 01/01r7 · #162: hết hạn mà vẫn bộ cũ + khung P → chờ khung khoá kế tiếp khỏi vỡ hình
         t = hr_mono()
         try: self.loop.call_soon_threadsafe(self._enqueue, (gen, data, key, cfg, pts, t))
         except RuntimeError: pass
@@ -6935,7 +6940,8 @@ class Session:
         if now - float(cs.get("_t") or 0) < 2.5:
             try: rx = max(0, int(cs.get("kb") or 0))
             except (TypeError, ValueError): rx = 0
-        deep = d >= RTC_Q_SEV and sent >= cur * 0.4 and not stall                            # nghẽn nặng có bằng chứng → hạ 1 lần cho dưới hẳn sức đường
+        hole = 0 < rx < sent * 0.6 and ls >= 0.20                                            # 01/01r7 · #162: app chỉ nhận chưa tới 60 % số đã gửi + mất gói thật (RTT lúc này thường chưa kịp báo)
+        deep = (d >= RTC_Q_SEV or hole) and sent >= cur * 0.4 and not stall                  # nghẽn nặng có bằng chứng → hạ 1 lần cho dưới hẳn sức đường
         if (sev and gap >= (2 if deep and 0 < rx < cur * 0.7 else 3)) or (g["bad"] >= 3 and gap >= 4):
             tgt = cur * (0.5 if sev else 0.65)
             if ls >= 0.05 and sent >= cur * 0.4: tgt = max(cur * 0.3, min(tgt, sent * (1.0 - ls) * 0.9))
@@ -6956,6 +6962,11 @@ class Session:
                 g["lc"] = (now, ls, int(cur)) if (ls >= RTC_LOSS_BAD and d < 40 and not stall and not over) else None
                 g["up_t"] = 0.0; g["bad"] = 0
                 f["drop_t"] = now; self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"; self.rtc_bad = 0
+                if deep:                                                  # 01/01r7 · #162: nghẽn nặng + đổi êm được → tạm ngắt gửi luồng cũ (tối đa 2 giây) trong lúc bật bộ nén mới
+                    sc = getattr(self, "_seam_can", None)
+                    try:
+                        if callable(sc) and sc(getattr(self, "enc", None)): self._mute = (self.gen, now + 2.0)
+                    except Exception: pass
                 self.last_cong = now; self.congest.append(now); self._rate_save(1); vt_note("cut")
                 why = f"trễ dồn +{d} ms" if d >= qm else (f"mất {ls * 100:.0f}% gói" if ls >= 0.04 else ("app không giải mã được" if stall else "app đứng hình"))
                 rxs = f" (app nhận được ~{rx} kbps)" if rx > 0 else ""
