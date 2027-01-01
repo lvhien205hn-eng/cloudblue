@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010103
+# cb-gen: 2027010105
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -1345,7 +1345,7 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     tiến trình riêng chết liên tục → tự bật lại như cũ; khởi động lại máy thì Android tự bật ADB như thường. AOM: 0 tắt · 1 theo danh sách · 2 luôn tắt ADB.
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "01.01r3"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "01.01r4"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
@@ -1360,6 +1360,7 @@ GUARD_VER = "01.01r3"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả 
                        # 01.01r1 · #151: game cấm ADB → tắt thật Gỡ lỗi USB + adbd riêng cổng 5555 cho máy chủ (AOM / AOP, mốc /data/adb/cbguard.aos)
                        # 01.01r2 · #151: bo ROM MOD S9+ có dịch vụ cb_guard (cb_rommod.sh guard) cứ ~5 giây bật lại Gỡ lỗi USB → đang tắt thì dừng dịch vụ đó (ctl.stop) + giữ hộ « Mở khoá OEM », thôi tắt thì cho chạy lại (ctl.start)
                        # 01.01r3 · #152–#157: giữ RAM trống trên S9 / S9+ Android 10 (tiến trình riêng --ram): tắt app rác Samsung / nhà mạng chạy ngầm (ghi sổ, bật lại được), đóng app hệ thống nặng nằm nền, lúc không chơi game thì xả hồ đệm hình + nén RAM nguội
+                       # 01.01r4 · #159: nén sâu hơn khi không ai chạm máy (≥ 15 giây), xả Buffers, page-cluster 0, tắt hình nền động Samsung khi màn chính là CloudBlue Home, xem nhanh mỗi 10 giây
 REAL_GAME_STAB_VER = "15.12f"
 ANTICHEAT_SDCARD_JUNK = (
     "TWRP", "OrangeFox", "Fox", "PBRP", "SHRP", "Magisk",
@@ -2089,14 +2090,16 @@ GUARD_AOS = "/data/adb/cbguard.aos"      # 01/01r1 · #151: « pid boot_id » c�
 GUARD_AOE = "/data/adb/cbguard.aoenv"    # biến môi trường của adbd gốc (để adbd riêng có PATH của Magisk)
 GUARD_RPID = "/data/adb/cbguard.rpid"    # 01/01r3 · #152: tiến trình con --ram (giữ RAM trống), chạy từng lượt rồi thoát
 GUARD_LITE = "/data/adb/cb_lite_off"     # sổ gói hệ thống cbguard đã tắt, mỗi dòng « d:gói » (pm disable-user) hoặc « u:gói » (pm uninstall -k --user 0) — để bật lại đúng những gói đó
-GUARD_RAMBOOT = "/data/adb/post-fs-data.d/cbram.sh"   # đặt ngưỡng app nền rỗng của Samsung (30 → 12) lúc khởi động
+GUARD_RAMBOOT = "/data/adb/post-fs-data.d/cbram.sh"   # đặt ngưỡng app nền rỗng của Samsung (30 → 8) lúc khởi động
+GUARD_RAMSW = "/data/adb/cbram.swp"                   # 01/01r4 · #161: tệp RAM ảo thêm
+RAM_SWAP_GB = 4       # 01/01r4 · #161: số GB RAM ảo thêm mặc định (máy có sẵn 2 GB nén → 6 GB thật + 6 GB ảo)
 RAM_ON = True            # real_daemon đặt theo REAL_RAM trong cloudphone.conf
-RAM_LIST_VER = "2"       # đổi 4 danh sách dưới đây thì tăng số này (máy tự bật lại gói không còn trong danh sách)
-# 75 gói app rác Samsung / nhà mạng chạy ngầm: tắt bằng pm disable-user (ghi sổ GUARD_LITE để bật lại được)
+RAM_LIST_VER = "3"       # đổi 4 danh sách dưới đây thì tăng số này (máy tự bật lại gói không còn trong danh sách)
+# 74 gói app rác Samsung / nhà mạng chạy ngầm: tắt bằng pm disable-user (ghi sổ GUARD_LITE để bật lại được)
 RAM_OFF_PKGS = (
     # Nhà mạng Hàn Quốc / tin tức cài sẵn
     "com.skt.skaf.OA00199800", "com.skt.skaf.OA00018282", "com.sktelecom.smartcard.SmartcardService",
-    "com.kt.olleh.servicemenu", "com.expway.embmsserver", "de.axelspringer.yana.zeropage",
+    "com.kt.olleh.servicemenu", "de.axelspringer.yana.zeropage",
     # Đối tác Microsoft / Facebook cài sẵn
     "com.microsoft.appmanager", "com.facebook.appmanager", "com.facebook.services", "com.facebook.system",
     # Định vị & quét mạng chạy nền của Samsung
@@ -2145,7 +2148,7 @@ RAM_SS_PKGS = (
 # Gói « persistent »: disable-user rồi vẫn tự chạy lúc khởi động → gỡ khỏi user 0, giữ dữ liệu, cài lại được
 RAM_RM_PKGS = (
     "com.ktpns.pa", "com.kt.serviceagent", "com.skt.skaf.OA00412131",
-    "com.sec.android.diagmonagent",
+    "com.sec.android.diagmonagent", "com.expway.embmsserver",
 )
 # VoLTE / VoWiFi — chỉ gỡ khi máy KHÔNG có SIM
 RAM_IMS_PKGS = (
@@ -2377,6 +2380,9 @@ RLO="__RLO__"
 RLS="__RLS__"
 RLU="__RLU__"
 RLI="__RLI__"
+RAO=__RAO__
+RAB=__RAB__
+RGN=0
 RPF=$R/data/adb/cbguard.rpid
 RLF=$R/data/adb/cb_lite_off
 RVF=$R/data/adb/cbguard.rv
@@ -2384,15 +2390,27 @@ RCF=$R/data/adb/cbguard.rc
 RSF=$R/data/adb/cbguard.rs
 RQF=$R/data/adb/cbguard.sq
 RBF=$R/data/adb/cbguard.rb
+RTF=$R/data/adb/cbguard.rt
+RWF=$R/data/adb/cbguard.sw
 RPB=$R/data/adb/post-fs-data.d/cbram.sh
 VMX=$R/proc/sys/vm/extra_free_kbytes
 VMS=$R/proc/sys/vm/swappiness
+VMC=$R/proc/sys/vm/page-cluster
 ram_mem() {
-  mF=0; mC=0; mA=0; mS=0; mB=0
+  mF=0; mC=0; mA=0; mS=0; mB=0; mR=0
   while read -r k v _z; do
-    case "$k" in MemFree:) mF=$((v / 1024)) ;; Cached:) mC=$((v / 1024)) ;; AnonPages:) mA=$((v / 1024)) ;; SwapFree:) mS=$((v / 1024)) ;; Buffers:) mB=$((v / 1024)) ;; esac
+    case "$k" in MemFree:) mF=$((v / 1024)) ;; Cached:) mC=$((v / 1024)) ;; AnonPages:) mA=$((v / 1024)) ;; SwapFree:) mS=$((v / 1024)) ;; Buffers:) mB=$((v / 1024)) ;; SReclaimable:) mR=$((v / 1024)) ;; esac
   done < $R/proc/meminfo
   mT=$((mF + mC))
+}
+ram_idle() {
+  # 0 = khong ai cham may tu 15 giay nay, hoac man dang tat
+  pw=$(dumpsys power 2>/dev/null | grep -E 'mLastUserActivityTime=|mWakefulness=')
+  case "$pw" in *mWakefulness=Dozing*|*mWakefulness=Asleep*) return 0 ;; esac
+  ia=${pw#*mLastUserActivityTime=}; [ "$ia" != "$pw" ] || return 1
+  ia=${ia#*\(}; ia=${ia%% ms ago*}
+  case "$ia" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$ia" -ge 15000 ]
 }
 ram_vm_back() {
   # tra lai 2 so cua nhan (ghi trong $RQF truoc khi doi) - ke ca khi luot truoc bi dung giua chung
@@ -2404,18 +2422,40 @@ ram_vm_back() {
 ram_name() { c=$(tr '\0' ' ' < $1/cmdline 2>/dev/null); c=${c%% *}; }
 ram_mine() { o=; [ -f $RPF ] && read -r o _z < $RPF; [ "$o" = "$$" ]; }
 ram_lv() {
-  # TE = so app nen rong toi thieu Android can de coi la du RAM; LV = muc thieu RAM Android dang tinh (0 = binh thuong)
-  TE=15; LV=0
-  ap=$(dumpsys activity processes 2>/dev/null | grep -E 'CUR_TRIM_EMPTY_PROCESSES|mLastMemoryLevel')
+  # TE = so app nen rong toi thieu Android can de coi la du RAM; LV = muc thieu RAM Android dang tinh (0 = binh thuong); NE = so app CEM that, bo sandboxed/isolated/picked (-1 neu khong doc duoc)
+  TE=15; LV=0; NE=-1
+  ap=$(dumpsys activity processes 2>/dev/null | grep -E 'CUR_TRIM_EMPTY_PROCESSES|mLastMemoryLevel|/CEM ')
   case "$ap" in *CUR_TRIM_EMPTY_PROCESSES[:=]*) TE=${ap#*CUR_TRIM_EMPTY_PROCESSES[:=]}; TE=${TE%%[!0-9]*} ;; esac
   case "$ap" in *mLastMemoryLevel=*) LV=${ap#*mLastMemoryLevel=}; LV=${LV%%[!0-9]*} ;; esac
   [ -n "$TE" ] || TE=15; [ -n "$LV" ] || LV=0
+  ne=0; hc=0
+  while IFS= read -r ln; do
+    case "$ln" in *"/CEM "*)
+      hc=1
+      case "$ln" in *:sandboxed_process*|*isolated*|*": picked "*) ;; *) ne=$((ne + 1)) ;; esac ;;
+    esac
+  done <<X
+$ap
+X
+  [ $hc = 1 ] && NE=$ne
 }
 ram_on() {
   case "$1" in
     d:*) pm enable --user 0 ${1#d:} </dev/null >/dev/null 2>&1 ;;
     u:*) cmd package install-existing --user 0 ${1#u:} </dev/null >/dev/null 2>&1 ;;
+    c:*) pm enable "${1#c:}" </dev/null >/dev/null 2>&1 ;;
   esac
+}
+ram_wall() {
+  # hinh nen dong cua Samsung giu 1 tien trinh + 1 khung hinh + bo nho GPU (~50 MB) ma man chinh CloudBlue che het -> tat thanh phan do. Khach tu dat anh nen / dung man chinh khac thi khong dung
+  case " $RKP " in *" com.android.systemui "*) return 0 ;; esac
+  hm=$(cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null </dev/null | tail -n 1)
+  case "$hm" in vn.cloudblue.launcher/*) ;; *) return 0 ;; esac
+  rw=$(dumpsys wallpaper 2>/dev/null | grep -m1 -o 'mWallpaperComponent=ComponentInfo{com.android.systemui/com.android.systemui.infinity[^}]*}')
+  rw=${rw#*\{}; rw=${rw%\}}; [ -n "$rw" ] || return 0
+  o=$(pm disable "$rw" </dev/null 2>&1); case "$o" in *"new state: disabled"*) ;; *) return 0 ;; esac
+  case "$rec" in *" c:$rw "*) ;; *) echo "c:$rw" >> $RLF; rec="${rec}c:$rw " ;; esac
+  RO=$((RO + 1))
 }
 ram_off() {
   # $1 = d (pm disable-user) | u (pm uninstall -k --user 0); $2 = goi. Da tat / khong co tren may thi bo qua
@@ -2448,13 +2488,25 @@ ram_lite() {
   fi
   # goi da tat ma nay khong con can tat (doi danh sach / chu shop dan giu / tat tinh nang) -> bat lai
   if [ -f $RLF ]; then
-    w=" $lo $ls $lu $li "; kf=
+    wl=" $lo $ls $lu $li "; kf=
     for x in $(cat $RLF); do
       p=${x#?:}; h=0
-      case "$w" in *" $p "*) h=1 ;; esac
-      case " $RKP " in *" $p "*) h=0 ;; esac
+      case "$x" in
+        c:*)
+          if [ "$RAMM" = 1 ]; then
+            h=1
+            case " $RKP " in *" com.android.systemui "*) h=0 ;; esac
+          fi ;;
+        d:*)
+          case " $lo $ls " in *" $p "*) h=1 ;; esac
+          case " $lu $li " in *" $p "*) h=0 ;; esac
+          case " $RKP " in *" $p "*) h=0 ;; esac ;;
+        *)
+          case "$wl" in *" $p "*) h=1 ;; esac
+          case " $RKP " in *" $p "*) h=0 ;; esac ;;
+      esac
       if [ $h = 1 ]; then kf="$kf$x
-"; else ram_on $x; RO=$((RO + 1)); fi
+"; else ram_on "$x"; RO=$((RO + 1)); fi
     done
     if [ -n "$kf" ]; then printf '%s' "$kf" > $RLF; else rm -f $RLF; fi
   fi
@@ -2464,6 +2516,7 @@ ram_lite() {
   rec=" "; [ -f $RLF ] && rec=" $(tr '\n' ' ' < $RLF) "
   k=0; left=0; mx=300; [ "$RBZ" = 1 ] && mx=3
   for x in $lu $li; do ram_off u $x; done
+  ram_wall
   # app rac thuong: chi tat khi nguong app nen da ha (tu lan khoi dong sau khi co $RPB), khong thi so app nen xuong duoi nguong
   if [ "$TE" -le 8 ]; then
     for x in $lo $ls; do ram_off d $x; done
@@ -2473,23 +2526,23 @@ ram_lite() {
   return 0
 }
 ram_boot() {
-  # Samsung giu toi 30 app nen rong: ha con 12 tu lan khoi dong sau (doc 1 lan luc khoi dong). Khong doi so app co man hinh (24)
+  # Samsung giu toi 30 app nen rong: ha con 8 tu lan khoi dong sau (doc 1 lan luc khoi dong). Khong doi so app co man hinh (24)
   v=$(getprop ro.cfg.dha_empty_max); case "$v" in ''|*[!0-9]*) return 0 ;; esac
   grep -q "^# cbram $RLV " $RPB 2>/dev/null && return 0
   mkdir -p ${RPB%/*} 2>/dev/null
   cat > $RPB.new <<Y
 #!/system/bin/sh
-# cbram $RLV (CloudBlue) - so app nen rong Android giu lai: 30 -> 12
+# cbram $RLV (CloudBlue) - so app nen rong Android giu lai: 30 -> 8
 command -v resetprop >/dev/null 2>&1 || exit 0
-[ "\$(getprop ro.cfg.dha_empty_max)" -gt 12 ] 2>/dev/null || exit 0
-resetprop -n ro.cfg.dha_empty_max 12 2>/dev/null
-resetprop -n ro.cfg.dha_empty_init 12 2>/dev/null
+[ "\$(getprop ro.cfg.dha_empty_max)" -gt 8 ] 2>/dev/null || exit 0
+resetprop -n ro.cfg.dha_empty_max 8 2>/dev/null
+resetprop -n ro.cfg.dha_empty_init 8 2>/dev/null
 Y
   chmod 755 $RPB.new && mv -f $RPB.new $RPB
 }
 ram_scan() {
   # RBZ=1: khach dang mo / vua dung app nang. can = app he thong nang dang nam nen, du so luot thi dong duoc
-  RBZ=0; RBN=; RK=0; can=
+  RBZ=0; RBN=; RK=0; RBG=0; RT=0; can=
   sy=" $(pm list packages -s -U 2>/dev/null </dev/null | sed -n 's/.*uid:\([0-9]*\).*/\1/p' | sort -u | tr '\n' ' ') "
   case "$sy" in *" 1000 "*) ;; *) return 1 ;; esac
   ob=; old=; new=; fs=1
@@ -2502,6 +2555,11 @@ ram_scan() {
     [ "$a" -ge 0 ] 2>/dev/null || continue
     rs=0; sh=0; { read -r _a rs sh _z < $d/statm; } 2>/dev/null
     rs=$(((${rs:-0} - ${sh:-0}) / 256))
+    [ "$a" -ge 900 ] && [ $rs -ge 200 ] && RBG=1
+    if [ "$a" -lt 100 ]; then
+      ram_name $d
+      case "$c" in ''|vn.cloudblue.*) ;; *) RT=$((RT + rs)) ;; esac
+    fi
     if [ "$a" -lt 900 ] && { [ $rs -ge 200 ] || { [ "$a" -lt 200 ] && [ $rs -ge 120 ]; }; }; then
       ram_name $d
       case "$c" in ''|vn.cloudblue.*|com.google.android.gms*|com.samsung.android.honeyboard*) ;; *) RBZ=1; RBN="$c(${rs}MB,$a)" ;; esac
@@ -2530,7 +2588,8 @@ X
 ram_kill() {
   RN=0; RL=
   [ "$LV" = 0 ] || return 0
-  mx=$((RK - TE - 4)); [ $mx -gt 0 ] || return 0
+  if [ "$NE" -ge 0 ]; then mx=$((NE - TE - 3)); else mx=$((RK - TE - 4)); fi
+  [ $mx -gt 0 ] || return 0
   while read -r rs p c; do
     [ -n "$p" ] || continue
     [ $RN -lt $mx ] || break
@@ -2541,9 +2600,54 @@ ram_kill() {
 $(echo "$can" | sort -rn)
 X
 }
+ram_ao() {
+  # RAM AO THEM (#161): tep trao doi $RAO GB dung SAU vung nen vnswap0 2 GB san co. zswap dung truoc moi vung trao doi nen trang van NEN trong RAM, chi trang khong nen duoc
+  # moi xuong bo nho trong -> chua them app / tab nen ma gan nhu khong ghi flash. Bo nho trong con it thi khong tao / tra lai cho khach
+  sz=0; us=0; vn=0
+  [ -f $R/proc/swaps ] && while read -r sf _t ss su _p; do
+    case "$sf" in */vnswap0) vn=1 ;; */cbram.swp) sz=$((ss / 1024)); us=$((su / 1024)) ;; esac
+  done < $R/proc/swaps
+  wm=0; [ "$RAMM" = 1 ] && wm=$((RAO * 1024))
+  [ $sz -gt 0 ] || [ $wm -gt 0 ] || [ -f $RSW ] || return 0
+  fr=; read -r _f _s _u fr _z <<X
+$(df -k $R/data 2>/dev/null </dev/null | tail -n 1)
+X
+  case "$fr" in ''|*[!0-9]*) return 0 ;; esac
+  fr=$((fr / 1024))
+  if [ $sz -gt 0 ]; then
+    [ $wm -gt 0 ] && [ $sz -ge $((wm - 16)) ] && [ $sz -le $((wm + 16)) ] && [ $fr -ge 2048 ] && return 0
+    ram_mem; [ $us -lt $((mT - 900)) ] || return 0
+    swapoff $RSW </dev/null >/dev/null 2>&1 || return 0
+    rm -f $RSW; fr=$((fr + sz)); lg "RAM ao: tra lai $sz MB bo nho trong (con trong $fr MB)"
+  fi
+  [ $wm -gt 0 ] || { rm -f $RSW; return 0; }
+  [ $vn = 1 ] || return 0
+  wb=; [ -f $RWF ] && read -r wb _z < $RWF; [ "$wb" = "$BID" ] && return 0
+  if [ -f $RSW ]; then
+    if [ "$(stat -c %s $RSW 2>/dev/null)" = "$RAB" ]; then
+      swapon $RSW </dev/null >/dev/null 2>&1 && return 0
+      mkswap $RSW </dev/null >/dev/null 2>&1 && swapon $RSW </dev/null >/dev/null 2>&1 && return 0
+    fi
+    rm -f $RSW
+  fi
+  [ $fr -ge $((wm + 8192)) ] || return 0
+  if fallocate -l $RAB $RSW </dev/null >/dev/null 2>&1 && chmod 600 $RSW && mkswap $RSW </dev/null >/dev/null 2>&1 && swapon $RSW </dev/null >/dev/null 2>&1; then
+    lg "RAM ao: them $RAO GB sau vung nen san co"
+  else
+    rm -f $RSW; echo "$BID" > $RWF; lg "RAM ao: khong bat duoc -> bo qua toi lan khoi dong sau"
+  fi
+}
 ram_pool() {
   for f in $R/sys/kernel/debug/ion/heaps/*_shrink; do [ -f $f ] && echo 0 > $f 2>/dev/null; done
-  ram_mem; [ $mB -ge 100 ] || return 0
+  [ "$RI" = 1 ] || return 0
+  ram_mem
+  if [ $mB -ge 24 ] && [ -f $R/proc/partitions ]; then
+    while read -r _a _b _c nm _z; do
+      case "$nm" in sd*|dm-*) blockdev --flushbufs $R/dev/block/$nm </dev/null >/dev/null 2>&1 ;; esac
+    done < $R/proc/partitions
+    ram_mem
+  fi
+  [ $((mB + mR)) -ge 100 ] || return 0
   now=$(date +%s); tl=0; [ -f $RBF ] && read -r tl _z < $RBF; case "$tl" in ''|*[!0-9]*) tl=0 ;; esac
   [ $((now - tl)) -ge 21600 ] || [ "$tl" -gt "$now" ] || return 0
   echo "$now" > $RBF; echo 3 > $R/proc/sys/vm/drop_caches 2>/dev/null
@@ -2553,8 +2657,13 @@ ram_squeeze() {
   [ -f $VMX ] && [ -f $VMS ] || return 0
   ram_mem; la=0; lb=; [ -f $RSF ] && read -r la lb _z < $RSF
   [ "$lb" = "$BID" ] || la=0; case "$la" in ''|*[!0-9]*) la=0 ;; esac
-  [ $mA -ge 560 ] && [ $mA -ge $((la + 120)) ] && [ $mC -ge 600 ] && [ $mS -ge 600 ] || return 0
-  need=$((mA - 380)); [ $need -gt 900 ] && need=900; [ $need -gt $((mS - 300)) ] && need=$((mS - 300))
+  # RI=1 (khong ai cham) va khong co app khach nang nam nen -> nen sau toi ~180 MB + nua phan app dang mo; con lai giu muc nhe cu
+  lo=560; rst=120; tg=380
+  if [ "$RI" = 1 ] && [ "$RBG" = 0 ]; then
+    if [ "$RT" -ge 20 ]; then tg=$((180 + RT / 2)); [ $tg -gt 380 ] && tg=380; lo=$((tg + 80)); else lo=260; rst=60; tg=180; fi
+  fi
+  [ $mA -ge $lo ] && [ $mA -ge $((la + rst)) ] && [ $mC -ge 600 ] && [ $mS -ge 600 ] || return 0
+  need=$((mA - tg)); [ $need -gt 900 ] && need=900; [ $need -gt $((mS - 300)) ] && need=$((mS - 300))
   e0=$(cat $VMX 2>/dev/null); s0=$(cat $VMS 2>/dev/null)   # /proc/sys phai doc bang cat: lenh read doc tung ky tu chi ra 1 chu so
   [ "$e0" -ge 1000 ] 2>/dev/null && [ "$s0" -ge 10 ] 2>/dev/null || return 0
   echo "$e0 $s0" > $RQF
@@ -2562,7 +2671,7 @@ ram_squeeze() {
   echo 200 > $VMS 2>/dev/null
   if [ "$(cat $VMS 2>/dev/null)" = 200 ]; then
     echo $(((mF + need) * 1024)) > $VMX 2>/dev/null
-    i=0; while [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); ram_mem; [ $mA -le 400 ] && break; done
+    i=0; while [ $i -lt 20 ]; do sleep 0.5; i=$((i + 1)); ram_mem; [ $mA -le $((tg + 20)) ] && break; done
   fi
   ram_vm_back; trap - TERM INT HUP
   sleep 1; ram_mem; echo "$mA $BID" > $RSF
@@ -2574,17 +2683,37 @@ ram_run() {
   up=; read -r up _z < $R/proc/uptime; up=${up%%.*}; [ "${up:-0}" -ge 150 ] 2>/dev/null || return 0
   BID=$(cat $R/proc/sys/kernel/random/boot_id 2>/dev/null); [ -n "$BID" ] || BID=-
   ram_vm_back
-  if [ "$RAMM" != 1 ]; then ram_lite; return 0; fi
+  if [ "$RAMM" != 1 ]; then
+    [ -f $VMC ] && [ "$(cat $VMC 2>/dev/null)" = 0 ] && echo 3 > $VMC 2>/dev/null
+    ram_lite
+    ram_ao
+    return 0
+  fi
+  [ -f $VMC ] && [ "$(cat $VMC 2>/dev/null)" = 3 ] && echo 0 > $VMC 2>/dev/null
   ram_mem; t0=$mT; a0=$mA
   ram_boot; ram_lv
+  RI=0; ram_idle && RI=1
   ram_scan || return 0
   ram_lite; RN=0; RL=
   [ $RO = 0 ] && ram_kill
   [ $((RN + RO)) -gt 0 ] && sleep 1
+  ram_ao
   if [ $RBZ = 0 ]; then ram_pool; ram_squeeze; fi
   ram_mem
-  [ $((RN + RO)) -gt 0 ] || [ $((mT - t0)) -ge 100 ] || return 0
-  lg "RAM trong $t0 -> $mT MB (rieng $a0 -> $mA; app nen $RK, can > $TE, muc $LV; dang dung: ${RBN:-khong}); tat $RO goi, dong $RN:$RL"
+  now=$(date +%s); case "$now" in ''|*[!0-9]*) now=0 ;; esac
+  rl=0; [ -f $RTF ] && read -r _a rl _z < $RTF; case "$rl" in ''|*[!0-9]*) rl=0 ;; esac
+  lg_ok=0
+  if [ $((RN + RO)) -gt 0 ]; then
+    lg_ok=1
+  elif [ $((mT - t0)) -ge 100 ] && { [ $((now - rl)) -ge 1800 ] || [ "$now" -lt "$rl" ]; }; then
+    lg_ok=1
+  fi
+  if [ $lg_ok = 1 ]; then
+    [ "$RI" = 1 ] && ch=khong || ch=co
+    lg "RAM trong $t0 -> $mT MB (rieng $a0 -> $mA; app nen $RK/$NE, can > $TE, muc $LV; dang dung: ${RBN:-khong}; cham: $ch; app mo ${RT}MB); tat $RO goi, dong $RN:$RL"
+    rl=$now
+  fi
+  echo "$mA $rl" > $RTF
 }
 if [ "$1" = "--ram" ]; then
   [ -n "$CBG_ONCE" ] || echo "$$ $(date +%s)" > $RPF
@@ -2594,7 +2723,7 @@ if [ "$1" = "--ram" ]; then
 fi
 ram_go() {
   [ -z "$CBG_ONCE" ] || return 0
-  [ "$RAMM" = 1 ] || [ -f $RLF ] || return 0
+  [ "$RAMM" = 1 ] || [ -f $RLF ] || [ -f $RSW ] || return 0
   rq=; rt=; [ -f $RPF ] && read -r rq rt _z < $RPF
   if [ -n "$rq" ] && grep -q cbguard /proc/$rq/cmdline 2>/dev/null; then
     case "$rt" in ''|*[!0-9]*) return 0 ;; esac
@@ -2602,6 +2731,14 @@ ram_go() {
     kill -9 $rq 2>/dev/null; lg "giu RAM: luot truoc treo -> dung, chay lai"
   fi
   sh $0 --ram </dev/null >/dev/null 2>&1 &
+}
+ram_tick() {
+  # moi 10 giay xem nhanh: RAM rieng phinh hon cuoi luot truoc >= 150 MB thi goi luot som, toi da 1 luot / phut
+  [ "$RAMM" = 1 ] && [ $((n - RGN)) -ge 120 ] && [ -f $RTF ] || return 0
+  rla=; read -r rla _z < $RTF; case "$rla" in ''|*[!0-9]*) return 0 ;; esac
+  rma=0; while read -r rtk rtv _z; do [ "$rtk" = AnonPages: ] && { rma=$((rtv / 1024)); break; }; done < $R/proc/meminfo
+  [ $rma -ge 330 ] && [ $rma -ge $((rla + 150)) ] || return 0
+  RGN=$n; ram_go
 }
 """
 
@@ -2623,10 +2760,13 @@ PQ=$R/data/adb/cbguard.pq
 NK=$R/data/adb/cbguard.net
 NRB=$R/data/adb/cbguard.netrb
 BTF=$R/data/adb/cbguard.bat
+RSW=$R/data/adb/cbram.swp
 PGA='com.android.settings/.Settings$EthernetSettingsActivity com.android.settings/.Settings$UsbDetailsActivity'
 E=$PCT
 lg() { [ -f $LG ] && [ $(wc -c < $LG) -gt 65536 ] && : > $LG; echo "$(date '+%d/%m %H:%M:%S') $*" >> $LG; }
 sd() {
+  # may sap tat / khoi dong lai (ly do nao cung vay): tra tep RAM ao truoc de Android go /data cho sach
+  [ -n "$1" ] && [ -f $RSW ] && swapoff $RSW </dev/null >/dev/null 2>&1 &
   case "$1" in
     0*thermal*|0*battery*) ;;
     0*) lg "khach TAT NGUON ($1) -> khoi dong lai"; setprop sys.powerctl "$RB"; return 1 ;;
@@ -3070,7 +3210,7 @@ while true; do
   fi
   # 01.01r3 (#152): giu RAM trong - tien trinh rieng (khong chan vong canh), 10 phut dau moi 30 giay roi moi 2 phut
   if [ $n -lt 1200 ]; then gi=60; else gi=240; fi
-  [ $((n % gi)) -eq 0 ] && ram_go
+  if [ $((n % gi)) -eq 0 ]; then RGN=$n; ram_go; elif [ $((n % 20)) -eq 10 ]; then ram_tick; fi
   # GPU: dich vu epic cua Samsung nha khoa gpu_max_clock vai giay / lan -> dat lai ngay (read la lenh san cua shell, khong tao tien trinh)
   if [ -n "$GT" ]; then gv=; read gv < $GF 2>/dev/null; [ "$gv" = "$GT" ] || echo $GT > $GF 2>/dev/null; fi
   # CPU: giu tran scaling_max_freq moi 0,5 giay, khong nang len khi Samsung dang de thap hon (khong tao tien trinh con)
@@ -3193,6 +3333,7 @@ def _bat_mode(bat_full=None) -> int:
 
 
 _AO_PKG_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+")
+_LITE_COMP_RE = re.compile(r"[A-Za-z][\w.]{2,118}/[\w.$]{3,200}", re.ASCII)
 
 
 def adb_off_mode(v) -> int:
@@ -3246,8 +3387,31 @@ def ram_on_mode(v=None) -> int:
         return dflt
 
 
+def ram_swap_gb(v=None) -> int:
+    """01/01r4 · #161: số GB RAM ảo thêm (0..8, 0 = tắt). None / NaN / sai kiểu = RAM_SWAP_GB; True = RAM_SWAP_GB; False = 0."""
+    if v is None:
+        return RAM_SWAP_GB
+    if isinstance(v, bool):
+        return RAM_SWAP_GB if v else 0
+    try:
+        if isinstance(v, float):
+            if v != v or v == float("inf") or v == float("-inf"):
+                return RAM_SWAP_GB
+            n = int(v)
+        elif isinstance(v, str):
+            f = float(v.strip())
+            if f != f or f == float("inf") or f == float("-inf"):
+                return RAM_SWAP_GB
+            n = int(f)
+        else:
+            n = int(v)
+    except (TypeError, ValueError, OverflowError):
+        return RAM_SWAP_GB
+    return max(0, min(8, n))
+
+
 def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None, page_lock=None, bat_full=None,
-                 adb_off=0, adb_pkgs=(), ram=None, ram_keep=()) -> str:
+                 adb_off=0, adb_pkgs=(), ram=None, ram_keep=(), ram_gb=None) -> str:
     """Hàm thuần: nội dung cbguard.sh. S10 (root qua recovery) khởi động lại vào recovery để giữ Magisk."""
     try:
         pct = int(perf_pct)
@@ -3266,6 +3430,7 @@ def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None, page_lock=N
     aop = adb_off_pkgs(adb_pkgs) if aom == 1 else ""
     ramm = ram_on_mode(ram)
     rkp = adb_off_pkgs(ram_keep)
+    rao = ram_swap_gb(ram_gb) if ramm == 1 else 0
     return (
         _GUARD_SH.replace("__RAM_SH__\n", _GUARD_RAM_SH)
         .replace("__AO_SH__\n", _GUARD_AO_SH)
@@ -3276,6 +3441,8 @@ def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None, page_lock=N
         .replace("__RLS__", " ".join(RAM_SS_PKGS))
         .replace("__RLU__", " ".join(RAM_RM_PKGS))
         .replace("__RLI__", " ".join(RAM_IMS_PKGS))
+        .replace("__RAO__", str(rao))
+        .replace("__RAB__", str(rao * 1073741824))
         .replace("__AOM__", str(aom))
         .replace("__AOP__", aop)
         .replace("__VER__", GUARD_VER)
@@ -4315,6 +4482,7 @@ def parse_guard_status(out: str) -> dict:
     bt = re.search(r"^BAT=(\d+)\s*$", s, re.M)
     ao = re.search(r"^AOM=(\d+)\s*$", s, re.M)
     rm = re.search(r"^RAMM=(\d+)\s*$", s, re.M)
+    rao = re.search(r"^RAO=(\d+)\s*$", s, re.M)
     st = {
         "alive": "GUARD_OK" in s,
         "ver": m.group(1) if m else "",
@@ -4333,6 +4501,8 @@ def parse_guard_status(out: str) -> dict:
         rk = re.search(r'^RKP="([^"]*)"\s*$', s, re.M)
         st["ram"] = int(rm.group(1))
         st["rkp"] = rk.group(1).strip() if rk else ""
+    if rao:
+        st["rao"] = int(rao.group(1))
     return st
 
 
@@ -4959,6 +5129,7 @@ class Dev:
     adb_off_pkgs = ()    # danh sách gói game cấm ADB (chỉ dùng khi adb_off == 1)
     ram_on = None        # 01/01r3 · #152: None = giữ nguyên chế độ đang có trên máy (chưa có thì theo RAM_ON) · 0/1 do real_daemon đặt trước khi gọi install_guard()
     ram_keep = ()        # gói chủ shop dặn giữ lại (không tắt / gỡ khi giữ RAM trống)
+    ram_gb = None        # 01/01r4 · #161: số GB RAM ảo thêm; None = giữ nguyên số đang có trên máy (chưa có thì RAM_SWAP_GB)
     last_guard = None    # kết quả guard_status() gần nhất
 
     def __init__(self, sh, install=None, model="", log=print, serial=""):
@@ -5366,6 +5537,7 @@ class Dev:
             f"grep -m1 \"^PG=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^BAT=\" {GUARD_DEV} 2>/dev/null; "
             f"grep -m1 \"^AOM=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^AOP=\" {GUARD_DEV} 2>/dev/null; "
             f"grep -m1 \"^RAMM=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^RKP=\" {GUARD_DEV} 2>/dev/null; "
+            f"grep -m1 \"^RAO=\" {GUARD_DEV} 2>/dev/null; "
             f"[ -f {GUARD_AOS} ] && echo AO_RUN; echo GUARD_ST'",
             timeout=15,
         )
@@ -5415,12 +5587,13 @@ class Dev:
         if not RAM_ON:
             want_ram = 0
         want_rk = st.get("rkp", "") if self.ram_on is None else adb_off_pkgs(self.ram_keep)
+        want_rao = (st.get("rao", ram_swap_gb(None)) if self.ram_gb is None else ram_swap_gb(self.ram_gb)) if want_ram == 1 else 0
         if (st["alive"] and st["ver"] == GUARD_VER and st["pct"] == want_pct and st["nb"] == want_nb and st.get("pg") == want_pg
                 and st.get("bat", want_bat) == want_bat and st.get("ao", want_ao) == want_ao and st.get("aop", want_ap) == want_ap
-                and st.get("ram", want_ram) == want_ram and st.get("rkp", want_rk) == want_rk):
+                and st.get("ram", want_ram) == want_ram and st.get("rkp", want_rk) == want_rk and st.get("rao", want_rao) == want_rao):
             return True
         model = model or self._resolve_model(self.model)
-        body = guard_script(want_pct, model, want_nb, want_pg, want_bat, want_ao, want_ap, want_ram, want_rk)
+        body = guard_script(want_pct, model, want_nb, want_pg, want_bat, want_ao, want_ap, want_ram, want_rk, want_rao)
         src = self._b64_in(base64.b64encode(body.encode("utf-8")).decode("ascii"))     # 30/12r3: dài quá mức Windows nhận thì tự gửi từng khúc
         if not src:
             self.log("[realphone] chưa gửi được cbguard vào máy (adb chập chờn) — lượt sau thử lại")
@@ -5800,8 +5973,9 @@ class Dev:
             f"pkill -f \"SettingsActivity:[D]\" 2>/dev/null; "
             f"{src} | base64 -d > {tmp} && CBG_ONCE=1 sh {tmp} </dev/null >/dev/null 2>&1; "
             f"[ -f {GUARD_BAT} ] && dumpsys battery reset >/dev/null 2>&1; "
-            f"rm -f {tmp} {GUARD_PID} {GUARD_WPID} {GUARD_LPID} {GUARD_RPID} {GUARD_BAT} {GUARD_AOS} {GUARD_AOE} {GUARD_RAMBOOT} /data/adb/cbguard.fifo /data/adb/cbguard.pq /data/adb/cbguard.net /data/adb/cbguard.netrb /data/adb/cbguard.rv /data/adb/cbguard.rc /data/adb/cbguard.rs /data/adb/cbguard.rb {GUARD_DEV}; echo GR_OK'",
-            timeout=30,
+            f"swapoff {GUARD_RAMSW} >/dev/null 2>&1; "
+            f"rm -f {tmp} {GUARD_PID} {GUARD_WPID} {GUARD_LPID} {GUARD_RPID} {GUARD_BAT} {GUARD_AOS} {GUARD_AOE} {GUARD_RAMBOOT} {GUARD_RAMSW} /data/adb/cbguard.fifo /data/adb/cbguard.pq /data/adb/cbguard.net /data/adb/cbguard.netrb /data/adb/cbguard.rv /data/adb/cbguard.rc /data/adb/cbguard.rs /data/adb/cbguard.rb /data/adb/cbguard.rt /data/adb/cbguard.sw {GUARD_DEV}; echo GR_OK'",
+            timeout=60,
         )
         self._sh("su -c 'pm set-user-restriction no_factory_reset 0'", timeout=20)
         try:
@@ -5813,13 +5987,20 @@ class Dev:
     def restore_lite(self) -> int:
         """01/01r3 · #152: bật lại đúng những gói cbguard đã tắt để giữ RAM (sổ GUARD_LITE) khi admin TẮT HẲN máy / đem máy đi. Trả số gói."""
         _, out = self._sh(f"su -c 'cat {GUARD_LITE} 2>/dev/null'", timeout=15)
-        dis, un = [], []
-        seen_d, seen_u = set(), set()
+        dis, un, comp = [], [], []
+        seen_d, seen_u, seen_c = set(), set(), set()
         for raw in (out or "").splitlines():
             ln = raw.strip()
-            if len(ln) < 4 or ln[1] != ":" or ln[0] not in ("d", "u"):
+            if len(ln) < 4 or ln[1] != ":" or ln[0] not in ("d", "u", "c"):
                 continue
             pkg = ln[2:]
+            if ln[0] == "c":
+                if not _LITE_COMP_RE.fullmatch(pkg):
+                    continue
+                if pkg not in seen_c:
+                    seen_c.add(pkg)
+                    comp.append(pkg)
+                continue
             if len(pkg) > 120 or not _AO_PKG_RE.fullmatch(pkg):
                 continue
             if ln[0] == "d":
@@ -5830,7 +6011,7 @@ class Dev:
                 if pkg not in seen_u:
                     seen_u.add(pkg)
                     un.append(pkg)
-        if not dis and not un:
+        if not dis and not un and not comp:
             return 0
         all_ok = True
         done = 0
@@ -5846,6 +6027,14 @@ class Dev:
             batch = un[i:i + 12]
             chunk = " ".join(batch)
             _, o = self._sh(f"su -c 'for p in {chunk}; do cmd package install-existing --user 0 $p; done >/dev/null 2>&1; echo RL_OK'", timeout=40)
+            if "RL_OK" in o:
+                done += len(batch)
+            else:
+                all_ok = False
+        for i in range(0, len(comp), 12):
+            batch = comp[i:i + 12]
+            chunk = " ".join(f"'\\''{c}'\\''" if "$" in c else c for c in batch)
+            _, o = self._sh(f"su -c 'for p in {chunk}; do pm enable \"$p\"; done >/dev/null 2>&1; echo RL_OK'", timeout=40)
             if "RL_OK" in o:
                 done += len(batch)
             else:

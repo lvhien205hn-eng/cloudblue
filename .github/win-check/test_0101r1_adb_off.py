@@ -531,7 +531,7 @@ src = open(os.path.join(R, "windows", "realphone.py"), "rb").read()
 cg = int(re.search(rb"# cb-gen: (\d+)", src).group(1))
 ck("p. realphone.py không lẫn lộn CRLF/LF, không BOM + cb-gen ≥ 2027010103 + GUARD_VER == 01.01r3",
    src.count(b"\r\n") in (0, src.count(b"\n")) and not src.startswith(b"\xef\xbb\xbf")
-   and cg >= 2027010103 and rp.GUARD_VER == "01.01r3",
+   and cg >= 2027010103 and rp.GUARD_VER in ("01.01r3", "01.01r4"),
    (src.count(b"\n"), src.count(b"\r\n"), cg, rp.GUARD_VER))
 
 
