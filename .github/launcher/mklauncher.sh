@@ -26,7 +26,7 @@ else
 fi
 "$BT/aapt2" compile --dir "$W/res" -o "$W/res.zip"
 "$BT/aapt2" link -o "$W/b.apk" -I "$PLAT" --manifest "$SRC/AndroidManifest.xml" --min-sdk-version 24 --target-sdk-version 33 \
-  --version-code "$VC" --version-name "$VN" "$W/res.zip"
+  --version-code "$VC" --version-name "$VN" --replace-version "$W/res.zip"
 (cd "$W/dex" && zip -q "$W/b.apk" classes.dex)
 "$BT/zipalign" -f 4 "$W/b.apk" "$W/a.apk"
 if [ -n "${KEYSTORE_FILE:-}" ] && [ -s "${KEYSTORE_FILE}" ]; then
@@ -40,7 +40,9 @@ else
   echo "ky: KHOA TAM (chi de thu)"
 fi
 "$BT/apksigner" verify "$OUT"
-"$BT/aapt2" dump badging "$OUT" | grep -E "^package:|^sdkVersion|^targetSdkVersion|^application-label:|^uses-permission" || true
+BADGE=$("$BT/aapt2" dump badging "$OUT")
+printf '%s\n' "$BADGE" | grep -E "^package:|^sdkVersion|^targetSdkVersion|^application-label:|^uses-permission" || true
+if ! printf '%s\n' "$BADGE" | grep -qF "versionCode='$VC'" || ! printf '%s\n' "$BADGE" | grep -qF "versionName='$VN'"; then echo "::error::APK sai so ban"; exit 1; fi
 "$BT/aapt2" dump resources "$OUT" | grep -E "drawable/(cb_wall|ic_launcher)" || true
 if [ -s "$WP" ] && ! "$BT/aapt2" dump resources "$OUT" | grep -q "drawable/cb_wall"; then echo "::error::APK thieu anh nen cb_wall"; exit 1; fi
 ls -l "$OUT" && sha256sum "$OUT"
