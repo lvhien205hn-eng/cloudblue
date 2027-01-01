@@ -382,13 +382,13 @@ with mock.patch("sys.stdout", io.StringIO()):
 ck("3c. Lần 2 trong 6 giờ → không gọi adb, không cài",
    sh_idle.cmds == [] and inst_idle == [apk_new], sh_idle.cmds)
 
-# Quá 6 giờ → kiểm lại bằng đúng 1 lệnh đọc digest, không cài
+# Quá 6 giờ → kiểm lại bằng 1 lệnh đọc digest + 1 lệnh appops cấp/kiểm quyền, không cài
 sh_idle.cmds.clear()
 t_idle[0] = 10000.0 + 21601.0
 with mock.patch("sys.stdout", io.StringIO()):
     rd_ns["_real_home_up"]("S9IDLE", dv_idle, rented=False)
-ck("3d. Quá 6 giờ → kiểm lại bằng đúng 1 lệnh đọc, không cài, làm mới lch_ok",
-   len(sh_idle.cmds) == 1 and "pm path " in sh_idle.cmds[0]
+ck("3d. Quá 6 giờ → kiểm lại bằng 1 lệnh đọc + 1 lệnh appops, không cài, làm mới lch_ok",
+   len(sh_idle.cmds) == 2 and "pm path " in sh_idle.cmds[0] and "cmd appops set" in sh_idle.cmds[1]
    and inst_idle == [apk_new]
    and rd_ns["_rl"]["lch_ok"].get("S9IDLE") == (sha_new, 31601.0),
    sh_idle.cmds)
@@ -426,8 +426,8 @@ rd_ns["real_launcher_apk"] = lambda: apk_new
 rd_ns["time"] = types.SimpleNamespace(time=lambda: 20000.0)
 with mock.patch("sys.stdout", io.StringIO()):
     rd_ns["_real_home_lock"]("S9ROK", bg=False, rented=True)
-ck("3g. Máy thuê lần đầu đã đúng bản → 1 lệnh đọc, ghi lch_ok, không xét hoãn, không cài",
-   len(sh_rent_ok.cmds) == 1 and "pm path " in sh_rent_ok.cmds[0]
+ck("3g. Máy thuê lần đầu đã đúng bản → 1 lệnh đọc + 1 lệnh appops, ghi lch_ok, không xét hoãn, không cài",
+   len(sh_rent_ok.cmds) == 2 and "pm path " in sh_rent_ok.cmds[0] and "cmd appops set" in sh_rent_ok.cmds[1]
    and inst_rent_ok == []
    and rd_ns["_rl"]["lch_ok"].get("S9ROK") == (sha_new, 20000.0)
    and "S9ROK" not in rd_ns["_rl"]["lch_defer_t"],

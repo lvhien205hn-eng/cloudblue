@@ -115,7 +115,7 @@ public class Home extends Activity {
     static final int NAVY = 0xFF0B1026, BLUE = 0xFF2B6BFF, CYAN = 0xFF28C7FA, VIOLET = 0xFF7B61FF;
     static final DecelerateInterpolator DECEL = new DecelerateInterpolator();
     static final float[] SCALES = {0.86f, 1f, 1.16f, 1.34f};      // cỡ hiển thị: Nhỏ · Vừa · To · Rất to
-    static final String[] CFG_KEYS = {"cb_lang", "cb_scale", "cb_scale_step", "cb_bg", "cb_ram"}; // 01/01 · #164
+    static final String[] CFG_KEYS = {"cb_lang", "cb_scale", "cb_scale_step", "cb_bg", "cb_ram", "cb_note", "cb_note_pkgs"}; // 01/01 · #164 · 02/01 · #165
     static final int[] RAM_TIERS = {1, 2, 3, 4, 6, 8, 10, 12, 16, 18, 24}; // 01/01 · #164 · các mức RAM thật danh nghĩa (GB)
     static final long RAM_MIN_SWAP_KB = 3L * 1024L * 1024L;       // 01/01 · #164 · tự nhận máy thật khi SwapTotal >= 3 GiB
     static boolean reopenSettings;
@@ -227,21 +227,34 @@ public class Home extends Activity {
         } catch (Throwable e) { }
     }
 
-    /** Ghi cài đặt gửi từ ngoài: cb_lang vi|en · cb_scale 0..3 · cb_scale_step ±1 · cb_bg 0..2 · cb_ram -1|0|1. */
+    /** Ghi cài đặt gửi từ ngoài: cb_lang vi|en · cb_scale 0..3 · cb_scale_step ±1 · cb_bg 0..2 · cb_ram -1|0|1 · cb_note 0|1 · cb_note_pkgs. */
     static boolean applyCfg(SharedPreferences sp, Intent i) {
         if (i == null || sp == null) return false;
-        boolean ch = false; SharedPreferences.Editor e = sp.edit();
+        boolean ch = false, dirty = false; SharedPreferences.Editor e = sp.edit();
         String lang = i.getStringExtra("cb_lang");
-        if (("vi".equals(lang) || "en".equals(lang)) && !lang.equals(sp.getString("lang", ""))) { e.putString("lang", lang); ch = true; }
+        if (("vi".equals(lang) || "en".equals(lang)) && !lang.equals(sp.getString("lang", ""))) { e.putString("lang", lang); ch = dirty = true; }
         int cur = Math.max(0, Math.min(SCALES.length - 1, sp.getInt("scale", 1))), k = i.getIntExtra("cb_scale", -1), st = i.getIntExtra("cb_scale_step", 0);
         if (st == 1 || st == -1) k = Math.max(0, Math.min(SCALES.length - 1, cur + st));
-        if (k >= 0 && k < SCALES.length && k != cur) { e.putInt("scale", k); ch = true; }
+        if (k >= 0 && k < SCALES.length && k != cur) { e.putInt("scale", k); ch = dirty = true; }
         int g = i.getIntExtra("cb_bg", -1), bg = sp.contains("bg") ? sp.getInt("bg", 1) : 1;
-        if (g >= 0 && g <= 2 && g != bg) { e.putInt("bg", g); ch = true; }
+        if (g >= 0 && g <= 2 && g != bg) { e.putInt("bg", g); ch = dirty = true; }
         // 01/01 · #164 · cb_ram: 1 = luôn hiện · 0 = luôn ẩn · -1 = tự nhận máy thật
         int r = i.getIntExtra("cb_ram", -2), ram = sp.getInt("ram", -1);
-        if (r >= -1 && r <= 1 && r != ram) { e.putInt("ram", r); ch = true; }
-        if (ch) e.commit();
+        if (r >= -1 && r <= 1 && r != ram) { e.putInt("ram", r); ch = dirty = true; }
+        // 02/01 · #165 · cb_note (1 = bật, 0 = tắt) · cb_note_pkgs (gói thêm, rỗng/khoảng trắng = xoá) — không dựng lại màn chính
+        int nt = i.getIntExtra("cb_note", -1);
+        if ((nt == 0 || nt == 1) && nt != sp.getInt("note", 1)) { e.putInt("note", nt); dirty = true; }
+        if (i.hasExtra("cb_note_pkgs")) {
+            String np = i.getStringExtra("cb_note_pkgs");
+            String tr = np == null ? "" : np.trim();
+            if (tr.length() == 0) {
+                if (!"".equals(sp.getString("note_pkgs", ""))) { e.putString("note_pkgs", ""); dirty = true; }
+            } else if (tr.length() <= 400 && tr.matches("[A-Za-z0-9._, ]+")) {
+                if (!tr.equals(sp.getString("note_pkgs", ""))) { e.putString("note_pkgs", tr); dirty = true; }
+            }
+        }
+        if (dirty) e.commit();
+        if (nt == 0 || r == 0) RamNote.stop();
         return ch;
     }
 
@@ -352,11 +365,13 @@ public class Home extends Activity {
 
     @Override protected void onPause() {
         stopRamPoll();                                            // 01/01 · #164
+        if (!locked) RamNote.watch(this);                         // 02/01 · #165
         super.onPause();
     }
 
     @Override protected void onResume() {
         super.onResume();
+        RamNote.stop();                                           // 02/01 · #165
         if (locked) { if (unlocked(this)) afterUnlock(); return; }
         if (wallFit == null && root != null && root.getWidth() > 0 && root.getHeight() > 0) applyWindowBg(root.getWidth(), root.getHeight());
         if (loadedOnce && android.os.SystemClock.elapsedRealtime() - lastLoad > 45000) loadApps();
@@ -988,6 +1003,7 @@ public class Home extends Activity {
             i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
             Bundle opts = scaleOpts(v);
             if (opts != null) startActivity(i, opts); else startActivity(i);
+            RamNote.opened(this, a.pkg);                          // 02/01 · #165
         } catch (Throwable e) {
             toast(t("Không mở được ứng dụng này", "Can't open this app"));
             loadApps();
