@@ -679,7 +679,7 @@ SUA = rd("windows", "sua-tat-ca.py")
 GU = rd(".github", "guard", "check.py")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck("4a. cb-gen ≥ 2027010101 · VER 01/01r5 · MUST (sua-tat-ca + guard) có _rtc_step & _seam_start",
-   gen(BS) >= 2027010101 and gen(SUA) >= 2027010101 and any(f'VER = "{v}"' in SUA for v in ("01/01r5", "01/01r6", "01/01r7"))
+   gen(BS) >= 2027010101 and gen(SUA) >= 2027010101 and any(f'VER = "{v}"' in SUA for v in ("01/01r5", "01/01r6", "01/01r7", "01/01r8"))
    and all('"def _rtc_step(", "def _seam_start("' in x for x in (SUA, GU)),
    (gen(BS), gen(SUA)))
 ck("4b. dòng khởi động bản 01/01r5 + thông số admin st['sm'] = self.n_seam",
@@ -692,12 +692,15 @@ ck("4c. giữ nguyên CRLF (không lẫn LF)",
 
 
 print("== 5. 01/01r7 · #162: tụt mạnh không kịp báo RTT (hole) · ngắt khung cũ (_mute) · chờ UDP trên web ==")
-# 5a: cur 3000, sent ~2950, rx 660, loss 0.5, rtt chưa báo (không có trễ dồn) → đúng 1 lần hạ, mức mới 500..620
+# 5a: cur 3000, sent ~2950, rx 660, loss 0.5, rtt chưa báo (không có trễ dồn) → đúng 1 lần hạ
+#     01/01r8 · #162: đổi kỳ vọng từ 500..620 (01/01r7 dùng max(0.2×cur, 0.85×rx)=600) sang ~60 % rx (396 = int(660×0.6))
+#     vì nghẽn nặng mà biết kbps app nhận (rx ≥ 250) → hạ còn 60 % sức đường đo được cho hàng chờ rút hẳn, nhớ cm=660 rồi yên 2s về 90 % cm.
 p5a = StepMay(m, kbps=3000, cap=8000, net="c")
 p5a.giay(1, 2950, loss=0.0, rtt=0, kb=2950)
 p5a.giay(1, 2950, loss=0.5, rtt=0, kb=660)
-ck("5a. 01/01r7: cur 3000, sent 2950, rx 660, loss 50%, chưa báo RTT (hole) → đúng 1 lần hạ, mức mới 500..620",
-   p5a.ha == 1 and 500 <= p5a.s.kbps_cur <= 620, (p5a.ha, p5a.s.kbps_cur))
+ck("5a. 01/01r7→r8: cur 3000, sent 2950, rx 660, loss 50%, chưa báo RTT (hole) → đúng 1 lần hạ, mức mới ~60% rx (380..410), nhớ cm=660",
+   p5a.ha == 1 and 380 <= p5a.s.kbps_cur <= 410 and p5a.s._gq.get("cm") == 660,
+   (p5a.ha, p5a.s.kbps_cur, p5a.s._gq.get("cm")))
 
 # 5b: rớt sóng 35 % (rx = 0,65 × sent) → không coi là hole (mức mới như luật cũ)
 p5b = StepMay(m, kbps=3000, cap=8000, net="c")
@@ -774,6 +777,97 @@ ck("5d. 01/01r7: play.html có ngưỡng 6000 và 2500 trong rtcTick · RT.inT t
    and "RT.inT = now" in stats_src and "> 4000" in stats_src and "RT.inT = 0" in PLAY
    and raw_play.count(b"\r\n") == raw_play.count(b"\n"),
    (bool(m_tick), bool(m_stats), "6000" in tick_src, "RT.inT" in tick_src, "RT.inT = now" in stats_src))
+
+
+print("== 6. Nhớ sức đường (01/01r8 · #162) ==")
+
+
+def sim_duong(m_mod, bwf, secs, start=3000, cap=3000, lossf=None, rb0=None, with_kb=True, seed=5, buf_s=0.7, act=0.95, lag_rtt=3):
+    """Mô hình đường truyền gọn (theo sim16.chay): hàng chờ buf=0,7s, app nhận=min(sức đường, gửi+hàng chờ),
+       ping lên theo hàng chờ, báo trễ RTT tối đa 3 giây; tất định theo seed."""
+    rng = random.Random(seed)
+    d = StepMay(m_mod, kbps=start, cap=cap, net="c")
+    q = 0.0; prx = None; prtt = rb0(0) if rb0 else 40; pm = 0.0; be = 20000.0; nghen = 0; rcu = prtt + 5
+    ks = []; rtts = []; drops = []; ups = []; cms = []; hrs = []
+    for s in range(secs):
+        b = bwf(s); k0 = d.s.kbps_cur; send_k = k0 * act; buf = b * buf_s
+        q = max(0.0, q + send_k - b); mat = 0.0
+        if q > buf:
+            mat = min(1.0, (q - buf) / max(1.0, send_k)); q = buf
+        x = lossf(s) if lossf else 0.0
+        mat = mat + x
+        rtt = (rb0(s) if rb0 else 40) + int(q / b * 1000) + rng.randint(0, 12)
+        be = max(100.0, be * 0.35) if rtt > 200 else min(20000.0, max(be * 1.08, min(send_k, b) * 1.3))
+        rx = min(b, send_k + q) * (1 - x)
+        kb = int((rx + (prx if prx is not None else rx)) / 2) if with_kb else None
+        prx = rx
+        nghen = nghen + 1 if rtt > 200 else 0
+        rb = rcu if 0 < nghen <= lag_rtt else int((rtt + prtt) / 2); rcu = rb
+        d.giay(1, send_k, loss=round(min(1.0, (mat + pm) / 2) * 256) / 256, rtt=rb, bwe=int(be), kb=kb)
+        prtt = rtt; pm = mat
+        ks.append(d.s.kbps_cur); rtts.append(rtt); cms.append(d.s._gq.get("cm", 0))
+        h_q = d.s._fq_get()["h"]
+        hrs.append(len([x_h[1] for x_h in h_q if x_h[0] > d.s.rate_t + 2]))
+        if d.s.kbps_cur < k0: drops.append((s, k0, d.s.kbps_cur))
+        elif d.s.kbps_cur > k0: ups.append((s, k0, d.s.kbps_cur))
+    return d, ks, rtts, drops, ups, cms, hrs
+
+
+# 6a: 3000 kbps, đường còn 700 trong 30 giây (s=20..49) rồi rộng lại
+d6a, ks6a, _, dr6a, up6a, _, _ = sim_duong(m, lambda s: 700 if 20 <= s < 50 else 20000, 110, start=3000, cap=3000)
+s0_6a, _, k0_6a = dr6a[0] if dr6a else (-1, 0, 9999)
+no_drop_6s = bool(dr6a) and not any(s0_6a < ds <= s0_6a + 6 for ds, _, _ in dr6a)
+max_sq_6a = max(ks6a[s0_6a:50]) if s0_6a >= 0 else 9999
+t_1700_6a = next((s - 50 for s in range(50, len(ks6a)) if ks6a[s] >= 1700), None)
+ck("6a. 3000 kbps, đường còn 700 trong 30s rồi rộng lại → hạ đầu ≤ 0,65×700 · không hạ chồng 6s · trong lúc bóp ≤ 1,7×700 · ≤ 3 lần hạ · ≤ 24s đạt ≥ 1700 · cuối về 3000",
+   bool(dr6a) and k0_6a <= int(0.65 * 700) and no_drop_6s and max_sq_6a <= int(1.7 * 700)
+   and d6a.ha <= 3 and t_1700_6a is not None and t_1700_6a <= 24 and ks6a[-1] == 3000,
+   (dr6a, max_sq_6a, d6a.ha, t_1700_6a, ks6a[-1]))
+
+# 6b: đường còn 700 mãi (180 giây sau 20s mở đầu): ≤ 7 lần hạ, tổng thời gian ping > 140 ms ≤ 30 giây
+d6b, ks6b, rtts6b, dr6b, _, _, _ = sim_duong(m, lambda s: 700 if s >= 20 else 20000, 200, start=3000, cap=3000)
+ping_bad_6b = sum(1 for r in rtts6b[20:] if r > 140)
+ck("6b. đường còn 700 mãi (180s) → ≤ 7 lần hạ, tổng thời gian ping > 140 ms ≤ 30 giây",
+   d6b.ha <= 7 and ping_bad_6b <= 30, (d6b.ha, ping_bad_6b, dr6b))
+
+# 6c: app KHÔNG báo kb (app cũ): cm luôn 0, vẫn hạ / nâng như trước (có hạ, sau khi hết bóp về lại ≥ 2500)
+d6c, ks6c, _, dr6c, _, cms6c, _ = sim_duong(m, lambda s: 700 if 20 <= s < 50 else 20000, 120, start=3000, cap=3000, with_kb=False)
+ck("6c. app KHÔNG báo kb (app cũ) → cm luôn 0, có hạ, sau khi hết bóp về lại được ≥ 2500",
+   max(cms6c) == 0 and d6c.ha >= 1 and ks6c[-1] >= 2500, (max(cms6c), d6c.ha, dr6c, ks6c[-1]))
+
+# 6d: ping tụt hẳn khi đường rộng lại (75 → 40 ms) ở thời điểm đã đủ ≥ 7 mẫu ping → nâng trong ≤ 6 giây sau khi rộng
+#     (so với đối chứng ping giữ nguyên 75 ms phải chờ nhịp dò dài > 6 giây)
+t_open_6d = 62
+d6d, ks6d, _, _, up6d, _, hrs6d = sim_duong(
+    m, lambda s: 700 if s < t_open_6d else 20000, 95, start=3000, cap=3000,
+    rb0=lambda s: 75 if s < t_open_6d else 40,
+)
+_, _, _, _, up6d_flat, _, _ = sim_duong(
+    m, lambda s: 700 if s < t_open_6d else 20000, 95, start=3000, cap=3000,
+    rb0=lambda s: 75,
+)
+dt_up_6d = next((u[0] - t_open_6d for u in up6d if u[0] >= t_open_6d), None)
+dt_up_flat = next((u[0] - t_open_6d for u in up6d_flat if u[0] >= t_open_6d), None)
+ck("6d. ping tụt hẳn khi đường rộng lại (75 → 40 ms, đủ ≥ 7 mẫu ping) → nâng trong ≤ 6 giây sau khi rộng (đối chứng giữ 75 ms > 6s)",
+   hrs6d[t_open_6d - 1] >= 7 and dt_up_6d is not None and dt_up_6d <= 6 and (dt_up_flat is None or dt_up_flat > 6),
+   (hrs6d[t_open_6d - 1], dt_up_6d, dt_up_flat, [u for u in up6d if u[0] >= t_open_6d]))
+
+# 6e: 2 giây liền app nhận < 60 % số gửi mà chưa có mất gói / chưa có RTT xấu → đã hạ (không chờ RTT)
+e6 = StepMay(m, kbps=3000, cap=3000, net="c")
+e6.giay(3, 2800, loss=0.0, rtt=40, kb=2800)
+e6.giay(1, 2800, loss=0.0, rtt=40, kb=1000)
+ha_1s_6e = e6.ha
+e6.giay(1, 2800, loss=0.0, rtt=40, kb=1000)
+ck("6e. 2 giây liền app nhận < 60 % số gửi (loss=0, RTT=40) → đã hạ ở giây thứ 2 không chờ RTT",
+   ha_1s_6e == 0 and e6.ha == 1 and e6.s.kbps_cur <= int(1000 * 0.65) and e6.s._gq.get("cm") == 1000,
+   (ha_1s_6e, e6.ha, e6.s.kbps_cur, e6.s._gq.get("cm")))
+
+# 6f: rớt gói 20 % do sóng (không trễ dồn) → không bị hạ sâu kiểu sức đường (cm vẫn 0)
+d6f, ks6f, _, dr6f, up6f, cms6f, _ = sim_duong(
+    m, lambda s: 20000, 60, start=3000, cap=3000, lossf=lambda s: 0.20 if s >= 10 else 0.0
+)
+ck("6f. rớt gói 20 % do sóng (không trễ dồn) → không hạ sâu kiểu sức đường (cm luôn 0, trả lại 3000)",
+   max(cms6f) == 0 and ks6f[-1] == 3000, (max(cms6f), d6f.ha, dr6f, up6f, ks6f[-1]))
 
 print(f"\nTổng kết 01/01r5: {OK}/{OK + FAIL} đạt")
 sys.exit(1 if FAIL else 0)

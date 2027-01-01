@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010101 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010102 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -2843,49 +2843,110 @@ def _cao_root(name, p, cmd, timeout=30):
     except Exception: pass
     return out
 
+CAO_LOCK_S = 180   # 01/01r8 · #158: khoá tệp theo tên máy khi bật cbao (tự hết hạn sau 180 giây)
+
+def _cao_lock_try(name):
+    """01/01r8 · #158 · Giữ khoá tệp theo tên máy tránh 2 tiến trình cùng chạy cao_start; tự hết hạn sau 180 giây."""
+    safe = re.sub(r"[^\w.-]", "_", str(name or "")) or "x"
+    lp = os.path.join(HOME, "redroid", f"cao_{safe}.lock")
+    tok = f"{os.getpid()} {time.time():.3f} {threading.get_ident()}"
+    try: os.makedirs(os.path.dirname(lp), exist_ok=True)
+    except OSError: pass
+    for _ in range(2):
+        try:
+            fd = os.open(lp, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            try: os.write(fd, tok.encode("ascii"))
+            finally: os.close(fd)
+            return lp, tok
+        except FileExistsError:
+            stale = False
+            try:
+                raw = open(lp, encoding="ascii", errors="ignore").read().strip().split()
+                pid = raw[0] if raw else ""
+                ts = float(raw[1]) if len(raw) > 1 else os.path.getmtime(lp)
+                if (time.time() - ts) > CAO_LOCK_S or (pid.isdigit() and not _pid_alive(pid)) \
+                        or (not pid and (time.time() - os.path.getmtime(lp)) > 30):
+                    stale = True
+            except FileNotFoundError:
+                continue
+            except Exception:
+                try: stale = (time.time() - os.path.getmtime(lp)) > CAO_LOCK_S
+                except OSError: continue
+            if stale:
+                try: os.remove(lp)
+                except OSError: return None, ""
+                continue
+            return None, ""
+        except OSError:
+            return None, ""
+    return None, ""
+
+def _cao_lock_rel(lp, tok):
+    """01/01r8 · #158 · Thả khoá tệp nếu vẫn thuộc tiến trình / luồng này."""
+    if not lp: return
+    try:
+        if open(lp, encoding="ascii", errors="ignore").read().strip() == tok:
+            os.remove(lp)
+    except OSError: pass
+
 def cao_start(name, p, port):
     """01/01r6 · #158 · Gửi cbao.sh và bật ẩn ADB, chờ tối đa 75 giây tới khi st==bat và dịch vụ adbd dừng."""
-    s_ = f"127.0.0.1:{port}"
-    o_up = ""
-    for c_ in cao_up_cmds():
-        r = adb("-s", s_, "shell", c_, timeout=30)
-        o_up = (r.stdout or "") + (r.stderr or "")
-        if r.returncode: break
-    if "CAO_UP_OK" not in o_up:
-        why = (f"gửi script lỗi: {' '.join(o_up.split())}" if o_up.strip() else "gửi script lỗi")[:80]
-        print(f"   ⚠ {name}: chưa tắt được ADB: {why}", flush=True)
-        return False, why
-    ro = _cao_root(name, p, "rm -f /data/local/tmp/.cb_ao; sh /data/local/tmp/cbao_up.sh start; rm -f /data/local/tmp/cbao_up.sh", timeout=30)
-    if "CAO_GO" not in ro:
-        why = (" ".join(ro.split()) or "không có quyền root")[:80]
-        print(f"   ⚠ {name}: chưa tắt được ADB: {why}", flush=True)
-        return False, why
-    t0 = time.time(); bad_prev = False; last_why = ""
-    for _ in range(75):
-        time.sleep(1)
-        if bad_prev:
-            try: adb_connect(port)
-            except Exception: pass
-        r = adb("-s", s_, "shell", CAO_ASK_SH, timeout=15)
-        info = cao_parse(r.stdout or "") if r.returncode == 0 else None
-        bad_prev = (r.returncode != 0 or info is None)
-        if info:
-            same_boot = bool(info["bid"]) and info["boot"] == info["bid"]
-            if info["st"] == "bat" and same_boot and info["svc"] != "running":
-                try:
-                    ko = adb("-s", s_, "shell", KEEP_SH, timeout=30).stdout or ""
-                    if "CBKEEP_NEED" in ko: keep_put(port)
+    lp, tok = _cao_lock_try(name)                             # 01/01r8 · #158: không để 2 tiến trình cùng bật cbao trên 1 máy
+    if not lp:
+        print(f"   ⏳ {name}: tiến trình khác đang bật ẩn ADB — bỏ qua", flush=True)
+        return None, "tiến trình khác đang bật ẩn ADB"
+    try:
+        s_ = f"127.0.0.1:{port}"
+        try:                                                  # 01/01r8 · #158: lấy khoá xong hỏi lại — tránh tiến trình khác vừa bật xong rồi ta rm .cb_ao bật đè
+            r0 = adb("-s", s_, "shell", CAO_ASK_SH, timeout=15)
+            i0 = cao_parse(r0.stdout or "") if r0.returncode == 0 else None
+        except Exception:
+            i0 = None
+        if i0 and i0["st"] in ("bat", "khach") and i0["bid"] and i0["boot"] == i0["bid"]:
+            print(f"   🔌 {name}: ẩn ADB đã bật sẵn", flush=True)
+            return True, ""
+        o_up = ""
+        for c_ in cao_up_cmds():
+            r = adb("-s", s_, "shell", c_, timeout=30)
+            o_up = (r.stdout or "") + (r.stderr or "")
+            if r.returncode: break
+        if "CAO_UP_OK" not in o_up:
+            why = (f"gửi script lỗi: {' '.join(o_up.split())}" if o_up.strip() else "gửi script lỗi")[:80]
+            print(f"   ⚠ {name}: chưa tắt được ADB: {why}", flush=True)
+            return False, why
+        ro = _cao_root(name, p, "rm -f /data/local/tmp/.cb_ao; sh /data/local/tmp/cbao_up.sh start; rm -f /data/local/tmp/cbao_up.sh", timeout=30)
+        if "CAO_GO" not in ro:
+            why = (" ".join(ro.split()) or "không có quyền root")[:80]
+            print(f"   ⚠ {name}: chưa tắt được ADB: {why}", flush=True)
+            return False, why
+        t0 = time.time(); bad_prev = False; last_why = ""
+        for _ in range(75):
+            time.sleep(1)
+            if bad_prev:
+                try: adb_connect(port)
                 except Exception: pass
-                print(f"   🔌 {name}: đã tắt ADB của Android (game cấm ADB vào được)", flush=True)
-                return True, ""
-            if same_boot and info["st"] in ("loi", "cho", "tat"):
-                last_why = (info["why"] or info["st"])[:80]
-                print(f"   ⚠ {name}: chưa tắt được ADB: {last_why}", flush=True)
-                return False, last_why
-        if time.time() - t0 >= 75: break
-    why = (last_why or "quá 75 giây chưa chuyển xong")[:80]
-    print(f"   ⚠ {name}: chưa tắt được ADB: {why}", flush=True)
-    return False, why
+            r = adb("-s", s_, "shell", CAO_ASK_SH, timeout=15)
+            info = cao_parse(r.stdout or "") if r.returncode == 0 else None
+            bad_prev = (r.returncode != 0 or info is None)
+            if info:
+                same_boot = bool(info["bid"]) and info["boot"] == info["bid"]
+                if info["st"] == "bat" and same_boot and info["svc"] != "running":
+                    try:
+                        ko = adb("-s", s_, "shell", KEEP_SH, timeout=30).stdout or ""
+                        if "CBKEEP_NEED" in ko: keep_put(port)
+                    except Exception: pass
+                    print(f"   🔌 {name}: đã tắt ADB của Android (game cấm ADB vào được)", flush=True)
+                    return True, ""
+                if same_boot and info["st"] in ("loi", "cho", "tat"):
+                    last_why = (info["why"] or info["st"])[:80]
+                    print(f"   ⚠ {name}: chưa tắt được ADB: {last_why}", flush=True)
+                    return False, last_why
+            if time.time() - t0 >= 75: break
+        why = (last_why or "quá 75 giây chưa chuyển xong")[:80]
+        print(f"   ⚠ {name}: chưa tắt được ADB: {why}", flush=True)
+        return False, why
+    finally:
+        _cao_lock_rel(lp, tok)
 
 def cao_stop(name, p, port):
     """01/01r6 · #158 · Dừng cbao và trả dịch vụ ADB Android về bình thường (chờ tối đa 20 giây)."""
@@ -2986,7 +3047,11 @@ def cao_tick(name, port, o, boot=False):
             if not boot and (now_t - _HEAL_T0) > CAO_BUDGET_S:
                 cur.update(t=int(now_t), st=st_cur or "cho", why="hết giờ lượt này, để lượt sau", boot=info["bid"])
                 _cao_st_put(name, cur); return
+            fresh = _cao_st_load().get(name) or {}
+            if fresh.get("st") in ("bat", "khach") and info["bid"] and fresh.get("boot") == info["bid"] and (fresh.get("t") or 0) >= int(now_t):
+                return                                        # 01/01r8 · #158: tiến trình khác vừa bật xong trong lúc lượt này đang xét
             ok_s, why_s = cao_start(name, p, port)
+            if ok_s is None: return                           # 01/01r8 · #158: tiến trình khác đang giữ khoá bật → không ghi đè lỗi
             if ok_s:
                 cur.pop("fail_t", None); cur.pop("want_t", None)
                 cur.update(t=int(time.time()), st="bat", why="", boot=info["bid"])
@@ -6174,6 +6239,7 @@ def cmd_restart(a):
     if launcher_on(p["name"]): _bg_pctl("launcher", p["name"], "--guard", "--wait")   # 04/12e: lên xong → đúng màn CloudBlue Home ngay (không chờ lượt canh 2 phút)
     if p.get("proxy"): _proxy_later(p["name"])                   # 22/11: máy có 🌐 proxy → bật lại proxy ngay khi Android lên (không chờ vòng 5 phút)
     _gfx_later(p["name"])                                        # 03/12a: Android lên mà màn vẫn vẽ hỏng → tự tắt hẳn + bật lại
+    _ao_later(p)                                                 # 01/01r8 · #158: Android lên → bật lại root theo app + tắt thật ADB ngay
     print("✅ Đã khởi động lại (máy treo — đã tắt hẳn rồi bật)" if hard else "✅ Đã ép khởi động lại" if force else "✅ Đã khởi động lại")
 def _restart_body(a, p):
     _restart_mark(a.name); adb("disconnect", serial(p), timeout=15)
@@ -6787,9 +6853,47 @@ def cmd_lite(a):
         print("LITE: không có máy ảo đang chạy nào khớp.", flush=True)
 
 
+def _ao_wait(name):
+    """01/01r8 · #158 · Lệnh nền sau khởi động lại / mở máy ngủ: chờ Android lên → bật lại root theo app + tắt thật ADB ngay."""
+    p0 = rec(name)
+    if not p0: return False
+    port = p0["port"]
+    t0 = time.time()
+    while time.time() - t0 < BOOT_WAIT and not booted(port):
+        adb_connect(port); time.sleep(4)
+    if not booted(port): return False
+    android_ready(port, 60); time.sleep(5)
+    if p0.get("root_on"):
+        try: _root_keep({"name": name}, port)
+        except Exception: pass
+    if EMU == "mumu" and CAO_ON:
+        try:
+            o = adb("-s", f"127.0.0.1:{port}", "shell", CAO_ASK_SH, timeout=20).stdout or ""
+            cao_tick(name, port, o, boot=True)
+        except Exception: pass
+    return True
+
+def _ao_later(p):
+    """01/01r8 · #158 · Nếu máy cần root theo app hoặc tắt thật ADB → chạy nền 'adboff TÊN --wait'."""
+    try:
+        if not isinstance(p, dict) or not p.get("name"): return False
+        nm = p["name"]
+        need = bool(p.get("root_on"))
+        if not need and EMU == "mumu" and CAO_ON:
+            cfg = cao_cfg(_cao_cfg_load())
+            if nm not in cfg["off"]:
+                need = (nm in cfg["on"]) or (cfg["mode"] == 2) or (cfg["mode"] == 1 and bool(cfg["pkgs"]))
+        if not need: return False
+        return bool(_bg_pctl("adboff", nm, "--wait"))
+    except Exception:
+        return False
+
 def cmd_adboff(a):
     """01/01r6 · #158 · Tắt thật ADB trên máy ảo MuMu đang chạy.
-       phonectl adboff [TÊN…] [--all] [--on | --off | --st]"""
+       phonectl adboff [TÊN…] [--all] [--on | --off | --st]
+       01/01r8 · #158 · --wait (nội bộ, 1 máy): chờ Android lên rồi bật lại root theo app + tắt thật ADB ngay."""
+    if getattr(a, "wait", False) and len(a.names or []) == 1:
+        _ao_wait(a.names[0]); return
     want = set(a.names or [])
     if not want and not a.all:
         if not a.on and not a.off:
@@ -6816,6 +6920,7 @@ def cmd_adboff(a):
             if info["shz"]: print(f"ADBOFF {nm}: bỏ qua (máy có Shizuku)", flush=True); continue
             if info["svc"] != "running": print(f"ADBOFF {nm}: bỏ qua (dịch vụ adbd: {info['svc'] or 'trống'})", flush=True); continue
             ok_s, why_s = cao_start(nm, p, port)
+            if ok_s is None: print(f"ADBOFF {nm}: {why_s}", flush=True); continue   # 01/01r8 · #158
             cur = dict(_cao_st_load().get(nm) or {})
             if ok_s:
                 cur.pop("fail_t", None); cur.pop("want_t", None)
@@ -9717,6 +9822,7 @@ def _wake_one(p, boot=False):
         for fn in (lambda: _root_keep(p), lambda: grant_perms(nm, heal=False), lambda: tune(nm, p["port"]), lambda: hide_window(nm)):
             try: fn()
             except Exception as e: print("   (sau khi bật:", repr(e)[:120], ")", flush=True)
+        if not boot and launched: _ao_later(rec(nm) or p)           # 01/01r8 · #158: khách mở máy đang ngủ → tắt thật ADB ngay
         return True, f"WAKE_OK {nm} sẵn sàng sau {int(time.time() - t0)} giây"
     finally: lk.__exit__()
 def cmd_boot1(a):
@@ -10838,6 +10944,7 @@ def main():
     lt.add_argument("--dry", action="store_true"); lt.add_argument("--undo", action="store_true"); lt.add_argument("--force", action="store_true")
     lt.set_defaults(f=cmd_lite)                                                                         # 10/12f: máy nhẹ 2 (tắt app hệ thống không cần)
     ao = s.add_parser("adboff"); ao.add_argument("names", nargs="*"); ao.add_argument("--all", action="store_true")
+    ao.add_argument("--wait", action="store_true")                                                      # 01/01r8 · #158: lệnh nền chờ máy lên
     aog = ao.add_mutually_exclusive_group()
     aog.add_argument("--on", action="store_true"); aog.add_argument("--off", action="store_true"); aog.add_argument("--st", action="store_true")
     ao.set_defaults(f=cmd_adboff)                                                                       # 01/01r6 · #158: tắt thật ADB (MuMu)

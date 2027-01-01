@@ -544,7 +544,8 @@ try:
             if "CAO_UP_OK" in c: return subprocess.CompletedProcess(a, 0, "CAO_UP_OK\n", "")
             if c == pc.CAO_ASK_SH:
                 polls[0] += 1
-                if polls[0] == 1: return subprocess.CompletedProcess(a, 1, "", "offline")
+                if polls[0] == 1: return subprocess.CompletedProcess(a, 0, "CB_AO||running|0|32|1500|b1|0\n", "")
+                if polls[0] == 2: return subprocess.CompletedProcess(a, 1, "", "offline")
                 return subprocess.CompletedProcess(a, 0, "CB_AO|1 bat 999 45000 b1|stopped|0|32|1500|b1|0\n", "")
             if c == pc.KEEP_SH: return subprocess.CompletedProcess(a, 0, "CBKEEP_NEED\n", "")
             return subprocess.CompletedProcess(a, 0, "", "")
@@ -557,10 +558,14 @@ try:
            (ok1, w1, recons, kputs, buf.getvalue()))
 
         # 5b. cao_start thất bại: có CAO_GO nhưng cbao báo loi
+        polls_b = [0]
         def adb_loi(*a, timeout=60):
             c = a[-1]
             if "CAO_UP_OK" in c: return subprocess.CompletedProcess(a, 0, "CAO_UP_OK\n", "")
-            if c == pc.CAO_ASK_SH: return subprocess.CompletedProcess(a, 0, "CB_AO|1 loi 0 0 b1 khong dat duoc luat mang|running|0|32|1500|b1|0\n", "")
+            if c == pc.CAO_ASK_SH:
+                polls_b[0] += 1
+                if polls_b[0] == 1: return subprocess.CompletedProcess(a, 0, "CB_AO||running|0|32|1500|b1|0\n", "")
+                return subprocess.CompletedProcess(a, 0, "CB_AO|1 loi 0 0 b1 khong dat duoc luat mang|running|0|32|1500|b1|0\n", "")
             return subprocess.CompletedProcess(a, 0, "", "")
         pc.adb = adb_loi
         with contextlib.redirect_stdout(io.StringIO()):
@@ -706,13 +711,239 @@ try:
             for k, v in wb_origs.items():
                 setattr(pc, k, v)
 
-        # 5h. Parser adboff + CRLF của 2 file nguồn
+        # 5h. 01/01r8 · #158 — _ao_wait / _ao_later / cmd_restart / _wake_one / parser --wait / khoá chạy chồng
+        print("\n6. 01/01r8 · #158 (_ao_wait / _ao_later / cmd_restart / _wake_one / adboff --wait / khoá chạy chồng)")
+        r8_keys = ("rec", "booted", "adb_connect", "android_ready", "_root_keep", "cao_tick", "_bg_pctl",
+                   "BOOT_WAIT", "EMU", "CAO_ON", "adb", "_ao_wait", "_ao_later", "_cao_cfg_load",
+                   "_need", "_pre_slot", "_cycle", "_restart_body", "launcher_on", "_proxy_later", "_gfx_later",
+                   "_Lock", "is_running", "_op_busy", "start_phone", "_boot1_go", "_start_failed",
+                   "_wait_android", "_boot_done", "_proxy_keep", "grant_perms", "tune", "hide_window",
+                   "set_hold", "vms", "emu_none", "PRIO", "cao_start", "_mumurun", "_cao_root")
+        r8_origs = {k: getattr(pc, k) for k in r8_keys}
+        try:
+            pc.EMU = "mumu"
+            pc.CAO_ON = True
+            pc.BOOT_WAIT = 10
+
+            # 6a. _ao_wait
+            aw_rk, aw_tk, aw_ar, aw_ac = [], [], [], []
+            pc.adb_connect = lambda port: aw_ac.append(port)
+            pc.android_ready = lambda port, wait=120: (aw_ar.append((port, wait)), True)[1]
+            pc._root_keep = lambda p, port=None: aw_rk.append((p["name"], port))
+            pc.cao_tick = lambda nm, port, o, boot=False: aw_tk.append((nm, port, o, boot))
+            pc.adb = lambda *a, timeout=60: subprocess.CompletedProcess(a, 0, "CB_AO||running|0|32|15|b1|0\n", "")
+
+            # máy không có → False
+            pc.rec = lambda nm: None
+            pc.booted = lambda port: True
+            ck("_ao_wait: máy không có → False", pc._ao_wait("khong_co") is False and not aw_tk and not aw_rk)
+
+            # Android không lên → False, không gọi cao_tick
+            pc.rec = lambda nm: {"name": nm, "port": 16384, "root_on": True}
+            pc.booted = lambda port: False
+            ck("_ao_wait: Android không lên → False, không gọi cao_tick / _root_keep",
+               pc._ao_wait("m1") is False and not aw_tk and not aw_rk and len(aw_ac) > 0, (aw_tk, aw_rk, len(aw_ac)))
+
+            # Android lên, root_on=False → không gọi _root_keep, gọi cao_tick(name, port, o, boot=True) đúng 1 lần
+            aw_rk.clear(); aw_tk.clear(); aw_ar.clear()
+            pc.rec = lambda nm: {"name": nm, "port": 16384, "root_on": False}
+            b_cnt = [0]
+            def booted_2nd(port):
+                b_cnt[0] += 1
+                return b_cnt[0] >= 2
+            pc.booted = booted_2nd
+            ok_aw1 = pc._ao_wait("m1")
+            ck("_ao_wait: lên + root_on=False → không gọi _root_keep, gọi cao_tick(boot=True) 1 lần",
+               ok_aw1 is True and aw_rk == [] and aw_ar == [(16384, 60)]
+               and aw_tk == [("m1", 16384, "CB_AO||running|0|32|15|b1|0\n", True)],
+               (ok_aw1, aw_rk, aw_ar, aw_tk))
+
+            # Android lên, root_on=True → gọi _root_keep + cao_tick(boot=True)
+            aw_rk.clear(); aw_tk.clear()
+            pc.rec = lambda nm: {"name": nm, "port": 16384, "root_on": True}
+            pc.booted = lambda port: True
+            ok_aw2 = pc._ao_wait("m1")
+            ck("_ao_wait: lên + root_on=True → gọi _root_keep và cao_tick(boot=True)",
+               ok_aw2 is True and aw_rk == [("m1", 16384)]
+               and aw_tk == [("m1", 16384, "CB_AO||running|0|32|15|b1|0\n", True)],
+               (ok_aw2, aw_rk, aw_tk))
+
+            # lỗi trong _root_keep không chặn cao_tick
+            aw_tk.clear()
+            def rk_boom(p, port=None): raise RuntimeError("root fail")
+            pc._root_keep = rk_boom
+            ok_aw3 = pc._ao_wait("m1")
+            ck("_ao_wait: lỗi trong _root_keep không chặn cao_tick",
+               ok_aw3 is True and aw_tk == [("m1", 16384, "CB_AO||running|0|32|15|b1|0\n", True)],
+               (ok_aw3, aw_tk))
+
+            # 6b. _ao_later
+            bg_calls = []
+            pc._bg_pctl = lambda *a: (bg_calls.append(a), True)[1]
+            al_cases = [
+                ("mode 0 + không root", {"name": "m1"}, {"mode": 0}, True, "mumu", False),
+                ("on có tên (mode 0)", {"name": "m1"}, {"mode": 0, "on": ["m1"]}, True, "mumu", True),
+                ("mode 2", {"name": "m1"}, {"mode": 2}, True, "mumu", True),
+                ("mode 2 + off có tên", {"name": "m1"}, {"mode": 2, "off": ["m1"]}, True, "mumu", False),
+                ("mode 1 + pkgs", {"name": "m1"}, {"mode": 1, "pkgs": ["com.game.a"]}, True, "mumu", True),
+                ("mode 1 không pkgs", {"name": "m1"}, {"mode": 1, "pkgs": []}, True, "mumu", False),
+                ("root_on kể cả mode 0", {"name": "m1", "root_on": True}, {"mode": 0}, True, "mumu", True),
+                ("CAO_ON=False + không root", {"name": "m1"}, {"mode": 2}, False, "mumu", False),
+                ("CAO_ON=False + root_on", {"name": "m1", "root_on": True}, {"mode": 0}, False, "mumu", True),
+            ]
+            for lbl, p_in, raw_cfg, cao_on, emu_v, want_run in al_cases:
+                bg_calls.clear()
+                pc.CAO_ON = cao_on
+                pc.EMU = emu_v
+                pc._cao_cfg_load = lambda _c=raw_cfg: _c
+                res = pc._ao_later(p_in)
+                exp_bg = [("adboff", "m1", "--wait")] if want_run else []
+                ck(f"_ao_later: {lbl}", res is want_run and bg_calls == exp_bg, (res, bg_calls))
+            pc.CAO_ON = True
+            pc.EMU = "mumu"
+            pc._cao_cfg_load = lambda: (_ for _ in ()).throw(RuntimeError("cfg boom"))
+            ck("_ao_later: ngoại lệ → trả False, không ném lỗi", pc._ao_later({"name": "m1"}) is False)
+
+            # 6c. cmd_restart gọi _ao_later 1 lần
+            al_hits = []
+            pc._ao_later = lambda p: (al_hits.append(p["name"]), True)[1]
+            pc._need = lambda nm: ({"phones": [{"name": nm, "port": 16384}]}, {"name": nm, "port": 16384})
+            pc._pre_slot = lambda p: None
+            pc._cycle = lambda: contextlib.nullcontext()
+            pc._restart_body = lambda a, p: (False, False)
+            pc.launcher_on = lambda nm=None: False
+            pc._proxy_later = lambda nm: True
+            pc._gfx_later = lambda nm: True
+            with contextlib.redirect_stdout(io.StringIO()):
+                pc.cmd_restart(type("A", (), {"name": "m1", "force": False})())
+            ck("cmd_restart gọi _ao_later đúng 1 lần", al_hits == ["m1"], al_hits)
+
+            # 6d. _wake_one: boot=True không gọi, boot=False + launched gọi, boot=False + không launched không gọi
+            class FakeLock:
+                def __init__(self, *a, **k): pass
+                def __enter__(self): return self
+                def __exit__(self, *a): pass
+            pc._Lock = FakeLock
+            pc._op_busy = lambda i: False
+            pc.start_phone = lambda p, **k: subprocess.CompletedProcess([], 0, "", "")
+            pc._boot1_go = lambda nm: None
+            pc._start_failed = lambda r: False
+            pc._wait_android = lambda *a, **k: True
+            pc._boot_done = lambda nm: None
+            pc._proxy_keep = lambda p: None
+            pc._root_keep = lambda p, port=None: None
+            pc.grant_perms = lambda *a, **k: None
+            pc.tune = lambda *a, **k: True
+            pc.hide_window = lambda *a, **k: 0
+            pc.set_hold = lambda *a, **k: None
+            p_wk = {"name": "m1", "port": 16384, "idx": 0}
+            pc.rec = lambda nm: {"name": nm, "port": 16384, "idx": 0, "root_on": True}
+
+            al_hits.clear()
+            pc.is_running = lambda nm, p, v=None: False
+            with contextlib.redirect_stdout(io.StringIO()):
+                ok_w1, _ = pc._wake_one(p_wk, boot=True)
+            ck("_wake_one(boot=True, launched=True) KHÔNG gọi _ao_later", ok_w1 is True and al_hits == [], (ok_w1, al_hits))
+
+            al_hits.clear()
+            with contextlib.redirect_stdout(io.StringIO()):
+                ok_w2, _ = pc._wake_one(p_wk, boot=False)
+            ck("_wake_one(boot=False, launched=True) gọi _ao_later 1 lần", ok_w2 is True and al_hits == ["m1"], (ok_w2, al_hits))
+
+            al_hits.clear()
+            pc.is_running = lambda nm, p, v=None: True
+            with contextlib.redirect_stdout(io.StringIO()):
+                ok_w3, _ = pc._wake_one(p_wk, boot=False)
+            ck("_wake_one(boot=False, launched=False) KHÔNG gọi _ao_later", ok_w3 is True and al_hits == [], (ok_w3, al_hits))
+
+            # 6e. Parser nhận « adboff TÊN --wait » và cmd_adboff chỉ gọi _ao_wait rồi return
+            aw_hits, vms_hits = [], []
+            pc._ao_wait = lambda nm: (aw_hits.append(nm), True)[1]
+            pc.vms = lambda: (vms_hits.append(1), {})[1]
+            pc.emu_none = lambda: False
+            old_argv = sys.argv
+            try:
+                sys.argv = ["phonectl.py", "adboff", "cp_1", "--wait"]
+                pc.main()
+            finally:
+                sys.argv = old_argv
+            ck("parser nhận 'adboff cp_1 --wait' → gọi _ao_wait('cp_1') và không chạy phần còn lại",
+               aw_hits == ["cp_1"] and vms_hits == [], (aw_hits, vms_hits))
+
+            # 6f. Khoá tệp chạy chồng cao_start (tự hết hạn sau 180 giây)
+            pc.cao_start = r8_origs["cao_start"]
+            pc.cao_tick = r8_origs["cao_tick"]
+            pc._cao_cfg_load = r8_origs["_cao_cfg_load"]
+            lp_m1, tok_m1 = pc._cao_lock_try("m1")
+            adb_hit = []
+            pc.adb = lambda *a, timeout=60: (adb_hit.append(a), subprocess.CompletedProcess(a, 0, "CAO_UP_OK\n", ""))[1]
+            with contextlib.redirect_stdout(io.StringIO()):
+                ok_lk, why_lk = pc.cao_start("m1", {"name": "m1", "port": 16384, "idx": 0}, 16384)
+            ck("khoá chạy chồng: khi có tiến trình khác giữ khoá → cao_start trả (None, ...) không gọi adb",
+               bool(lp_m1) and ok_lk is None and not adb_hit, (lp_m1, ok_lk, why_lk, adb_hit))
+            # cao_tick gặp lock bận không ghi đè st='loi'
+            wlf(pc.CAO_F, json.dumps({"mode": 2, "ram": 1}))
+            if os.path.exists(pc.CAO_ST_F):
+                os.remove(pc.CAO_ST_F)
+            pc._HEAL_T0 = fake_t[0]
+            pc._viewers = lambda: (True, {})
+            with contextlib.redirect_stdout(io.StringIO()):
+                pc.cao_tick("m1", 16384, "CB_AO||running|0|32|1500|b1|0\n", boot=True)
+            ck("khoá chạy chồng: cao_tick gặp lock bận không ghi st='loi'",
+               "m1" not in pc._cao_st_load(), pc._cao_st_load())
+            # Quá 180 giây → khoá cũ tự hết hạn và lấy lại được
+            fake_t[0] += pc.CAO_LOCK_S + 5
+            lp_m1_new, tok_m1_new = pc._cao_lock_try("m1")
+            pc._cao_lock_rel(lp_m1_new, tok_m1_new)
+            ck("khoá chạy chồng: tự hết hạn sau 180 giây", bool(lp_m1_new) and tok_m1_new != tok_m1, (lp_m1_new, tok_m1_new))
+
+            # 6g. 01/01r8 · #158: A/B race — giữ khoá xong hỏi lại, nếu đã bật sẵn (bat/khach cùng boot) thì không gửi script, không gọi _cao_root
+            for st_ab, line_ab in (
+                ("bat", "CB_AO|1 bat 999 45000 b1|stopped|0|32|1500|b1|0\n"),
+                ("khach", "CB_AO|1 khach 0 0 b1 khach bat|running|1|32|1500|b1|0\n"),
+            ):
+                ab_adb, ab_root = [], []
+                pc.adb = lambda *a, _ln=line_ab, _log=ab_adb, timeout=60: (_log.append(a[-1]), subprocess.CompletedProcess(a, 0, _ln if a[-1] == pc.CAO_ASK_SH else "CAO_UP_OK\n", ""))[1]
+                pc._cao_root = lambda *a, _log=ab_root, **k: (_log.append(a), "CAO_GO\n")[1]
+                with contextlib.redirect_stdout(io.StringIO()) as buf_ab:
+                    ok_ab, why_ab = pc.cao_start("m1", {"name": "m1", "port": 16384, "idx": 0}, 16384)
+                lp_chk, tok_chk = pc._cao_lock_try("m1")
+                pc._cao_lock_rel(lp_chk, tok_chk)
+                ck(f"cao_start hỏi lại sau khoá (st={st_ab}): không gọi _cao_root / không gửi script, trả (True, '')",
+                   ok_ab is True and why_ab == "" and ab_root == [] and ab_adb == [pc.CAO_ASK_SH]
+                   and "đã bật sẵn" in buf_ab.getvalue() and bool(lp_chk),
+                   (ok_ab, why_ab, ab_root, len(ab_adb), buf_ab.getvalue(), bool(lp_chk)))
+
+            # Hỏi lại sau khoá gặp lỗi adb → đi tiếp như cũ (gửi script & gọi _cao_root)
+            err_ask, err_root = [0], []
+            def adb_err_first(*a, timeout=60):
+                c = a[-1]
+                if c == pc.CAO_ASK_SH:
+                    err_ask[0] += 1
+                    if err_ask[0] == 1:
+                        return subprocess.CompletedProcess(a, 1, "", "offline")
+                    return subprocess.CompletedProcess(a, 0, "CB_AO|1 bat 999 45000 b1|stopped|0|32|1500|b1|0\n", "")
+                if "CAO_UP_OK" in c:
+                    return subprocess.CompletedProcess(a, 0, "CAO_UP_OK\n", "")
+                return subprocess.CompletedProcess(a, 0, "", "")
+            pc.adb = adb_err_first
+            pc._cao_root = lambda *a, **k: (err_root.append(a), "CAO_GO\n")[1]
+            with contextlib.redirect_stdout(io.StringIO()):
+                ok_ae, why_ae = pc.cao_start("m1", {"name": "m1", "port": 16384, "idx": 0}, 16384)
+            ck("cao_start hỏi lại sau khoá lỗi adb → đi tiếp gửi script & gọi _cao_root",
+               ok_ae is True and why_ae == "" and len(err_root) == 1, (ok_ae, why_ae, len(err_root)))
+        finally:
+            for k, v in r8_origs.items():
+                setattr(pc, k, v)
+
+        # 5i. Parser adboff + CRLF của 2 file nguồn
         pcs_b = open(os.path.join(ROOT, "windows", "phonectl.py"), "rb").read()
         cpd_b = open(os.path.join(ROOT, "cloudphoned.py"), "rb").read()
         pcs_s = pcs_b.decode("utf-8")
-        ck("argparse có lệnh adboff (--all / --on / --off / --st) và PRIO (trừ --all)",
+        ck("argparse có lệnh adboff (--all / --on / --off / --st / --wait) và PRIO (trừ --all)",
            'add_parser("adboff")' in pcs_s and 'cmd_adboff' in pcs_s and 'aog.add_argument("--on"' in pcs_s
-           and 'aog.add_argument("--off"' in pcs_s and 'aog.add_argument("--st"' in pcs_s)
+           and 'aog.add_argument("--off"' in pcs_s and 'aog.add_argument("--st"' in pcs_s
+           and 'ao.add_argument("--wait"' in pcs_s)
         ck("windows/phonectl.py và cloudphoned.py giữ nguyên CRLF (không có LF lẻ)",
            b"\r\n" in pcs_b and pcs_b.replace(b"\r\n", b"").count(b"\n") == 0
            and b"\r\n" in cpd_b and cpd_b.replace(b"\r\n", b"").count(b"\n") == 0)
