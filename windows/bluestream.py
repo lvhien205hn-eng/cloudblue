@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122808 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010101 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -1918,6 +1918,10 @@ class _NvencSlots:
             self.n += 1; return True
     def give(self):
         with self.lock: self.n = max(0, self.n - 1)
+    def room(self):
+        with self.lock:
+            lim = NVENC_MAX if (C.get("NVENC_MAX") or not _FFNV["legacy"]) else min(NVENC_MAX, 3)   # 01/01r5 · #162: cùng cách tính lim như take()
+            return self.n < lim
 
 
 NVENC = _NvencSlots()
@@ -4920,6 +4924,16 @@ def rtc_ev(s, now, j, loss):
     nl, nn = sum(x[1] for x in w), sum(x[2] for x in w); mx = max(x[3] for x in w); f["smx"] = mx; f["nn"] = nn
     return (min(1.0, (nl - nl ** 0.5) / nn) if nn >= RTC_EV_PK and nl >= 3 else 0.0), mx >= max(250, cur * 0.2), mx >= cur * 0.45   # trừ sai số thống kê √n
 RTC_BUF_MAX = 8 << 20                                                   # cbrtc đọc không kịp (máy chủ quá tải) → bỏ khung thay vì dồn bộ nhớ
+# 01/01r5 · #162 — CLOUD PHONE MẠNG YẾU 1 LÚC RỒI KHÔNG NÉT LẠI: từ 28/12 cloud phone nén bằng NVIDIA NVENC (hoặc x264) qua ffmpeg
+#   (class Encoder), không phải ScrcpyVideo nên _rtc_fast_ok() = False → rơi về luật cũ: (1) hạ oan vì ước lượng GCC thấp dù mất 0 % gói,
+#   không trễ dồn; (2) chỉ nâng qua _may_raise() 45 giây/bậc ×1,25 (5–8 phút mới nét lại, có phiên nằm ở 180 kbps > 6 phút, mức thấp còn nhớ
+#   sang máy khác). Nay: bộ điều « nấc lớn » (_rtc_step) cho bộ nén không đổi bitrate tại chỗ + đổi bộ nén KHÔNG đứng hình (_seam_start:
+#   bật bộ mới song song, chờ khung khoá đầu rồi mới cắt bộ cũ). Đặt ngay sau RTC_BUF_MAX để giữ nguyên đoạn dùng chung với real_stream.py.
+RTC_STEP = str(C.get("STREAM_RTC_STEP", "1")).strip() != "0"            # 01/01r5 · #162: bộ điều nấc lớn cho bộ nén ffmpeg (NVENC / x264). 0 = luật cũ
+RTC_STEP_GOOD = (4, 8, 16, 32, 60)                                       # số giây yên phải có trước khi nâng, theo số lần nâng hỏng liền trước
+RTC_STEP_K = (1.8, 1.5, 1.35, 1.3, 1.25)                                 # dò lên mỗi lần nhân bấy nhiêu, theo số lần nâng hỏng liền trước
+SEAM_ON = str(C.get("STREAM_SEAM", "1")).strip() != "0"                 # 01/01r5 · #162: đổi bộ nén không đứng hình (bật bộ mới song song rồi mới bỏ bộ cũ)
+SEAM_WAIT_S = max(0.5, min(6.0, _float_conf("STREAM_SEAM_WAIT_S", 2.5)))
 
 
 _RTCF = {"ok": None, "t": 0.0, "lock": threading.Lock()}
@@ -5526,7 +5540,7 @@ class Session:
     fps_over = 1.0; _fw = None                     # 16/11c: Android gửi nhiều khung hơn đã xin bao nhiêu lần · cửa sổ đo
     dl = 0; net = ""; ceil_kbps = 0; ceil_until = 0.0; ceil_s = 0.0; t_rate0 = 0.0; prodlog = None      # 16/11 (như trên)
     kf_legacy = False; kf_probe = False; vid_ok_t = 0.0
-    n_in = 0; n_restart = 0; dr = None             # 27/11e: số khung bộ nén ra · số lần bật lại bộ nén · bỏ khung vì đâu (thông số cho app / web)
+    n_in = 0; n_restart = 0; n_seam = 0; dr = None             # 27/11e: số khung bộ nén ra · số lần bật lại bộ nén · 01/01r5: đổi êm · bỏ khung vì đâu (thông số cho app / web)
     n_kreq = 0; _kq_t = 0.0                        # 27/11f: số lần xin khung khoá cbvideo · lúc xin gần nhất
     cbv_req = ""                                   # 27/11f: "1" / "0" = phiên ép cbvideo / scrcpy (web ?cbv=)
     want_rtc = False; rtc_sid = 0; rtc_on = False; rtc_on_t = 0.0; rtc_bad = 0; rtc_boost = False; rtc_n = 0; rtc_in_n = 0   # 06/12a (mặc định)
@@ -5949,26 +5963,33 @@ class Session:
                "ck": int(self.ceil_kbps), "cu": self.ceil_until, "cs": self.ceil_s}
         _RATE_MEM[key] = rec; _RATE_MEM[self._rate_key(any_phone=True)] = dict(rec)
 
+    def _step_enc(self):
+        return isinstance(getattr(self, "enc", None), Encoder)
+
+    def _up_gap(self):
+        return 15.0 if (SEAM_ON and not self.rtc_on and self._step_enc() and not self.is_preview) else RATE_UP_GAP
+
     def _may_raise(self, now):
-        """Được thử tăng bitrate chưa: dưới trần, yên > RATE_UP_GAP giây, đổi mức gần nhất > RATE_UP_GAP giây, hết thời gian giữ mức sau nghẽn.
-           (Mỗi lần đổi = bật lại bộ nén → đứng hình 1–3 giây; trước 11/11 là 10 giây.)"""
-        cur = self.kbps_cur or self.kbps_cap
-        long_calm = now - self.last_cong > CEIL_CALM_S and now - self.calm_since > RATE_UP_GAP / 3       # 17/11e: lâu không phải hạ → hết giữ mức
-        if not (cur < self.kbps_cap and self._calm(now) and now - self.rate_t > RATE_UP_GAP and (now >= self.hold_until or long_calm)): return False
+        """Được thử tăng bitrate chưa: dưới trần, yên > _up_gap() giây, đổi mức gần nhất > _up_gap() giây, hết thời gian giữ mức sau nghẽn.
+           (Mỗi lần đổi = bật lại bộ nén → đứng hình 1–3 giây; trước 11/11 là 10 giây; 01/01r5: Encoder đổi êm được trên TCP → 15 giây.)"""
+        cur = self.kbps_cur or self.kbps_cap; gap = self._up_gap(); calm_s = 45.0 if gap == 15.0 else CEIL_CALM_S
+        long_calm = now - self.last_cong > calm_s and now - self.calm_since > gap / 3       # 17/11e: lâu không phải hạ → hết giữ mức
+        if not (cur < self.kbps_cap and self._calm(now) and now - self.rate_t > gap and (now >= self.hold_until or long_calm)): return False
         new = self._raise_to(now)
         return new >= cur * 1.15 or new >= self.kbps_cap      # 16/11: trần vừa đo còn hiệu lực mà đã sát trần → KHÔNG bật lại bộ nén vì vài %
 
     def _calm(self, now):
-        """Đủ yên để thử tăng: không lần chậm nào trong RATE_UP_GAP giây — hoặc (17/11e, 4G hay giật lẻ) chỉ ≤ 1 lần chậm trong 90 giây gần
+        """Đủ yên để thử tăng: không lần chậm nào trong _up_gap() giây — hoặc (17/11e, 4G hay giật lẻ) chỉ ≤ 1 lần chậm trong 90 giây gần
            đây và đã ≥ 90 giây chưa phải hạ (trước: cứ 1 lần chậm là chờ lại từ đầu → mạng giật lẻ 30 giây/lần thì không bao giờ được tăng)."""
-        if now - self.calm_since > RATE_UP_GAP: return True
+        if now - self.calm_since > self._up_gap(): return True
         since = max(self.last_cong, self.rate_t, float(getattr(self, "t_start", now) or now))     # lần hạ / đổi mức / mở phiên gần nhất
         return now - since > 90 and sum(1 for t in self.congest if now - t <= 90) <= 1
 
     def _raise_to(self, now):
-        cur = self.kbps_cur or self.kbps_cap
-        new = min(self.kbps_cap, int(cur * 1.25) + 50) if now - self.last_cong < 600 else min(self.kbps_cap, int(cur * 1.5) + 100)   # vừa nghẽn trong 10 phút → bước vừa
-        if self.ceil_kbps and now < self.ceil_until and now - self.last_cong < CEIL_CALM_S:
+        cur = self.kbps_cur or self.kbps_cap; fast = self._up_gap() == 15.0
+        if fast: new = min(self.kbps_cap, int(cur * 1.6) + 100)
+        else: new = min(self.kbps_cap, int(cur * 1.25) + 50) if now - self.last_cong < 600 else min(self.kbps_cap, int(cur * 1.5) + 100)   # vừa nghẽn trong 10 phút → bước vừa
+        if self.ceil_kbps and now < self.ceil_until and now - self.last_cong < (45.0 if fast else CEIL_CALM_S):
             new = min(new, int(self.ceil_kbps * 0.9))          # không thử lại mức vừa làm nghẽn (17/11e: yên ≥ CEIL_CALM_S giây thì thôi giữ trần)
         return new
 
@@ -6115,6 +6136,86 @@ class Session:
         try: self.loop.call_soon_threadsafe(apply)
         except RuntimeError: pass
 
+    def _seam_can(self, old=None):
+        """01/01r5 · #162: đổi bộ nén không đứng hình được không (NVENC cũ đang chạy tốt trên cùng nguồn + còn chỗ card)."""
+        old = self.enc if old is None else old
+        if not SEAM_ON or self.is_preview or getattr(self, "closed", False) or not isinstance(old, Encoder): return False
+        if not old.alive or old.proc is None or old.proc.poll() is not None: return False
+        if old.enc != "nvenc" or old.src is not self.src or old.frames_in <= 0: return False
+        if self.src is None or self.src.resized() or getattr(self.src, "closed", False): return False
+        return NVENC.room()
+
+    def _seam_start(self, old_enc, ow, oh, fps, kbps):
+        """01/01r5 · #162: đổi bộ nén không đứng hình — bật Encoder mới song song trên cùng nguồn hình, bộ cũ vẫn gửi tới đúng khung khoá đầu
+           của bộ mới rồi mới chuyển gen và tắt bộ cũ. Thành công → (ow, oh); không ra khung khoá / hết chỗ card → dọn bộ mới, trả None."""
+        g = self.gen + 1
+        lk = threading.Lock(); ev = threading.Event()
+        st = {"sw": False, "ab": False}                                  # sw = đã chuyển sang bộ mới · ab = đã huỷ chờ
+
+        def on_au(data, key, cfg, pts):
+            if st["sw"]:
+                self._on_au(g, data, key, cfg, pts)
+                return
+            if not (data and key): return                                 # bỏ mọi khung tới khi có khung khoá đầu
+            with lk:
+                if st["ab"] or self.closed: return
+                if not st["sw"]:
+                    sized = (ow, oh) != (self.vw, self.vh)
+                    self.vw, self.vh = ow, oh
+                    if self.ctl: self.ctl.set_view(ow, oh)
+                    self.gen = g
+                    if sized:
+                        payload = json.dumps({"w": ow, "h": oh}).encode()
+                        try: self.loop.call_soon_threadsafe(self.link.send_nowait, S_SIZE, payload)
+                        except RuntimeError: pass
+                    st["sw"] = True
+                    ev.set()
+            self._on_au(g, data, key, cfg, pts)
+
+        enc = Encoder(self.src, ow, oh, fps, kbps, on_au, cpu=False)
+        try:
+            enc.start()
+        except BaseException:
+            enc.stop()
+            raise
+        if enc.enc != "nvenc":                                            # hết chỗ card (rơi về x264) → không dùng
+            with lk:
+                if not st["sw"]: st["ab"] = True
+            if not st["sw"]:
+                enc.stop()
+                return None
+        deadline = time.monotonic() + SEAM_WAIT_S
+        while not ev.is_set():
+            if self.closed:
+                with lk: st["ab"] = True
+                enc.stop()
+                raise Closed()
+            p = enc.proc
+            if enc.enc != "nvenc" or (p is not None and p.poll() is not None):
+                break
+            rem = deadline - time.monotonic()
+            if rem <= 0: break
+            ev.wait(min(0.05, rem))
+        switched = ev.is_set()
+        if not switched:
+            with lk:
+                if st["sw"]: switched = True                              # vừa kịp chuyển đúng lúc hết giờ / huỷ → coi như thành công
+                else: st["ab"] = True
+        if self.closed:
+            enc.stop()
+            raise Closed()
+        if not switched:
+            enc.stop()
+            return None
+        self.enc = enc
+        old_enc.stop()
+        self.fps, self.kbps = fps, kbps
+        self.n_seam += 1
+        if self.closed:
+            enc.stop()
+            raise Closed()
+        return ow, oh
+
     def _start_video(self, cpu=False):
         """(Bật lại) bộ quay + bộ nén. Chạy trong luồng nền; phiên đã đóng giữa chừng → dọn sạch thứ vừa tạo."""
         if video_mode() != "scrcpy" and not self.from_android and wgc_is_bad(self.name):
@@ -6156,6 +6257,12 @@ class Session:
         old_enc = self.enc
         ow, oh, fps, kbps = self._dims()
         if hasattr(self.src, "set_rate"): self.src.set_rate(fps)       # 28/12a: bộ vẽ MuMu chỉ lấy đúng số khung bộ nén cần
+        if not cpu and self._seam_can(old_enc):
+            r = self._seam_start(old_enc, ow, oh, fps, kbps)
+            if r: return r
+            self.wait_key = True                                           # không đổi êm được → cách cũ
+        elif old_enc is not None:
+            self.wait_key = True
         self.gen += 1; g = self.gen
         enc = Encoder(self.src, ow, oh, fps, kbps, lambda d, k, c, p: self._on_au(g, d, k, c, p), cpu=cpu)
         self.enc = enc
@@ -6170,11 +6277,14 @@ class Session:
     async def restart_video(self, size_msg=False, cpu=False):
         async with self.vlock:
             if self.closed: return
-            self.wait_key = True; self.n_restart += 1; self._dims_due = 0.0
+            seam0 = self.n_seam
+            if cpu or not self._seam_can(): self.wait_key = True
+            self.n_restart += 1; self._dims_due = 0.0
             old = (self.vw, self.vh)
             try: w, h = await asyncio.to_thread(self._start_video, cpu)
             finally: self.last_restart = time.time(); self.t_rate0 = time.time()
-            if size_msg or (w, h) != old: self.link.send_nowait(S_SIZE, json.dumps({"w": w, "h": h}).encode())
+            seamed = self.n_seam > seam0
+            if size_msg or ((w, h) != old and not seamed): self.link.send_nowait(S_SIZE, json.dumps({"w": w, "h": h}).encode())
 
     # ---------- vòng chính ----------
     def _wake(self):
@@ -6541,7 +6651,8 @@ class Session:
         self.ceil_s = min(CEIL_MAX_S, self.ceil_s * 2) if self.ceil_s and now < self.ceil_until + 300 else CEIL_S
         self.ceil_until = now + self.ceil_s
         self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"
-        self.hold_s = min(RATE_HOLD_MAX, self.hold_s * 2) if self.hold_s and now - self.last_cong < 180 else RATE_HOLD_MIN
+        hmin = 15.0 if self._up_gap() == 15.0 else RATE_HOLD_MIN
+        self.hold_s = min(RATE_HOLD_MAX, self.hold_s * 2) if self.hold_s and now - self.last_cong < 180 else hmin
         self.hold_until = now + self.hold_s; self.last_cong = now; self.calm_since = now; self._rate_save(1)
         log(f"  {self.name}: mạng khách ~{(est[0] if limited else gp):.0f} kbps" + (" (đường truyền chưa tải nổi mức đang phát" + (", hạ sớm trước khi phải bỏ khung)" if early else ")") if limited else "")
             + f" → hạ còn {new} kbps (giữ ≥ {int(self.hold_s)} giây, trần {self.ceil_kbps} trong {int(self.ceil_s // 60)} phút)")
@@ -6583,7 +6694,7 @@ class Session:
             self.rtc_on = True; self.rtc_on_t = time.time(); self.rtc_n += 1
             self.inflight.clear(); self.ack_pts = None              # hình không còn đi TCP → bỏ sổ ACK (không bỏ khung oan vì "app chậm")
             # 14/12b · #145: lúc bắt tay TCP bị kìm ở RTC_INIT_KBPS (1500 kbps) để tránh dội ping → vừa lên UDP xong nhảy ngay lên mức mượt (60 FPS nét ngay, hết 12 giây đầu 15 FPS)
-            if not self.is_preview and not self.kbps_req and not self.last_cong and self.kbps_cap:
+            if not self.is_preview and not self.kbps_req and (not self.last_cong or (RTC_STEP and (self._step_enc() if hasattr(self, "_step_enc") else Session._step_enc(self)) and time.time() - self.last_cong > 60)) and self.kbps_cap:
                 boost = rtc_boost_k(self)
                 cur_k = int(self.kbps_cur or 0)
                 want_k = int(min(self.kbps_cap, boost))
@@ -6718,24 +6829,18 @@ class Session:
         # 13/12b · #142: phát hiện kẹt giải mã phía app (nhận ≥ 15 gói/s nhưng giải mã ≤ 2 khung/s dù RTT thấp — vd rớt gói lớn / 2K quá nặng trên 4G/5G)
         stall = fresh_cs and int(cs.get("pk") or 0) >= 15 and int(cs.get("fd") or 0) <= 2
         if (frz or stall) and now - float(getattr(self, "t_sgap", 0.0) or 0.0) < RTC_SGAP_HOLD: frz = False; stall = False   # 06/12k: màn đứng yên ≠ mạng nghẽn
-        self._ov_note(now)                                               # 22/12f
+        if hasattr(self, "_ov_note"): self._ov_note(now)                 # 22/12f
         if self._rtc_fast_ok(j) and self._rtc_fast(now, j, cur, loss, bwe, frz, stall): return     # 10/12a: bám trễ thật, đổi bitrate tại chỗ
+        _st_ok = getattr(self, "_rtc_step_ok", None)
+        if _st_ok(j) if _st_ok else ("Session" in globals() and Session._rtc_step_ok(self, j)):
+            (self._rtc_step if hasattr(self, "_rtc_step") else lambda *a: Session._rtc_step(self, *a))(now, j, cur, loss, frz, stall)
+            (self._rtc_escalate if hasattr(self, "_rtc_escalate") else lambda *a: Session._rtc_escalate(self, *a))(j, loss, stall)
+            return                                                       # 01/01r5 · #162
         bloat = self._rtt_bloat(now, j.get("rtt"))                       # 06/12k: 4G/5G không mất gói mà hàng chờ trạm dồn → trễ tăng dần
         bad = loss >= RTC_LOSS_BAD or frz or bloat > 0 or (bwe > 0 and sent >= cur * 0.5 and bwe < cur * 0.6)
         if stall: bad = True
-        # 14/12a · #144: Auto-Relay Escalation — kể cả khi Client (iPhone Safari / Chrome 4G) không gửi net="c", nếu đang P2P (direct)
-        # mà bị RTT > 120 ms hoặc mất gói ≥ 4% liên tục 3 giây → tự gửi S_RTC "reice" chuyển nóng sang Relay (TURN VPS / Cloudflare 1.1.1.1 / TURNS 443)
-        if (globals().get("RTC_AUTO_ESCALATE", True) and getattr(self, "rtc_path", "") == "direct"
-                and not getattr(self, "_rtc_esc", False) and not getattr(self, "_force_vps", False) and has_cell_relay()):
-            rtt_v = float(j.get("rtt") or 0)
-            p2p_bad = (rtt_v > 120) or (loss >= 0.04) or stall
-            self._p2p_bad = (getattr(self, "_p2p_bad", 0) + 1) if p2p_bad else 0
-            if self._p2p_bad >= 3:
-                self._rtc_esc = True; self._force_vps = True; self._p2p_bad = 0
-                try: ice_c = client_ice_servers(for_cell=True)
-                except Exception: ice_c = []
-                log(f"  {self.name}: đường P2P bị bóp / ping cao ({int(rtt_v)} ms, mất {loss * 100:.0f}%) → tự chuyển nóng sang Relay 4G/5G")
-                self.link.send_nowait(S_RTC, json.dumps({"t": "reice", "why": "4g_qos", "relay": True, "ice": ice_c}).encode())
+        if hasattr(self, "_rtc_escalate"): self._rtc_escalate(j, loss, stall)
+        elif "Session" in globals(): Session._rtc_escalate(self, j, loss, stall)
         self.rtc_bad = self.rtc_bad + 1 if bad else 0
         if bad: self.congest.append(now); self.calm_since = now
         if self.rtc_bad >= 3 and now - self.rate_t > RATE_DOWN_GAP and not self.restart_req and cur:
@@ -6756,6 +6861,116 @@ class Session:
             if new >= cur * 1.2:
                 self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"
                 log(f"  {self.name}: đường UDP khoẻ (ước lượng {bwe} kbps, mất {loss * 100:.1f}%) → tăng ngay {cur} → {new} kbps")
+
+    def _rtc_escalate(self, j, loss, stall=False):
+        # 14/12a · #144: Auto-Relay Escalation — kể cả khi Client (iPhone Safari / Chrome 4G) không gửi net="c", nếu đang P2P (direct)
+        # mà bị RTT > 120 ms hoặc mất gói ≥ 4% liên tục 3 giây → tự gửi S_RTC "reice" chuyển nóng sang Relay (TURN VPS / Cloudflare 1.1.1.1 / TURNS 443)
+        if (globals().get("RTC_AUTO_ESCALATE", True) and getattr(self, "rtc_path", "") == "direct"
+                and not getattr(self, "_rtc_esc", False) and not getattr(self, "_force_vps", False) and has_cell_relay()):
+            rtt_v = float(j.get("rtt") or 0)
+            p2p_bad = (rtt_v > 120) or (loss >= 0.04) or stall
+            self._p2p_bad = (getattr(self, "_p2p_bad", 0) + 1) if p2p_bad else 0
+            if self._p2p_bad >= 3:
+                self._rtc_esc = True; self._force_vps = True; self._p2p_bad = 0
+                try: ice_c = client_ice_servers(for_cell=True)
+                except Exception: ice_c = []
+                log(f"  {self.name}: đường P2P bị bóp / ping cao ({int(rtt_v)} ms, mất {loss * 100:.0f}%) → tự chuyển nóng sang Relay 4G/5G")
+                self.link.send_nowait(S_RTC, json.dumps({"t": "reice", "why": "4g_qos", "relay": True, "ice": ice_c}).encode())
+
+    def _rtc_step_ok(self, j=None):
+        """01/01r5 · #162: dùng bộ điều nấc lớn cho đường UDP khi bộ nén là Encoder (NVENC / x264 qua ffmpeg)."""
+        j = self.rtc_st if j is None else j
+        return (RTC_STEP and self.rtc_on and not self.is_preview and isinstance(j, dict) and "loss" in j
+                and (self._step_enc() if hasattr(self, "_step_enc") else Session._step_enc(self)))
+
+    def _rtc_step(self, now, j, cur, loss, frz, stall=False):
+        """01/01r5 · #162: bộ điều cho bộ nén phải BẬT LẠI mới đổi được bitrate (NVENC / x264 qua ffmpeg — cloud phone MuMu). Mỗi giây 1 lần; ít lần đổi, mỗi lần một nấc lớn.
+           HẠ chỉ khi có bằng chứng (trễ dồn / mất gói thật / app kẹt giải mã), không vì riêng ước lượng GCC. Mất gói mà không trễ dồn: hạ thử 1 nấc, 5 giây sau vẫn mất
+           y như cũ → rớt do sóng, hạ không giúp gì → trả mức, 5 phút không hạ vì mức rớt đó nữa (trước: rớt đều 10 % là tụt về 254 kbps rồi nằm đó).
+           NÂNG: yên 4 giây → về thẳng gần mức trước khi nghẽn, rồi dò lên từng nấc (RTC_STEP_K, RTC_STEP_GOOD giây yên). Nâng mà nghẽn trong 12 giây → lùi thấp hơn mức
+           cũ một chút cho hàng chờ rút hết rồi về đúng mức cũ; lần dò sau chờ lâu hơn + bước nhỏ hơn, nhiều nhất 60 giây là dò lại → mạng khoẻ lại thì tự nét lại."""
+        f = self._fq_get(); g = self.__dict__.get("_gq")
+        if g is None:
+            g = self._gq = {"good": 0, "bad": 0, "fail": 0, "back": 0, "sure": False, "exp": False, "up_t": 0.0, "up_from": 0, "ceil": 0, "ceil_t": 0.0,
+                            "lc": None, "nz": 0.0, "nz_u": 0.0, "lb": 0.0, "th": RTC_LOSS_BAD}
+        mob = rtc_mob(self)
+        try: r = int(j.get("rtt") or 0)
+        except (TypeError, ValueError): r = 0
+        h = f["h"]
+        if 0 < r < 5000: h.append((now, r))
+        while h and now - h[0][0] > RTC_RTT_WIN: h.popleft()
+        d = (r - min(x[1] for x in h)) if (0 < r < 5000 and len(h) >= 3) else 0
+        ls, busy, used = rtc_ev(self, now, j, loss)
+        if not busy: d = min(d, 24)
+        if frz and d < 40 and ls < 0.02: frz = False                     # màn đứng yên / app khựng mà mạng sạch → hạ không giúp gì
+        cap = int(self.kbps_cap or 0); lc = g["lc"]
+        if lc and now - lc[0] >= 5:                                       # đã hạ vì mất gói 5 giây trước
+            g["lc"] = None
+            if ls >= 0.6 * lc[1] and ls < 0.25 and d < 40 and not stall:  # vẫn mất y như cũ, không trễ dồn → do sóng, không phải do mình gửi nhiều
+                g["nz"] = max(ls, lc[1]); g["nz_u"] = now + 300
+                if cur < lc[2] and not self.restart_req:
+                    new = int(min(lc[2], cap or lc[2])); g.update(back=0, up_t=0.0, bad=0, good=0)
+                    self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"; self._rate_save(-1 if new >= cap * 0.9 else 0)
+                    log(f"  {self.name}: đường UDP hạ rồi vẫn mất {ls * 100:.0f}% gói mà không trễ dồn → rớt do sóng, trả lại {cur} → {new} kbps (nấc lớn)")
+                    return
+        if now < g["nz_u"] and d < 40 and ls <= min(0.20, max(0.10, 1.8 * g["nz"])): ls = 0.0      # mức rớt quen của sóng này: không hạ, vẫn cho nâng
+        if g["lc"] and 0.02 <= ls < 0.20 and d < 40 and not stall and not frz:      # đang chờ xem hạ có bớt mất gói không → chưa hạ chồng
+            g["good"] = g["bad"] = 0; self.calm_since = now
+            return
+        sev = d >= RTC_Q_SEV or ls >= 0.20
+        qm = RTC_Q_MOD_MOB if mob else RTC_Q_MOD
+        if not g["up_t"]: g["lb"] = g["lb"] * 0.7 + ls * 0.3              # mức mất gói nền khi không vừa nâng
+        bad = sev or stall or frz or d >= qm or ls >= (g["th"] if g["up_t"] else RTC_LOSS_BAD)
+        g["bad"] = g["bad"] + 1 if bad else 0
+        if bad: g["good"] = 0; self.calm_since = now
+        elif d < 45 and ls < 0.02: g["good"] += 1
+        elif d < 45 and ls < min(0.07, g["lb"] * 1.5 + 0.01): g["good"] += 0.5      # rớt lẻ đều đều như nền: vẫn cho nâng, chờ gấp đôi
+        if g["up_t"] and not bad and now - g["up_t"] >= 12:               # nâng rồi chạy yên 12 giây → nâng được thật
+            g["up_t"] = 0.0
+            if g["exp"]: g["fail"] //= 2
+        if g["ceil"] and cur >= g["ceil"] * 0.97 and g["good"] >= 6 and used: g["ceil"] = 0; g["fail"] = 0      # qua được mức từng nghẽn → mạng đã khoẻ lại, leo nhanh
+        if self.restart_req or not cur: return
+        gap = now - self.rate_t; sent = int(j.get("kbps") or 0)
+        if (sev and gap >= 3) or (g["bad"] >= 3 and gap >= 4):
+            tgt = cur * (0.5 if sev else 0.65)
+            if ls >= 0.05 and sent >= cur * 0.4: tgt = max(cur * 0.3, min(tgt, sent * (1.0 - ls) * 0.9))
+            over = bool(g["up_t"]) and now - g["up_t"] < 12
+            if over:                                                      # vừa nâng đã nghẽn
+                g["fail"] = min(4, g["fail"] + 1); g["ceil"] = int(cur); g["ceil_t"] = now; g["back"] = 0
+                if g["exp"]:                                              # đang dò mức mới → mức cũ vẫn đúng: lùi sâu hơn 1 chút cho hàng chờ rút, 4 giây sau về lại mức cũ
+                    g["back"] = int(g["up_from"] * (0.85 if g["lb"] >= 0.02 else 1.0)); g["sure"] = True
+                    tgt = min(g["up_from"] * 0.8, max(tgt, g["up_from"] * 0.6))
+            new = int(max(MIN_KBPS, tgt))
+            if new < cur * 0.92:
+                if not over: g["back"] = max(int(g["back"]), int(cur)); g["sure"] = False
+                g["lc"] = (now, ls, int(cur)) if (ls >= RTC_LOSS_BAD and d < 40 and not stall and not over) else None
+                g["up_t"] = 0.0; g["bad"] = 0
+                f["drop_t"] = now; self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"; self.rtc_bad = 0
+                self.last_cong = now; self.congest.append(now); self._rate_save(1); vt_note("cut")
+                why = f"trễ dồn +{d} ms" if d >= qm else (f"mất {ls * 100:.0f}% gói" if ls >= 0.04 else ("app không giải mã được" if stall else "app đứng hình"))
+                log(f"  {self.name}: đường UDP {why} → hạ {cur} → {new} kbps (nấc lớn)")
+            return
+        rec = g["back"] > cur * 1.05                                      # đang trên đường về mức đã chạy được
+        need = 4 if rec else RTC_STEP_GOOD[min(g["fail"], len(RTC_STEP_GOOD) - 1)]
+        if not cap or cur >= cap * 0.97 or g["good"] < need or gap < need: return
+        if mob and d >= RTC_UP_D_MOB: return                              # hàng chờ trạm đang dồn → chưa nâng
+        if rec: new = min(g["back"] * (1.0 if g["sure"] else 0.85), cur * 4)
+        else:
+            new = cur * RTC_STEP_K[min(g["fail"], len(RTC_STEP_K) - 1)] + 100
+            if g["ceil"] and now - g["ceil_t"] < min(60, 20 * (1 + g["fail"])): new = min(new, (cur * g["ceil"]) ** 0.5)      # mới nghẽn ở mức đó: chỉ dò tới giữa chừng
+            elif used and new > cap * 0.85: new = cap
+        if not used: new = min(new, max(cur, rtc_boost_k(self)))         # màn đứng yên: chưa biết đường chịu nổi không → không vượt mức lúc vào UDP
+        new = int(min(cap, new))
+        if new < cur * (1.05 if rec or new == cap else 1.2):
+            if rec: g["back"] = 0
+            return
+        g["exp"] = not (rec and g["sure"])
+        if rec and new >= g["back"] * 0.8: g["back"] = 0
+        g["up_from"] = int(cur); g["up_t"] = now; g["good"] = 0; g["lc"] = None
+        g["th"] = min(RTC_LOSS_BAD, max(0.04, g["lb"] * 2 + 0.02))         # vừa nâng mà mất gói tăng hẳn so với nền → coi là nâng quá tay
+        self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"
+        self._rate_save(-1 if new >= cap * 0.9 else 0)
+        log(f"  {self.name}: đường UDP yên (trễ dồn {d} ms, mất {ls * 100:.1f}%) → nâng {cur} → {new} kbps (nấc lớn)")
 
     def _rtc_fast_ok(self, j=None):
         """10/12a: dùng bộ điều nhanh của đường UDP khi: bật (STREAM_RTC_FAST), cbrtc báo được số liệu Receiver Report (có "loss" — cbrtc cũ không
@@ -7016,6 +7231,8 @@ class Session:
         if not self.rtc_on: return True
         st = self.rtc_st or {}
         if self._rtc_fast_ok(st): return False                     # 10/12a: bộ điều nhanh tự tăng từng bậc theo trễ thật
+        _st_ok = getattr(self, "_rtc_step_ok", None)
+        if (_st_ok(st) if _st_ok else ("Session" in globals() and Session._rtc_step_ok(self, st))): return False     # 01/01r5 · #162: bộ điều nấc lớn tự nâng
         if now - float(st.get("_t", 0)) > 3: return False
         bwe = int(st.get("bwe") or 0)
         return float(st.get("loss") or 0) < 0.02 and (bwe <= 0 or bwe >= 1.25 * self._raise_to(now))
@@ -7317,6 +7534,7 @@ class Session:
                     if getattr(self.enc, "kf_dip", 0): st["kfd"] = self.enc.kf_dip     # … khi xin bằng lệnh K có hạ mức
                     if float(getattr(self.enc, "_over", 1.0) or 1.0) < 1.0: st["ovr"] = round(self.enc._over, 2)   # 22/12f: hệ số bù bộ nén phát vượt mức
                     st["rs"] = self.n_restart; st["rk"] = self.n_keyfix   # số lần bật lại bộ nén · trong đó vì chờ khung khoá
+                    if self.n_seam: st["sm"] = self.n_seam                # 01/01r5 · #162: số lần đổi bộ nén không đứng hình
                     if int(getattr(self.enc, "decl", 0) or 0) > 0: st["dfps"] = self.enc.decl   # 05/12b: số khung/giây đang khai cho bộ nén
                     if _VMODE["v"]: st["vm"] = _VMODE["v"] + ("/adb" if self.from_android and _VMODE["v"] != "scrcpy" else "") + ("·ff44" if _FFNV["legacy"] else "")   # 28/12b: cách lấy hình máy chủ (/adb = máy này lùi về scrcpy)
                     if _NEMU["why"]: st["nemu"] = str(_NEMU["why"])[:80]      # 28/12b: vì sao không dùng bộ vẽ MuMu
@@ -9384,6 +9602,8 @@ async def main():
     log("bản 12/12j: vuốt đa nhiệm / thả tay có đà — " + (f"giãn nhịp lệnh kéo tới dồn cục (chờ tối đa {int(TOUCH_PACE * 1000)} ms)"
         if TOUCH_PACE else "TẮT giãn nhịp (TOUCH_PACE_MS=0)") + " · xoay máy không hạ xuống lệnh input · "
         + ("tắt viên \"đã dán từ bảng nhớ tạm\" (Android 12+)" if CLIPN_OFF else "giữ viên \"đã dán\" (CLIPN_OFF=0)"))
+    log(f"bản 01/01r5: cloud phone tự nét lại sau mạng yếu (#162) — bộ điều nấc lớn {'BẬT' if RTC_STEP else 'TẮT (STREAM_RTC_STEP=0)'} · "
+        f"đổi bộ nén không đứng hình {'BẬT' if SEAM_ON else 'TẮT (STREAM_SEAM=0)'} (chờ khung khoá ≤ {SEAM_WAIT_S:g} giây)")
     log(f"bản 12/12i: Nét 2K (cạnh dài {PRESETS['2k'][0]} · {PRESETS['2k'][2]} kbps; máy thật {max(REAL_UHD_MAXH, REAL_2K_MAXH)} · "
         f"{max(REAL_UHD_KBPS, REAL_2K_KBPS)} kbps) — web / app gửi {{q:\"hd\", uhd:2}}")
     log(f"bản 12/12h: Siêu nét cho điện thoại (cạnh dài {PRESETS['uhd'][0]} · {PRESETS['uhd'][2]} kbps; máy thật {REAL_UHD_MAXH} · {REAL_UHD_KBPS} kbps) · "
