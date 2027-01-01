@@ -320,10 +320,14 @@ jobs:
         run: python3 .github/win-check/test_3112r3_man_ngang.py
       - name: "31/12r4 — #144 Máy thật: điện thoại đang có SIM / khoá màn hình cắm vào thì không tự thêm kho (real_own_reason)"
         run: python3 .github/win-check/test_3112r4_may_rieng.py
-      - name: "01/01r1 — #151 Máy thật: game cấm ADB → tắt thật Gỡ lỗi USB, máy chủ điều khiển qua adbd riêng (cbguard 01.01r2)"
+      - name: "01/01r1 — #151 Máy thật: game cấm ADB → tắt thật Gỡ lỗi USB, máy chủ điều khiển qua adbd riêng (cbguard 01.01r3)"
         run: python3 .github/win-check/test_0101r1_adb_off.py
-      - name: "01/01r1 — #151 Máy thật: real_daemon chọn máy tắt ADB theo danh sách game · settings.data.real_adb_off · sua-may-that 01/01r2"
+      - name: "01/01r1 — #151 Máy thật: real_daemon chọn máy tắt ADB theo danh sách game · settings.data.real_adb_off · sua-may-that 01/01r3"
         run: python3 .github/win-check/test_0101r1_adb_off_daemon.py
+      - name: "01/01r3 — #152 Máy thật: giữ RAM trống S9/S9+ (cbguard --ram: tắt app rác, đóng app nền nặng, xả hồ đệm hình, nén RAM nguội, bật lại được)"
+        run: python3 .github/win-check/test_0101r3_ram.py
+      - name: "01/01r3 — #152 Máy thật: real_daemon · settings.data.real_ram · restore_lite · sua-may-that 01/01r3"
+        run: python3 .github/win-check/test_0101r3_ram_daemon.py
       - name: "web-3.92 — #143 Kho app: kết quả hiện dưới tên app, mở CH Play xong tự đóng bảng, câu báo nổi trên bảng"
         run: python3 .github/win-check/test_3112_kho_web.py
       - uses: actions/setup-go@v5

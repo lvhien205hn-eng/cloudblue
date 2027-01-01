@@ -200,7 +200,7 @@ ck("k1. sh -n cbguard.sh OK", syn.returncode == 0, syn.stderr)
 ck("k2. Không sót __BAT__ / __PG__, có BAT= và keep_bat trong vòng 30 giây (dòng cũ giữ nguyên)",
    "__BAT__" not in body and "__PG__" not in body and re.search(r"^BAT=1$", body, re.M)
    and "    cap; keep_adb; keep_lan_adb; usb_fix; keep_net\n    keep_bat\n" in body)
-ck("k3. GUARD_VER = 01.01r2, BAT_FULL mặc định 1", rp.GUARD_VER == "01.01r2" and rp.BAT_FULL == 1)
+ck("k3. GUARD_VER = 01.01r3, BAT_FULL mặc định 1", rp.GUARD_VER == "01.01r3" and rp.BAT_FULL == 1)
 ck("k4. guard_script kẹp bat_full: None→BAT_FULL · True→1 · False→0 · 9→2 · -3→0 · 'x'→1",
    all(re.search(rf"^BAT={v}$", rp.guard_script(85, "", bat_full=a_), re.M) for a_, v in ((None, 1), (True, 1), (False, 0), (9, 2), (-3, 0), ("x", 1))))
 ck("k5. Không đụng eff_pct / cold_cap / sd(): chuỗi gốc còn nguyên",

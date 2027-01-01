@@ -93,7 +93,7 @@ print("1. Hằng số & guard_script (23.12r1)")
 RP_SRC = rd("windows", "realphone.py")
 gen_rp = int(re.search(r"cb-gen:\s*(\d+)", RP_SRC).group(1))
 ck("1a. Hằng số GUARD_VER/GUARD_LPID/PAGE_LOCK/PAGE_LOCK_MSG & cb-gen >= 2026122301",
-   rp.GUARD_VER == "01.01r2"
+   rp.GUARD_VER == "01.01r3"
    and rp.GUARD_LPID == "/data/adb/cbguard.lpid"
    and rp.PAGE_LOCK is True
    and rp.PAGE_LOCK_MSG == "Mục này đã khoá để máy không bị mất kết nối. (Locked to keep this phone connected.)"
@@ -113,7 +113,8 @@ ck("1b. guard_script thay đủ __PG__ / __PGMSG__, không còn __, PG=1 khi b�
    (re.findall(r"__[A-Z]+__", scr1),))
 
 # Kiểm phần shell mới chỉ ASCII, không có backslash, không dùng read -t / $SECONDS
-seg_bad = scr1[scr1.index("bad_page()"):scr1.index('if [ "$1" = "--watch" ]')]
+i_bad = scr1.index("bad_page()")                                                        # 01/01r3 · #152: khối « GIỮ RAM TRỐNG » (chuỗi thô r""" có dấu \ hợp lệ) nằm ngay trước --watch → không thuộc đoạn khoá trang
+seg_bad = scr1[i_bad:min(i for i in (scr1.find("# ===== 01.01r3", i_bad), scr1.find('if [ "$1" = "--watch" ]', i_bad)) if i > 0)]
 seg_sp = scr1[scr1.index("PAGES=0"):scr1.index("best_le()")]
 seg_net = scr1[scr1.index("lock_entries()"):scr1.index("hide_root_apps()")]
 new_sh = seg_bad + "\n" + seg_sp + "\n" + seg_net
@@ -629,9 +630,9 @@ spec = importlib.util.spec_from_file_location("sua_may_that_2312r1", os.path.joi
 sua = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sua)
 ck("6b. sua-may-that.py VER == '23/12r1', cb-gen >= 2026122301, FILES đòi GUARD_VER = '23.12r1', có dòng nhật ký 23/12r1",
-   sua.VER in ("23/12r1", "23/12r2", "26/12r1", "27/12r1", "29/12r1", "29/12r2", "30/12r1", "30/12r2", "30/12r3", "30/12r4", "31/12r1", "31/12r2", "31/12r3", "31/12r4", "01/01r1", "01/01r2")
+   sua.VER in ("23/12r1", "23/12r2", "26/12r1", "27/12r1", "29/12r1", "29/12r2", "30/12r1", "30/12r2", "30/12r3", "30/12r4", "31/12r1", "31/12r2", "31/12r3", "31/12r4", "01/01r1", "01/01r2", "01/01r3")
    and sua.gen_of(SUA_SRC.encode()) >= 2026122301
-   and ("windows/realphone.py", "realphone.py", 'GUARD_VER = "01.01r2"', "cloudphoned") in sua.FILES
+   and ("windows/realphone.py", "realphone.py", 'GUARD_VER = "01.01r3"', "cloudphoned") in sua.FILES
    and "#        23/12r1 — " in SUA_SRC,
    (sua.VER, sua.gen_of(SUA_SRC.encode())))
 
