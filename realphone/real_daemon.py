@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010106 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010107 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4927,7 +4927,7 @@ REAL_HOME_LOCK_S = max(30.0, _f("REAL_HOME_LOCK_S", 60))
 REAL_HOME_LOCK_RENTED_S = max(300.0, _f("REAL_HOME_LOCK_RENTED_S", 600))    # 15/12a · #184: máy ĐANG THUÊ 10 phút / lần + 1 lệnh đọc nhẹ, không bấm Home
 REAL_HOME_UP = REAL_AUTO and _f("REAL_HOME_UP", 1) > 0              # 01/01r6 · #164: tự nâng CloudBlue Home khi máy chủ có bản mới hơn · REAL_HOME_UP=0 tắt
 REAL_HOME_UP_ERR_S = 1800.0                                         # 01/01r6 · #164: lỗi nâng → tối đa 1 lần / 30 phút / máy
-REAL_HOME_UP_DEFER_S = 21600.0                                      # 01/01r6 · #164: máy khách đang mở Home ở màn trước → hoãn tối đa 6 giờ rồi vẫn nâng
+REAL_HOME_UP_DEFER_S = 3600.0                                       # 01/01r7 · #164: máy khách đang có người xem + mở Home ở màn trước → hoãn tối đa 1 giờ rồi vẫn nâng
 REAL_HOME_UP_CHK_S = 21600.0                                        # 01/01r6 · #164: đã khớp digest → 6 giờ sau mới kiểm lại trên máy
 REAL_CHECK_RENTED_S = max(300.0, _f("REAL_CHECK_RENTED_S", 600))            # 15/12a · #184: máy ĐANG THUÊ 10 phút / lần kiểm checklist (giảm nghẽn USB ADB khi chơi game)
 # 09/12n (chủ 09/12 04:48 "chưa có ảnh nền" + 10/12 "xem thay cả ảnh nền, lúc trước làm dở"): ảnh nền CloudBlue trước chỉ đặt lúc vừa cài
@@ -6807,13 +6807,15 @@ def _lch_ver_of(apk):
 
 
 def _real_home_up(sr, dv, rented=False):
-    """01/01r6 · #164: Tự nâng CloudBlue Home trên máy thật theo mã tệp (digest) APK trên máy chủ.
+    """01/01r6 · #164 (01/01r7 · #164): Tự nâng CloudBlue Home trên máy thật theo mã tệp (digest) APK trên máy chủ.
     - Công tắc REAL_HOME_UP=0 để tắt.
     - Ghi nhớ _rl['lch_ok'][sr] = (sha256, ts); trong vòng REAL_HOME_UP_CHK_S (6 giờ) với đúng key → thoát ngay, không gọi adb.
     - Lỗi / không đọc được digest → chờ REAL_HOME_UP_ERR_S (30 phút) mới thử lại cho máy đó.
     - Kiểm trước bằng dv.launcher_digest() (1 lệnh nhẹ): khớp → ghi lch_ok, thoát (không xét hoãn, không cài).
-    - Máy ĐANG CÓ KHÁCH THUÊ (rented=True) khi KHÁC bản: chỉ nâng khi CloudBlue Home KHÔNG ở màn trước HOẶC màn hình đang tắt;
-      nếu Home đang ở màn trước thì hoãn, quá REAL_HOME_UP_DEFER_S (6 giờ) thì vẫn nâng."""
+    - 01/01r7 · #164 · Máy ĐANG CÓ KHÁCH THUÊ (rented=True) khi KHÁC bản:
+      * Không ai xem trong 2 phút qua (_real_viewed(sr, grace=120) trả False) → nâng ngay, không cần hỏi màn hình / app ở trước.
+      * Đang có người xem (hoặc thiếu _real_viewed → coi như có người xem) → nếu CloudBlue Home ở màn trước + màn sáng thì hoãn
+        tối đa REAL_HOME_UP_DEFER_S (1 giờ) rồi vẫn nâng; mở app khác hoặc màn tắt thì nâng ngay."""
     if not REAL_HOME_UP or dv is None or not hasattr(dv, "ensure_launcher"):
         return False
     apk = real_launcher_apk()
@@ -6849,26 +6851,41 @@ def _real_home_up(sr, dv, rented=False):
             defer_t.pop(sr, None)
             return False
     if rented:
-        scr_on = None
-        if hasattr(dv, "is_screen_on"):
+        # 01/01r7 · #164: chỉ hoãn khi có người đang xem trong 2 phút qua (redroid/viewers.json);
+        # không ai xem → nâng ngay, không hỏi màn hình / app ở trước. Thiếu _real_viewed → coi như có người xem (an toàn).
+        vfn = globals().get("_real_viewed")
+        viewed = True
+        if callable(vfn):
             try:
-                scr_on = dv.is_screen_on()
-            except Exception:
-                scr_on = None
-        if scr_on is not False:
-            fg = ""
-            if hasattr(dv, "foreground_pkg"):
+                viewed = bool(vfn(sr, grace=120))
+            except TypeError:
                 try:
-                    fg = str(dv.foreground_pkg() or "").strip()
+                    viewed = bool(vfn(sr))
                 except Exception:
-                    fg = ""
-            if fg == LCH_PKG_REAL:
-                first_t = float(defer_t.get(sr, 0) or 0)
-                if first_t <= 0:
-                    defer_t[sr] = now_ts
-                    return False
-                if now_ts - first_t < REAL_HOME_UP_DEFER_S:
-                    return False
+                    viewed = True
+            except Exception:
+                viewed = True
+        if viewed:
+            scr_on = None
+            if hasattr(dv, "is_screen_on"):
+                try:
+                    scr_on = dv.is_screen_on()
+                except Exception:
+                    scr_on = None
+            if scr_on is not False:
+                fg = ""
+                if hasattr(dv, "foreground_pkg"):
+                    try:
+                        fg = str(dv.foreground_pkg() or "").strip()
+                    except Exception:
+                        fg = ""
+                if fg == LCH_PKG_REAL:
+                    first_t = float(defer_t.get(sr, 0) or 0)
+                    if first_t <= 0:
+                        defer_t[sr] = now_ts
+                        return False
+                    if now_ts - first_t < REAL_HOME_UP_DEFER_S:
+                        return False
     try:
         ok = bool(dv.ensure_launcher(apk, upgrade=True))
     except TypeError:

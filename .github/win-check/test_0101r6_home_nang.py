@@ -22,7 +22,8 @@
        * máy chủ đổi APK mới → tự nâng tiếp không cần khởi động lại;
        * cài xong vẫn khác / lỗi → 30 phút sau mới thử lại;
        * máy đang thuê (rented=True): kiểm digest trước (đúng rồi → ghi lch_ok, không xét hoãn; không đọc được → lch_err_t);
-         chỉ khi khác mới xét hoãn (Home ở màn trước + sáng → hoãn tối đa 6 giờ; mở game hoặc màn tắt → nâng ngay);
+         01/01r7 · #164: chỉ khi khác mới xét _real_viewed(sr, grace=120): không ai xem → nâng ngay không gọi foreground_pkg/is_screen_on;
+         có người xem (hoặc thiếu _real_viewed) + Home ở màn trước + sáng → hoãn tối đa 1 giờ; mở game hoặc màn tắt → nâng ngay;
        * công tắc REAL_HOME_UP=0 → không nâng.
   3. Giữ nguyên CRLF của windows/realphone.py & realphone/real_daemon.py.
 """
@@ -101,7 +102,7 @@ def make_rd_ns():
         "LCH_PKG_REAL": rp.LAUNCHER_PKG,
         "REAL_HOME_UP": True,
         "REAL_HOME_UP_ERR_S": 1800.0,
-        "REAL_HOME_UP_DEFER_S": 21600.0,
+        "REAL_HOME_UP_DEFER_S": 3600.0,
         "REAL_HOME_UP_CHK_S": 21600.0,
         "REAL_ICONS_S": 1800,
         "_rl": {"lch_ok": {}, "lch_err_t": {}, "lch_defer_t": {}, "bg_t": {}, "icons_t": {}},
@@ -311,8 +312,9 @@ ck("2j. File máy chủ hỏng/thiếu → không cài, trả False",
 
 
 print("\n== 3. real_daemon: _real_home_lock / _real_home_up ==")
-ck("3.0 Nguồn real_daemon.py có REAL_HOME_UP_CHK_S, _rl['lch_ok'], không còn 'lch_code'",
+ck("3.0 Nguồn real_daemon.py có REAL_HOME_UP_CHK_S, REAL_HOME_UP_DEFER_S=3600, _rl['lch_ok'], không còn 'lch_code'",
    'REAL_HOME_UP = REAL_AUTO and _f("REAL_HOME_UP", 1) > 0' in RD_SRC
+   and 'REAL_HOME_UP_DEFER_S = 3600.0' in RD_SRC
    and 'REAL_HOME_UP_CHK_S = 21600.0' in RD_SRC
    and '"lch_ok": {}' in RD_SRC
    and '"lch_code"' not in RD_SRC
@@ -445,7 +447,7 @@ ck("3h. Máy thuê không đọc được digest → ghi lch_err_t, không cài,
    and rd_ns["_rl"]["lch_err_t"].get("S9RUNR") == 20000.0
    and "S9RUNR" not in rd_ns["_rl"]["lch_defer_t"])
 
-# 3i. Máy ĐANG THUÊ khác bản: Home ở màn trước + màn sáng → hoãn; quá 6 giờ → nâng
+# 3i. 01/01r7 · #164: Máy ĐANG THUÊ khác bản + CÓ NGƯỜI XEM + Home ở màn trước + màn sáng → hoãn; quá 1 giờ → nâng
 reset_rl()
 sh_rent = FakeSh(installed_apk=apk_old, fg_pkg=rp.LAUNCHER_PKG, wake="Awake")
 inst_rent = []
@@ -456,23 +458,64 @@ def _inst_rent(p):
 dv_rent = rp.Dev(sh_rent, _inst_rent, log=lambda m: None)
 dv_rent.lock_home = lambda go_home=True: {"ok": True, "changed": [], "home": rp.LAUNCHER_HOME, "why": ""}
 
+viewed_calls = []
 t_now = [10000.0]
 rd_ns["REAL_HOME_UP"] = True
+rd_ns["_real_viewed"] = lambda sr, grace=120: viewed_calls.append((sr, grace)) or True
 rd_ns["real_devobj"] = lambda sr: dv_rent
 rd_ns["real_launcher_apk"] = lambda: apk_new
 rd_ns["time"] = types.SimpleNamespace(time=lambda: t_now[0])
 with mock.patch("sys.stdout", io.StringIO()):
     rd_ns["_real_home_lock"]("S9RENT", bg=False, rented=True)
-    ck("3i. Máy thuê khác bản + Home ở màn trước (t=0) → hoãn, chưa cài", inst_rent == [])
-    t_now[0] = 10000.0 + 18000.0
+    ck("3i. Máy thuê có người xem + Home ở màn trước (t=0) → hoãn, chưa cài (gọi _real_viewed grace=120)",
+       inst_rent == [] and viewed_calls == [("S9RENT", 120)], viewed_calls)
+    t_now[0] = 10000.0 + 3000.0
     rd_ns["_real_home_lock"]("S9RENT", bg=False, rented=True)
-    ck("3j. Máy thuê khác bản + Home ở màn trước (sau 5 giờ) → vẫn hoãn", inst_rent == [])
-    t_now[0] = 10000.0 + 21601.0
+    ck("3j. Máy thuê có người xem + Home ở màn trước (sau 50 phút) → vẫn hoãn", inst_rent == [])
+    t_now[0] = 10000.0 + 3601.0
     rd_ns["_real_home_lock"]("S9RENT", bg=False, rented=True)
-    ck("3k. Máy thuê khác bản + Home ở màn trước (quá 6 giờ) → vẫn nâng",
-       inst_rent == [apk_new] and rd_ns["_rl"]["lch_ok"].get("S9RENT") == (sha_new, 31601.0))
+    ck("3k. Máy thuê có người xem + Home ở màn trước (quá 1 giờ) → vẫn nâng",
+       inst_rent == [apk_new] and rd_ns["_rl"]["lch_ok"].get("S9RENT") == (sha_new, 13601.0))
 
-# 3l. Máy ĐANG THUÊ khác bản: đang mở game (Home không ở trước) → nâng ngay
+# 3k2. 01/01r7 · #164: Máy ĐANG THUÊ khác bản + KHÔNG AI XEM + Home ở màn trước + màn sáng → nâng ngay, KHÔNG gọi foreground_pkg / is_screen_on
+reset_rl()
+sh_noview = FakeSh(installed_apk=apk_old, fg_pkg=rp.LAUNCHER_PKG, wake="Awake")
+inst_noview = []
+def _inst_noview(p):
+    inst_noview.append(p)
+    sh_noview.installed_apk = p
+    return 0, "Success"
+dv_noview = rp.Dev(sh_noview, _inst_noview, log=lambda m: None)
+dv_noview.lock_home = lambda go_home=True: {"ok": True, "changed": [], "home": rp.LAUNCHER_HOME, "why": ""}
+called_ui = []
+dv_noview.foreground_pkg = lambda: called_ui.append("fg") or rp.LAUNCHER_PKG
+dv_noview.is_screen_on = lambda: called_ui.append("scr") or True
+nv_calls = []
+rd_ns["_real_viewed"] = lambda sr, grace=120: nv_calls.append((sr, grace)) or False
+rd_ns["real_devobj"] = lambda sr: dv_noview
+rd_ns["time"] = types.SimpleNamespace(time=lambda: 25000.0)
+with mock.patch("sys.stdout", io.StringIO()):
+    rd_ns["_real_home_lock"]("S9NOVIEW", bg=False, rented=True)
+ck("3k2. Máy thuê không ai xem + Home ở màn trước → nâng ngay, không gọi foreground_pkg / is_screen_on",
+   inst_noview == [apk_new] and called_ui == [] and nv_calls == [("S9NOVIEW", 120)]
+   and not any("mCurrentFocus" in c or "mWakefulness=" in c for c in sh_noview.cmds),
+   (inst_noview, called_ui, nv_calls))
+
+# 3k3. 01/01r7 · #164: Thiếu _real_viewed trong không gian tên → coi như có người xem (an toàn) → hoãn
+reset_rl()
+sh_nofn = FakeSh(installed_apk=apk_old, fg_pkg=rp.LAUNCHER_PKG, wake="Awake")
+inst_nofn = []
+dv_nofn = rp.Dev(sh_nofn, lambda p: inst_nofn.append(p) or (0, "Success"), log=lambda m: None)
+dv_nofn.lock_home = lambda go_home=True: {"ok": True, "changed": [], "home": rp.LAUNCHER_HOME, "why": ""}
+rd_ns.pop("_real_viewed", None)
+rd_ns["real_devobj"] = lambda sr: dv_nofn
+rd_ns["time"] = types.SimpleNamespace(time=lambda: 26000.0)
+with mock.patch("sys.stdout", io.StringIO()):
+    rd_ns["_real_home_lock"]("S9NOFN", bg=False, rented=True)
+ck("3k3. Thiếu _real_viewed trong namespace → coi như có người xem (an toàn), hoãn",
+   inst_nofn == [] and rd_ns["_rl"]["lch_defer_t"].get("S9NOFN") == 26000.0)
+
+# 3l. 01/01r7 · #164: Máy ĐANG THUÊ khác bản + CÓ NGƯỜI XEM + đang chơi game (Home không ở trước) → nâng ngay
 reset_rl()
 sh_game = FakeSh(installed_apk=apk_old, fg_pkg="com.roblox.client", wake="Awake")
 inst_game = []
@@ -482,13 +525,14 @@ def _inst_game(p):
     return 0, "Success"
 dv_game = rp.Dev(sh_game, _inst_game, log=lambda m: None)
 dv_game.lock_home = lambda go_home=True: {"ok": True, "changed": [], "home": rp.LAUNCHER_HOME, "why": ""}
+rd_ns["_real_viewed"] = lambda sr, grace=120: True
 rd_ns["real_devobj"] = lambda sr: dv_game
 rd_ns["time"] = types.SimpleNamespace(time=time.time)
 with mock.patch("sys.stdout", io.StringIO()):
     rd_ns["_real_home_lock"]("S9GAME", bg=False, rented=True)
-ck("3l. Máy thuê đang chơi game (Home không ở màn trước) → nâng ngay", inst_game == [apk_new])
+ck("3l. Máy thuê có người xem + đang chơi game (Home không ở màn trước) → nâng ngay", inst_game == [apk_new])
 
-# 3m. Máy ĐANG THUÊ khác bản: màn hình đang tắt dù Home ở trước → nâng ngay
+# 3m. Máy ĐANG THUÊ khác bản + CÓ NGƯỜI XEM: màn hình đang tắt dù Home ở trước → nâng ngay
 reset_rl()
 sh_off = FakeSh(installed_apk=apk_old, fg_pkg=rp.LAUNCHER_PKG, wake="Asleep")
 inst_off = []
@@ -498,10 +542,11 @@ def _inst_off(p):
     return 0, "Success"
 dv_off = rp.Dev(sh_off, _inst_off, log=lambda m: None)
 dv_off.lock_home = lambda go_home=True: {"ok": True, "changed": [], "home": rp.LAUNCHER_HOME, "why": ""}
+rd_ns["_real_viewed"] = lambda sr, grace=120: True
 rd_ns["real_devobj"] = lambda sr: dv_off
 with mock.patch("sys.stdout", io.StringIO()):
     rd_ns["_real_home_lock"]("S9OFF", bg=False, rented=True)
-ck("3m. Máy thuê màn hình đang tắt (Asleep) → nâng ngay", inst_off == [apk_new])
+ck("3m. Máy thuê có người xem + màn hình đang tắt (Asleep) → nâng ngay", inst_off == [apk_new])
 
 # 3n. Cài xong vẫn khác → False và 30 phút (1800s) sau mới thử lại
 reset_rl()

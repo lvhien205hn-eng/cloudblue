@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010106 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010107 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        01/01r7 — 🏠 #164 máy khách đang thuê: không có ai đang xem thì nâng CloudBlue Home ngay; đang xem + đứng ở màn hình chính mới hoãn, tối đa 1 giờ (trước 6 giờ).
 #        01/01r6 — 🏠 #164 điện thoại thật tự nâng CloudBlue Home khi máy chủ có bản mới (so mã tệp APK trên máy với máy chủ): màn hình chính có khung tổng RAM = RAM thật + RAM ảo.
 #                 Máy trong kho nâng ngay; máy khách đang thuê chỉ nâng lúc không đứng ở màn hình chính (chờ tối đa 6 giờ), không đụng app / game. REAL_HOME_UP=0 tắt.
 #        01/01r4 — 🧹 #159 nén RAM sâu hơn khi không ai chạm máy (≥ 15 giây, cbguard 01.01r4): xả Buffers, page-cluster 0, tắt hình nền động Samsung khi màn chính là CloudBlue Home, xem nhanh mỗi 10 giây.
@@ -512,7 +513,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "01/01r6"
+VER = "01/01r7"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
