@@ -3,7 +3,7 @@
    Giữ chắc: state + nonce dùng 1 lần, mã xoá khỏi thanh địa chỉ ngay, chỉ quay về trong chính trang này, chữ hiện ra luôn qua textContent, không thư viện ngoài. */
 (function () {
   "use strict";
-  const C = window.BR_CONFIG || {}, SB = C.supabaseUrl, KEY = C.supabaseAnonKey;
+  const SB = "https://nprftgodswlpzomcttal.supabase.co", KEY = "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze";        // khoá công khai, giống play.html (config.js không được đưa lên web)
   const CID = "358719362498-plm7des1it5j93iigv8urte8dn7akg9l.apps.googleusercontent.com";
   const LUU = "sb-" + new URL(SB).hostname.split(".")[0] + "-auth-token", TT = "cbgg:", HAN = 15 * 60000;
   const may = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);                       // chỉ máy thử mới được đổi địa chỉ Google
