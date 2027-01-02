@@ -587,10 +587,12 @@ class Auth:
                 log("session dpapi migrate skipped:", repr(e))
         return d
 
-    def _save(self, j):
+    def _save(self, j, gg=None):
+        keep_gg = bool(self.s.get("gg")) if gg is None else bool(gg)
         self.s = {"access": j.get("access_token", ""), "refresh": j.get("refresh_token") or self.s.get("refresh", ""),
                   "exp": time.time() + float(j.get("expires_in") or 3600) - 90,
                   "uid": (j.get("user") or {}).get("id") or self.s.get("uid", ""), "email": (j.get("user") or {}).get("email") or self.s.get("email", "")}
+        if keep_gg: self.s["gg"] = True
         self._write_sess(self.s)
         self._sess_sig = _sess_stat()
 
@@ -606,7 +608,161 @@ class Auth:
     def login(self, email, pw):
         code, raw = http("POST", SB + "/auth/v1/token?grant_type=password", {"email": email.strip(), "password": pw}, {"apikey": KEY})
         if code != 200: raise ApiError(code, err_text(code, raw))
-        with FileLock(LOCKF): self._save(json.loads(raw))
+        with FileLock(LOCKF): self._save(json.loads(raw), gg=False)
+
+    # 02/01 · #169 + #178: Đăng nhập bằng Google (PKCE + cửa nghe 127.0.0.1 tạm → app_vao_lay → refresh_token)
+    def google_bat(self):
+        """Công tắc đăng nhập Google công khai (settings.data.google_login + signup_v >= 127). Lỗi mạng → None."""
+        try:
+            code, raw = http("GET", SB + "/rest/v1/settings?id=eq.1&select=g:data->google_login,v:data->signup_v",
+                             headers={"apikey": KEY}, timeout=8)
+            if code != 200: return None
+            rows = json.loads(raw.decode("utf-8") or "[]")
+            if not isinstance(rows, list): return None
+            r = rows[0] if rows and isinstance(rows[0], dict) else {}
+            g, v = r.get("g"), r.get("v")
+            if isinstance(v, bool): vn = None
+            elif isinstance(v, (int, float)) and v == v and abs(v) != float("inf"): vn = v
+            elif isinstance(v, str):
+                try: vn = float(v.strip())
+                except ValueError: vn = None
+            else: vn = None
+            return bool(vn is not None and vn >= 127 and g is not False)
+        except Exception:
+            return None
+
+    def login_google(self, mo=webbrowser.open, cho=600, dung=None):
+        """Mở trang /google trong trình duyệt, nhận mã 1 lần qua 127.0.0.1:<cổng>, đổi lấy phiên và lưu (đánh dấu gg=True)."""
+        import base64, hmac
+        from http import server as _hs
+        if dung is not None and dung.is_set():
+            raise ApiError(0, L("Đã huỷ đăng nhập.", "Sign-in cancelled."), data="CANCELLED")
+        goc = secrets.token_urlsafe(48)
+        c = base64.urlsafe_b64encode(hashlib.sha256(goc.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
+        s = secrets.token_urlsafe(16)
+        mu, got_ev, kq = threading.Lock(), threading.Event(), {"code": None}
+
+        class _Srv(_hs.ThreadingHTTPServer):
+            allow_reuse_address = False
+            daemon_threads = True
+
+        port_box = [0]
+
+        class _H(_hs.BaseHTTPRequestHandler):
+            timeout = 10
+            def log_message(self, *a): pass
+            def _send_plain(self, st):
+                self.close_connection = True
+                self.send_response(st)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", "0")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+            def do_GET(self):
+                self.close_connection = True
+                host = (self.headers.get("Host") or "").strip().lower()
+                if host != f"127.0.0.1:{port_box[0]}":
+                    self._send_plain(403); return
+                u = urllib.parse.urlsplit(self.path)
+                if u.path != "/cb":
+                    self._send_plain(404); return
+                qs = urllib.parse.parse_qs(u.query, keep_blank_values=True)
+                cs, ss = qs.get("code") or [], qs.get("s") or []
+                ma = cs[0] if len(cs) == 1 else ""
+                st = ss[0] if len(ss) == 1 else ""
+                if not re.fullmatch(r"[0-9a-f]{64}", ma) or not hmac.compare_digest(st, s):
+                    self._send_plain(404); return
+                with mu:
+                    if kq["code"] is None: kq["code"] = ma
+                en = (LANG == "en") or bool(EN_UI)
+                title = "Signed in — CloudBlue" if en else "Đã đăng nhập — CloudBlue"
+                msg = ("✅ Signed in. You can close this tab and return to the CloudBlue app." if en
+                       else "✅ Đã đăng nhập. Bạn có thể đóng tab này và quay lại app CloudBlue.")
+                html = (f'<!doctype html><html lang="{"en" if en else "vi"}"><meta charset="utf-8">'
+                        f'<meta name="viewport" content="width=device-width,initial-scale=1">'
+                        f'<title>{title}</title>'
+                        f'<body style="margin:0;min-height:100vh;display:grid;place-items:center;'
+                        f'background:#0b1630;color:#eef4ff;font:16px/1.6 system-ui,-apple-system,sans-serif">'
+                        f'<div style="max-width:420px;padding:24px 28px;border-radius:16px;background:#112247;'
+                        f'border:1px solid #243b6b;text-align:center">{msg}</div></body></html>').encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(html)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Pragma", "no-cache")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(html)
+                self.wfile.flush()
+                got_ev.set()
+
+        try:
+            sv = _Srv(("127.0.0.1", 0), _H)
+        except OSError as e:
+            raise ApiError(0, L("Không mở được cổng nhận đăng nhập trên máy. Thử lại giúp mình.",
+                                "Couldn't open the local sign-in listener. Please try again.")) from e
+        port = port_box[0] = sv.server_address[1]
+        th = threading.Thread(target=sv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+        th.start()
+        closed = [False]
+
+        def close_sv():
+            if closed[0]: return
+            closed[0] = True
+            try: sv.shutdown()
+            except Exception: pass
+            try: sv.server_close()
+            except Exception: pass
+            try: th.join(timeout=1.0)
+            except Exception: pass
+
+        try:
+            url = f"{WEB.rstrip('/')}/google?app=pc&p={port}&c={c}&s={s}"
+            try:
+                opened = mo(url)
+            except Exception as e:
+                raise ApiError(0, L("Không mở được trình duyệt. Hãy thử lại hoặc dùng email và mật khẩu.",
+                                    "Couldn't open your browser. Try again or use email and password.")) from e
+            if opened is False:
+                raise ApiError(0, L("Không mở được trình duyệt. Hãy thử lại hoặc dùng email và mật khẩu.",
+                                    "Couldn't open your browser. Try again or use email and password."))
+            deadline = time.monotonic() + max(0.0, float(cho))
+            while not got_ev.is_set():
+                if dung is not None and dung.is_set():
+                    raise ApiError(0, L("Đã huỷ đăng nhập.", "Sign-in cancelled."), data="CANCELLED")
+                rem = deadline - time.monotonic()
+                if rem <= 0:
+                    raise ApiError(0, L("Chưa thấy bạn chọn Gmail. Bấm lại giúp mình.",
+                                        "We haven't seen you pick a Gmail yet. Please click again."))
+                got_ev.wait(timeout=min(0.1, rem))
+            close_sv()
+            if dung is not None and dung.is_set():
+                raise ApiError(0, L("Đã huỷ đăng nhập.", "Sign-in cancelled."), data="CANCELLED")
+            ma = kq["code"]
+            c1, raw1 = http("POST", SB + "/rest/v1/rpc/app_vao_lay", {"p_ma": ma, "p_goc": goc}, {"apikey": KEY})
+            if c1 == 429:
+                raise ApiError(429, L("Thử quá nhiều lần — đợi vài phút rồi thử lại.", "Too many attempts — wait a few minutes and try again."))
+            if c1 >= 300:
+                if b"APP_MA_SAI" in (raw1 or b""):
+                    raise ApiError(400, L("Lượt đăng nhập đã hết hạn. Bấm lại giúp mình.", "This sign-in has expired. Please try again."))
+                raise ApiError(c1, err_text(c1, raw1))
+            try: j1 = json.loads(raw1.decode("utf-8") or "{}")
+            except Exception: j1 = {}
+            rt = j1.get("rt") if isinstance(j1, dict) else None
+            if not isinstance(rt, str) or not rt:
+                raise ApiError(400, L("Lượt đăng nhập đã hết hạn. Bấm lại giúp mình.", "This sign-in has expired. Please try again."))
+            if dung is not None and dung.is_set():
+                raise ApiError(0, L("Đã huỷ đăng nhập.", "Sign-in cancelled."), data="CANCELLED")
+            c2, raw2 = http("POST", SB + "/auth/v1/token?grant_type=refresh_token", {"refresh_token": rt}, {"apikey": KEY})
+            if c2 != 200:
+                if c2 in (400, 401):
+                    raise ApiError(400, L("Lượt đăng nhập đã hết hạn. Bấm lại giúp mình.", "This sign-in has expired. Please try again."))
+                raise ApiError(c2, err_text(c2, raw2))
+            with FileLock(LOCKF): self._save(json.loads(raw2), gg=True)
+        finally:
+            close_sv()
 
     def logout(self):
         self.s = {}; self._sess_sig = None
@@ -680,7 +836,12 @@ class Auth:
         if not em:
             raise ApiError(400, L("Không đọc được email tài khoản — đăng xuất rồi đăng nhập lại.", "Couldn't read the account email — log out and back in."))
         code, raw = http("POST", SB + "/auth/v1/token?grant_type=password", {"email": em, "password": cur}, {"apikey": KEY})
-        if code in (400, 401): raise ApiError(400, L("Mật khẩu hiện tại không đúng.", "The current password is incorrect."))
+        if code in (400, 401):
+            m = L("Mật khẩu hiện tại không đúng.", "The current password is incorrect.")
+            if self.s.get("gg") or self._load().get("gg"):
+                m += " " + L("Tài khoản vào bằng Google chưa có mật khẩu: mở web cloudblue.vn › Bảo mật › Đặt mật khẩu.",
+                             "Accounts signed in with Google don't have a password yet: open cloudblue.vn › Security › Set password.")
+            raise ApiError(400, m)
         if code == 429: raise ApiError(429, L("Thử quá nhiều lần — đợi vài phút rồi thử lại.", "Too many attempts — wait a few minutes and try again."))
         if code >= 300: raise ApiError(code, err_text(code, raw))
         try:
@@ -822,7 +983,7 @@ class CpClient:
                 raise
             if on_msg and j.get("msg") and j.get("state") == "running": on_msg(j["msg"])
             if j.get("state") == "done": return j.get("msg") or "Xong."
-            if j.get("state") == "error": raise ApiError(0, j.get("msg") or "Có lỗi.")
+            if j.get("state") == "error": raise ApiError(0, j.get("msg") or "Có lỗi.", j)
             time.sleep(2)
         raise ApiError(0, "Việc chạy quá lâu — kiểm tra lại máy sau ít phút.")
 
@@ -3428,6 +3589,48 @@ def _disc(rows, cx, cy, rad, col):
                 for j in range(3): row[i + j] = int(row[i + j] * (1 - a) + col[j] * a + 0.5)
 
 
+# 02/01 · #169: chữ G 4 màu của Google (ảnh PNG nền trong suốt, khử răng cưa 4×4 — không cần thư viện ngoài)
+def _google_g_png(size=18):
+    size = max(12, int(size))
+    blue, red, yellow, green = (66, 133, 244), (234, 67, 53), (251, 188, 5), (52, 168, 83)
+    offs = (0.125, 0.375, 0.625, 0.875)
+    rows = []
+    for y in range(size):
+        row = bytearray(size * 4)
+        for x in range(size):
+            sr = sg = sb = sa = 0
+            for oy in offs:
+                v = ((y + oy) / size) * 2.0 - 1.0
+                for ox in offs:
+                    u = ((x + ox) / size) * 2.0 - 1.0
+                    d = math.hypot(u, v)
+                    col = None
+                    if u >= 0.0 and -0.17 <= v <= 0.17 and d <= 0.92:
+                        col = blue
+                    elif 0.52 <= d <= 0.92:
+                        ang = math.degrees(math.atan2(v, u))
+                        if -43.0 < ang < 0.0:
+                            if v >= -0.17: col = blue
+                        elif 0.0 <= ang <= 43.0:
+                            col = blue
+                        elif -145.0 <= ang <= -43.0:
+                            col = red
+                        elif 43.0 < ang <= 145.0:
+                            col = green
+                        else:
+                            col = yellow
+                    if col is not None:
+                        sr += col[0]; sg += col[1]; sb += col[2]; sa += 1
+            if sa:
+                i = x * 4
+                row[i] = (sr + sa // 2) // sa
+                row[i + 1] = (sg + sa // 2) // sa
+                row[i + 2] = (sb + sa // 2) // sa
+                row[i + 3] = (sa * 255 + 8) // 16
+        rows.append(bytes(row))
+    return _png(size, size, rows, alpha=True)
+
+
 class Skin:
     """Vỏ giao diện: đứng thay module tkinter (self.tk) — xem ghi chú đầu mục."""
     R_CARD, R_IN = 16, 13
@@ -4277,10 +4480,10 @@ def qd_load(app, force=False):
     if force or _QD["t"] <= 0.0 or time.time() - _QD["t"] > 60:
         try:
             rows = app.auth.rest("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,"
-                                 "xu:data->xmas_sale_until,xv:data->xmas_sale_v,xb:data->xmas_sale_by") or []
+                                 "xu:data->xmas_sale_until,xv:data->xmas_sale_v,xb:data->xmas_sale_by,xr:data->xmas_sale_renew_v") or []
             row = rows[0] if rows and isinstance(rows[0], dict) else {}
             q, v = row.get("q"), row.get("v")
-            _QD["xs"] = {"on": row.get("xs") is True, "p": row.get("xp"), "u": row.get("xu"), "v": row.get("xv"), "by": row.get("xb")}
+            _QD["xs"] = {"on": row.get("xs") is True, "p": row.get("xp"), "u": row.get("xu"), "v": row.get("xv"), "by": row.get("xb"), "r": row.get("xr")}
             _QD["q"] = q if isinstance(q, dict) else None
             if isinstance(v, bool): _QD["v"] = 0
             elif isinstance(v, (int, float)) and v == v and abs(v) != float("inf"): _QD["v"] = int(v)
@@ -4375,6 +4578,30 @@ def xs_low(v, key=None):
     """11/12l · Giá 'từ …' sau giảm giá Noel (khớp web xsLow)."""
     p = xs_pct(key)
     return num(v) * (100 - p) / 100.0 if p > 0 else num(v)
+
+
+# 02/01 · #172: đợt giảm giá áp dụng cả gia hạn / nâng cấp / gói test (SQL v128: settings.data.xmas_sale_renew_v >= 128)
+def rn_pct(key=None):
+    """% giảm giá cho gia hạn / nâng cấp / gói test (0 khi chưa có cờ v128 hoặc không phải số; còn lại xs_pct)."""
+    r = (_QD.get("xs") or {}).get("r")
+    try:
+        if r is None or isinstance(r, bool): return 0
+        rv = float(r)
+        if rv != rv or abs(rv) == float("inf") or rv < 128: return 0
+    except Exception: return 0
+    return xs_pct(key)
+
+
+def rn_apply(v, key=None):
+    """Áp đợt giảm giá cho gia hạn / nâng cấp / gói test (tắt → làm tròn nửa lên, tối thiểu 0)."""
+    return xs_apply(v, key) if rn_pct(key) > 0 else max(0, int(math.floor(num(v) + 0.5)))
+
+
+def rn_note(key=None):
+    """Dòng báo đợt giảm giá áp dụng cả khi gia hạn (rỗng nếu tắt)."""
+    p = rn_pct(key)
+    if not p: return ""
+    return f"{xs_emo()} {xs_sale(p)} · " + L("áp dụng cả gia hạn", "applies to renewals too")
 
 
 def qd_pct(key, qty):
@@ -5888,7 +6115,9 @@ class OrderDlg(Dlg):
         if cp_test_live(site):
             tb = tk.Frame(self.body, bg=CARD, highlightbackground=ACC if is_test else LINE, highlightthickness=1); tb.pack(fill="x", padx=18, pady=(14, 0))
             tv = tk.BooleanVar(value=is_test)
-            tk.Checkbutton(tb, text=f"  🧪 {cp_test_name(site)}: {cp_test_sum(site)} — {vnd(cp_test_price(site))}", variable=tv,
+            tp_raw = cp_test_price(site); tp_pay = rn_apply(tp_raw, "cp"); tp_rp = rn_pct("cp")
+            tp_lbl = f"  🧪 {cp_test_name(site)}: {cp_test_sum(site)} — {vnd(tp_pay)}" + (f" ({xs_emo()} {xs_short(tp_rp)}: −{vnd(tp_raw - tp_pay)})" if tp_rp > 0 and tp_pay < tp_raw else "")
+            tk.Checkbutton(tb, text=tp_lbl, variable=tv,
                            command=lambda: self.set_test(tv.get()),
                            font=(FONT, 11, "bold"), fg=TXT, bg=CARD, selectcolor=BG, activebackground=CARD, activeforeground=TXT,
                            anchor="w", cursor="hand2").pack(fill="x", padx=10, pady=(8, 0))
@@ -6101,7 +6330,7 @@ class OrderDlg(Dlg):
     def price(self):
         s = self.s
         if s.get("free"): return 0
-        if s.get("test"): return cp_test_price(getattr(self, "site", {}))
+        if s.get("test"): return rn_apply(self.price_raw(), "cp")
         return qd_apply(self.price_raw(), "cp", s["qty"])
 
     def check(self):
@@ -6193,7 +6422,9 @@ class OrderDlg(Dlg):
             self.pick_lbl.config(fg=TXT, text=f"{name}   ·   Android {s['android']} · {s['cpu']} nhân · {s['ram']}GB · {s['fps']} FPS · "
                                               + (trial_dur(p) if s["free"] else f"{s['days']} ngày" + (f" × {s['qty']} máy" if s["qty"] > 1 else "")))
         bad, sub0, price = self.check(), self.price_raw(), self.price()
-        if getattr(self, "qd_lbl", None): self.qd_lbl.config(text="" if (s["free"] or is_test) else qd_hint("cp", s["qty"], sub0))
+        rp = rn_pct("cp") if is_test else 0
+        if getattr(self, "qd_lbl", None):
+            self.qd_lbl.config(text="" if s["free"] else (f"{xs_emo()} {xs_short(rp)}: −{vnd(sub0 - price)}" if is_test and rp > 0 and price < sub0 else ("" if is_test else qd_hint("cp", s["qty"], sub0))))
         if is_test:
             self.calc.config(text=f"🧪 {cp_test_name(site)} · {cp_test_sum(site)} · giá cố định cả gói")
         elif s["free"]:
@@ -6234,11 +6465,12 @@ class OrderDlg(Dlg):
         s, bal = self.s, num(self.prof.get("balance"))
         if s.get("test"):                                      # 11/12d · 🧪 gói test → RPC cloudphone_order_test (4 tham số, không mã / Blue / tự gia hạn)
             site = getattr(self, "site", {})
-            price = cp_test_price(site)
+            raw, price, rp = self.price_raw(), self.price(), rn_pct("cp")    # 02/01 · #172: giảm giá áp dụng cả gói test (SQL v128)
             if price > bal:
                 need = price - bal; self.close(); self.app.open_topup(need); return
             what = f"🧪 {cp_test_name(site)} · Android {s['android']} · {s['ram']}GB · {s['cpu']} nhân · {s['days']} ngày · {s['res']} · {s['fps']} FPS"
-            if not mb.askyesno("Xác nhận thuê gói test", what + f"\n\nGiá cố định: {vnd(price)}", parent=self.win): return
+            extra = f"\n{xs_emo()} {xs_short(rp)}: −{vnd(raw - price)}" if rp > 0 and price < raw else ""
+            if not mb.askyesno("Xác nhận thuê gói test", what + extra + f"\n\nGiá cố định: {vnd(price)}", parent=self.win): return
             self.go.config(state="disabled", text="Đang tạo đơn…")
             args = {"p_android": s["android"] or AND_DEF, "p_res": s["res"], "p_fps": s["fps"], "p_name": None}
             def done_test(_r):
@@ -6295,7 +6527,11 @@ class RenewDlg(Dlg):
         super().__init__(app, "Gia hạn " + (phone.get("name") or "máy"), 540, 520)
         self.p = phone; self.days = 30
         self.loading("Đang tải giá…")
-        self.bg(lambda: (app.shop.pricing(), app.shop.profile()), self._loaded, lambda m: self.loading(m))
+        def load():
+            try: qd_load(app)                                         # 02/01 · #172: cấu hình giảm giá gia hạn (SQL v128)
+            except Exception: pass
+            return app.shop.pricing(), app.shop.profile()
+        self.bg(load, self._loaded, lambda m: self.loading(m))
 
     def _loaded(self, r):
         tk = self.app.tk; self.pr, self.prof = r; p = self.p; self.clear()
@@ -6304,6 +6540,8 @@ class RenewDlg(Dlg):
         self.label(self.body, p.get("name") or "Máy", self.app.f_h2).pack(fill="x", padx=18, pady=(16, 0))
         self.label(self.body, f"{p.get('ram')}GB RAM · {p.get('cpu')} nhân{paid_tag(p)} · Android {p.get('android') or '9'} · {fmt_left(p.get('expires_at'))}",
                    self.app.f_t, DIM, wraplength=490).pack(fill="x", padx=18)
+        rnn = rn_note("cp")
+        if rnn: self.label(self.body, rnn, (FONT, 10, "bold"), OK, wraplength=490).pack(fill="x", padx=18, pady=(6, 0))
         if paid_tag(p):                                   # 22/11 · SQL v49b: gia hạn lúc TẠM hạ → cấu hình đã mua hạ theo cấu hình đang chạy
             q = paid_cfg(p); fa = " / ".join("Android " + v for v in full_and(self.pr, p))
             self.label(self.body, f"⚠ Máy đang tạm chạy {p.get('ram')}GB · {p.get('cpu')} nhân (đã mua {q[0]}GB · {q[1]} nhân). Gia hạn bây giờ tính theo "
@@ -6336,7 +6574,9 @@ class RenewDlg(Dlg):
         self.days = v
         if clear: self.x.delete(0, "end")
 
-    def total(self): return ctv(self.prof, per_day(self.pr, int(num(self.p.get("ram"))), int(num(self.p.get("cpu"))))) * self.days
+    def total_raw(self): return ctv(self.prof, per_day(self.pr, int(num(self.p.get("ram"))), int(num(self.p.get("cpu")))) * self.days)
+
+    def total(self): return rn_apply(self.total_raw(), "cp")
 
     def pay(self):
         """(giá thường, giá sau mã, số Blue trừ, tiền trừ số dư)."""
@@ -6349,13 +6589,15 @@ class RenewDlg(Dlg):
         self.ch.paint()
         if getattr(self, "promo", None): self.promo.order_changed()
         per = ctv(self.prof, per_day(self.pr, int(num(self.p.get("ram"))), int(num(self.p.get("cpu"))))); bal = num(self.prof.get("balance"))
+        raw, rp = self.total_raw(), rn_pct("cp")
         t0, p1, bu, tot = self.pay()
         if getattr(self, "bpay", None): self.bpay.paint(p1)
         exp = parse_iso(self.p.get("expires_at")); base = max(now_utc(), exp) if exp else now_utc()
         new = (base + datetime.timedelta(days=self.days)).astimezone().strftime("%H:%M %d/%m/%Y")
         self.sum.config(text=f"Đơn giá {vnd(per)} / ngày" + (f" (CTV −{int(num(self.prof.get('ctv_discount')))}%)" if is_ctv(self.prof) else "")
                         + f"  ·  Hạn mới: {new}\nThanh toán: {vnd(tot)}" + (f" (🏷️ −{vnd(t0 - p1)})" if p1 < t0 else "")
-                        + (f" (💎 −{blue_n(bu)} Blue)" if bu > 0 else "") + f"   ·   Số dư: {vnd(bal)}")
+                        + (f" (💎 −{blue_n(bu)} Blue)" if bu > 0 else "") + f"   ·   Số dư: {vnd(bal)}"
+                        + (f"\n{xs_emo()} {xs_short(rp)}: −{vnd(raw - t0)}" if rp > 0 and t0 < raw else ""))
         self.err.config(text="" if tot <= bal else "Số dư không đủ — cần nạp thêm " + vnd(tot - bal) + ".")
         self.go.config(text=("💎 " if tot <= 0 and bu > 0 else "") + f"Gia hạn {self.days} ngày" if tot <= bal else "Nạp tiền")
 
@@ -6363,9 +6605,11 @@ class RenewDlg(Dlg):
 
     def _renew(self):
         import tkinter.messagebox as mb
+        raw, rp = self.total_raw(), rn_pct("cp")
         t0, p1, bu, tot = self.pay(); bal = num(self.prof.get("balance")); code = self.promo.send()
         if tot > bal: self.close(); self.app.open_topup(tot - bal); return
-        extra = (f"\n🏷️ Mã {code}: −{vnd(t0 - p1)}" if code else "") + (f"\n💎 Trả {blue_n(bu)} Blue" if bu > 0 else "")
+        extra = ((f"\n{xs_emo()} {xs_short(rp)}: −{vnd(raw - t0)}" if rp > 0 and t0 < raw else "")
+                 + (f"\n🏷️ Mã {code}: −{vnd(t0 - p1)}" if code else "") + (f"\n💎 Trả {blue_n(bu)} Blue" if bu > 0 else ""))
         if not mb.askyesno("Gia hạn", f"Gia hạn “{self.p.get('name')}” thêm {self.days} ngày, trừ {vnd(tot)} từ số dư?" + extra, parent=self.win): return
         self.go.config(state="disabled", text="Đang gia hạn…"); d = self.days
         args = {"p_id": self.p["id"], "p_days": d}
@@ -6697,6 +6941,9 @@ def vps_more(app, x, widget, os_list, mx, mt, can_cancel, can_ren=False):
                       command=lambda: VpsReDlg(app, x, os_list, mx), state="disabled" if left < 1 or code in ("inst", "exp") or not os_list or mt else "normal")
     m.add_command(label=L("⧉ Mở cửa sổ riêng", "⧉ Open in its own window"), command=lambda: spawn_viewer(pid, "--view", "--pc"),
                   state="normal" if code in ("run", "warn") and not mt else "disabled")
+    if pid and not vp_site_off(pid):                                    # 02/01 · #173–#177: máy PC mở công cụ đổi IP trên web
+        m.add_command(label="🌍 " + L("Thay đổi IP máy", "Change device IP"), command=lambda pid=pid: webbrowser.open(vp_pc_url(pid)),
+                      state="normal" if code in ("run", "warn") and not mt else "disabled")
     if can_ren and x.get("state") == "active" and pid: m.add_command(label=L("✏️ Đổi tên máy…", "✏️ Rename machine…"), command=lambda: vps_rename(app, x))
     m.add_command(label=L("📋 Báo admin (copy nội dung gửi shop)…", "📋 Report to the admin…"), command=lambda: VpsReportDlg(app, x))
     if can_cancel:
@@ -7323,7 +7570,16 @@ class VpsRenewDlg(Dlg):
         super().__init__(app, L("Gia hạn ", "Renew ") + str(pc.get("name") or "VPS GPU"), 540, 520)
         self.it, self.pc, self.days = item, pc, None
         self.loading(L("Đang tải bảng giá…", "Loading prices…"))
-        self.bg(lambda: (vps_shop(app.auth, 0), app.shop.profile()), self._loaded, lambda m: self.loading(m))
+        def load():
+            try: qd_load(app)                                         # 02/01 · #172: cấu hình giảm giá gia hạn (SQL v128)
+            except Exception: pass
+            return vps_shop(app.auth, 0), app.shop.profile()
+        self.bg(load, self._loaded, lambda m: self.loading(m))
+
+    def _xs_key(self, prod=None):
+        p = prod if prod is not None else getattr(self, "prod", None)
+        if not isinstance(p, dict) or p.get("cat") == "clone": return "clone"
+        return "prod:" + str(p.get("id") or "")
 
     def _loaded(self, r):
         tk = self.app.tk; (self.info, self.prod), self.prof = r; self.clear()
@@ -7331,8 +7587,10 @@ class VpsRenewDlg(Dlg):
         if not self.pl: self.loading(L("Chưa có bảng giá gia hạn — nhắn shop.", "No renewal prices yet.")); return
         self.days = self.pl[0][0]
         self.label(self.body, L("Hạn hiện tại: ", "Current expiry: ") + fmt_left(self.it.get("until")), self.app.f_t, DIM).pack(fill="x", padx=18, pady=(16, 0))
+        xk = self._xs_key(); rnn = rn_note(xk)
+        if rnn: self.label(self.body, rnn, (FONT, 10, "bold"), OK, wraplength=490).pack(fill="x", padx=18, pady=(6, 0))
         f = self.section(L("Gia hạn thêm", "Add"))
-        self.ch = Chips(self.app, f, [(d, f"+{d} " + L("ngày", "days") + "\n" + vnd(ctv(self.prof, pr))) for d, pr in self.pl], lambda: self.days, lambda v: setattr(self, "days", v), self.upd, wrap=3)
+        self.ch = Chips(self.app, f, [(d, f"+{d} " + L("ngày", "days") + "\n" + vnd(rn_apply(ctv(self.prof, pr), xk))) for d, pr in self.pl], lambda: self.days, lambda v: setattr(self, "days", v), self.upd, wrap=3)
         self.ch.frame.pack(fill="x")
         ft = self.foot
         self.sum = self.label(ft, "", self.app.f_t, TXT); self.sum.pack(fill="x", padx=16, pady=(10, 0))
@@ -7342,23 +7600,28 @@ class VpsRenewDlg(Dlg):
         self.go = self.app.btn(bb, L("Gia hạn", "Renew"), self.renew); self.go.pack(side="right")
         self.upd()
 
-    def price(self): return ctv(self.prof, next((pr for d, pr in self.pl if d == self.days), 0))
+    def price_raw(self): return ctv(getattr(self, "prof", None) or {}, next((pr for d, pr in self.pl if d == self.days), 0))
+    def price(self): return rn_apply(self.price_raw(), self._xs_key())
 
     def upd(self):
         if not self.alive or not hasattr(self, "ch"): return
         self.ch.paint()
-        tot, bal = self.price(), num(self.prof.get("balance"))
+        xk = self._xs_key(); rp = rn_pct(xk)
+        raw, tot, bal = self.price_raw(), self.price(), num(self.prof.get("balance"))
         exp = parse_iso(self.it.get("until")); base = max(now_utc(), exp) if exp else now_utc()
         new = (base + datetime.timedelta(days=self.days)).astimezone().strftime("%H:%M %d/%m/%Y")
-        self.sum.config(text=L("Hạn mới: ", "New expiry: ") + new + "   ·   " + L("Thanh toán: ", "Total: ") + vnd(tot) + "   ·   " + L("Số dư: ", "Balance: ") + vnd(bal))
+        self.sum.config(text=L("Hạn mới: ", "New expiry: ") + new + "   ·   " + L("Thanh toán: ", "Total: ") + vnd(tot) + "   ·   " + L("Số dư: ", "Balance: ") + vnd(bal)
+                        + (f"\n{xs_emo()} {xs_short(rp)}: −{vnd(raw - tot)}" if rp > 0 and tot < raw else ""))
         self.err.config(text="" if tot <= bal else L("Số dư không đủ — cần nạp thêm ", "Not enough balance — top up ") + vnd(tot - bal) + ".")
         self.go.config(text=L(f"Gia hạn {self.days} ngày", f"Renew {self.days} days") if tot <= bal else L("Nạp tiền", "Top up"))
 
     def renew(self):
         import tkinter.messagebox as mb
-        tot, bal = self.price(), num(self.prof.get("balance"))
+        xk = self._xs_key(); rp = rn_pct(xk)
+        raw, tot, bal = self.price_raw(), self.price(), num(self.prof.get("balance"))
         if tot > bal: self.close(); self.app.open_topup(tot - bal); return
-        if not mb.askyesno(L("Gia hạn", "Renew"), L(f"Gia hạn {self.pc.get('name')} thêm {self.days} ngày, trừ {vnd(tot)}?", f"Renew {self.days} days for {vnd(tot)}?"), parent=self.win): return
+        extra = f"\n{xs_emo()} {xs_short(rp)}: −{vnd(raw - tot)}" if rp > 0 and tot < raw else ""
+        if not mb.askyesno(L("Gia hạn", "Renew"), L(f"Gia hạn {self.pc.get('name')} thêm {self.days} ngày, trừ {vnd(tot)}?", f"Renew {self.days} days for {vnd(tot)}?") + extra, parent=self.win): return
         self.go.config(state="disabled"); d = self.days
         def done(r):
             self.close(); self.app.refresh()
@@ -7987,8 +8250,9 @@ class VmRenewDlg(Dlg):
         self.pl = vm_prices(v); self.days = next((d for d, _ in self.pl if d == 30), self.pl[0][0] if self.pl else 0)
         if not self.pl: self.loading(L("Chưa có bảng giá gia hạn — nhắn shop.", "No renewal prices yet.")); return
         self.label(self.body, L("Hạn hiện tại: ", "Current expiry: ") + (fmt_left(v.get("until")) if v.get("until") else "—"), app.f_t, DIM).pack(fill="x", padx=18, pady=(16, 0))
-        f = self.section(L("Gia hạn thêm", "Add"))
-        self.ch = Chips(app, f, [(d, f"+{d} " + L("ngày", "days") + "\n" + vnd(pr)) for d, pr in self.pl], lambda: self.days, lambda x: setattr(self, "days", x), self.upd, wrap=4)
+        self.rn_lbl = self.label(self.body, "", (FONT, 10, "bold"), OK, wraplength=500)
+        f = self.section(L("Gia hạn thêm", "Add")); self._rn_before = f
+        self.ch = Chips(app, f, [(d, self._chip_txt(d, pr)) for d, pr in self.pl], lambda: self.days, lambda x: setattr(self, "days", x), self.upd, wrap=4)
         self.ch.frame.pack(fill="x")
         f = self.section(L("Mã giảm giá (nếu có)", "Discount code (optional)"))
         self.promo = tk.Entry(f, font=(FONT, 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.promo.pack(fill="x", ipady=5)
@@ -7998,27 +8262,52 @@ class VmRenewDlg(Dlg):
         bb = tk.Frame(ft, bg=CARD); bb.pack(fill="x", padx=16, pady=(6, 12))
         app.btn(bb, L("Huỷ", "Cancel"), self.close, "soft").pack(side="left")
         self.go = app.btn(bb, L("Gia hạn", "Renew"), self.renew); self.go.pack(side="right")
-        self.upd()
+        self._paint_rn(); self.upd()
+        if _QD["t"] <= 0.0 or time.time() - _QD["t"] > 60:
+            self.bg(lambda: qd_load(app), lambda _r: (self._paint_rn(), self.upd()), lambda _m: None)
 
-    def price(self): return next((pr for d, pr in self.pl if d == self.days), 0)
+    def _prof(self):
+        p = getattr(self, "prof", None)
+        return p if p is not None else (getattr(getattr(self, "app", None), "prof", None) or {})
+
+    def _chip_txt(self, d, pr):
+        return f"+{d} " + L("ngày", "days") + "\n" + vnd(rn_apply(ctv(self._prof(), pr), "vm"))
+
+    def _paint_rn(self):
+        if not self.alive or not hasattr(self, "ch"): return
+        rnn = rn_note("vm")
+        try:
+            self.rn_lbl.config(text=rnn)
+            if rnn and not self.rn_lbl.winfo_manager(): self.rn_lbl.pack(fill="x", padx=18, pady=(6, 0), before=self._rn_before)
+            elif not rnn and self.rn_lbl.winfo_manager(): self.rn_lbl.pack_forget()
+        except Exception: pass
+        by_d = dict(self.pl)
+        for d, lb in self.ch.labels:
+            if d in by_d: lb.config(text=self._chip_txt(d, by_d[d]))
+
+    def price_raw(self): return ctv(self._prof(), next((pr for d, pr in self.pl if d == self.days), 0))
+    def price(self): return rn_apply(self.price_raw(), "vm")
 
     def upd(self):
         if not self.alive or not hasattr(self, "ch"): return
         self.ch.paint()
-        tot, bal = self.price(), num((getattr(self.app, "prof", None) or {}).get("balance"))
+        rp = rn_pct("vm"); raw, tot = self.price_raw(), self.price()
+        bal = num(self._prof().get("balance"))
         exp = parse_iso(self.v.get("until")) if self.v.get("until") else None; base = max(now_utc(), exp) if exp else now_utc()
         new = (base + datetime.timedelta(days=self.days)).astimezone().strftime("%H:%M %d/%m/%Y")
-        self.sum.config(text=L("Hạn mới: ", "New expiry: ") + new + "   ·   " + L("Thanh toán: ", "Total: ") + vnd(tot) + "   ·   " + L("Số dư: ", "Balance: ") + vnd(bal))
+        self.sum.config(text=L("Hạn mới: ", "New expiry: ") + new + "   ·   " + L("Thanh toán: ", "Total: ") + vnd(tot) + "   ·   " + L("Số dư: ", "Balance: ") + vnd(bal)
+                        + (f"\n{xs_emo()} {xs_short(rp)}: −{vnd(raw - tot)}" if rp > 0 and tot < raw else ""))
         self.err.config(text="" if tot <= bal else L("Số dư không đủ — cần nạp thêm ", "Not enough balance — top up ") + vnd(tot - bal) + ".")
         self.go.config(text=L(f"Gia hạn {self.days} ngày", f"Renew {self.days} days") if tot <= bal else L("Nạp tiền", "Top up"))
 
     def renew(self):
         import tkinter.messagebox as mb
-        tot, bal = self.price(), num((getattr(self.app, "prof", None) or {}).get("balance"))
+        rp = rn_pct("vm"); raw, tot = self.price_raw(), self.price()
+        bal = num(self._prof().get("balance"))
         code = re.sub(r"[^A-Za-z0-9_-]", "", self.promo.get().strip())[:40]
         if not code and tot > bal: self.close(); self.app.open_topup(tot - bal); return
-        if not mb.askyesno(L("Gia hạn", "Renew"), L(f"Gia hạn {vm_name(self.v)} thêm {self.days} ngày, trừ {vnd(tot)}?", f"Renew {self.days} days for {vnd(tot)}?")
-                           + (f"\n🏷️ {code}" if code else ""), parent=self.win): return
+        extra = (f"\n{xs_emo()} {xs_short(rp)}: −{vnd(raw - tot)}" if rp > 0 and tot < raw else "") + (f"\n🏷️ {code}" if code else "")
+        if not mb.askyesno(L("Gia hạn", "Renew"), L(f"Gia hạn {vm_name(self.v)} thêm {self.days} ngày, trừ {vnd(tot)}?", f"Renew {self.days} days for {vnd(tot)}?") + extra, parent=self.win): return
         self.go.config(state="disabled"); args = {"p_id": int(num(self.v.get("id"))), "p_days": self.days}
         if code: args["p_promo"] = code
         def done(r):
@@ -8065,16 +8354,22 @@ class VmUpDlg(Dlg):
 
     def quote(self):
         if not self.alive: return
-        self.seq += 1; s = self.seq; w = self.want(); self.price = None; self.go.config(state="disabled"); self.err.config(text="")
+        self.seq += 1; s = self.seq; w = self.want(); self.price = None; self.list_price = 0; self.sale_pct = 0; self.go.config(state="disabled"); self.err.config(text="")
         if w == self.cur: self.sum.config(text=L("Bấm + để chọn mức cao hơn hiện tại.", "Press + to pick more than you have now."), fg=DIM); return
         self.sum.config(text=L("Đang hỏi giá…", "Getting the price…"), fg=DIM)
         def job(): return self.app.auth.rpc("vm_my_upgrade", {"p_id": int(num(self.v.get("id"))), "p_cores": w[0], "p_ram_gb": w[1], "p_disk_gb": w[2], "p_dry": True})
         def ok(r):
             if s != self.seq: return
             r = r if isinstance(r, dict) else {}
-            self.price = int(num(r.get("price")))
-            self.sum.config(text=L("Phải trả: ", "To pay: ") + (vnd(self.price) if self.price > 0 else L("0đ — miễn phí", "free")) + L(f" (còn {int(num(r.get('days_left')))} ngày)", f" ({int(num(r.get('days_left')))} days left)")
-                            + ("  ·  " + (L("VPS tự khởi động lại ~1–2 phút", "the VPS restarts (~1–2 min)") if r.get("restart") else L("không cần khởi động lại", "no restart"))), fg=TXT)
+            self.price = int(num(r.get("price")))                       # 02/01 · #172: price từ p_dry ĐÃ giảm sẵn — không giảm lần hai
+            lp, sp = int(num(r.get("list_price"))), int(num(r.get("sale_pct")))
+            self.list_price, self.sale_pct = lp, sp
+            orig = f" ({L('giá gốc', 'original')} {vnd(lp)})" if lp > self.price > 0 else ""
+            sale = f"\n{xs_emo()} {xs_short(sp)}: −{vnd(lp - self.price)}" if sp > 0 and lp > self.price else ""
+            self.sum.config(text=L("Phải trả: ", "To pay: ") + (vnd(self.price) if self.price > 0 else L("0đ — miễn phí", "free")) + orig
+                            + L(f" (còn {int(num(r.get('days_left')))} ngày)", f" ({int(num(r.get('days_left')))} days left)")
+                            + ("  ·  " + (L("VPS tự khởi động lại ~1–2 phút", "the VPS restarts (~1–2 min)") if r.get("restart") else L("không cần khởi động lại", "no restart")))
+                            + sale, fg=TXT)
             self.go.config(state="normal")
         def fail(m):
             if s != self.seq: return
@@ -8087,8 +8382,10 @@ class VmUpDlg(Dlg):
         w = self.want(); bal = num((getattr(self.app, "prof", None) or {}).get("balance"))
         code = re.sub(r"[^A-Za-z0-9_-]", "", self.promo.get().strip())[:40]
         if not code and self.price > bal: self.close(); self.app.open_topup(self.price - bal); return
+        lp, sp = getattr(self, "list_price", 0), getattr(self, "sale_pct", 0)
+        extra = (f"\n{xs_emo()} {xs_short(sp)}: −{vnd(lp - self.price)}" if sp > 0 and lp > self.price else "") + (f"\n🏷️ {code}" if code else "")
         if not mb.askyesno(L("Nâng cấp", "Upgrade"), f"{vm_name(self.v)}: {w[0]} vCPU · {w[1]} GB RAM · SSD NVMe {w[2]} GB\n" + (L("Trừ ", "Charge ") + vnd(self.price) + L(" từ số dư?", " from your balance?") if self.price > 0 else L("Miễn phí (0đ) — nâng cấp ngay?", "Free (0đ) — upgrade now?"))
-                           + (f"\n🏷️ {code}" if code else ""), parent=self.win): return
+                           + extra, parent=self.win): return
         self.go.config(state="disabled"); args = {"p_id": int(num(self.v.get("id"))), "p_cores": w[0], "p_ram_gb": w[1], "p_disk_gb": w[2]}
         if code: args["p_promo"] = code
         def done(r):
@@ -8244,6 +8541,9 @@ def vm_more(app, v, data, widget):
     c = vm_cu(data); up = (data or {}).get("upgrade") is True and (num(c.get("unit_cpu")) > 0 or num(c.get("unit_ram")) > 0 or num(c.get("unit_disk")) > 0)
     m = app.tk.Menu(app.root, tearoff=0, bg=CARD, fg=TXT, activebackground=ACC, activeforeground=TXT, font=(FONT, 10))
     m.add_command(label=L("⧉ Mở cửa sổ riêng", "⧉ Open in its own window"), command=lambda: spawn_viewer(pid, "--view", "--pc"), state="normal" if pid and on else "disabled")
+    if pid and not vp_site_off(pid):                                    # 02/01 · #173–#177: máy PC mở công cụ đổi IP trên web
+        m.add_command(label="🌍 " + L("Thay đổi IP máy", "Change device IP"), command=lambda pid=pid: webbrowser.open(vp_pc_url(pid)),
+                      state="normal" if on else "disabled")
     if code == "off": m.add_command(label=L("⏻ Bật VPS", "⏻ Start"), command=lambda: vm_power(app, v, "start"))
     else: m.add_command(label=L("⏻ Tắt VPS", "⏻ Stop"), command=lambda: vm_power(app, v, "stop"), state="normal" if on else "disabled")
     m.add_command(label=L("🔁 Khởi động lại (khi Windows treo)", "🔁 Reset (when Windows hangs)"), command=lambda: vm_power(app, v, "reset"), state="normal" if on else "disabled")
@@ -9246,15 +9546,21 @@ class UpgradeDlg(Dlg):
     def __init__(self, app, phone):
         super().__init__(app, "Nâng cấp " + (phone.get("name") or "máy"), 560, 560)
         self.p = phone; self.r0, self.c0 = int(num(phone.get("ram"))), int(num(phone.get("cpu"))); self.nr, self.nc = self.r0, self.c0
-        self.cost, self.qid = 0, 0
+        self.cost, self.cost_raw, self.qid = 0, 0, 0
         self.loading("Đang tải giá…")
-        self.bg(lambda: (app.shop.pricing(), app.shop.profile()), self._loaded, lambda m: self.loading(m))
+        def load():
+            try: qd_load(app)                                         # 02/01 · #172: cấu hình giảm giá nâng cấp (SQL v128)
+            except Exception: pass
+            return app.shop.pricing(), app.shop.profile()
+        self.bg(load, self._loaded, lambda m: self.loading(m))
 
     def _loaded(self, r):
         tk = self.app.tk; self.pr, self.prof = r; p = self.p; self.clear()
         mr, mc = and_lim(self.pr, p.get("android") or "9")                 # trần theo bản Android của máy
         self.label(self.body, p.get("name") or "Máy", self.app.f_h2).pack(fill="x", padx=18, pady=(16, 0))
         self.label(self.body, f"Hiện tại {self.r0}GB RAM · {self.c0} nhân · {fmt_left(p.get('expires_at'))}", self.app.f_t, DIM, wraplength=500).pack(fill="x", padx=18)
+        rnn = rn_note("cp")
+        if rnn: self.label(self.body, rnn, (FONT, 10, "bold"), OK, wraplength=500).pack(fill="x", padx=18, pady=(6, 0))
         rams = sorted({v for v in (2, 3, 4, 6, 8, 10, 12, 16, mr) if self.r0 < v <= mr})
         cpus = sorted({v for v in (2, 3, 4, 6, 8, 10, 12, 16, mc) if self.c0 < v <= mc})
         f = self.section("RAM")
@@ -9278,22 +9584,27 @@ class UpgradeDlg(Dlg):
         self.go = self.app.btn(bb, "Nâng cấp ngay", self.upgrade); self.go.pack(side="right")
         self.upd()
 
-    def _local_quote(self):
-        """Giá dự tính giống web (máy chủ vẫn tính lại chính xác lúc trừ tiền)."""
+    def _local_base(self):
+        """Giá dự tính trước đợt giảm (đã trừ CTV)."""
         exp = parse_iso(self.p.get("expires_at")); left = max(0.0, (exp - now_utc()).total_seconds() / 86400) if exp else 0.0
-        raw = round(((self.nr - self.r0) * num(self.pr.get("price_ram_gb_day")) + (self.nc - self.c0) * num(self.pr.get("price_cpu_day"))) * left)
+        raw = int(math.floor(((self.nr - self.r0) * num(self.pr.get("price_ram_gb_day")) + (self.nc - self.c0) * num(self.pr.get("price_cpu_day"))) * left + 0.5))
         pct = num(self.prof.get("ctv_discount")) if is_ctv(self.prof) else 0
         return int(-(-(raw * (100 - pct)) // 100))
+
+    def _local_quote(self):
+        """Giá dự tính giống web + SQL v128 (máy chủ vẫn tính lại chính xác lúc trừ tiền)."""
+        return rn_apply(self._local_base(), "cp")
 
     def upd(self):
         self.cr.paint(); self.cc.paint()
         same = self.nr == self.r0 and self.nc == self.c0
-        if same: self.cost = 0; self._draw(); return
-        self.cost = self._local_quote(); self._draw()
+        if same: self.cost = 0; self.cost_raw = 0; self._draw(); return
+        self.cost_raw = self._local_base()
+        self.cost = rn_apply(self.cost_raw, "cp"); self._draw()
         self.qid += 1; q, nr, nc = self.qid, self.nr, self.nc
         def got(v):
             if q != self.qid: return
-            try: self.cost = int(num(v))
+            try: self.cost = int(num(v))                              # 02/01 · #172: cloudphone_upgrade_quote từ máy chủ ĐÃ giảm sẵn → không giảm lần hai
             except Exception: pass
             self._draw()
         self.bg(lambda: self.app.auth.rpc("cloudphone_upgrade_quote", {"p_id": self.p["id"], "p_ram": nr, "p_cpu": nc}), got, lambda m: None)
@@ -9306,10 +9617,11 @@ class UpgradeDlg(Dlg):
         if not self.alive: return
         same = self.nr == self.r0 and self.nc == self.c0; bal = num(self.prof.get("balance"))
         if getattr(self, "promo", None) and not same: self.promo.order_changed()
-        pay = self._pay()
+        pay = self._pay(); rp = rn_pct("cp"); raw = getattr(self, "cost_raw", 0)
         self.sum.config(text="Chọn RAM hoặc CPU muốn nâng." if same else
                         f"Cấu hình mới: {self.nr}GB RAM · {self.nc} nhân\nTrả thêm cho thời gian còn lại: {vnd(pay)}"
-                        + (f" (🏷️ −{vnd(self.cost - pay)})" if pay < self.cost else "") + f"   ·   Số dư: {vnd(bal)}")
+                        + (f" (🏷️ −{vnd(self.cost - pay)})" if pay < self.cost else "") + f"   ·   Số dư: {vnd(bal)}"
+                        + (f"\n{xs_emo()} {xs_short(rp)}: −{vnd(raw - self.cost)}" if rp > 0 and raw > self.cost else ""))
         self.err.config(text="" if same or pay <= bal else "Số dư không đủ — cần nạp thêm " + vnd(pay - bal) + ".")
         self.go.config(state="disabled" if same else "normal", bg=LINE if same else ACC, text="Nạp tiền" if not same and pay > bal else "Nâng cấp ngay")
 
@@ -9321,8 +9633,10 @@ class UpgradeDlg(Dlg):
         import tkinter.messagebox as mb
         bal = num(self.prof.get("balance")); pay = self._pay(); code = self.promo.send()
         if pay > bal: need = pay - bal; self.close(); self.app.open_topup(need); return
+        rp = rn_pct("cp"); raw = getattr(self, "cost_raw", 0)
+        extra = f"\n{xs_emo()} {xs_short(rp)}: −{vnd(raw - self.cost)}" if rp > 0 and raw > self.cost else ""
         if not mb.askyesno("Nâng cấp", f"Nâng “{self.p.get('name')}” lên {self.nr}GB RAM · {self.nc} nhân, trừ khoảng {vnd(pay)} từ số dư?"
-                                       + (f" (mã {code})" if code else "") + "\nMáy sẽ tự khởi động lại khoảng 1 phút.", parent=self.win): return
+                                       + (f" (mã {code})" if code else "") + extra + "\nMáy sẽ tự khởi động lại khoảng 1 phút.", parent=self.win): return
         self.go.config(state="disabled", text="Đang nâng cấp…"); nr, nc = self.nr, self.nc
         def done(_r):
             self.close(); self.app.refresh()
@@ -10119,7 +10433,11 @@ class RealRenewDlg(Dlg):
         super().__init__(app, "Gia hạn máy thật — " + (phone.get("name") or "máy"), 560, 560)
         self.p = phone; self.days = 7; self.busy = False; self.promo = self.bpay = None
         self.loading("Đang tải giá…")
-        self.bg(lambda: (real_catalog(app, True), app.shop.profile()), self._loaded, lambda m: self.loading(m))
+        def load():
+            try: qd_load(app)                                         # 02/01 · #172: cấu hình giảm giá gia hạn (SQL v128)
+            except Exception: pass
+            return real_catalog(app, True), app.shop.profile()
+        self.bg(load, self._loaded, lambda m: self.loading(m))
 
     def _loaded(self, r):
         tk = self.app.tk; cat, self.prof = r; self.clear(); p = self.p; self.cat = cat
@@ -10127,6 +10445,8 @@ class RealRenewDlg(Dlg):
         self.md = md; self.per = real_eff_day(md, cat); self.mx = max(1, min(90, int(num((cat or {}).get("max_days")) or 90)))
         self.label(self.body, p.get("name") or "Máy", self.app.f_h2).pack(fill="x", padx=18, pady=(16, 0))
         self.label(self.body, f"📱 Máy thật · {real_model_name(p.get('real_model'))} · {fmt_left(p.get('expires_at'))}", self.app.f_t, DIM, wraplength=500).pack(fill="x", padx=18)
+        rnn = rn_note("real")
+        if rnn: self.label(self.body, rnn, (FONT, 10, "bold"), OK, wraplength=500).pack(fill="x", padx=18, pady=(6, 0))
         ft = self.foot
         self.sum = self.label(ft, "", self.app.f_t, TXT, wraplength=470); self.sum.pack(fill="x", padx=16, pady=(10, 0))
         self.err = self.label(ft, "", self.app.f_s, BAD, wraplength=500); self.err.pack(fill="x", padx=16)
@@ -10142,12 +10462,14 @@ class RealRenewDlg(Dlg):
         cfg_dp = real_day_price_cfg(cat)
         is_v7 = bool(cfg_dp and cfg_dp.get("split_days") is not None)
         day_opts = opts0
-        has_fx = is_v7 or any(real_day_rule(p.get("real_model"), d, cat) or real_price(md_obj, d, cat)["pct"] > 0 for d in day_opts)
+        rp_on = rn_pct("real") > 0
+        has_fx = is_v7 or rp_on or any(real_day_rule(p.get("real_model"), d, cat) or real_price(md_obj, d, cat)["pct"] > 0 for d in day_opts)
         def _rdlbl(d):
             u = real_price(md_obj, d, cat)
-            if u["kind"] == "pkg": return f"{d} ngày (gói)\n{vnd(ctv(self.prof, u['total']))}" if is_v7 else f"{d} ngày\n{vnd(ctv(self.prof, u['total']))}"
-            if u["pct"] > 0: return f"{d} ngày (−{u['pct']}%)\n{vnd(ctv(self.prof, u['total']))}"
-            return f"{d} ngày\n{vnd(ctv(self.prof, u['total']))}" if cfg_dp else f"{d} ngày"
+            pr_pay = rn_apply(ctv(self.prof, u["total"]), "real")
+            if u["kind"] == "pkg": return f"{d} ngày (gói)\n{vnd(pr_pay)}" if is_v7 else f"{d} ngày\n{vnd(pr_pay)}"
+            if u["pct"] > 0: return f"{d} ngày (−{u['pct']}%)\n{vnd(pr_pay)}"
+            return f"{d} ngày\n{vnd(pr_pay)}" if (cfg_dp or rp_on) else f"{d} ngày"
         self.x = None
         self.cd = Chips(self.app, f, [(d, _rdlbl(d)) for d in day_opts], lambda: self.days, lambda v: self._set(v, True), self.upd, wrap=3 if has_fx else 5)
         self.cd.frame.pack(fill="x")
@@ -10171,10 +10493,13 @@ class RealRenewDlg(Dlg):
         self.days = v
         if clear and self.x: self.x.delete(0, "end")
 
-    def pay(self):
+    def total_raw(self):
         p = getattr(self, "p", None) or {}
         u_tot, _fx, _per = real_unit_total(getattr(self, "md", None) or {"id": p.get("real_model"), "price_day": self.per}, self.days, getattr(self, "cat", None))
-        t0 = ctv(self.prof, u_tot); pz, bp = self.promo, self.bpay
+        return ctv(self.prof, u_tot)
+
+    def pay(self):
+        t0 = rn_apply(self.total_raw(), "real"); pz, bp = self.promo, self.bpay
         p1 = pz.price(t0) if pz else t0; bu = bp.use(p1) if bp else 0
         return t0, p1, bu, p1 - bu
 
@@ -10186,6 +10511,7 @@ class RealRenewDlg(Dlg):
         md_obj = getattr(self, "md", None) or {"id": p.get("real_model"), "price_day": self.per}
         u = real_price(md_obj, self.days, getattr(self, "cat", None))
         bad = real_min_err_text(p.get("real_model"), u["min_days"], getattr(self, "cat", None)) if u["err"] else ""
+        raw, rp = self.total_raw(), rn_pct("real")
         t0, p1, bu, tot = self.pay(); bal = num((self.prof or {}).get("balance"))
         if self.bpay: self.bpay.paint(p1)
         exp = parse_iso(self.p.get("expires_at")); base = max(now_utc(), exp) if exp else now_utc()
@@ -10214,7 +10540,8 @@ class RealRenewDlg(Dlg):
                 sep_exp = "  ·  "
             self.sum.config(text=unit_txt + (f" (CTV −{int(num(self.prof.get('ctv_discount')))}%)" if is_ctv(self.prof) else "")
                             + f"{sep_exp}Hạn mới: {new}\nThanh toán: {vnd(tot)}" + (f" (🏷️ −{vnd(t0 - p1)})" if p1 < t0 else "")
-                            + (f" (💎 −{blue_n(bu)} Blue)" if bu > 0 else "") + f"   ·   Số dư: {vnd(bal)}")
+                            + (f" (💎 −{blue_n(bu)} Blue)" if bu > 0 else "") + f"   ·   Số dư: {vnd(bal)}"
+                            + (f"\n{xs_emo()} {xs_short(rp)}: −{vnd(raw - t0)}" if rp > 0 and t0 < raw else ""))
         self.err.config(text=bad or ("" if tot <= bal else "Số dư không đủ — cần nạp thêm " + vnd(tot - bal) + "."))
         self.go.config(text="Đang gia hạn…" if self.busy else (("💎 " if not bad and tot <= 0 and bu > 0 else "") + f"Gia hạn {self.days} ngày" if (bad or tot <= bal) else "Nạp tiền"),
                        state="disabled" if bad or self.busy else "normal")
@@ -10230,9 +10557,11 @@ class RealRenewDlg(Dlg):
 
     def _renew(self):
         import tkinter.messagebox as mb
+        raw, rp = self.total_raw(), rn_pct("real")
         t0, p1, bu, tot = self.pay(); bal = num((self.prof or {}).get("balance")); code = self.promo.send()
         if tot > bal: self.close(); return self.app.open_topup(tot - bal)
-        extra = (f"\n🏷️ Mã {code}: −{vnd(t0 - p1)}" if code else "") + (f"\n💎 Trả {blue_n(bu)} Blue" if bu > 0 else "")
+        extra = ((f"\n{xs_emo()} {xs_short(rp)}: −{vnd(raw - t0)}" if rp > 0 and t0 < raw else "")
+                 + (f"\n🏷️ Mã {code}: −{vnd(t0 - p1)}" if code else "") + (f"\n💎 Trả {blue_n(bu)} Blue" if bu > 0 else ""))
         if not mb.askyesno("Gia hạn", f"Gia hạn “{self.p.get('name')}” thêm {self.days} ngày, trừ {vnd(tot)} từ số dư?" + extra, parent=self.win): return
         self.busy = True; self.err.config(text=""); self.upd(); d = self.days
         args = {"p_id": self.p["id"], "p_days": d}
@@ -10360,13 +10689,165 @@ def missing(m):
     return "Máy chủ của máy này chưa có tính năng này — đang được cập nhật, thử lại sau." if "Không có chức năng" in (m or "") else m
 
 
+# 02/01 · #173–#177 · 🌍 THAY ĐỔI IP MÁY — giống hệt hộp #vpdlg / vp* trong blueroblox-site/play.html
+VP_CC = {
+    "JP": ("Nhật Bản", "Japan"), "KR": ("Hàn Quốc", "South Korea"), "TH": ("Thái Lan", "Thailand"), "SG": ("Singapore", "Singapore"),
+    "US": ("Hoa Kỳ", "United States"), "GB": ("Vương quốc Anh", "United Kingdom"), "DE": ("Đức", "Germany"), "FR": ("Pháp", "France"),
+    "NL": ("Hà Lan", "Netherlands"), "CA": ("Canada", "Canada"), "AU": ("Úc", "Australia"), "TW": ("Đài Loan", "Taiwan"),
+    "HK": ("Hồng Kông", "Hong Kong"), "VN": ("Việt Nam", "Vietnam"), "ID": ("Indonesia", "Indonesia"), "MY": ("Malaysia", "Malaysia"),
+    "PH": ("Philippines", "Philippines"), "IN": ("Ấn Độ", "India"), "BR": ("Brazil", "Brazil"), "MX": ("Mexico", "Mexico"),
+    "RU": ("Nga", "Russia"), "UA": ("Ukraine", "Ukraine"), "PL": ("Ba Lan", "Poland"), "SE": ("Thụy Điển", "Sweden"),
+    "NO": ("Na Uy", "Norway"), "FI": ("Phần Lan", "Finland"), "DK": ("Đan Mạch", "Denmark"), "CH": ("Thụy Sĩ", "Switzerland"),
+    "AT": ("Áo", "Austria"), "BE": ("Bỉ", "Belgium"), "ES": ("Tây Ban Nha", "Spain"), "IT": ("Ý", "Italy"),
+    "PT": ("Bồ Đào Nha", "Portugal"), "IE": ("Ireland", "Ireland"), "CZ": ("Séc", "Czechia"), "RO": ("Romania", "Romania"),
+    "HU": ("Hungary", "Hungary"), "BG": ("Bulgaria", "Bulgaria"), "GR": ("Hy Lạp", "Greece"), "TR": ("Thổ Nhĩ Kỳ", "Turkey"),
+    "IL": ("Israel", "Israel"), "AE": ("UAE", "United Arab Emirates"), "SA": ("Ả Rập Xê Út", "Saudi Arabia"), "ZA": ("Nam Phi", "South Africa"),
+    "EG": ("Ai Cập", "Egypt"), "NG": ("Nigeria", "Nigeria"), "AR": ("Argentina", "Argentina"), "CL": ("Chile", "Chile"),
+    "CO": ("Colombia", "Colombia"), "PE": ("Peru", "Peru"), "NZ": ("New Zealand", "New Zealand"), "KH": ("Campuchia", "Cambodia"),
+    "LA": ("Lào", "Laos"), "MM": ("Myanmar", "Myanmar"), "BD": ("Bangladesh", "Bangladesh"), "PK": ("Pakistan", "Pakistan"),
+    "LK": ("Sri Lanka", "Sri Lanka"), "KZ": ("Kazakhstan", "Kazakhstan"), "IS": ("Iceland", "Iceland"), "LU": ("Luxembourg", "Luxembourg"),
+    "SK": ("Slovakia", "Slovakia"), "SI": ("Slovenia", "Slovenia"), "HR": ("Croatia", "Croatia"), "RS": ("Serbia", "Serbia"),
+    "EE": ("Estonia", "Estonia"), "LV": ("Latvia", "Latvia"), "LT": ("Lithuania", "Lithuania"), "MD": ("Moldova", "Moldova"),
+    "BY": ("Belarus", "Belarus"), "CN": ("Trung Quốc", "China"),
+}
+VP_ISO = (
+    "AD|Andorra|Andorra;AE|UAE|United Arab Emirates;AF|Afghanistan|Afghanistan;AG|Antigua và Barbuda|Antigua & Barbuda;AI|Anguilla|Anguilla;AL|Albania|Albania;AM|Armenia|Armenia;AO|Angola|Angola;"
+    "AQ|Nam Cực|Antarctica;AR|Argentina|Argentina;AS|Samoa thuộc Mỹ|American Samoa;AT|Áo|Austria;AU|Úc|Australia;AW|Aruba|Aruba;AX|Quần đảo Åland|Åland Islands;AZ|Azerbaijan|Azerbaijan;"
+    "BA|Bosnia và Herzegovina|Bosnia & Herzegovina;BB|Barbados|Barbados;BD|Bangladesh|Bangladesh;BE|Bỉ|Belgium;BF|Burkina Faso|Burkina Faso;BG|Bulgaria|Bulgaria;BH|Bahrain|Bahrain;BI|Burundi|Burundi;"
+    "BJ|Benin|Benin;BL|St. Barthélemy|St. Barthélemy;BM|Bermuda|Bermuda;BN|Brunei|Brunei;BO|Bolivia|Bolivia;BQ|Ca-ri-bê Hà Lan|Caribbean Netherlands;BR|Brazil|Brazil;BS|Bahamas|Bahamas;"
+    "BT|Bhutan|Bhutan;BV|Đảo Bouvet|Bouvet Island;BW|Botswana|Botswana;BY|Belarus|Belarus;BZ|Belize|Belize;CA|Canada|Canada;CC|Quần đảo Cocos (Keeling)|Cocos (Keeling) Islands;CD|CHDC Congo|DR Congo;"
+    "CF|Cộng hòa Trung Phi|Central African Republic;CG|Congo|Congo;CH|Thụy Sĩ|Switzerland;CI|Côte d’Ivoire|Côte d’Ivoire;CK|Quần đảo Cook|Cook Islands;CL|Chile|Chile;CM|Cameroon|Cameroon;"
+    "CN|Trung Quốc|China;CO|Colombia|Colombia;CR|Costa Rica|Costa Rica;CU|Cuba|Cuba;CV|Cape Verde|Cape Verde;CW|Curaçao|Curaçao;CX|Đảo Giáng Sinh|Christmas Island;CY|Síp|Cyprus;CZ|Séc|Czechia;"
+    "DE|Đức|Germany;DJ|Djibouti|Djibouti;DK|Đan Mạch|Denmark;DM|Dominica|Dominica;DO|Cộng hòa Dominica|Dominican Republic;DZ|Algeria|Algeria;EC|Ecuador|Ecuador;EE|Estonia|Estonia;EG|Ai Cập|Egypt;"
+    "EH|Tây Sahara|Western Sahara;ER|Eritrea|Eritrea;ES|Tây Ban Nha|Spain;ET|Ethiopia|Ethiopia;FI|Phần Lan|Finland;FJ|Fiji|Fiji;FK|Quần đảo Falkland|Falkland Islands;FM|Micronesia|Micronesia;"
+    "FO|Quần đảo Faroe|Faroe Islands;FR|Pháp|France;GA|Gabon|Gabon;GB|Vương quốc Anh|United Kingdom;GD|Grenada|Grenada;GE|Georgia|Georgia;GF|Guiana thuộc Pháp|French Guiana;GG|Guernsey|Guernsey;"
+    "GH|Ghana|Ghana;GI|Gibraltar|Gibraltar;GL|Greenland|Greenland;GM|Gambia|Gambia;GN|Guinea|Guinea;GP|Guadeloupe|Guadeloupe;GQ|Guinea Xích Đạo|Equatorial Guinea;GR|Hy Lạp|Greece;"
+    "GS|Nam Georgia & Quần đảo Nam Sandwich|South Georgia & South Sandwich Islands;GT|Guatemala|Guatemala;GU|Guam|Guam;GW|Guinea-Bissau|Guinea-Bissau;GY|Guyana|Guyana;HK|Hồng Kông|Hong Kong;"
+    "HM|Quần đảo Heard và McDonald|Heard & McDonald Islands;HN|Honduras|Honduras;HR|Croatia|Croatia;HT|Haiti|Haiti;HU|Hungary|Hungary;ID|Indonesia|Indonesia;IE|Ireland|Ireland;IL|Israel|Israel;"
+    "IM|Đảo Man|Isle of Man;IN|Ấn Độ|India;IO|Lãnh thổ Ấn Độ Dương thuộc Anh|British Indian Ocean Territory;IQ|Iraq|Iraq;IR|Iran|Iran;IS|Iceland|Iceland;IT|Ý|Italy;JE|Jersey|Jersey;"
+    "JM|Jamaica|Jamaica;JO|Jordan|Jordan;JP|Nhật Bản|Japan;KE|Kenya|Kenya;KG|Kyrgyzstan|Kyrgyzstan;KH|Campuchia|Cambodia;KI|Kiribati|Kiribati;KM|Comoros|Comoros;"
+    "KN|St. Kitts và Nevis|St. Kitts & Nevis;KP|Triều Tiên|North Korea;KR|Hàn Quốc|South Korea;KW|Kuwait|Kuwait;KY|Quần đảo Cayman|Cayman Islands;KZ|Kazakhstan|Kazakhstan;LA|Lào|Laos;"
+    "LB|Li-băng|Lebanon;LC|St. Lucia|St. Lucia;LI|Liechtenstein|Liechtenstein;LK|Sri Lanka|Sri Lanka;LR|Liberia|Liberia;LS|Lesotho|Lesotho;LT|Litva|Lithuania;LU|Luxembourg|Luxembourg;"
+    "LV|Latvia|Latvia;LY|Libya|Libya;MA|Ma-rốc|Morocco;MC|Monaco|Monaco;MD|Moldova|Moldova;ME|Montenegro|Montenegro;MF|St. Martin|St. Martin;MG|Madagascar|Madagascar;"
+    "MH|Quần đảo Marshall|Marshall Islands;MK|Bắc Macedonia|North Macedonia;ML|Mali|Mali;MM|Myanmar (Miến Điện)|Myanmar (Burma);MN|Mông Cổ|Mongolia;MO|Ma Cao|Macao;"
+    "MP|Quần đảo Bắc Mariana|Northern Mariana Islands;MQ|Martinique|Martinique;MR|Mauritania|Mauritania;MS|Montserrat|Montserrat;MT|Malta|Malta;MU|Mauritius|Mauritius;MV|Maldives|Maldives;"
+    "MW|Malawi|Malawi;MX|Mexico|Mexico;MY|Malaysia|Malaysia;MZ|Mozambique|Mozambique;NA|Namibia|Namibia;NC|New Caledonia|New Caledonia;NE|Niger|Niger;NF|Đảo Norfolk|Norfolk Island;NG|Nigeria|Nigeria;"
+    "NI|Nicaragua|Nicaragua;NL|Hà Lan|Netherlands;NO|Na Uy|Norway;NP|Nepal|Nepal;NR|Nauru|Nauru;NU|Niue|Niue;NZ|New Zealand|New Zealand;OM|Oman|Oman;PA|Panama|Panama;PE|Peru|Peru;"
+    "PF|Polynesia thuộc Pháp|French Polynesia;PG|Papua New Guinea|Papua New Guinea;PH|Philippines|Philippines;PK|Pakistan|Pakistan;PL|Ba Lan|Poland;PM|Saint Pierre và Miquelon|St. Pierre & Miquelon;"
+    "PN|Quần đảo Pitcairn|Pitcairn Islands;PR|Puerto Rico|Puerto Rico;PS|Palestine|Palestine;PT|Bồ Đào Nha|Portugal;PW|Palau|Palau;PY|Paraguay|Paraguay;QA|Qatar|Qatar;RE|Réunion|Réunion;"
+    "RO|Romania|Romania;RS|Serbia|Serbia;RU|Nga|Russia;RW|Rwanda|Rwanda;SA|Ả Rập Xê-út|Saudi Arabia;SB|Quần đảo Solomon|Solomon Islands;SC|Seychelles|Seychelles;SD|Sudan|Sudan;SE|Thụy Điển|Sweden;"
+    "SG|Singapore|Singapore;SH|St. Helena|St. Helena;SI|Slovenia|Slovenia;SJ|Svalbard và Jan Mayen|Svalbard & Jan Mayen;SK|Slovakia|Slovakia;SL|Sierra Leone|Sierra Leone;SM|San Marino|San Marino;"
+    "SN|Senegal|Senegal;SO|Somalia|Somalia;SR|Suriname|Suriname;SS|Nam Sudan|South Sudan;ST|São Tomé và Príncipe|São Tomé & Príncipe;SV|El Salvador|El Salvador;SX|Sint Maarten|Sint Maarten;"
+    "SY|Syria|Syria;SZ|Eswatini|Eswatini;TC|Quần đảo Turks và Caicos|Turks & Caicos Islands;TD|Chad|Chad;TF|Lãnh thổ phía Nam Thuộc Pháp|French Southern Territories;TG|Togo|Togo;TH|Thái Lan|Thailand;"
+    "TJ|Tajikistan|Tajikistan;TK|Tokelau|Tokelau;TL|Timor-Leste|Timor-Leste;TM|Turkmenistan|Turkmenistan;TN|Tunisia|Tunisia;TO|Tonga|Tonga;TR|Thổ Nhĩ Kỳ|Turkey;"
+    "TT|Trinidad và Tobago|Trinidad & Tobago;TV|Tuvalu|Tuvalu;TW|Đài Loan|Taiwan;TZ|Tanzania|Tanzania;UA|Ukraina|Ukraine;UG|Uganda|Uganda;UM|Các tiểu đảo xa của Hoa Kỳ|U.S. Outlying Islands;"
+    "US|Hoa Kỳ|United States;UY|Uruguay|Uruguay;UZ|Uzbekistan|Uzbekistan;VA|Vatican|Vatican City;VC|St. Vincent và Grenadines|St. Vincent & Grenadines;VE|Venezuela|Venezuela;"
+    "VG|Quần đảo Virgin thuộc Anh|British Virgin Islands;VI|Quần đảo Virgin thuộc Hoa Kỳ|U.S. Virgin Islands;VN|Việt Nam|Vietnam;VU|Vanuatu|Vanuatu;WF|Wallis và Futuna|Wallis & Futuna;WS|Samoa|Samoa;"
+    "XK|Kosovo|Kosovo;YE|Yemen|Yemen;YT|Mayotte|Mayotte;ZA|Nam Phi|South Africa;ZM|Zambia|Zambia;ZW|Zimbabwe|Zimbabwe"
+)
+_VP_NAMES = {**{a[0]: (a[1], a[2]) for a in (x.split("|") for x in VP_ISO.split(";")) if len(a) == 3}, **VP_CC}
+
+VP_NOTE_VI = "Miễn phí. Máy chủ do tình nguyện viên khắp thế giới góp: đừng đăng nhập ngân hàng, ví tiền khi đang bật. Nhóm chậm hơn có thể bị vài trang web chặn. Game dùng UDP vẫn đi mạng thường để không bị lag. Nguồn: VPN Gate (Đại học Tsukuba, Nhật Bản) và mạng Tor."
+VP_NOTE_EN = "Free. Servers are run by volunteers worldwide: do not sign into banks or wallets while on. The slower group may be blocked by some websites. UDP games still use the normal network to avoid lag. Sources: VPN Gate (University of Tsukuba, Japan) and the Tor network."
+
+
+def vp_name(cc, lang=None):
+    c = str(cc or "").strip().upper()
+    if not c: return ""
+    pair = _VP_NAMES.get(c)
+    if not pair: return c
+    if lang == "en": return pair[1]
+    if lang == "vi": return pair[0]
+    return L(pair[0], pair[1])
+
+
+def vp_norm(s):
+    import unicodedata
+    t = unicodedata.normalize("NFD", str(s or "").replace("đ", "d").replace("Đ", "D"))
+    return "".join(ch for ch in t if unicodedata.category(ch) != "Mn").lower().strip()
+
+
+def vp_site_off(pid="", site=None):
+    """02/01 · #173 · settings.data.vpn = {on:false, thu:["8 ký tự đầu mã máy"…]}: ẩn với khách, máy thử vẫn hiện (giống vpSiteOff trên web)."""
+    d = SITE.get("d") if site is None else site
+    s = d.get("vpn") if isinstance(d, dict) else None
+    if not isinstance(s, dict) or s.get("on") is not False: return False
+    mid = str(pid or "").strip().lower()
+    thu = s.get("thu")
+    if mid and isinstance(thu, (list, tuple)):
+        for x in thu:
+            xs = str(x or "").strip().lower()
+            if len(xs) >= 8 and mid.startswith(xs): return False
+    return True
+
+
+def vp_fmt_cd(sec):
+    s = max(0, int(sec or 0))
+    h, rem = divmod(s, 3600)
+    m, r = divmod(rem, 60)
+    return f"{h}:{m:02d}:{r:02d}" if h > 0 else f"{m}:{r:02d}"
+
+
+def vp_err_text(ma="", raw="", status=0, data=None):
+    if status == 403:
+        return L("Chỉ chủ máy mới xem / đổi được IP của máy này.", "Only the phone's owner can view or change this phone's IP.")
+    if status == 409 and isinstance(data, dict) and data.get("old"):
+        return L("Máy chủ này chưa cập nhật, thử lại sau ít phút", "This server hasn't been updated yet, try again in a few minutes")
+    m = str(ma or (data.get("ma") if isinstance(data, dict) else "") or "").strip().lower()
+    if m == "het_may":
+        return L("Nước này hiện tạm hết máy trống, hãy chọn nước khác hoặc thử lại sau ít phút.",
+                 "No servers are available in this country right now — pick another country or try again in a few minutes.")
+    if m == "het_ip_moi":
+        return L("Nước này hiện chưa có IP khác, máy vẫn giữ IP hiện tại.",
+                 "No other IP is available in this country right now — keeping your current IP.")
+    if m == "qua_gio":
+        return L("Kết nối quá lâu, hãy thử lại hoặc chọn nước khác.",
+                 "Connection timed out — try again or pick another country.")
+    if m == "mang":
+        return L("Lỗi mạng trên máy chủ, thử lại sau vài giây.",
+                 "Server network error — try again in a few seconds.")
+    if m == "nuoc_la":
+        return L("Nước này chưa được hỗ trợ.", "This country isn't supported.")
+    if raw:
+        t = str(raw)
+        if re.search(r"het_may|hết máy", t, re.I):
+            return L(t, "No servers are available in this country right now — pick another country or try again in a few minutes.")
+        if re.search(r"\bhet_ip_moi\b", t, re.I):
+            return L("Nước này hiện chưa có IP khác, máy vẫn giữ IP hiện tại.",
+                     "No other IP is available in this country right now — keeping your current IP.")
+        if re.search(r"\bqua_gio\b", t, re.I):
+            return L("Kết nối quá lâu, hãy thử lại hoặc chọn nước khác.",
+                     "Connection timed out — try again or pick another country.")
+        if re.search(r"\bnuoc_la\b", t, re.I):
+            return L("Nước này chưa được hỗ trợ.", "This country isn't supported.")
+        return EN_UI.tr(t) if EN_UI else t
+    return ""
+
+
+def vp_country_sub(x, active=False):
+    vpn_n = int(num(x.get("vpn")))
+    tor_n = int(num(x.get("tor")))
+    so_ip = vpn_n + tor_n
+    if x.get("loai") == "nhanh":
+        parts = []
+        if vpn_n: parts.append(f"{vpn_n} IP")
+        ms = num(x.get("ms"))
+        if ms >= 30 and not active: parts.append(f"~{int(round(ms))} ms")
+        return " · ".join(parts)
+    return f"{so_ip} IP" if so_ip else ""
+
+
+def vp_pc_url(pid):
+    return WEB.rstrip("/") + "/play.html?pc=" + urllib.parse.quote(str(pid or ""), safe="") + "&vpn=1"
+
+
 class ToolsDlg(Dlg):
     """CÔNG CỤ của 1 máy — đủ như bảng Công cụ của app điện thoại, chia thẻ:
        Màn hình: xoay ngang / dọc, độ rộng nhỏ nhất · Cài app: file APK / file khác / link · Ứng dụng: mở, dừng, xoá dữ liệu, gỡ
        · Clone tab: chạy thêm bản 2, 3… của 1 app (VD Roblox chính thức), mỗi bản 1 hồ sơ riêng để đăng nhập acc khác
        · Khác: mở link, vị trí GPS, chụp màn, nút nguồn, root, khởi động lại. Gọi cpapi qua đường thẳng tới máy chủ (CpClient)."""
-    TABS = [("screen", "Màn hình"), ("install", "Cài app"), ("store", "Kho app"), ("apps", "Ứng dụng"), ("clone", "Clone tab"), ("root", "Root"), ("proxy", "Proxy"), ("more", "Khác")]
-    REAL_TABS = ("screen", "install", "apps", "more")
+    TABS = [("screen", "Màn hình"), ("install", "Cài app"), ("store", "Kho app"), ("apps", "Ứng dụng"), ("clone", "Clone tab"), ("root", "Root"), ("vpn", "🌍 Thay đổi IP máy"), ("proxy", "Proxy"), ("more", "Khác")]
+    REAL_TABS = ("screen", "install", "apps", "vpn", "more")
     SW = [320, 360, 411, 480, 540, 600, 720, 800]
 
     def __init__(self, app, phone, tab=None):
@@ -10374,22 +10855,28 @@ class ToolsDlg(Dlg):
         self.p = phone; self.cp = CpClient(app.auth, phone["id"]); self.busy = False
         self.pkg, self.n, self.apps, self.counts, self.max = None, 1, [], {}, 4
         self.dens = None; self.dens_busy = False; self.loaded = set(); self.jobs_on = set()
-        self.real = bool(phone.get("real_device"))      # 28/11 · SQL v70: 📱 máy thật → chỉ Cài app · Ứng dụng · Khác (cpapi 28/11e chặn phần giả lập)
-        tabs = [t for t in self.TABS if t[0] in self.REAL_TABS] if self.real else self.TABS
+        self.vp_pid = str(phone.get("id") or ""); self.vp_st = None; self.vp_nuoc = []; self.vp_err = None
+        self.vp_busy = False; self.vp_loi_n = 0; self.vp_viec = 0; self.vp_pick_cc = ""; self.vp_xoay = "giu"; self.vp_phut = 15; self.vp_ngat = False
+        self.vp_touched = False; self.vp_poll_t = None; self.vp_cd_t = None; self.vp_gen = 0
+        self.vp_tiles = {}; self._vp_grid_sig = None; self._vp_card_sig = None; self._vp_cd_lbl = None
+        self.real = bool(phone.get("real_device"))      # 28/11 · SQL v70: 📱 máy thật → chỉ Cài app · Ứng dụng · Thay đổi IP máy · Khác
+        tabs = [t for t in self.TABS if t[0] in self.REAL_TABS] if self.real else list(self.TABS)
+        if vp_site_off(phone.get("id")): tabs = [t for t in tabs if t[0] != "vpn"]
         tk = app.tk; names = dict(self.TABS); shown = dict(tabs)
         if tab not in shown: tab = prefs().get("tools_tab")
         self.tab = tab if tab in shown else tabs[0][0]
         hdr = tk.Frame(self.win, bg=BG); hdr.pack(side="top", fill="x", padx=16, pady=(12, 0), before=self.body.master.master)   # thẻ đứng yên, phần dưới cuộn
-        self.c_tab = Chips(app, hdr, tabs, lambda: self.tab, lambda v: setattr(self, "tab", v), self._show_tab, wrap=4)   # 22/11: 8 thẻ → 2 hàng
+        self.c_tab = Chips(app, hdr, tabs, lambda: self.tab, lambda v: setattr(self, "tab", v), self._show_tab, wrap=5)
         self.c_tab.frame.pack(fill="x")
         self.pages = {k: tk.Frame(self.body, bg=BG) for k in names}
-        self._page_screen(); self._page_install(); self._page_store(); self._page_apps(); self._page_clone(); self._page_root(); self._page_proxy(); self._page_more()
+        self._page_screen(); self._page_install(); self._page_store(); self._page_apps(); self._page_clone(); self._page_root(); self._page_vpn(); self._page_proxy(); self._page_more()
         bb = tk.Frame(self.foot, bg=CARD); bb.pack(fill="x", padx=16, pady=10)
         self.app.btn(bb, "Làm mới", self.refresh, "soft").pack(side="left")
         self.app.btn(bb, "Đóng", self.close, "soft").pack(side="right")
         self._show_tab()
 
     def close(self):
+        self._vp_stop_timers()
         super().close()
         if getattr(self.app, "tools_only", False):
             try: self.app.root.destroy()
@@ -10412,6 +10899,7 @@ class ToolsDlg(Dlg):
         return lb
 
     def _show_tab(self):
+        if self.tab != "vpn": self._vp_stop_timers()
         for f in self.pages.values(): f.pack_forget()
         self.pages[self.tab].pack(fill="x", pady=(0, 16))
         self.c_tab.paint(); prefs({"tools_tab": self.tab})
@@ -10420,6 +10908,7 @@ class ToolsDlg(Dlg):
             try: cv.yview_moveto(0)
             except Exception: pass
         if self.tab not in self.loaded: self.refresh()
+        elif self.tab == "vpn": self.load_vpn(no_list=bool(self.vp_nuoc))
 
     def refresh(self):
         """Đọc lại dữ liệu của thẻ đang mở (màn hình máy / danh sách app)."""
@@ -10427,6 +10916,7 @@ class ToolsDlg(Dlg):
         if self.tab == "screen": self.load_density()
         elif self.tab in ("apps", "clone"): self.loaded.update(("apps", "clone")); self.load()
         elif self.tab == "root": self.load_root()
+        elif self.tab == "vpn": self.load_vpn(False)
         elif self.tab == "proxy": self.load_proxy()
         elif self.tab == "store": self.load_store()
         elif self.tab == "more" and not self.real: self.load_device()
@@ -10837,7 +11327,7 @@ class ToolsDlg(Dlg):
         self.app.btn(r, "Nút nguồn (tắt / mở màn)", self.power, "soft").pack(side="left", padx=(8, 0))
         self.app.btn(r, "Root theo app…", self.go_root, "soft").pack(side="left", padx=(8, 0))
         r = tk.Frame(f, bg=BG); r.pack(fill="x", pady=(8, 0))
-        self.app.btn(r, "⟳  Khởi động lại máy", self.reboot, "danger").pack(side="left")
+        self.app.btn(r, "↻  Khởi động lại máy", self.reboot, "danger").pack(side="left")
         self.more_msg = self.msg(f)
 
     def open_url(self):
@@ -11332,6 +11822,540 @@ class ToolsDlg(Dlg):
                 m = str(e) or "Có lỗi."; log("termux-root:", m); self.app.ui(lambda: self.say(lbl, "✗ " + missing(m), BAD))
             finally:
                 self.app.ui(lambda: (self.jobs_on.discard(lbl), self.rt_tx.config(state="normal" if self.rt_cfg is not None else "disabled")))
+        threading.Thread(target=job, daemon=True).start()
+
+    # ================= thẻ 🌍 THAY ĐỔI IP MÁY (02/01 · #173–#177 · cpapi GET/POST <máy>/vpn → cbvpn trên máy chủ) =================
+    def _page_vpn(self):
+        tk = self.app.tk; pg = self.pages["vpn"]
+        f = self.section(L("🌍 THAY ĐỔI IP MÁY", "🌍 CHANGE DEVICE IP"), parent=pg)
+        self.muted(f, L("Chọn nước, máy đổi IP ngay và không mất kết nối",
+                        "Pick a country — the phone switches IP immediately without disconnecting"))
+        self.vp_card = tk.Frame(f, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=14)
+        self.vp_card.pack(fill="x", pady=(8, 0))
+        self.vp_msg = self.msg(f, pady=(6, 0))
+        self.vp_body = tk.Frame(f, bg=BG); self.vp_body.pack(fill="x", pady=(8, 0))
+        self.label(self.vp_body, L("Tự đổi IP", "Auto IP rotation"), (FONT, 10, "bold"), DIM).pack(fill="x")
+        self.vp_xoay_btns = {}
+        xr = tk.Frame(self.vp_body, bg=BG); xr.pack(fill="x", pady=(4, 0))
+        for i, (k, lb) in enumerate((("giu", L("Giữ nguyên", "Keep same")),
+                                     ("phien", L("Mỗi lần mở máy", "Every session")),
+                                     ("phut", L("Theo phút", "Every N min")))):
+            xr.grid_columnconfigure(i, weight=1, uniform="vpx")
+            b = tk.Label(xr, text=lb, font=(FONT, 9, "bold"), bg=CARD, fg=TXT, padx=8, pady=6,
+                         highlightthickness=1, highlightbackground=LINE, cursor="hand2", anchor="center")
+            b.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 6, 0))
+            b.bind("<Button-1>", lambda _e, v=k: self._vp_pick_xoay(v))
+            self.vp_xoay_btns[k] = b
+        self.vp_mins_frm = tk.Frame(self.vp_body, bg=BG)
+        self.label(self.vp_mins_frm, L("Đổi sau mỗi (phút)", "Change every (min)"), self.app.f_s, DIM).pack(fill="x", pady=(6, 2))
+        mr = tk.Frame(self.vp_mins_frm, bg=BG); mr.pack(fill="x")
+        self.vp_min_btns = {}
+        for i, v in enumerate((5, 10, 15, 30, 60)):
+            mr.grid_columnconfigure(i, weight=1, uniform="vpm")
+            b = tk.Label(mr, text=str(v), font=(FONT, 9, "bold"), bg=CARD, fg=TXT, padx=6, pady=5,
+                         highlightthickness=1, highlightbackground=LINE, cursor="hand2", anchor="center")
+            b.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 5, 0))
+            b.bind("<Button-1>", lambda _e, val=v: self._vp_pick_phut(val))
+            self.vp_min_btns[v] = b
+        sw = tk.Frame(self.vp_body, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=12)
+        sw.pack(fill="x", pady=(10, 0))
+        self.vp_ngat_var = tk.BooleanVar(value=False)
+        self.vp_ngat_cb = tk.Checkbutton(
+            sw, text="  " + L("Rớt VPN thì ngắt mạng (không lộ IP thật)", "Block Internet if VPN drops (no real IP leak)"),
+            variable=self.vp_ngat_var, command=self._vp_on_ngat, font=(FONT, 10, "bold"),
+            fg=TXT, bg=CARD, selectcolor=BG, activebackground=CARD, activeforeground=TXT, anchor="w", justify="left")
+        self.vp_ngat_cb.pack(fill="x", padx=10, pady=(8, 2))
+        self._wrap(self.label(sw, L("Tắt: VPN rớt thì máy tự dùng mạng thường, không mất mạng",
+                                    "Off: if VPN drops, the phone falls back to normal network without losing Internet"),
+                              self.app.f_s, DIM, wraplength=500)).pack(fill="x", padx=12, pady=(0, 8))
+        qb = tk.Frame(self.vp_body, bg=BG); qb.pack(fill="x", pady=(10, 4))
+        self.vp_q_ent = tk.Entry(qb, font=(FONT, 10), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
+        self.vp_q_ent.pack(fill="x", ipady=6)
+        self.vp_q_ent.bind("<KeyRelease>", lambda _e: self._vp_on_query(), add="+")
+        try: qbg = self.vp_q_ent.cget("bg")
+        except Exception: qbg = CARD
+        self.vp_q_ph = tk.Label(qb, text="🔎  " + L("Tìm nước…", "Search country…"), font=(FONT, 9), fg=DIM, bg=qbg, cursor="xterm")
+        self.vp_q_ph.bind("<Button-1>", lambda _e: self.vp_q_ent.focus_set())
+        self.vp_q_ent.bind("<Configure>", lambda _e: self._vp_qph(), add="+")
+        self.vp_lists = tk.Frame(self.vp_body, bg=BG); self.vp_lists.pack(fill="x", pady=(4, 0))
+        self._vp_note_lbl = self._wrap(self.label(f, L(VP_NOTE_VI, VP_NOTE_EN), self.app.f_s, DIM, wraplength=540))
+        self._vp_note_lbl.pack(fill="x", pady=(12, 4))
+        self._vp_paint_card()
+        self._vp_paint_controls()
+
+    def _vp_qph(self):
+        try:
+            if self.vp_q_ent.get(): self.vp_q_ph.place_forget()
+            else: self.vp_q_ph.place(in_=self.vp_q_ent, x=6, rely=0.5, anchor="w")
+        except Exception: pass
+
+    def _vp_on_query(self):
+        self._vp_qph()
+        self._vp_render_list()
+
+    def _vp_is_cur(self, pid):
+        return bool(pid) and str(self.p.get("id") or "") == str(pid) and self.vp_pid == str(pid)
+
+    def _vp_poll_stop(self):
+        if self.vp_poll_t is not None:
+            try: self.win.after_cancel(self.vp_poll_t)
+            except Exception: pass
+            self.vp_poll_t = None
+
+    def _vp_cd_stop(self):
+        if self.vp_cd_t is not None:
+            try: self.win.after_cancel(self.vp_cd_t)
+            except Exception: pass
+            self.vp_cd_t = None
+
+    def _vp_stop_timers(self):
+        self._vp_poll_stop()
+        self._vp_cd_stop()
+
+    def vp_reset_phone(self, pid):
+        pid = str(pid or "")
+        if self.vp_pid == pid: return
+        self._vp_stop_timers()
+        self.vp_gen += 1
+        self.vp_viec += 1
+        self.vp_pid = pid; self.vp_st = None; self.vp_nuoc = []; self.vp_err = None
+        self.vp_busy = False; self.vp_loi_n = 0
+        self.vp_touched = False; self.vp_pick_cc = ""; self._vp_grid_sig = None; self._vp_card_sig = None
+
+    def _vp_cd_tick(self):
+        self.vp_cd_t = None
+        j = self.vp_st; lbl = self._vp_cd_lbl
+        if not self.alive or self.tab != "vpn" or not j or not j.get("on") or num(j.get("ke")) <= 0:
+            self._vp_cd_stop(); return
+        if lbl is None:
+            self._vp_cd_stop(); return
+        try:
+            if not lbl.winfo_exists(): self._vp_cd_stop(); return
+            left = max(0, int(round(num(j.get("ke")) - time.time())))
+            lbl.config(text=L("Tự đổi IP sau ", "Auto IP change in ") + vp_fmt_cd(left))
+            self.vp_cd_t = self.win.after(1000, self._vp_cd_tick)
+        except Exception:
+            self._vp_cd_stop()
+
+    def _vp_cd_start(self):
+        self._vp_cd_stop()
+        j = self.vp_st
+        if self.alive and self.tab == "vpn" and j and j.get("on") and num(j.get("ke")) > 0 and self._vp_cd_lbl is not None:
+            self._vp_cd_tick()
+
+    def _vp_poll_sched(self):
+        self._vp_poll_stop()
+        if not self.alive or self.tab != "vpn" or (self.vp_err and not self.vp_err.get("tam")) or (self.vp_st and self.vp_st.get("bat") is False): return
+        prep = bool(self.vp_st and self.vp_st.get("dang_bat"))
+        ms = 10000 if self.vp_err else (3000 if prep else 5000)
+        def tick():
+            self.vp_poll_t = None
+            if not self.alive or self.tab != "vpn": return
+            if self.vp_busy: self._vp_poll_sched(); return
+            has_fast = any(x.get("loai") == "nhanh" for x in (self.vp_nuoc or []))
+            no_list = False if (self.vp_err and not self.vp_nuoc) else (not prep and has_fast)
+            self.load_vpn(no_list=no_list)
+        try: self.vp_poll_t = self.win.after(ms, tick)
+        except Exception: self.vp_poll_t = None
+
+    def _vp_ctrl_disabled(self):
+        return bool(self.vp_busy or self.vp_err or (self.vp_st and (self.vp_st.get("bat") is False or self.vp_st.get("dang_bat"))))
+
+    def _vp_paint_controls(self):
+        dis = self._vp_ctrl_disabled()
+        for k, b in getattr(self, "vp_xoay_btns", {}).items():
+            on = (k == self.vp_xoay) and not dis
+            try:
+                b.config(bg=ACC if on else CARD, fg="#55607a" if dis else TXT,
+                         highlightbackground=ACC if on else LINE, cursor="arrow" if dis else "hand2")
+            except Exception: pass
+        mf = getattr(self, "vp_mins_frm", None)
+        if mf is not None:
+            try:
+                if self.vp_xoay == "phut":
+                    if not mf.winfo_ismapped(): mf.pack(fill="x", after=self.vp_xoay_btns["giu"].master)
+                else:
+                    if mf.winfo_ismapped(): mf.pack_forget()
+            except Exception: pass
+        for v, b in getattr(self, "vp_min_btns", {}).items():
+            on = (int(v) == int(self.vp_phut)) and not dis
+            try:
+                b.config(bg=ACC if on else CARD, fg="#55607a" if dis else TXT,
+                         highlightbackground=ACC if on else LINE, cursor="arrow" if dis else "hand2")
+            except Exception: pass
+        try:
+            self.vp_ngat_var.set(bool(self.vp_ngat))
+            self.vp_ngat_cb.config(state="disabled" if dis else "normal")
+        except Exception: pass
+
+    def _vp_copy_ip(self, ip):
+        if not ip: return
+        try: self.win.clipboard_clear(); self.win.clipboard_append(str(ip))
+        except Exception: pass
+        self.say(self.vp_msg, "✓ " + L("Đã sao chép IP ", "Copied IP ") + str(ip), OK)
+
+    def _vp_paint_card(self):
+        card = getattr(self, "vp_card", None)
+        if card is None: return
+        j = self.vp_st; err = self.vp_err; busy = bool(self.vp_busy)
+        hide_body = bool(err or (j and (j.get("bat") is False or j.get("dang_bat"))))
+        try:
+            if hide_body:
+                if self.vp_body.winfo_ismapped(): self.vp_body.pack_forget()
+            else:
+                if not self.vp_body.winfo_ismapped(): self.vp_body.pack(fill="x", pady=(8, 0), before=self._vp_note_lbl)
+        except Exception: pass
+        sig = (
+            err.get("msg") if isinstance(err, dict) else None,
+            j is not None,
+            None if j is None else j.get("bat"),
+            None if j is None else bool(j.get("dang_bat")),
+            None if j is None else bool(j.get("on")),
+            None if j is None else j.get("trang"),
+            None if j is None else str(j.get("cc") or "").upper(),
+            None if j is None else str(j.get("ip") or ""),
+            None if j is None else str(j.get("loai") or ""),
+            None if j is None else int(round(num(j.get("ms")))),
+            None if j is None else str(j.get("ma") or ""),
+            None if j is None else str(j.get("loi") or ""),
+            None if j is None else (num(j.get("ke")) > 0),
+            busy, LANG,
+        )
+        if sig == self._vp_card_sig:
+            if j and j.get("on") and num(j.get("ke")) > 0 and self.vp_cd_t is None: self._vp_cd_start()
+            self._vp_paint_controls()
+            return
+        self._vp_card_sig = sig
+        self._vp_cd_stop(); self._vp_cd_lbl = None
+        tk = self.app.tk
+        for w in card.winfo_children(): w.destroy()
+        pad = tk.Frame(card, bg=CARD); pad.pack(fill="x", padx=12, pady=10)
+        if err:
+            card.config(highlightbackground=BAD)
+            self._wrap(self.label(pad, err["msg"], (FONT, 10, "bold"), BAD, wraplength=520)).pack(fill="x")
+            self._vp_paint_controls(); return
+        if j is None:
+            card.config(highlightbackground=LINE)
+            self.label(pad, "⏳ " + L("Đang đọc…", "Loading…"), (FONT, 10, "bold"), TXT).pack(fill="x")
+            self._vp_paint_controls(); return
+        if j.get("bat") is False:
+            card.config(highlightbackground=LINE)
+            self.label(pad, L("Công cụ đang tạm tắt", "This tool is temporarily disabled"), (FONT, 10, "bold"), DIM).pack(fill="x")
+            self._vp_paint_controls(); return
+        if j.get("dang_bat"):
+            card.config(highlightbackground=WARN)
+            self._wrap(self.label(pad, "⏳ " + L("Đang chuẩn bị công cụ lần đầu (~1 phút)…", "Preparing the tool for the first time (~1 minute)…"),
+                                  (FONT, 10, "bold"), WARN, wraplength=520)).pack(fill="x")
+            self._vp_paint_controls(); return
+        if not j.get("on") or j.get("trang") == "tat":
+            card.config(highlightbackground=LINE)
+            self.label(pad, L("Máy đang dùng IP thường", "Using normal IP"), (FONT, 10, "bold"), TXT).pack(fill="x")
+            self._vp_paint_controls(); return
+        cc = str(j.get("cc") or "").upper(); nm = vp_name(cc) or cc
+        trang = str(j.get("trang") or "dang"); loai = str(j.get("loai") or "")
+        is_fast = loai in ("vpn", "nhanh")
+        card.config(highlightbackground=BAD if trang == "loi" else OK if trang != "noi" else WARN)
+        top = tk.Frame(pad, bg=CARD); top.pack(fill="x")
+        bg_b = _mix(ACC, CARD, .20)
+        fl = tk.Frame(top, bg=bg_b, highlightbackground=_mix(ACC, CARD, .45), highlightthickness=1, radius=8)
+        fl.pack(side="left", padx=(0, 10), pady=2)
+        tk.Label(fl, text=(cc[:2] or "??"), font=(FONT, 10, "bold"), fg=ACC, bg=bg_b, padx=8, pady=5).pack()
+        info = tk.Frame(top, bg=CARD); info.pack(side="left", fill="x", expand=True)
+        if trang == "noi":
+            self.label(info, "⏳ " + L("Đang nối ", "Connecting to ") + nm + "…", (FONT, 11, "bold"), WARN).pack(fill="x")
+        elif trang == "loi":
+            tr_row = tk.Frame(info, bg=CARD); tr_row.pack(fill="x")
+            self.label(tr_row, nm, (FONT, 11, "bold"), TXT).pack(side="left")
+            if loai:
+                tcol = OK if is_fast else WARN
+                tk.Label(tr_row, text=L("Nhanh", "Fast") if is_fast else L("Chậm hơn", "Slower"),
+                         font=(FONT, 8, "bold"), tint=tcol, padx=7, pady=1).pack(side="left", padx=(8, 0))
+            err_txt = vp_err_text(j.get("ma"), j.get("loi")) or L("Chưa nối được", "Connection failed")
+            self._wrap(self.label(info, f"{err_txt} · " + L("đang tự thử lại", "retrying automatically"),
+                                  self.app.f_s, BAD, wraplength=440)).pack(fill="x", pady=(2, 0))
+        else:
+            self.label(info, nm, (FONT, 11, "bold"), TXT).pack(fill="x")
+            meta = tk.Frame(info, bg=CARD); meta.pack(fill="x", pady=(3, 0))
+            ip = str(j.get("ip") or "")
+            if ip:
+                ip_bg = _mix(SKY, CARD, .18)
+                ipb = tk.Label(meta, text=ip, font=("Consolas", 10, "bold"), fg=TXT, bg=ip_bg, padx=8, pady=2,
+                               highlightthickness=1, highlightbackground=_mix(SKY, CARD, .45), cursor="hand2")
+                ipb.pack(side="left", padx=(0, 8))
+                ipb.bind("<Button-1>", lambda _e, v=ip: self._vp_copy_ip(v))
+            ms_v = num(j.get("ms"))
+            if ms_v > 0:
+                tk.Label(meta, text=f"{int(round(ms_v))} ms", font=self.app.f_s, fg=DIM, bg=CARD).pack(side="left", padx=(0, 8))
+            if loai:
+                tcol = OK if is_fast else WARN
+                tk.Label(meta, text=L("Nhanh", "Fast") if is_fast else L("Chậm hơn", "Slower"),
+                         font=(FONT, 8, "bold"), tint=tcol, padx=7, pady=1).pack(side="left")
+        if num(j.get("ke")) > 0:
+            self._vp_cd_lbl = self.label(info, "", self.app.f_s, DIM)
+            self._vp_cd_lbl.pack(fill="x", pady=(3, 0))
+            self._vp_cd_start()
+        acts = tk.Frame(pad, bg=CARD); acts.pack(fill="x", pady=(10, 0))
+        self.vp_btn_doi = self.app.btn(acts, L("🔄 Đổi IP ngay", "🔄 Change IP now"), lambda: self.vp_do("doi"), "primary", padx=12, pady=6)
+        self.vp_btn_doi.pack(side="left")
+        self.vp_btn_tat = self.app.btn(acts, L("Tắt, dùng IP thường", "Turn off, use normal IP"), lambda: self.vp_do("tat"), "soft", padx=12, pady=6)
+        self.vp_btn_tat.pack(side="left", padx=(8, 0))
+        if busy:
+            self.vp_btn_doi.config(state="disabled")
+            self.vp_btn_tat.config(state="disabled")
+        self._vp_paint_controls()
+
+    def _vp_filtered(self):
+        try: raw_q = self.vp_q_ent.get()
+        except Exception: raw_q = ""
+        q = vp_norm(raw_q)
+        items = self.vp_nuoc if isinstance(self.vp_nuoc, list) else []
+        if not q: return items
+        out = []
+        for x in items:
+            cc = str(x.get("cc") or "").upper()
+            if not cc: continue
+            if q in cc.lower() or q in vp_norm(vp_name(cc, "vi")) or q in vp_norm(vp_name(cc, "en")):
+                out.append(x)
+        return out
+
+    def _vp_build_grid(self, fast, slow):
+        """Dựng lưới nước 3 cột (chỉ chạy 1 lần khi danh sách hoặc từ khoá đổi — không dựng lại mỗi 5 giây)."""
+        box = getattr(self, "vp_lists", None)
+        if box is None: return
+        tk = self.app.tk
+        for w in box.winfo_children(): w.destroy()
+        self.vp_tiles = {}
+        if not fast and not slow:
+            txt = L("Không tìm thấy nước phù hợp.", "No matching countries found.") if self.vp_nuoc else L("Chưa có danh sách nước.", "No countries available yet.")
+            self.label(box, txt, self.app.f_s, DIM).pack(fill="x", pady=10)
+            return
+        groups = []
+        if fast: groups.append((L("⚡ Nhanh", "⚡ Fast"), fast))
+        if slow: groups.append((L("🌐 Thêm nhiều nước (chậm hơn)", "🌐 More countries (slower)"), slow))
+        bg_b = _mix(ACC, CARD, .18)
+        for gi, (title, rows) in enumerate(groups):
+            self.label(box, title, (FONT, 10, "bold"), DIM).pack(fill="x", pady=(8 if gi else 4, 4))
+            g = tk.Frame(box, bg=BG); g.pack(fill="x")
+            for col in range(3): g.grid_columnconfigure(col, weight=1, uniform="vpg")
+            for idx, x in enumerate(rows):
+                cc = str(x.get("cc") or "").upper()
+                if not cc: continue
+                r_i, c_i = divmod(idx, 3)
+                fr = tk.Frame(g, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=10, cursor="hand2")
+                fr.grid(row=r_i, column=c_i, sticky="nsew", padx=(0 if c_i == 0 else 6, 0), pady=(0, 6))
+                inn = tk.Frame(fr, bg=CARD); inn.pack(fill="both", expand=True, padx=8, pady=7)
+                bf = tk.Frame(inn, bg=bg_b, radius=6); bf.pack(side="left", padx=(0, 7))
+                bl = tk.Label(bf, text=cc[:2], font=(FONT, 8, "bold"), fg=ACC, bg=bg_b, padx=5, pady=3); bl.pack()
+                st_l = tk.Label(inn, text="", font=(FONT, 10, "bold"), fg=OK, bg=CARD); st_l.pack(side="right", padx=(4, 0))
+                tx = tk.Frame(inn, bg=CARD); tx.pack(side="left", fill="x", expand=True)
+                nm_l = tk.Label(tx, text=vp_name(cc), font=(FONT, 9, "bold"), fg=TXT, bg=CARD, anchor="w"); nm_l.pack(fill="x")
+                sub = vp_country_sub(x, active=False)
+                sub_l = tk.Label(tx, text=sub, font=(FONT, 8), fg=DIM, bg=CARD, anchor="w"); sub_l.pack(fill="x")
+                click = lambda _e, c=cc: self._vp_tile_click(c)
+                for w in (fr, inn, bf, bl, tx, nm_l, sub_l, st_l): w.bind("<Button-1>", click)
+                self.vp_tiles[cc] = {"fr": fr, "inn": inn, "tx": tx, "nm": nm_l, "sub_l": sub_l, "st_l": st_l,
+                                     "sub": sub, "state": None}
+
+    def _vp_sync_list(self):
+        """Chỉ cập nhật đúng các ô có trạng thái (đang chọn / đang nối / chữ phụ / khoá) thay đổi."""
+        cur_cc = str((self.vp_st or {}).get("cc") or "").upper() if (self.vp_st and self.vp_st.get("on")) else ""
+        by_cc = {str(x.get("cc") or "").upper(): x for x in (self.vp_nuoc or []) if isinstance(x, dict)}
+        dis = bool(self.vp_busy)
+        for cc, td in self.vp_tiles.items():
+            act = bool(cur_cc and cc == cur_cc)
+            spin = bool(self.vp_busy and self.vp_pick_cc == cc)
+            sub = vp_country_sub(by_cc[cc], active=act) if cc in by_cc else td["sub"]
+            state = (act, spin, sub, dis)
+            if state == td["state"]: continue
+            td["state"] = state; td["sub"] = sub
+            bg = _mix(ACC, CARD, .12) if act else CARD
+            ring = SEL_RING if act else LINE
+            cur = "arrow" if dis else "hand2"
+            try:
+                td["fr"].config(bg=bg, highlightbackground=ring, highlightthickness=2 if act else 1, cursor=cur)
+                td["inn"].config(bg=bg, cursor=cur)
+                td["tx"].config(bg=bg, cursor=cur)
+                td["nm"].config(bg=bg, fg="#55607a" if (dis and not act and not spin) else TXT, cursor=cur)
+                td["sub_l"].config(bg=bg, text=sub, cursor=cur)
+                td["st_l"].config(bg=bg, text=("⏳" if spin else "✓" if act else ""), fg=WARN if spin else OK, cursor=cur)
+            except Exception: pass
+
+    def _vp_render_list(self):
+        filt = self._vp_filtered()
+        fast = [x for x in filt if isinstance(x, dict) and x.get("loai") == "nhanh"]
+        slow = [x for x in filt if isinstance(x, dict) and x.get("loai") != "nhanh"]
+        sig = (tuple(str(x.get("cc") or "").upper() for x in fast),
+               tuple(str(x.get("cc") or "").upper() for x in slow),
+               bool(self.vp_nuoc), LANG)
+        if sig != self._vp_grid_sig:
+            self._vp_grid_sig = sig
+            self._vp_build_grid(fast, slow)
+        self._vp_sync_list()
+
+    def _vp_tile_click(self, cc):
+        if self._vp_ctrl_disabled(): return
+        self.vp_do("dat", cc)
+
+    def _vp_pick_xoay(self, v):
+        if self._vp_ctrl_disabled(): return
+        if v not in ("giu", "phien", "phut"): return
+        self.vp_xoay = v
+        self.vp_save_cfg()
+
+    def _vp_pick_phut(self, v):
+        if self._vp_ctrl_disabled(): return
+        self.vp_phut = int(v) or 15
+        self.vp_save_cfg()
+
+    def _vp_on_ngat(self):
+        if self._vp_ctrl_disabled():
+            try: self.vp_ngat_var.set(bool(self.vp_ngat))
+            except Exception: pass
+            return
+        self.vp_ngat = bool(self.vp_ngat_var.get())
+        self.vp_save_cfg()
+
+    def load_vpn(self, no_list=False):
+        self.loaded.add("vpn")
+        self.vp_gen += 1
+        g = self.vp_gen; pid = str(self.p.get("id") or "")
+        if not pid: return
+        path = "vpn?nuoc=0" if no_list else "vpn"
+        def run():
+            try:
+                j = self.cp.json("GET", path, timeout=60)
+                self.app.ui(lambda j=j: self._vp_on_loaded(g, pid, no_list, j))
+            except Exception as e:
+                self.app.ui(lambda e=e: self._vp_on_load_err(g, pid, e))
+        threading.Thread(target=run, daemon=True).start()
+
+    def _vp_on_loaded(self, g, pid, no_list, j):
+        if not self.alive or g != self.vp_gen or not self._vp_is_cur(pid): return
+        if not isinstance(j, dict): j = {}
+        if j.get("ok") is False:
+            msg = vp_err_text(j.get("ma"), j.get("loi") or j.get("error")) or L("Không đọc được trạng thái đổi IP.", "Couldn't read IP status.")
+            self.vp_err = {"status": 0, "old": False, "msg": msg, "tam": False}
+            self._vp_paint_card(); return
+        self.vp_loi_n = 0; self.vp_err = None; self.vp_st = j
+        if j.get("on") or not self.vp_touched:
+            if j.get("xoay") in ("giu", "phien", "phut"): self.vp_xoay = j["xoay"]
+            if num(j.get("phut")) >= 5: self.vp_phut = int(num(j.get("phut")))
+            if isinstance(j.get("ngat"), bool): self.vp_ngat = j["ngat"]
+        self._vp_paint_card()
+        if not no_list and isinstance(j.get("nuoc"), list):
+            self.vp_nuoc = j["nuoc"]
+            self._vp_render_list()
+        else:
+            self._vp_sync_list()
+        self._vp_poll_sched()
+
+    def _vp_on_load_err(self, g, pid, e):
+        if not self.alive or g != self.vp_gen or not self._vp_is_cur(pid): return
+        if isinstance(e, ApiError) and e.code == 401:
+            self.close(); self.app.show_login(str(e)); return
+        code = e.code if isinstance(e, ApiError) else 0
+        tam = (code in (0, 408, 429) or code >= 500)
+        self.vp_loi_n += 1
+        if tam and self.vp_st is not None and self.vp_loi_n < 3:
+            self._vp_poll_sched(); return
+        data = e.data if isinstance(e, ApiError) else None
+        raw = str(e) or "Có lỗi."
+        if code == 403 or (code == 409 and isinstance(data, dict) and data.get("old")):
+            msg = vp_err_text("", raw, status=code, data=data)
+        else:
+            tr = vp_err_text(data.get("ma") if isinstance(data, dict) else "", raw, status=code, data=data)
+            msg = L("Không đọc được: ", "Couldn't read it: ") + (tr or raw)
+        self.vp_err = {"status": code, "old": bool(isinstance(data, dict) and data.get("old")), "msg": msg, "tam": tam}
+        self._vp_paint_card()
+        if tam: self._vp_poll_sched()
+
+    def vp_save_cfg(self):
+        self._vp_paint_controls()
+        if not self.vp_st or not self.vp_st.get("on"):
+            self.vp_touched = True; return
+        if self.vp_busy: return
+        pid = str(self.p.get("id") or "")
+        body = {"do": "cai", "xoay": self.vp_xoay, "phut": int(self.vp_phut), "ngat": bool(self.vp_ngat)}
+        self.vp_busy = True; self.vp_viec += 1; v = self.vp_viec; self._vp_paint_controls(); self._vp_sync_list()
+        def job():
+            try:
+                j = self.cp.json("POST", "vpn", body, timeout=60)
+                def ok():
+                    if not self.alive or v != self.vp_viec or not self._vp_is_cur(pid): return
+                    if isinstance(j, dict) and j.get("ok") is False:
+                        self.say(self.vp_msg, "✗ " + L("Không lưu được: ", "Couldn't save: ") +
+                                 (vp_err_text(j.get("ma"), j.get("loi") or j.get("error")) or L("Có lỗi.", "Something went wrong.")), BAD)
+                    else:
+                        if isinstance(j, dict): self.vp_st = dict(self.vp_st or {}, **j)
+                        self.vp_touched = False; self._vp_paint_card()
+                self.app.ui(ok)
+            except Exception as e:
+                def fail(e=e):
+                    if not self.alive or v != self.vp_viec or not self._vp_is_cur(pid): return
+                    code = e.code if isinstance(e, ApiError) else 0
+                    data = e.data if isinstance(e, ApiError) else None
+                    em = vp_err_text(data.get("ma") if isinstance(data, dict) else "", str(e), status=code, data=data) or str(e)
+                    self.say(self.vp_msg, "✗ " + L("Không lưu được: ", "Couldn't save: ") + em, BAD)
+                self.app.ui(fail)
+            finally:
+                def done():
+                    if not self.alive or v != self.vp_viec or not self._vp_is_cur(pid): return
+                    self.vp_busy = False; self._vp_paint_controls(); self._vp_sync_list()
+                self.app.ui(done)
+        threading.Thread(target=job, daemon=True).start()
+
+    def vp_do(self, what, cc=""):
+        if self.vp_busy or not self.p.get("id"): return
+        pid = str(self.p.get("id") or "")
+        pick_cc = str(cc or "").strip().upper() if what == "dat" else ""
+        if what == "dat" and not pick_cc: return
+        body = {"do": "dat", "cc": pick_cc, "xoay": self.vp_xoay, "phut": int(self.vp_phut), "ngat": bool(self.vp_ngat)} if what == "dat" else {"do": what}
+        self.vp_busy = True; self.vp_viec += 1; v = self.vp_viec; self.vp_pick_cc = pick_cc
+        self._vp_paint_card(); self._vp_sync_list()
+        first = (L("Đang đổi IP sang ", "Switching IP to ") + vp_name(pick_cc) + "…" if what == "dat"
+                 else L("Đang đổi sang IP mới…", "Switching to a new IP…") if what == "doi"
+                 else L("Đang tắt, quay về IP thường…", "Turning off, returning to normal IP…"))
+        self.say(self.vp_msg, first, WARN)
+        def job():
+            try:
+                j = self.cp.json("POST", "vpn", body, timeout=60)
+                if isinstance(j, dict) and j.get("job"):
+                    msg = self.cp.wait_job(j["job"], lambda m: self.app.ui(lambda m=m: self.alive and v == self.vp_viec and self._vp_is_cur(pid) and self.say(self.vp_msg, m, WARN)))
+                    def ok_job(msg=msg):
+                        if not self.alive or v != self.vp_viec or not self._vp_is_cur(pid): return
+                        if what == "dat":
+                            nm = vp_name(pick_cc)
+                            ip_m = re.search(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b", str(msg or ""))
+                            ip_txt = f" ({ip_m.group(1)})" if ip_m else ""
+                            self.say(self.vp_msg, "✓ " + L(f"Đã đổi IP sang {nm}{ip_txt}.", f"IP changed to {nm}{ip_txt}."), OK)
+                        else:
+                            self.say(self.vp_msg, "✓ " + (EN_UI.tr(msg) if EN_UI else msg or L("Đã cập nhật IP.", "IP updated.")), OK)
+                    self.app.ui(ok_job)
+                elif isinstance(j, dict) and j.get("ok") is False:
+                    em = vp_err_text(j.get("ma"), j.get("loi") or j.get("error")) or L("Không đổi được IP.", "Couldn't change IP.")
+                    self.app.ui(lambda em=em: self.alive and v == self.vp_viec and self._vp_is_cur(pid) and self.say(self.vp_msg, "✗ " + em, BAD))
+                else:
+                    msg = (j.get("msg") if isinstance(j, dict) else "") or L("Đã cập nhật IP.", "IP updated.")
+                    self.app.ui(lambda msg=msg: self.alive and v == self.vp_viec and self._vp_is_cur(pid) and self.say(self.vp_msg, "✓ " + msg, OK))
+            except Exception as e:
+                log("vpn:", str(e))
+                def fail(e=e):
+                    if not self.alive or v != self.vp_viec or not self._vp_is_cur(pid): return
+                    if isinstance(e, ApiError) and e.code == 401:
+                        self.close(); self.app.show_login(str(e)); return
+                    code = e.code if isinstance(e, ApiError) else 0
+                    data = e.data if isinstance(e, ApiError) else None
+                    raw = (data.get("loi") or data.get("msg") or data.get("error") if isinstance(data, dict) else None) or str(e)
+                    em = vp_err_text(data.get("ma") if isinstance(data, dict) else "", raw, status=code, data=data) or L("Không đổi được IP.", "Couldn't change IP.")
+                    self.say(self.vp_msg, "✗ " + em, BAD)
+                self.app.ui(fail)
+            finally:
+                def done():
+                    if not self.alive or v != self.vp_viec or not self._vp_is_cur(pid): return
+                    self.vp_busy = False; self.vp_pick_cc = ""; self.vp_touched = False
+                    if self.tab == "vpn": self.load_vpn(no_list=bool(self.vp_nuoc))
+                    else: self._vp_paint_controls(); self._vp_sync_list()
+                self.app.ui(done)
         threading.Thread(target=job, daemon=True).start()
 
     # ================= thẻ 🌐 PROXY: proxy riêng của máy (cpapi <máy>/proxy, 22/11) — CHỈ chủ máy; mật khẩu không bao giờ trả về app =================
@@ -12522,7 +13546,7 @@ class WallDlg(Dlg):
         bb = tk.Frame(self.foot, bg=CARD); bb.pack(fill="x", padx=16, pady=10)
         self.label(bb, L("Bấm vào ô để điều khiển máy · chỉ ô đang thấy mới phát hình", "Click a machine to control it · only visible tiles play"),
                    app.f_s, DIM).pack(side="left")
-        app.btn(bb, L("⟳ Làm mới", "⟳ Refresh"), self.reload, "ghost", padx=12, pady=5, font=(FONT, 9, "bold")).pack(side="right")
+        app.btn(bb, L("↻ Làm mới", "↻ Refresh"), self.reload, "ghost", padx=12, pady=5, font=(FONT, 9, "bold")).pack(side="right")
         for g in (self.grid, self.grid_pc): g.bind("<Configure>", lambda e: self._relayout(), add="+")
         self.update_rows(list(getattr(app, "rows_last", []) or []))
         self.win.after(120, self._tick)
@@ -14159,7 +15183,7 @@ class VtHome:
         f9 = (FONT, 10, "bold")
         mo = app.btn(hd, "⋯", None, "ghost", padx=9, pady=1, font=f9); mo.config(command=lambda w=mo: self.menu(w)); mo.pack(side="right")
         app.btn(hd, "▦", lambda: app.open_wall(), "ghost", padx=8, pady=1, font=f9).pack(side="right", padx=(0, 4))
-        app.btn(hd, "⟳", lambda: app.refresh(), "ghost", padx=8, pady=1, font=f9).pack(side="right", padx=(0, 4))
+        app.btn(hd, "↻", lambda: app.refresh(), "ghost", padx=8, pady=1, font=f9).pack(side="right", padx=(0, 4))
         self.chips = tk.Frame(lc, bg=VT_COL); self.chips.pack(fill="x", padx=12, pady=(6, 2))
         self.qbox = tk.Frame(lc, bg=VT_COL)                                   # ô tìm — chỉ hiện khi > 6 máy
         tk.Label(self.qbox, text="🔎", font=("Segoe UI Emoji", 10), fg=DIM, bg=VT_COL).pack(side="left")
@@ -14298,7 +15322,7 @@ class VtHome:
         try:
             return json.dumps([[it["key"], it["name"], it["sub"], it["os"], it["cfg"], it["st"], it["stc"], it["lvl"], it["run"], it["on"], it["can_open"],
                                 it["note"], it["acts"], "" if it["lvl"] or it["left"] is None or it["left"] <= 172800 else vt_left_txt(it["left"])] for it in self.items]
-                              + [self.open_key, self.flt, self.q, (getattr(self.app, "prof", None) or {}).get("role"), bool((VT_RENT["v"] or {}).get("pr"))],
+                              + [self.open_key, self.flt, self.q, (getattr(self.app, "prof", None) or {}).get("role"), bool((VT_RENT["v"] or {}).get("pr")), rn_pct("cp")],
                               sort_keys=True, default=str)
         except Exception: return None
 
@@ -14528,7 +15552,7 @@ class VtHome:
             for k0 in range(0, len(acts), 3):
                 row = tk.Frame(inner, bg=CARD); row.pack(fill="x", pady=(6, 0))
                 for j, (lab, fn, en, pop) in enumerate(acts[k0:k0 + 3]):
-                    row.grid_columnconfigure(j, weight=1, uniform="vta")
+                    row.grid_columnconfigure(j, weight=max(4, len(lab)))
                     bb = app.btn(row, lab, None, "ghost", padx=4, pady=6, font=(FONT, 9, "bold"))
                     bb.config(command=(lambda fn=fn, w=bb: fn(w)) if pop else fn)
                     bb.grid(row=0, column=j, sticky="ew", padx=(0 if j == 0 else 4, 0))
@@ -14559,7 +15583,7 @@ class VtHome:
         if k in ("cp", "real"):
             if a.get("retry"): out.append(("🔁 " + L("Tạo lại", "Retry"), lambda: app.switch_retry(p), True, False))
             if a.get("renew"): out.append(rn)
-            if a.get("reboot"): out.append(("⟳ " + L("Khởi động lại", "Restart"), lambda: app.reboot(p), True, False))
+            if a.get("reboot"): out.append(("↻ " + L("Khởi động lại", "Restart"), lambda: app.reboot(p), True, False))
             if a.get("more"): out.append(mo)
         elif k == "vps":
             if a.get("renew"): out.append(rn)
@@ -14576,18 +15600,24 @@ class VtHome:
         return out
 
     def _quick_renew(self, inner, it):
-        """Gia hạn nhanh (#108 · 2.4): "+7 ngày X đ · +30 ngày Y đ" — giá đúng hộp Gia hạn (ctv(per_day) × ngày); bấm → hộp Gia hạn chọn sẵn số ngày."""
+        """Gia hạn nhanh (#108 · 2.4): 2 hàng — tiêu đề + lưới 2 cột "+7 ngày · X đ" / "+30 ngày · Y đ" — giá đúng hộp Gia hạn (ctv(per_day × ngày) → rn_apply); bấm → hộp Gia hạn chọn sẵn số ngày."""
         if it["k"] != "cp" or not it["acts"].get("renew"): return
         pr = (VT_RENT["v"] or {}).get("pr") or {}
         if not pr.get("price_ram_gb_day") and not pr.get("price_cpu_day"): return
         tk = self.tk; p = it["p"]; prof = getattr(self.app, "prof", None) or {}
-        per = ctv(prof, per_day(pr, int(num(p.get("ram"))), int(num(p.get("cpu"))))); mx = int(num(pr.get("max_days"))) or 90
+        day_p = per_day(pr, int(num(p.get("ram"))), int(num(p.get("cpu")))); mx = int(num(pr.get("max_days"))) or 90
+        dds = [dd for dd in (7, 30) if dd <= mx]
+        if not dds: return
         q = tk.Frame(inner, bg=CARD); q.pack(fill="x", pady=(8, 0))
-        tk.Label(q, text=L("Gia hạn nhanh:", "Quick renew:"), font=(FONT, 8), fg=DIM, bg=CARD).pack(side="left")
-        for dd in (7, 30):
-            if dd > mx: continue
-            lb = tk.Label(q, text=f" +{dd} " + L("ngày", "days") + f" {vnd(per * dd)}", font=(FONT, 8, "bold"), fg=MONEY, bg=CARD, cursor="hand2")
-            lb.pack(side="left"); lb.bind("<Button-1>", lambda e, dd=dd: self.renew(it, dd))
+        tk.Label(q, text=L("Gia hạn nhanh", "Quick renew"), font=(FONT, 8), fg=DIM, bg=CARD, anchor="w").pack(fill="x")
+        row = tk.Frame(q, bg=CARD); row.pack(fill="x", pady=(4, 0))
+        for j, dd in enumerate(dds):
+            row.grid_columnconfigure(j, weight=1, uniform="vtqr")
+            amt = rn_apply(ctv(prof, day_p * dd), "cp")               # 02/01 · #172: khớp giá hộp Gia hạn (SQL v128)
+            lb = tk.Label(row, text=f"+{dd} " + L("ngày", "days") + f" · {vnd(amt)}", font=(FONT, 8, "bold"), fg=MONEY, bg=VT_CARD2,
+                          anchor="center", pady=5, cursor="hand2", highlightthickness=1, highlightbackground=LINE)
+            lb.grid(row=0, column=j, sticky="ew", padx=(0, 3) if len(dds) > 1 and j == 0 else (3, 0) if len(dds) > 1 else 0)
+            lb.bind("<Button-1>", lambda e, dd=dd: self.renew(it, dd))
 
     def _copy_row(self, inner, it):
         """⧉ Sao chép mã máy (gửi hỗ trợ cho nhanh)."""
@@ -15136,7 +16166,7 @@ def vt_tools():
        Phủ ĐỦ TOOLS · REAL_TOOLS · PC_TOOLS · ToolsDlg.TABS + hành động máy; loại máy đúng như bây giờ (bài kiểm test_pc_vtx2 đếm)."""
     P, A, C, X = VT_K_PHONE, VT_K_ALL, VT_K_CP, VT_K_PC
     return (
-        ("rotate", "⟳", "Xoay màn", "Rotate screen", "screen", P, ("v", "rotate"), ""),
+        ("rotate", "↻", "Xoay màn", "Rotate screen", "screen", P, ("v", "rotate"), ""),
         ("full", "⛶", "Toàn màn hình", "Full screen", "screen", A, ("v", "full"), "F11"),
         ("quality", "◐", "Chất lượng hình", "Picture quality", "screen", A, ("v", "quality"), ""),
         ("fps", "🎞", "Khung hình / giây", "Frame rate", "screen", X, ("v", "fps"), ""),
@@ -15170,10 +16200,10 @@ def vt_tools():
         ("upgrade", "⬆", "Nâng cấp RAM / CPU", "Upgrade RAM / CPU", "machine", C, ("a", "upgrade"), ""),
         ("switch", "🔁", "Đổi Android / máy chủ", "Change Android / server", "machine", C, ("a", "switch"), ""),
         ("fpsdlg", "🎞", "Đổi FPS của máy", "Change the machine's FPS", "machine", C, ("a", "fpsdlg"), ""),
-        ("reboot", "⟳", "Khởi động lại", "Restart", "machine", P, ("a", "reboot"), ""),
+        ("reboot", "↻", "Khởi động lại", "Restart", "machine", P, ("a", "reboot"), ""),
         ("device", "🎲", "Đổi thông tin máy", "Change device info", "machine", C, ("t", "more"), ""),
         ("power", "⏻", "Nguồn (bật · tắt · khởi động lại)", "Power (on · off · restart)", "machine", ("vps",), ("a", "power"), ""),
-        ("vmreset", "⟳", "Khởi động lại", "Restart", "machine", ("vm",), ("a", "vmreset"), ""),
+        ("vmreset", "↻", "Khởi động lại", "Restart", "machine", ("vm",), ("a", "vmreset"), ""),
         ("tab:more", "⚙", "Khác: mở link, GPS, nút nguồn…", "More: open link, GPS, power key…", "machine", P, ("t", "more"), ""),
         ("more", "⋯", "Tuỳ chọn khác của máy…", "More machine options…", "machine", A, ("a", "more"), ""),
         ("minfo", "ℹ", "Thông tin máy", "Machine info", "machine", A, ("a", "minfo"), ""),
@@ -15181,6 +16211,8 @@ def vt_tools():
         ("info", "📈", "Thông số kết nối", "Connection stats", "net", A, ("v", "info"), "F3"),
         ("reload", "↻", "Tải lại hình", "Reload the picture", "net", A, ("v", "reload"), "F5"),
         ("keep", "🔗", "Giữ kết nối máy vừa rời 5 phút", "Keep the last phone connected 5 min", "net", P, ("v", "keep"), ""),
+        ("tab:vpn", "🌍", "Thay đổi IP máy", "Change device IP", "net", P, ("t", "vpn"), ""),
+        ("pc:vpn", "🌍", "Thay đổi IP máy", "Change device IP", "net", X, ("a", "pc_vpn"), ""),
         ("tab:proxy", "🌐", "Proxy riêng của máy", "Machine proxy", "net", C, ("t", "proxy"), ""),
         ("macro", "🖱", "Auto click · macro", "Auto click · macro", "auto", A, ("v", "macro"), ""),
     )
@@ -15336,6 +16368,7 @@ class VtDrawer:
         if key == "reboot": return bool(a.get("reboot")) if it is not None else act
         if key == "power": return bool(a.get("power")) and bool(a.get("power_ok"))
         if key == "vmreset": return bool(a.get("reset"))
+        if key == "pc:vpn": return bool((it or {}).get("pid") or (p.get("pc") or {}).get("id") or p.get("id")) if (it is not None or p) else True
         if key == "more": return bool(a.get("more")) if it is not None else True
         return True
 
@@ -15361,11 +16394,12 @@ class VtDrawer:
         """Vẽ lại khi đổi máy chọn / loại máy / chữ tìm / trạng thái công tắc / "Hay dùng" (so chữ ký — không nháy)."""
         if not self.shown or not self.on: return
         s = self.dock.cur; it = self._item(s); kind = self._kind(s, it); p = self._p(s, it); pf = prefs()
-        tools = [t for t in vt_tools() if kind in t[5]]
+        vpn_off = vp_site_off(s.pid if s else "")
+        tools = [t for t in vt_tools() if kind in t[5] and not (vpn_off and t[0] in ("tab:vpn", "pc:vpn"))]
         en = {t[0]: self._en(t[0], it, p) for t in tools}
         st = {t[0]: self._state(t[0], pf, kind) for t in tools}
         rec = [k for k in (pf.get("vt_recent") or []) if isinstance(k, str)]
-        sig = json.dumps([s.pid if s else None, s.name if s else "", kind, self.q, en, st, rec, LANG], default=str, sort_keys=True)
+        sig = json.dumps([s.pid if s else None, s.name if s else "", kind, self.q, en, st, rec, vpn_off, LANG], default=str, sort_keys=True)
         if not force and sig == self.sig: return
         self.sig = sig; tk, app = self.tk, self.app
         self.who.config(text=(L("Đang chỉnh: ", "For: ") + s.name + " · " + vt_pname(vt_prod(kind))) if s is not None else L("Chưa mở máy nào", "No machine open"))
@@ -15493,6 +16527,8 @@ class VtDrawer:
         elif name == "reboot": app.reboot(p)
         elif name == "power": VpsPowerDlg(app, p)
         elif name == "vmreset": vm_power(app, p, "reset")
+        elif name == "pc_vpn":
+            if s and s.pid and not vp_site_off(s.pid): webbrowser.open(vp_pc_url(s.pid))
         elif name == "more":
             if vt is not None and it is not None: vt.more(it, w if w is not None else self.frm)
             else: app.more(p, w if w is not None else self.frm)
@@ -15555,7 +16591,7 @@ class Launcher:
         self.body = tk.Frame(self.stage, bg=BG); self.pages = []; self.dockp = None; self.tools_only = bool(tools_for)
         self.stage.bind("<Configure>", lambda e: self._layout_stage(), add="+")
         self.root.bind("<Escape>", self.back, add="+")
-        self._sec_t = 0.0; self._sec_busy = False; self._mfa_asked = False; self._mfa_need = False; self._mfa_fid = None   # 13/12a · #131
+        self._sec_t = 0.0; self._sec_busy = False; self._mfa_asked = False; self._mfa_need = False; self._mfa_fid = None; self._gg_stop = None   # 13/12a · #131 · 02/01 · #169
         self.root.bind("<FocusIn>", lambda e: self._sec_check(False) if e.widget is self.root else None, add="+")
         self.root.after(60000, self._sec_tick)
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
@@ -15582,7 +16618,26 @@ class Launcher:
                 m = str(e); self.ui(lambda: (mb.showerror("CloudBlue", m), self.root.destroy()))
         threading.Thread(target=job, daemon=True).start()
 
+    def _stop_google(self):
+        """02/01 · #169: huỷ lượt chờ đăng nhập Google đang mở để đóng cổng 127.0.0.1 ngay."""
+        ev = getattr(self, "_gg_stop", None)
+        if ev is not None: ev.set()
+
+    def _google_icon(self, size=18):
+        """02/01 · #169: ảnh chữ G 4 màu cho nút Tiếp tục với Google (lưu đệm theo cỡ màn)."""
+        try:
+            import base64
+            sz = max(14, int(size * getattr(self.tk, "dp", 1.0) + 0.5))
+            im = self._logos.get(("gg", sz))
+            if im is None:
+                im = self._logos[("gg", sz)] = self.tk.PhotoImage(
+                    master=self.root, data=base64.b64encode(_google_g_png(sz)).decode("ascii"), format="png")
+            return im
+        except Exception:
+            return None
+
     def clear(self):
+        self._stop_google()
         for w in self.body.winfo_children(): w.destroy()
 
     # ---------- 17/11d: trang trong cùng cửa sổ ----------
@@ -15648,6 +16703,7 @@ class Launcher:
         return None
 
     def quit(self):
+        self._stop_google()
         try:
             if self.dockp: self.dockp.shutdown()
         except Exception: log("dock:", traceback.format_exc())
@@ -15840,6 +16896,7 @@ class Launcher:
     def set_lang(self, code):
         """16/11c · 🌐 đổi Tiếng Việt / English → nhớ theo máy, mở lại app (cửa sổ máy đang mở giữ nguyên, mở lại máy là theo ngôn ngữ mới)."""
         if code not in ("vi", "en") or code == LANG: return
+        self._stop_google()
         prefs({"lang": code}); self.restart_ui()
 
     def set_theme(self, code):
@@ -15888,6 +16945,9 @@ class Launcher:
         m.add_command(label="✏️ Đổi tên máy…", command=lambda: self.rename(p))       # 24/11: khách tự đổi tên ĐT đám mây (máy chia sẻ không có menu này)
         m.add_separator()
         if p.get("real_device"):                    # 28/11 · SQL v70: 📱 máy THẬT — không công cụ giả lập / nâng cấp / đổi Android / FPS
+            on_r = p.get("status") == "active" and (not p.get("locked") or (getattr(self, "prof", None) or {}).get("role") == "admin")
+            if not vp_site_off(p.get("id")):
+                m.add_command(label="🌍 Thay đổi IP máy…", command=lambda: ToolsDlg(self, p, "vpn"), state="normal" if on_r else "disabled")
             m.add_command(label="📱 Máy thật: không nâng cấp / đổi Android / đổi FPS được", state="disabled")
             m.add_separator()
             m.add_command(label="Trả máy sớm (huỷ — app, file của bạn sẽ bị xoá)", command=lambda: self.cancel(p))
@@ -15896,8 +16956,11 @@ class Launcher:
             return
         can_up = p.get("status") == "active" and not p.get("locked") and not p.get("is_free") and p.get("pending_ram") is None
         on = p.get("status") == "active" and (not p.get("locked") or (getattr(self, "prof", None) or {}).get("role") == "admin")
-        for lab, tab in (("Tab cửa sổ nhỏ · Xoay màn · Độ rộng nhỏ nhất…", "screen"), ("Cài app (APK / link)…", "install"), ("Ứng dụng trong máy…", "apps"),
-                         ("Clone tab…", "clone"), ("Root theo app…", "root"), ("🌐 Proxy riêng của máy…", "proxy"), ("Khác: mở link, GPS, chụp màn…", "more")):
+        m_items = [("Tab cửa sổ nhỏ · Xoay màn · Độ rộng nhỏ nhất…", "screen"), ("Cài app (APK / link)…", "install"), ("Ứng dụng trong máy…", "apps"),
+                   ("Clone tab…", "clone"), ("Root theo app…", "root")]
+        if not vp_site_off(p.get("id")): m_items.append(("🌍 Thay đổi IP máy…", "vpn"))
+        m_items += [("🌐 Proxy riêng của máy…", "proxy"), ("Khác: mở link, GPS, chụp màn…", "more")]
+        for lab, tab in m_items:
             m.add_command(label=lab, command=lambda t=tab: ToolsDlg(self, p, t), state="normal" if on else "disabled")
         m.add_separator()
         m.add_command(label="Nâng cấp RAM / CPU", command=lambda: self.open_upgrade(p), state="normal" if can_up else "disabled")
@@ -15918,7 +16981,7 @@ class Launcher:
             if self.dockp: self.dockp.close()
         except Exception: pass
         tk = self.tk; self.clear()
-        box = tk.Frame(self.body, bg=BG); box.place(relx=0.5, rely=0.46, anchor="center")
+        box = tk.Frame(self.body, bg=BG); box.place(relx=0.5, rely=0.48, anchor="center")
         self.logo(box, 72).pack(pady=(0, 10))
         hb = tk.Frame(box, bg=BG); hb.pack()                        # chữ "CloudBlue" 2 màu giống logo web
         for t, c in (("Cloud", TXT), ("Blue", BRAND)):
@@ -15926,6 +16989,23 @@ class Launcher:
         tk.Label(box, text="Điện thoại đám mây — điều khiển trên máy tính", font=self.f_t, fg=DIM, bg=BG).pack(pady=(2, 18))
         card = tk.Frame(box, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=20); card.pack(fill="x")     # 17/11c: tấm nổi bo góc như app điện thoại
         inn = tk.Frame(card, bg=CARD); inn.pack(fill="x", padx=20, pady=18)
+        # 02/01 · #169 + #178: nút « Tiếp tục với Google » trên ô Email + dòng kẻ « hoặc dùng email »
+        gg_box = tk.Frame(inn, bg=CARD); gg_box.pack(fill="x")
+        gg_bg, gg_hov = "#ffffff", "#f3f6fb"
+        gg_btn = tk.Frame(gg_box, bg=gg_bg, highlightbackground="#cfd7e3", highlightthickness=1, radius=15, cursor="hand2")
+        gg_btn.pack(fill="x")
+        gg_in = tk.Frame(gg_btn, bg=gg_bg, cursor="hand2"); gg_in.pack(pady=9, padx=14)
+        gg_im = self._google_icon(18)
+        gg_ico = tk.Label(gg_in, image=gg_im, bg=gg_bg, bd=0, highlightthickness=0, cursor="hand2") if gg_im else None
+        if gg_ico: gg_ico.pack(side="left", padx=(0, 9))
+        gg_lbl = tk.Label(gg_in, text=L("Tiếp tục với Google", "Continue with Google"), font=(FONT, 10, "bold"),
+                          fg="#1f1f1f", bg=gg_bg, cursor="hand2", wraplength=260, justify="center")
+        gg_lbl.pack(side="left")
+        gg_cancel = tk.Label(gg_box, text=L("Huỷ", "Cancel"), font=self.f_t, fg=ACC, bg=CARD, cursor="hand2")
+        gg_sep = tk.Frame(gg_box, bg=CARD); gg_sep.pack(fill="x", pady=(14, 12))
+        tk.Frame(gg_sep, bg=LINE, height=1).pack(side="left", fill="x", expand=True, pady=1)
+        tk.Label(gg_sep, text=L("hoặc dùng email", "or use email"), font=self.f_s, fg=DIM, bg=CARD).pack(side="left", padx=10)
+        tk.Frame(gg_sep, bg=LINE, height=1).pack(side="left", fill="x", expand=True, pady=1)
         ents = {}
         for k, lab, show in (("email", "Email", ""), ("pw", "Mật khẩu", "•")):
             tk.Label(inn, text=lab, font=self.f_t, fg=DIM, bg=CARD, anchor="w").pack(fill="x")
@@ -15933,6 +17013,57 @@ class Launcher:
             e.pack(fill="x", ipady=6, pady=(4, 12)); ents[k] = e
         ents["email"].insert(0, prefs().get("email", ""))
         err = tk.Label(inn, text=msg, font=self.f_t, fg=BAD, bg=CARD, wraplength=320, justify="left"); err.pack(fill="x")
+        gg_parts = (gg_btn, gg_in, gg_lbl) + ((gg_ico,) if gg_ico else ())
+        def _gg_paint(bg_c):
+            for w in gg_parts:
+                try:
+                    if w.winfo_exists(): w.config(bg=bg_c)
+                except Exception: pass
+        def _gg_cancel(*_):
+            self._stop_google()
+            try:
+                if gg_cancel.winfo_exists(): gg_cancel.config(text=L("Đang huỷ…", "Cancelling…"))
+            except Exception: pass
+        def go_google(*_):
+            if self.busy: return
+            self.busy = True; err.config(text="")
+            ev = threading.Event(); self._gg_stop = ev
+            gg_lbl.config(text=L("Đang chờ bạn chọn Gmail trong trình duyệt…", "Waiting for you to choose a Gmail in your browser…"))
+            gg_cancel.config(text=L("Huỷ", "Cancel")); gg_cancel.pack(pady=(6, 0), before=gg_sep)
+            _gg_paint(gg_bg)
+            def job():
+                try:
+                    self.auth.login_google(dung=ev)
+                    self._mfa_asked = False
+                    if self.auth.email: prefs({"email": self.auth.email})
+                    def ok():
+                        try: self.root.deiconify(); self.root.lift(); self.root.focus_force()
+                        except Exception: pass
+                        self.show_list()
+                    self.ui(ok)
+                except Exception as e:
+                    m = "" if isinstance(e, ApiError) and e.data == "CANCELLED" else str(e)
+                    def fail(m=m):
+                        try:
+                            if err.winfo_exists(): err.config(text=m)
+                            if gg_lbl.winfo_exists(): gg_lbl.config(text=L("Tiếp tục với Google", "Continue with Google"))
+                            if gg_cancel.winfo_exists(): gg_cancel.pack_forget()
+                        except Exception: pass
+                    self.ui(fail)
+                finally:
+                    if getattr(self, "_gg_stop", None) is ev: self._gg_stop = None
+                    self.busy = False
+            threading.Thread(target=job, daemon=True).start()
+        for w in gg_parts:
+            w.bind("<Button-1>", go_google)
+            w.bind("<Enter>", lambda *_: _gg_paint(gg_hov) if not self.busy else None)
+            w.bind("<Leave>", lambda *_: _gg_paint(gg_bg))
+        gg_cancel.bind("<Button-1>", _gg_cancel)
+        gg_box.bind("<Destroy>", lambda e: self._stop_google() if e.widget is gg_box else None)
+        def _chk_gg():
+            if self.auth.google_bat() is False:
+                self.ui(lambda: gg_box.pack_forget() if gg_box.winfo_exists() and not self.busy else None)
+        threading.Thread(target=_chk_gg, daemon=True).start()
         def go(*_):
             if self.busy: return
             em, pw = ents["email"].get().strip(), ents["pw"].get()
@@ -15987,7 +17118,7 @@ class Launcher:
         self._paint_update()
         hd = tk.Frame(self.body, bg=BG); hd.pack(fill="x", padx=18, pady=(12, 0))
         tk.Label(hd, text="Máy của tôi", font=self.f_h1, fg=TXT, bg=BG).pack(side="left")
-        self.btn(hd, "⟳ Làm mới", self.refresh, tint=SKY, padx=11, pady=4, font=(FONT, 9, "bold")).pack(side="right")
+        self.btn(hd, "↻ Làm mới", self.refresh, tint=SKY, padx=11, pady=4, font=(FONT, 9, "bold")).pack(side="right")
         self.btn(hd, L("▦ Xem tất cả", "▦ View all"), self.open_wall, tint=OK, padx=11, pady=4, font=(FONT, 9, "bold")).pack(side="right", padx=(0, 8))   # 17/11d
         nav = tk.Frame(self.body, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=22)      # thanh nổi dưới cùng (giống thanh thẻ của app điện thoại)
         nav.pack(side="bottom", fill="x", padx=18, pady=(4, 14))

@@ -258,6 +258,7 @@ check(
 
 # Dựng namespace đầy đủ cho các hàm #150 (không cần tkinter)
 with tempfile.TemporaryDirectory(prefix="cb_tet150_") as tmpdir:
+    tmpdir = os.path.realpath(tmpdir)   # máy GitHub: TEMP là tên rút gọn RUNNER~1, còn shortcut luôn trả tên đầy đủ
     app_here = os.path.join(tmpdir, "app")
     data_dir = os.path.join(tmpdir, "data")
     os.makedirs(app_here, exist_ok=True)

@@ -1,0 +1,26 @@
+# Thử THẬT trên Windows: dựng máy khách 23.12a → tự cập nhật 02.01a → selfcheck → pcvpn/gan_card/canh → pcagent run.
+name: agent-that
+on:
+  workflow_dispatch:
+  push:
+    branches: ["agent-that-**"]
+permissions:
+  contents: read
+concurrency:
+  group: agent-that-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  that:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Thử thật agent 02.01a (${{ matrix.os }})
+        shell: bash
+        run: PYTHONIOENCODING=utf-8 python -u .github/win-check/agent_that.py

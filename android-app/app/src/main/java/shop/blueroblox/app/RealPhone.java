@@ -829,13 +829,14 @@ final class RealPhone {
         Api.bg(() -> { fetch(); return Api.profile(); }, prof -> { if (!a.isFinishing()) renewSheet(a, p, prof, pre); }, m -> Ui.toast(a, m));
     }
 
-    /** Giá gia hạn n ngày đúng như hộp gia hạn (CTV, chưa mã / Blue) — mẫu máy chưa có giá → -1. */
+    /** Giá gia hạn n ngày đúng như hộp gia hạn (CTV + đợt giảm giá, chưa mã / Blue) — mẫu máy chưa có giá → -1. */
     static double renewPrice(MainActivity a, JSONObject p, int days) {
         JSONObject md = model(p.optString("real_model", ""));
         double per = effDay(md);
         if (per <= 0 || days > maxDays()) return -1;
         Price up = price(md, days);
-        return !up.err.isEmpty() ? -1 : a.ctv(up.total);
+        // 02/01 · #172: SQL v128 — gia hạn máy thật cũng qua đợt giảm giá
+        return !up.err.isEmpty() ? -1 : QtyDisc.rn(a.ctv(up.total), "real");
     }
 
     /** Hộp gia hạn như ĐT đám mây (28/11f): giá CTV · 🏷️ mã giảm giá (realphone_promo_check, cp_renew) · 💎 trả bằng Blue. */
@@ -893,11 +894,26 @@ final class RealPhone {
         final Button go = Ui.button(a, "", Ui.PRIMARY);
         c.addView(go, Ui.fill());
 
+        final JSONObject dpRen = dayPriceCfg();
+        final boolean isV7Ren = splitDays(dpRen) >= 2;
         draw[0] = () -> {
-            for (int i = 0; i < wd.getChildCount(); i++) Ui.setChip((TextView) wd.getChildAt(i), (int) wd.getChildAt(i).getTag() == days[0]);
+            for (int i = 0; i < wd.getChildCount(); i++) {
+                TextView ch = (TextView) wd.getChildAt(i);
+                int dOpt = (int) ch.getTag();
+                if (dpRen != null) {
+                    Price prOpt = price(md, dOpt);
+                    String tag = (isV7Ren && "pkg".equals(prOpt.kind)) ? " (" + Ui.L("gói", "pkg") + ")"
+                            : (prOpt.pct > 0 ? " (−" + prOpt.pct + "%)" : "");
+                    ch.setText(dOpt + Ui.L(" ngày", "d") + " · " + Ui.vnd(QtyDisc.rn(a.ctv(prOpt.total), "real")) + tag);
+                }
+                Ui.setChip(ch, dOpt == days[0]);
+            }
             Price up = price(md, days[0]);
             boolean minBad = !up.err.isEmpty();
-            double t0 = minBad ? 0 : a.ctv(up.total);
+            // 02/01 · #172: SQL v128 — gia hạn máy thật qua đợt giảm giá (trước mã & Blue)
+            double raw0 = minBad ? 0 : a.ctv(up.total);
+            double t0 = minBad ? 0 : QtyDisc.rn(raw0, "real");
+            String rnSav = minBad ? "" : QtyDisc.rnSave(raw0, t0, "real");
             if (pr[0] != null) pr[0].onOrderChanged();
             double pay = minBad ? 0 : (pr[0] == null ? t0 : pr[0].price(t0));
             long bu = minBad ? 0 : (bp[0] == null ? 0 : bp[0].use(pay));
@@ -931,6 +947,7 @@ final class RealPhone {
                         + "\n" + Ui.L("Hạn mới: ", "New expiry: ") + MainActivity.fdate(base + days[0] * 86400000L)
                         + "\n" + Ui.L("Số dư: ", "Balance: ") + Ui.vnd(bal)
                         + "\n" + Ui.L("Thanh toán: ", "Total: ") + Ui.vnd(t)
+                        + (rnSav.isEmpty() ? "" : "  ·  " + rnSav)
                         + (pay < t0 ? "  (🏷️ −" + Ui.vnd(t0 - pay) + ")" : "") + (bu > 0 ? "  (💎 −" + Blue.n(bu) + " Blue)" : "")
                         + "\n" + Ui.L("Cộng thêm vào hạn đang có — máy giữ nguyên app, dữ liệu.", "Added to the current expiry — apps and data are kept."));
             }
@@ -946,17 +963,15 @@ final class RealPhone {
             go.setEnabled(can);
             go.setAlpha(can ? 1f : .45f);
         };
-        JSONObject dpRen = dayPriceCfg();
-        boolean isV7Ren = splitDays(dpRen) >= 2;
-        for (int d : dayOptions(p.optString("real_model", ""), mx)) {
-            Price prOpt = price(md, d);
+        for (int dOpt : dayOptions(p.optString("real_model", ""), mx)) {
+            Price prOpt = price(md, dOpt);
             if (!prOpt.err.isEmpty()) continue;
             String tag = (isV7Ren && "pkg".equals(prOpt.kind)) ? " (" + Ui.L("gói", "pkg") + ")"
                     : (prOpt.pct > 0 ? " (−" + prOpt.pct + "%)" : "");
-            String lbl = d + Ui.L(" ngày", "d")
-                    + (dpRen != null ? " · " + Ui.vnd(a.ctv(prOpt.total)) + tag : "");
+            String lbl = dOpt + Ui.L(" ngày", "d")
+                    + (dpRen != null ? " · " + Ui.vnd(QtyDisc.rn(a.ctv(prOpt.total), "real")) + tag : "");
             TextView ch = Ui.chip(a, lbl, false);
-            ch.setTag(d);
+            ch.setTag(dOpt);
             ch.setOnClickListener(v -> { if (busy[0]) return; days[0] = (int) v.getTag(); se[0] = ""; dx.setText(""); draw[0].run(); });
             wd.addView(ch);
         }
@@ -970,7 +985,7 @@ final class RealPhone {
                 final int dd = days[0];
                 final Price up = price(md, dd);
                 if (!up.err.isEmpty()) { draw[0].run(); return; }
-                final double t0 = a.ctv(up.total);
+                final double t0 = QtyDisc.rn(a.ctv(up.total), "real");
                 final double pay = pr[0] == null ? t0 : pr[0].price(t0);
                 final long bu = bp[0] == null ? 0 : bp[0].use(pay);
                 final double t = pay - bu;
@@ -1001,6 +1016,7 @@ final class RealPhone {
         });
         draw[0].run();
         d.show();
+        if (System.currentTimeMillis() - QtyDisc.at > 60_000L) QtyDisc.load(() -> { if (!a.isFinishing() && d.isShowing()) draw[0].run(); });
     }
 
     // ---------------------------------------------------------------- trả máy sớm
