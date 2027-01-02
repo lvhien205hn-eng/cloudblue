@@ -19,11 +19,13 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.Space;
 import android.widget.TextView;
 
@@ -89,6 +91,7 @@ final class IpTool {
     private int loiN = 0;
     private boolean errTam = false;
     private boolean busy = false;
+    private String viec = "";
     private String pickCc = "";
     private String xoay = "giu";
     private int phut = 15;
@@ -469,6 +472,9 @@ final class IpTool {
 
     void destroy() {
         close();
+        busy = false;
+        viec = "";
+        pickCc = "";
         h.removeCallbacksAndMessages(null);
     }
 
@@ -498,6 +504,8 @@ final class IpTool {
             tong = 0;
             gotReal = false;
             touched = false;
+            busy = false;
+            viec = "";
             pickCc = "";
         }
         if (nuoc.isEmpty()) loadCacheOrPreset();                     // #184: hiện ngay danh sách đã lưu hoặc có sẵn, không chờ mạng
@@ -624,6 +632,13 @@ final class IpTool {
         });
         dlg = d;
         d.show();
+        for (ViewParent p = root.getParent(); p != null; p = p.getParent()) {
+            if (p instanceof ScrollView) {
+                final ScrollView sv = (ScrollView) p;
+                sv.post(() -> sv.scrollTo(0, 0));
+                break;
+            }
+        }
 
         paintCard();
         renderQuick();
@@ -694,6 +709,31 @@ final class IpTool {
             LinearLayout tx = Ui.col(a, 2);
             tx.addView(Ui.text(a, Ui.L("Công cụ đang khởi động", "The tool is starting"), 14.5f, Ui.FG, true), Ui.fill());
             tx.addView(Ui.text(a, Ui.L("Cứ chọn nước, máy sẽ tự nối.", "Pick a country, it will connect by itself."), 12.5f, Ui.MUTED, false), Ui.fill());
+            r.addView(tx, Ui.weight(1));
+            cardBox.addView(r, Ui.fill());
+            paintControls();
+            return;
+        }
+
+        if (busy && !viec.isEmpty()) {
+            bodyBox.setVisibility(View.VISIBLE);
+            cardBox.setBackground(Ui.round(Ui.CARD2, 14, Ui.LINE));
+            String tl;
+            if ("doi".equals(viec)) {
+                tl = Ui.L("Đang đổi sang IP mới…", "Switching to a new IP…");
+            } else if ("tat".equals(viec)) {
+                tl = Ui.L("Đang trả về IP thường…", "Switching back to the normal IP…");
+            } else {
+                Spec sp = spec(pickCc);
+                if (sp != null) tl = sp.conn;
+                else if (pickCc == null || pickCc.isEmpty()) tl = Ui.L("Đang nối…", "Connecting…");
+                else tl = Ui.L("Đang nối ", "Connecting to ") + countryName(pickCc) + "…";
+            }
+            LinearLayout r = Ui.row(a, 10);
+            r.addView(miniSpin(), new LinearLayout.LayoutParams(Ui.dp(20), Ui.dp(20)));
+            LinearLayout tx = Ui.col(a, 2);
+            tx.addView(Ui.text(a, tl, 15f, Ui.FG, true), Ui.fill());
+            tx.addView(Ui.text(a, Ui.L("Máy vẫn dùng bình thường trong lúc đổi.", "You can keep using it while it switches."), 12.5f, Ui.MUTED, false), Ui.fill());
             r.addView(tx, Ui.weight(1));
             cardBox.addView(r, Ui.fill());
             paintControls();
@@ -1263,6 +1303,7 @@ final class IpTool {
         bg(() -> callApi(true, false, withCfg(new JSONObject().put("do", "cai"), sx, sp_)), new Done() {
             @Override public void ok(JSONObject j) {
                 busy = false;
+                viec = "";
                 if (j != null && !j.optBoolean("ok", true)) {
                     String em = errText(j.optString("ma", ""), j.optString("loi", j.optString("error", "")));
                     Ui.toast(a, Ui.L("Không lưu được: ", "Couldn't save: ") + em);
@@ -1276,6 +1317,7 @@ final class IpTool {
 
             @Override public void fail(Exception e) {
                 busy = false;
+                viec = "";
                 Ui.toast(a, Ui.L("Không lưu được: ", "Couldn't save: ") + formatActErr(e, ""));
                 if (isOpen()) { paintControls(); syncListState(); }
             }
@@ -1308,6 +1350,7 @@ final class IpTool {
         }
 
         busy = true;
+        viec = what;
         pickCc = "dat".equals(what) && cc != null ? cc.toUpperCase(Locale.ROOT) : "";
         paintCard();
         syncListState();
@@ -1329,6 +1372,7 @@ final class IpTool {
         }, new Done() {
             @Override public void ok(JSONObject j) {
                 busy = false;
+                viec = "";
                 String doneCc = pickCc;
                 pickCc = "";
                 touched = false;
@@ -1359,15 +1403,16 @@ final class IpTool {
                     String em = errText(j.optString("ma", ""), j.optString("loi", j.optString("error", "")), chon);
                     Ui.toast(a, em.isEmpty() ? Ui.L("Không đổi được IP.", "Couldn't change IP.") : em);
                 }
-                if (isOpen()) load(gotReal && !nuoc.isEmpty());
+                if (isOpen()) { paintCard(); syncListState(); load(gotReal && !nuoc.isEmpty()); }
                 else { paintControls(); syncListState(); }
             }
 
             @Override public void fail(Exception e) {
                 busy = false;
+                viec = "";
                 pickCc = "";
                 Ui.toast(a, formatActErr(e, chon));
-                if (isOpen()) load(gotReal && !nuoc.isEmpty());
+                if (isOpen()) { paintCard(); syncListState(); load(gotReal && !nuoc.isEmpty()); }
                 else { paintControls(); syncListState(); }
             }
         });
