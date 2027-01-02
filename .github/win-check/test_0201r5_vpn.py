@@ -183,6 +183,8 @@ def main():
         with open(conf_path, "w", encoding="utf-8") as f:
             json.dump({"khoa": khoa, "api": f"127.0.0.1:{fake.port}", "socks": ["127.0.0.1:12099"]}, f)
 
+        cbvpnctl.WIN = True   # chạy đủ các nhánh của máy chủ Windows kể cả khi bài kiểm chạy trên Linux
+
         # ---- 1. Kiểm thử cơ bản của cbvpnctl ----
         ck("ten_nuoc JP -> Nhật Bản", cbvpnctl.ten_nuoc("jp") == "Nhật Bản")
         ck("ten_nuoc lạ trả mã nước", cbvpnctl.ten_nuoc("zz") == "ZZ")

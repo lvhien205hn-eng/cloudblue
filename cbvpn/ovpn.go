@@ -679,6 +679,7 @@ type ovConn struct {
 	tx     atomic.Int64
 	lastRx atomic.Int64
 	lastTx atomic.Int64
+	no     atomic.Int64 // mốc (ms) của gói IP đầu tiên đang chờ trả lời mà từ đó chưa nhận lại gói IP nào; 0 = không chờ ai
 
 	done chan struct{}
 	once sync.Once
@@ -707,6 +708,49 @@ func (o *ovConn) Err() error {
 		return e
 	}
 	return nil
+}
+
+// canDap: gói IPv4 gửi đi này có chờ bên kia trả lời không (TCP mở / có dữ liệu / đóng, hoặc hỏi tên miền).
+// ACK trơn, RST và UDP khác thì không — nhờ vậy kết nối đang nghỉ không bị hiểu nhầm là đường đứng.
+func canDap(ip []byte) bool {
+	if len(ip) < 28 || ip[0]>>4 != 4 {
+		return false
+	}
+	ihl := int(ip[0]&15) * 4
+	switch ip[9] {
+	case 6:
+		if ihl < 20 || len(ip) < ihl+20 {
+			return false
+		}
+		t := ip[ihl:]
+		if t[13]&0x04 != 0 {
+			return false
+		}
+		return t[13]&0x03 != 0 || len(t) > int(t[12]>>4)*4
+	case 17:
+		return ihl >= 20 && len(ip) >= ihl+8 && binary.BigEndian.Uint16(ip[ihl+2:]) == 53
+	}
+	return false
+}
+
+func (o *ovConn) ghiGui(ip []byte) {
+	if o.no.Load() == 0 && canDap(ip) {
+		o.no.CompareAndSwap(0, time.Now().UnixMilli())
+	}
+}
+
+func (o *ovConn) ghiNhan() {
+	if o.no.Load() != 0 {
+		o.no.Store(0)
+	}
+}
+
+// ImLang: đã gửi đi mà bao lâu rồi chưa nhận lại gói nào (0 = đường vẫn trả lời, hoặc đang rảnh).
+func (o *ovConn) ImLang() time.Duration {
+	if m := o.no.Load(); m != 0 {
+		return time.Duration(time.Now().UnixMilli()-m) * time.Millisecond
+	}
+	return 0
 }
 
 func (o *ovConn) writeRaw(b []byte) error {
@@ -817,6 +861,7 @@ func (o *ovConn) handle(pkt []byte) {
 		if bytes.Equal(ip, ovPing) || len(ip) < 20 {
 			return
 		}
+		o.ghiNhan()
 		if o.recv != nil {
 			o.recv(ip)
 		}
@@ -924,6 +969,7 @@ func (o *ovConn) sendData(ip []byte) {
 		o.fail(err)
 		return
 	}
+	o.ghiGui(ip)
 	_ = o.writeRaw(b)
 }
 

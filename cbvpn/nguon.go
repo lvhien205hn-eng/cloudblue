@@ -39,6 +39,10 @@ var (
 	ngChuKyCanhSong = 45 * time.Second
 	ngHanThuSong    = 4 * time.Second
 	ngChoThuLaiSong = 1 * time.Second
+	ngChuKyXemIm    = 1 * time.Second  // nhịp xem đường có đang « gửi mà không ai trả lời » không
+	ngHanIm         = 5 * time.Second  // im chừng này là thử ngay, không đợi hết chu kỳ
+	ngGianThuIm     = 10 * time.Second // hai lần thử vì im cách nhau ít nhất chừng này
+	ngChoMangThuong = 5 * time.Second  // mạng của chính máy chủ đang rớt → chờ rồi thử lại, giữ nguyên đường ra
 	ngMbpsChap      = 1.2
 	ngMbpsRatCham   = 0.1 // hết giờ đo mà chưa tải nổi 32 KB (khác với 0 = trang đo không trả lời đúng, chưa rõ nhanh chậm)
 	ngChoDuPhong    = 6 * time.Second
@@ -49,6 +53,18 @@ var (
 	ngGianKiemNgam  = 15 * time.Minute
 	ngHanKiemMay    = 20 * time.Second
 	ngSpeedURL      = "https://speed.cloudflare.com/__down"
+	// ngMangThuong: mạng thường của máy này có đang chạy không (để không đổ oan cho đường VPN); test có thể thay.
+	ngMangThuong = func() bool {
+		c, huy := context.WithTimeout(context.Background(), 3*time.Second)
+		defer huy()
+		for _, dc := range []string{"1.1.1.1", "8.8.8.8"} {
+			if conn, err := noiThang(c, dc, 443); err == nil {
+				_ = conn.Close()
+				return true
+			}
+		}
+		return false
+	}
 	// vgMo mở 1 máy VPN Gate và kiểm tra IP/nước/trễ/tốc độ; test có thể thay biến này.
 	vgMo = vgMoThat
 )
@@ -1039,6 +1055,7 @@ func vgMoThat(ctx context.Context, m *vgMuc) (LoiRa, error) {
 type vgLoiRa struct {
 	h       *Ham
 	dialFn  func(ctx context.Context, host string, port uint16) (net.Conn, error)
+	imFn    func() time.Duration // đã gửi mà bao lâu chưa ai trả lời; nil = không theo dõi
 	ovDone  <-chan struct{}
 	closeFn func()
 
@@ -1061,6 +1078,7 @@ func vgLoiRaMoi(h *Ham, tt TTLoiRa) *vgLoiRa {
 	}
 	if h != nil {
 		lr.dialFn = h.net.Dial
+		lr.imFn = h.ov.ImLang
 		lr.ovDone = h.ov.Done()
 		lr.closeFn = h.Close
 	}
@@ -1152,6 +1170,10 @@ func (l *vgLoiRa) Close() {
 func (l *vgLoiRa) vongCanhSong() {
 	tk := time.NewTicker(ngChuKyCanhSong)
 	defer tk.Stop()
+	tkIm := time.NewTicker(ngChuKyXemIm)
+	defer tkIm.Stop()
+	var thuCuoi time.Time
+	vuaRot := false // mạng của chính máy chủ vừa bị rớt
 	hongLien := 0
 	var thuLai *time.Timer
 	var thuLaiCh <-chan time.Time
@@ -1178,10 +1200,16 @@ func (l *vgLoiRa) vongCanhSong() {
 			l.mu.Lock()
 			canThu = time.Since(l.okCuoi) >= ngChuKyCanhSong
 			l.mu.Unlock()
+		case <-tkIm.C:
+			if l.imFn != nil && thuLaiCh == nil && l.imFn() >= ngHanIm && (thuCuoi.IsZero() || time.Since(thuCuoi) >= ngGianThuIm) {
+				canThu = true
+				hongLien = ovMax(hongLien, 1) // bản thân việc im lâu đã là một lần hỏng
+			}
 		}
 		if !canThu {
 			continue
 		}
+		thuCuoi = time.Now()
 		if thuLai != nil {
 			thuLai.Stop()
 			thuLaiCh = nil
@@ -1191,7 +1219,7 @@ func (l *vgLoiRa) vongCanhSong() {
 		cancel()
 		if err == nil {
 			_ = conn.Close()
-			hongLien = 0
+			hongLien, vuaRot = 0, false
 			l.mu.Lock()
 			l.okCuoi = time.Now()
 			l.quaGio = 0
@@ -1199,8 +1227,20 @@ func (l *vgLoiRa) vongCanhSong() {
 		} else {
 			hongLien++
 			if hongLien >= ngSoHongCanhTat {
-				l.Close()
-				return
+				cho := ngChoMangThuong
+				if ngMangThuong() {
+					if !vuaRot {
+						l.Close()
+						return
+					}
+					vuaRot, cho = false, ngChoThuLaiSong // mạng vừa có lại giữa lúc đang thử → thử thêm 1 lần rồi mới kết luận
+				} else {
+					vuaRot = true // mạng của chính máy chủ đang rớt: không phải lỗi đường VPN → giữ đường (giữ IP), chờ rồi thử lại
+				}
+				hongLien = 1
+				thuLai = time.NewTimer(cho)
+				thuLaiCh = thuLai.C
+				continue
 			}
 			// 1 lần thử hỏng → thử lại sau 1 giây thay vì đợi hết chu kỳ.
 			thuLai = time.NewTimer(ngChoThuLaiSong)

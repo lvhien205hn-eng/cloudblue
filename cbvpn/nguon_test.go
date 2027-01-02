@@ -859,6 +859,9 @@ func TestVgCanhSongPhatHienChetNhanhVaTTDongThoi(t *testing.T) {
 	ngChuKyCanhSong = 15 * time.Second
 	ngHanThuSong = 80 * time.Millisecond
 	ngChoThuLaiSong = 50 * time.Millisecond
+	cuMang := ngMangThuong
+	ngMangThuong = func() bool { return true }
+	defer func() { ngMangThuong = cuMang }()
 
 	var soThuSong int32
 	ovDone := make(chan struct{})
@@ -916,4 +919,153 @@ func TestVgCanhSongPhatHienChetNhanhVaTTDongThoi(t *testing.T) {
 		t.Fatalf("phải thử canh sống đúng 2 lần rồi đóng, thực tế %d", soThuSong)
 	}
 	wg.Wait()
+}
+
+// goiTCP dựng gói IPv4 + TCP tối giản (20 + 20 byte đầu) với cờ và số byte dữ liệu cho trước.
+func goiTCP(co byte, duLieu int) []byte {
+	b := make([]byte, 40+duLieu)
+	b[0], b[9] = 0x45, 6
+	b[32], b[33] = 5<<4, co
+	return b
+}
+
+func TestCanDapVaImLang(t *testing.T) {
+	udp := func(cong uint16) []byte {
+		b := make([]byte, 40)
+		b[0], b[9] = 0x45, 17
+		b[22], b[23] = byte(cong>>8), byte(cong)
+		return b
+	}
+	tuyChon := append([]byte(nil), goiTCP(0x10, 12)...) // ACK trơn có 12 byte tuỳ chọn (dấu thời gian)
+	tuyChon[32] = 8 << 4
+	v6 := make([]byte, 60)
+	v6[0] = 0x60
+	for _, c := range []struct {
+		ten string
+		b   []byte
+		co  bool
+	}{
+		{"SYN", goiTCP(0x02, 0), true}, {"có dữ liệu", goiTCP(0x18, 10), true}, {"FIN", goiTCP(0x11, 0), true},
+		{"ACK trơn", goiTCP(0x10, 0), false}, {"ACK trơn có tuỳ chọn", tuyChon, false}, {"RST", goiTCP(0x14, 0), false},
+		{"DNS", udp(53), true}, {"UDP game", udp(7777), false}, {"IPv6", v6, false}, {"cụt", []byte{0x45, 0}, false}, {"rỗng", nil, false},
+		{"đầu IP sai", append([]byte{0x41}, goiTCP(0x02, 0)[1:]...), false},
+	} {
+		if canDap(c.b) != c.co {
+			t.Errorf("canDap(%s) = %v, muốn %v", c.ten, !c.co, c.co)
+		}
+	}
+	o := &ovConn{}
+	o.ghiGui(goiTCP(0x10, 0))
+	if o.ImLang() != 0 {
+		t.Fatal("chỉ gửi ACK trơn thì không tính là im")
+	}
+	o.ghiGui(goiTCP(0x02, 0))
+	time.Sleep(30 * time.Millisecond)
+	moc := o.no.Load()
+	o.ghiGui(goiTCP(0x18, 5))
+	if o.no.Load() != moc {
+		t.Fatal("gói sau không được dời mốc của gói đầu tiên chưa ai trả lời")
+	}
+	if im := o.ImLang(); im < 20*time.Millisecond || im > 5*time.Second {
+		t.Fatalf("ImLang = %v", im)
+	}
+	o.ghiNhan()
+	if o.ImLang() != 0 {
+		t.Fatal("nhận được gói thì hết im")
+	}
+}
+
+func TestCanhSongDuongDung(t *testing.T) {
+	cu := []time.Duration{ngChuKyCanhSong, ngHanThuSong, ngChoThuLaiSong, ngChuKyXemIm, ngHanIm, ngGianThuIm, ngChoMangThuong}
+	cuMang := ngMangThuong
+	defer func() {
+		ngChuKyCanhSong, ngHanThuSong, ngChoThuLaiSong, ngChuKyXemIm, ngHanIm, ngGianThuIm, ngChoMangThuong = cu[0], cu[1], cu[2], cu[3], cu[4], cu[5], cu[6]
+		ngMangThuong = cuMang
+	}()
+	ngChuKyCanhSong, ngHanThuSong, ngChoThuLaiSong = 30*time.Second, 60*time.Millisecond, 20*time.Millisecond
+	ngChuKyXemIm, ngHanIm, ngGianThuIm, ngChoMangThuong = 10*time.Millisecond, 100*time.Millisecond, 150*time.Millisecond, 40*time.Millisecond
+
+	var mangOn, duongOn atomic.Bool
+	var imMs, soThu int64
+	ngMangThuong = func() bool { return mangOn.Load() }
+	moi := func() *vgLoiRa {
+		atomic.StoreInt64(&soThu, 0)
+		lr := &vgLoiRa{
+			dialFn: func(ctx context.Context, host string, port uint16) (net.Conn, error) {
+				atomic.AddInt64(&soThu, 1)
+				if duongOn.Load() {
+					a, b := net.Pipe()
+					go b.Close()
+					return a, nil
+				}
+				<-ctx.Done()
+				return nil, ctx.Err()
+			},
+			imFn:   func() time.Duration { return time.Duration(atomic.LoadInt64(&imMs)) * time.Millisecond },
+			ovDone: make(chan struct{}),
+			done:   make(chan struct{}),
+			thuCh:  make(chan struct{}, 1),
+			tt:     TTLoiRa{Loai: "vpn", CC: "JP", IP: "198.51.90.2", Tu: time.Now()},
+			okCuoi: time.Now(),
+		}
+		go lr.vongCanhSong()
+		return lr
+	}
+	dong := func(lr *vgLoiRa) bool {
+		select {
+		case <-lr.Done():
+			return true
+		default:
+			return false
+		}
+	}
+
+	// 1. Không im (rảnh hoặc vẫn có trả lời) → không thử gì.
+	mangOn.Store(true)
+	lr := moi()
+	time.Sleep(200 * time.Millisecond)
+	if atomic.LoadInt64(&soThu) != 0 || dong(lr) {
+		t.Fatalf("đường bình thường mà bị thử %d lần / đóng %v", soThu, dong(lr))
+	}
+	// 2. Im nhưng thử vẫn được (một trang đích không trả lời) → giữ đường, thử thưa.
+	duongOn.Store(true)
+	atomic.StoreInt64(&imMs, 500)
+	time.Sleep(400 * time.Millisecond)
+	if n := atomic.LoadInt64(&soThu); n < 1 || n > 4 || dong(lr) {
+		t.Fatalf("im mà đường vẫn sống: thử %d lần (muốn 1–4), đóng %v", n, dong(lr))
+	}
+	lr.Close()
+	// 3. Im + thử hỏng + mạng của máy chủ vẫn chạy → đóng ngay sau 1 lần thử.
+	duongOn.Store(false)
+	t0 := time.Now()
+	lr = moi()
+	select {
+	case <-lr.Done():
+	case <-time.After(3 * time.Second):
+		t.Fatal("đường đứng mà không được phát hiện")
+	}
+	if n := atomic.LoadInt64(&soThu); n != 1 || time.Since(t0) > 1500*time.Millisecond {
+		t.Fatalf("đường đứng: thử %d lần sau %v, muốn đúng 1 lần và nhanh", n, time.Since(t0))
+	}
+	// 4. Mạng của chính máy chủ rớt → KHÔNG bỏ đường (giữ IP); mạng có lại thì mới kết luận.
+	mangOn.Store(false)
+	lr = moi()
+	time.Sleep(500 * time.Millisecond)
+	if dong(lr) {
+		t.Fatal("mạng máy chủ rớt mà lại bỏ đường VPN")
+	}
+	duongOn.Store(true)
+	atomic.StoreInt64(&imMs, 0)
+	mangOn.Store(true)
+	time.Sleep(300 * time.Millisecond)
+	if dong(lr) {
+		t.Fatal("mạng có lại, đường vẫn sống mà bị đóng")
+	}
+	duongOn.Store(false)
+	atomic.StoreInt64(&imMs, 500)
+	select {
+	case <-lr.Done():
+	case <-time.After(3 * time.Second):
+		t.Fatal("mạng có lại mà đường chết thì phải đóng")
+	}
 }

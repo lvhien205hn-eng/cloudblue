@@ -10,6 +10,16 @@ concurrency:
   group: cbvpn-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  dua:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.27.4", cache: false }
+      - name: Bộ thử + soi tranh chấp đa luồng (-race)
+        working-directory: cbvpn
+        run: go vet ./... && go test -race -count=1 ./...
   that:
     strategy:
       fail-fast: false

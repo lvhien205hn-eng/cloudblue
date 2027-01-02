@@ -21,10 +21,11 @@ import zipfile
 
 VPN_CTL = "02/01r5"
 VPN_VER = "02.01a"
-CBVPN_FILE = ("cbvpn.exe", "b51073a080139af588dec1a798992805e47cc689ab53f01105c7f71c40db1235")  # (tên file, SHA-256 hex) — rỗng = chưa phát hành
+CBVPN_FILE = ("cbvpn.exe", "e6425ea285691d20e25ed3d9087ab20265592c033fd475b24ee29764c1e51715")  # (tên file, SHA-256 hex) — rỗng = chưa phát hành
 CBTOR_FILE = ("cbtor.zip", "bb0d5b70b77b644dcced04f5d6541bb7baf30380dfafa09aa72ef846e71bbb55")  # (tên file, SHA-256 hex) — rỗng = chưa phát hành
 CONG_SOCKS = 12099
 CONG_API = 12098
+WIN = os.name == "nt"            # bài kiểm chạy trên Linux đặt True để thử đủ các nhánh
 
 _REPO_API_DEF = "https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents"
 _REPO_RAW_DEF = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main"
@@ -609,7 +610,7 @@ def _bat_tien_trinh(home):
 
 def san_sang(home, lan_ip=None, cho=60):
     """Bảo đảm có file đúng SHA-256 + cbvpn.exe đúng bản đang chạy và trả lời API."""
-    if os.name != "nt":
+    if not WIN:
         return False, "Công cụ đổi IP chỉ hỗ trợ máy chủ Windows."
     if not da_phat_hanh():
         return False, _MSG_CHUA_CO
@@ -767,7 +768,7 @@ def tat(home):
 
 def canh(home, can, lan_ip=None):
     """Vòng canh ~60 giây/lần: can=True mà chết/khác bản/thiếu lan_ip → bật lại; can=False → chỉ tải sẵn file ngầm."""
-    if os.name != "nt":
+    if not WIN:
         return
     if not da_phat_hanh():
         return
