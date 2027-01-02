@@ -779,6 +779,127 @@ def cbpx_local_binary(abi: str, home: str, cfg=None):
     raise RuntimeError(f"Máy chủ chưa có file {fn} đúng bản (md5 {want[:8]}…).")
 
 
+def real_px_store_all(store_path: str) -> dict:
+    """02/01r5 · #173: Đọc toàn bộ bản đồ proxy đã lưu {serial: px}."""
+    try:
+        with open(store_path, encoding="utf-8") as f:
+            j = json.load(f)
+        return {str(k): v for k, v in j.items() if isinstance(v, dict)} if isinstance(j, dict) else {}
+    except Exception:
+        return {}
+
+
+def real_vpn_all(store_path: str) -> dict:
+    """02/01r5 · #173: Đọc toàn bộ bản đồ cài đặt VPN theo serial trong real-vpn.json."""
+    try:
+        with open(store_path, encoding="utf-8") as f:
+            j = json.load(f)
+        return {str(k): v for k, v in j.items() if isinstance(v, dict)} if isinstance(j, dict) else {}
+    except Exception:
+        return {}
+
+
+def real_vpn_get(store_path: str, serial: str):
+    """02/01r5 · #173: Đọc cài đặt VPN đã lưu của 1 serial (hoặc None)."""
+    try:
+        with open(store_path, encoding="utf-8") as f:
+            j = json.load(f)
+        v = j.get(str(serial)) if isinstance(j, dict) else None
+        return v if isinstance(v, dict) else None
+    except Exception:
+        return None
+
+
+def real_vpn_set(store_path: str, serial: str, data):
+    """02/01r5 · #173: Lưu / xoá cài đặt VPN của 1 serial trong real-vpn.json (ghi tạm + đổi tên)."""
+    os.makedirs(os.path.dirname(store_path), exist_ok=True)
+    try:
+        with open(store_path, encoding="utf-8") as f:
+            j = json.load(f)
+        if not isinstance(j, dict):
+            j = {}
+    except Exception:
+        j = {}
+    if data is None:
+        j.pop(str(serial), None)
+    else:
+        j[str(serial)] = data
+    tmp = store_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(j, f, ensure_ascii=False)
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    os.replace(tmp, store_path)
+
+
+def lan_ip_cho(sh) -> str:
+    """02/01r5 · #173: Tìm IP mạng nhà của MÁY CHỦ mà điện thoại gọi tới được.
+    Trong máy chạy `ip -4 -o addr show` lấy IP/prefix của wlan0/eth0; trên máy chủ dò bằng UDP connect (không gửi gói)
+    kèm dự phòng đối chiếu subnet từ socket.getaddrinfo. Không tìm được → ''."""
+    try:
+        out = sh("ip -4 -o addr show", 15) or ""
+    except Exception:
+        return ""
+    ifaces = []
+    for ln in out.splitlines():
+        m = re.match(r"^\s*\d+:\s+(wlan0|eth0)(?:@\S+)?\s+inet\s+(\d+\.\d+\.\d+\.\d+)(?:/(\d+))?", ln)
+        if not m:
+            continue
+        ip_s = m.group(2)
+        plen = int(m.group(3)) if m.group(3) else 24
+        try:
+            ip_obj = ipaddress.IPv4Address(ip_s)
+        except ValueError:
+            continue
+        if ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_unspecified:
+            continue
+        ifaces.append((m.group(1), ip_s, plen))
+    if not ifaces:
+        return ""
+    # Cách chính: UDP connect tới IP điện thoại rồi đọc getsockname (không gửi gói nào ra mạng)
+    for _, phone_ip, _ in ifaces:
+        s = None
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.connect((phone_ip, 80))
+            src = s.getsockname()[0]
+            ip_src = ipaddress.IPv4Address(src)
+            if not ip_src.is_loopback and not ip_src.is_unspecified and not ip_src.is_link_local:
+                return src
+        except Exception:
+            pass
+        finally:
+            if s is not None:
+                try:
+                    s.close()
+                except Exception:
+                    pass
+    # Dự phòng: liệt kê IPv4 của máy chủ rồi đối chiếu cùng subnet với điện thoại
+    host_ips = []
+    try:
+        for fam, _, _, _, sa in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            if fam == socket.AF_INET and sa and sa[0]:
+                try:
+                    ip_h = ipaddress.IPv4Address(sa[0])
+                    if not ip_h.is_loopback and not ip_h.is_unspecified and not ip_h.is_link_local:
+                        host_ips.append(ip_h)
+                except ValueError:
+                    pass
+    except Exception:
+        pass
+    for _, phone_ip, plen in ifaces:
+        try:
+            net = ipaddress.IPv4Network(f"{phone_ip}/{plen}", strict=False)
+        except ValueError:
+            continue
+        for ip_h in host_ips:
+            if ip_h in net:
+                return str(ip_h)
+    return ""
+
+
 def real_px_store_get(store_path: str, serial: str):
     try:
         with open(store_path, encoding="utf-8") as f:
@@ -891,6 +1012,8 @@ def real_px_apply(sh, push_fn, px, home: str, cfg=None, bin_path=None, bin_md5=N
         "user": px.get("user") or "",
         "pass": px.get("pass") or "",
     }
+    if px.get("ngat"):
+        conf["failover"] = False
     fd, cf = tempfile.mkstemp(suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(conf, f)

@@ -304,6 +304,65 @@ input.tg:disabled{opacity:.45;cursor:default}
 #pxdlg .sec{margin-top:14px}
 #pxdlg .seg{margin-top:8px}
 #px-in{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px}
+.px-vpn{margin-top:8px;padding:10px 12px;border-radius:12px;border:1px solid var(--line2);background:var(--soft);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13.5px}
+.px-vpn .btn{min-height:40px;padding:8px 12px;font-size:13px}
+/* 🌍 Thay đổi IP máy (02/01r5 · #173) */
+#menu .grid button[data-a="vpn"]{position:relative}
+.vp-mbadge{position:absolute;top:5px;right:5px;display:inline-flex;align-items:center;gap:3px;padding:2px 4px;border-radius:999px;background:var(--card);border:1px solid var(--line);box-shadow:0 1px 4px rgba(0,0,0,.18);pointer-events:none}
+.vp-mdot{width:7px;height:7px;border-radius:50%;background:var(--ok,#0e9f74);flex:none}
+.vp-fl{display:inline-block;flex:none;width:28px;height:21px;border-radius:4px;background-color:var(--sunk);background-repeat:no-repeat;background-size:1600% 1700%;box-shadow:inset 0 0 0 1px rgba(128,128,128,.22);vertical-align:middle}
+.vp-fl.vp-img{background-image:url("co-nuoc.webp")}
+.vp-fl.sm{width:16px;height:12px;border-radius:2px}
+.vp-fl.lg{width:40px;height:30px;border-radius:6px}
+.vp-fl.vp-fb{display:inline-grid;place-items:center;border-radius:50%;width:24px;height:24px;background:var(--soft);color:var(--fg);font-size:10px;font-weight:700;letter-spacing:.02em;background-image:none!important}
+.vp-fl.lg.vp-fb{width:34px;height:34px;font-size:12px}
+.vp-fl.sm.vp-fb{width:16px;height:16px;font-size:8px}
+#vpdlg .in{overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#vpdlg .hd .lnk{min-height:40px;padding:8px 10px}
+@media (min-width:700px){#vpdlg .in{max-width:660px}}
+@media (orientation:landscape) and (max-height:560px){#vpdlg .in{max-width:min(94vw,680px);max-height:90vh}}
+.vp-card{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.vp-card.on{border-color:var(--ok,#0e9f74)}
+.vp-card.err{border-color:var(--warn,#b26b00);background:var(--warn-bg)}
+.vp-top{display:flex;align-items:center;gap:12px;min-width:0}
+.vp-info{flex:1;min-width:0}
+.vp-title{font-size:15.5px;font-weight:700;line-height:1.3;word-break:break-word}
+.vp-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:13px;color:var(--muted)}
+.vp-ip{display:inline-flex;align-items:center;gap:5px;min-height:40px;padding:4px 10px;border-radius:10px;border:1px solid var(--line2);background:var(--card);color:var(--fg);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13.5px;font-weight:600;max-width:100%;word-break:break-all}
+.vp-ip:active{background:var(--soft)}
+.vp-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:rgba(14,159,116,.14);color:var(--ok,#0e9f74)}
+.vp-tag.slow{background:var(--warn-bg);color:var(--warn,#b26b00)}
+.vp-cd{margin-top:6px;font-size:12.5px;color:var(--sky);font-weight:600;font-variant-numeric:tabular-nums}
+.vp-errt{margin-top:4px;font-size:13px;color:var(--warn,#b26b00);line-height:1.4;word-break:break-word}
+.vp-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.vp-acts .btn{flex:1 1 140px;min-height:42px;padding:9px 12px;font-size:13.5px}
+.vp-spin{display:inline-block;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line2);border-top-color:var(--sky);animation:sp .85s linear infinite;flex:none}
+.vp-sec{color:var(--muted);font-size:12.5px;font-weight:700;margin:12px 2px 6px}
+#vpdlg .seg button{min-height:40px;padding:8px 6px;font-size:13px;line-height:1.25}
+.vp-mins{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.vp-mins button{flex:1 1 56px;min-height:40px;border:1px solid var(--line);background:var(--card2);color:var(--fg);border-radius:10px;padding:6px 8px;font-size:13px;font-weight:600}
+.vp-mins button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.vp-mins button:disabled,#vpdlg .seg button:disabled{opacity:.5;cursor:default}
+.vp-sw{margin-top:10px}
+.vp-qwrap{margin-top:12px}
+#vp-q{width:100%;min-height:42px;padding:9px 12px;border-radius:12px;border:1px solid var(--line2);background:var(--sunk);color:var(--fg);font:inherit;font-size:15px}
+#vp-q:focus{outline:none;border-color:var(--sky)}
+.vp-gh{font-size:12.5px;font-weight:700;color:var(--muted);margin:12px 2px 6px}
+.vp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media (min-width:560px){.vp-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:800px){.vp-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.vp-ct{position:relative;display:flex;align-items:center;gap:8px;min-height:50px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--fg);text-align:left;min-width:0;transition:border-color .15s var(--ease),background .15s var(--ease)}
+.vp-ct:active{background:var(--soft)}
+.vp-ct.on{border-color:var(--sky);box-shadow:0 0 0 1px var(--sky);background:var(--soft)}
+.vp-ct:disabled{opacity:.55;cursor:default}
+.vp-ct .vp-cn{flex:1;min-width:0}
+.vp-ct .vp-cn b{display:block;font-size:13.5px;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vp-ct .vp-cn small{display:block;font-size:11.5px;color:var(--muted);line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vp-ct .vp-ck{flex:none;color:var(--ok,#0e9f74);font-weight:800;font-size:15px}
+.vp-empty{color:var(--muted);font-size:13px;padding:8px 4px}
+.vp-note{margin:14px 2px 4px;font-size:12px;line-height:1.5;color:var(--muted)}
+html.ios #vpdlg .vp-ct{border-radius:14px}
+@media (prefers-reduced-motion:reduce){.vp-spin{animation:none}.vp-ct{transition:none}}
 .rempty{color:var(--muted);font-size:13px;padding:6px 4px}
 #rootdlg .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
 .prog{height:6px;border-radius:6px;background:rgba(143,208,255,.15);overflow:hidden;margin-top:10px}
@@ -412,7 +471,7 @@ html.ios body.rot .sheet .in::before{display:none}
 @media (prefers-reduced-motion:reduce){html.ios .sheet,html.ios .sheet .in{animation:none}html.ios .grid button{transition:none}}
 /* web-2.0: chế độ máy PC thật — ẩn các nút chỉ dành cho điện thoại Android */
 body.pcm #menu [data-a="rotate"], body.pcm #menu [data-a="notif"], body.pcm #menu [data-a="power"], body.pcm #menu [data-a="apkfile"], body.pcm #menu [data-a="apklink"],
-body.pcm #menu [data-a="store"], body.pcm #menu [data-a="root"], body.pcm #menu [data-a="termux"], body.pcm #menu [data-a="rootall"], body.pcm #menu [data-a="proxy"], body.pcm #menu [data-a="reboot"], body.pcm #m-land-row, body.pcm #m-land-flip{display:none!important}
+body.pcm #menu [data-a="store"], body.pcm #menu [data-a="root"], body.pcm #menu [data-a="termux"], body.pcm #menu [data-a="rootall"], body.pcm #menu [data-a="proxy"], body.pcm #menu [data-a="vpn"], body.pcm #menu [data-a="reboot"], body.pcm #m-land-row, body.pcm #m-land-flip{display:none!important}
 /* 05/12 · 📱 máy THẬT (BlueReal): mở đủ công cụ cloud phone (kho app, xoay, DPI, tab cửa sổ nhỏ, Root, Proxy, khởi động lại); chỉ ẩn chế độ hình (GPU thật) */
 body.realm #menu [data-a="gfx"], body.realm [data-a="gfx"]{display:none!important}
 body.pcm #menu .ao{display:none!important}                                 /* web-3.40: công cụ chỉ cho điện thoại Android (máy PC ẩn) */
@@ -1094,6 +1153,7 @@ html.cba-store .cba-shop-only{display:none!important}
         <button type="button" data-a="stats" data-kw="thong so ping fps mang stats"><i data-ic="stats"></i>Thông số</button>
         <button type="button" data-a="reload" data-kw="tai lai hinh reload ket noi"><i data-ic="reload"></i>Tải lại hình</button>
         <button type="button" data-a="proxy" data-kw="proxy ip mang"><i data-ic="proxy"></i>Proxy</button>
+        <button type="button" data-a="vpn" data-kw="thay doi ip may vpn nuoc ngoai xoay ip quoc gia country"><i data-ic="vpn"></i>Thay đổi IP máy<span class="vp-mbadge" id="vp-mbadge" hidden data-noi18n></span></button>
         <button type="button" data-a="gps" class="ao" data-kw="vi tri gps location"><i data-ic="gps"></i>Vị trí GPS</button>
       </div>
       <!-- web-3.21: cài đặt dải vuốt chuyển máy (lưu cb_swr) -->
@@ -1246,6 +1306,7 @@ html.cba-store .cba-shop-only{display:none!important}
   <div class="in dlg" role="dialog" aria-modal="true" aria-labelledby="px-t">
     <div class="hd"><div><b id="px-t">🌐 Proxy</b><br><small>App trong máy đi Internet qua proxy của bạn</small></div><button class="lnk" type="button" data-a="pxclose">Đóng</button></div>
     <div class="pxst" id="px-st" aria-live="polite"><b id="px-cur">Đang đọc…</b><span class="pxs" id="px-s"></span></div>
+    <div class="px-vpn" id="px-vpn" hidden data-noi18n></div>
     <div class="sec">Proxy mới</div>
     <input id="px-in" type="text" inputmode="url" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="600" placeholder="IP:Port:User:Pass" aria-label="Proxy mới (IP:Port:User:Pass)">
     <div class="seg s3" id="px-kind" role="radiogroup" aria-label="Kiểu proxy">
@@ -1254,6 +1315,41 @@ html.cba-store .cba-shop-only{display:none!important}
     <p class="rnote">Dán 1 trong các dạng: IP:Port · IP:Port:User:Pass · User:Pass@IP:Port · socks5://… · http://… — “Tự nhận” tự thử SOCKS5 rồi HTTP.</p>
     <p class="rnote">Proxy chết hoặc sai mật khẩu → máy tự đi mạng thường (không mất mạng), proxy sống lại thì tự dùng lại. Web, app và game kết nối TCP đi qua proxy; gọi video / game dùng UDP vẫn đi mạng máy chủ. Đổi Android là máy mới — nhập lại proxy.</p>
     <div class="acts"><button class="btn ghost" type="button" data-a="pxoff" id="px-off" hidden>Tắt proxy</button><button class="btn ghost" type="button" data-a="pxagain" id="px-again" hidden>Áp dụng lại</button><button class="btn" type="button" data-a="pxsave" id="px-save">Lưu &amp; bật</button></div>
+  </div>
+</div>
+
+<!-- 🌍 THAY ĐỔI IP MÁY (02/01r5 · #173): VPN Gate + Tor qua cbvpn trên máy chủ -->
+<div class="sheet" id="vpdlg" hidden data-noi18n>
+  <div class="in" role="dialog" aria-modal="true" aria-labelledby="vp-t">
+    <div class="hd">
+      <div style="min-width:0"><b id="vp-t">🌍 THAY ĐỔI IP MÁY</b><br><small id="vp-sub">Chọn nước, máy đổi IP ngay và không mất kết nối</small></div>
+      <button class="lnk" type="button" data-a="vpclose" id="vp-close">Đóng</button>
+    </div>
+    <div class="vp-card" id="vp-card" aria-live="polite"></div>
+    <div id="vp-body">
+      <div class="vp-sec" id="vp-rot-h">Tự đổi IP</div>
+      <div class="seg s3" id="vp-xoay" role="radiogroup" aria-labelledby="vp-rot-h">
+        <button type="button" data-xoay="giu" class="on" role="radio" aria-checked="true">Giữ nguyên</button>
+        <button type="button" data-xoay="phien" role="radio" aria-checked="false">Mỗi lần mở máy</button>
+        <button type="button" data-xoay="phut" role="radio" aria-checked="false">Theo phút</button>
+      </div>
+      <div class="vp-mins" id="vp-mins" hidden role="radiogroup" aria-label="Số phút tự đổi IP">
+        <button type="button" data-phut="5" role="radio" aria-checked="false">5 phút</button>
+        <button type="button" data-phut="10" role="radio" aria-checked="false">10 phút</button>
+        <button type="button" data-phut="15" role="radio" aria-checked="false">15 phút</button>
+        <button type="button" data-phut="30" role="radio" aria-checked="false">30 phút</button>
+        <button type="button" data-phut="60" role="radio" aria-checked="false">60 phút</button>
+      </div>
+      <label class="rsw vp-sw" for="vp-ngat">
+        <span><b id="vp-ngat-t">Rớt VPN thì ngắt mạng (không lộ IP thật)</b><small id="vp-ngat-d">Tắt: VPN rớt thì máy tự dùng mạng thường, không mất mạng</small></span>
+        <input type="checkbox" class="tg" id="vp-ngat" role="switch">
+      </label>
+      <div class="vp-qwrap">
+        <input id="vp-q" type="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Tìm nước…" aria-label="Tìm nước…">
+      </div>
+      <div id="vp-lists"></div>
+    </div>
+    <p class="vp-note" id="vp-note">Miễn phí. Máy chủ do tình nguyện viên khắp thế giới góp: đừng đăng nhập ngân hàng, ví tiền khi đang bật. Nhóm chậm hơn có thể bị vài trang web chặn. Game dùng UDP vẫn đi mạng thường để không bị lag. Nguồn: VPN Gate (Đại học Tsukuba, Nhật Bản) và mạng Tor.</p>
   </div>
 </div>
 
@@ -1401,6 +1497,7 @@ const ICO = {
   root: ["#ff9f0a", '<rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8.5 11V7.5a3.5 3.5 0 0 1 6.6-1.6"/>'],
   termux: ["#30d158", '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7.5 10l3 2.5-3 2.5M12.5 15.5h4"/>'],
   proxy: ["#64d2ff", '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.3 3.5 5.1 3.5 8.5s-1.2 6.2-3.5 8.5c-2.3-2.3-3.5-5.1-3.5-8.5s1.2-6.2 3.5-8.5z"/>'],
+  vpn: ["#0a84ff", '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M5 7.5h14M5 16.5h14M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5s1.2-6.2 3.6-8.5z"/>'],
   reboot: ["#ff453a", '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5V9H9"/>'],
   device: ["#af52de", '<rect x="4" y="4" width="16" height="16" rx="3"/><circle class="f" cx="9" cy="9" r="1.3"/><circle class="f" cx="15" cy="9" r="1.3"/><circle class="f" cx="12" cy="12" r="1.3"/><circle class="f" cx="9" cy="15" r="1.3"/><circle class="f" cx="15" cy="15" r="1.3"/>'],
   macro: ["#ff9f0a", '<path d="M13 3L5.5 13.5h5.5L10 21l8.5-10.5H13z"/>'],
@@ -1484,7 +1581,7 @@ function view(v) {
   if (v !== "v-multi" && document.body.dataset.view === "v-multi") muStop();      // web-1.8: rời màn Nhiều máy → đóng các ô
   if (v !== "v-list" && document.body.dataset.view === "v-list") wallStop();        // v17: rời màn Tất cả máy → tắt các ô xem trước
   document.body.dataset.view = v;
-  if (v !== "v-play") { $("menu").hidden = true; $("dlg").hidden = true; if ($("rcdlg")) $("rcdlg").hidden = true; if ($("sw-sheet")) $("sw-sheet").hidden = true; }
+  if (v !== "v-play") { $("menu").hidden = true; $("dlg").hidden = true; if ($("rcdlg")) $("rcdlg").hidden = true; if ($("sw-sheet")) $("sw-sheet").hidden = true; if (typeof closeVpn === "function") closeVpn(); }
   if (typeof swrSync === "function") swrSync(true);                                         // web-3.21: chỉ hiện dải vuốt ở màn điều khiển 1 máy
   if (v === "v-play" || v === "v-multi" || isRot()) fitApp();                                // 17/11f: rời màn điều khiển → bỏ xoay ngang
 }
@@ -1898,6 +1995,7 @@ function openPhone(id, kind, opts) {
     }
   }
   pcMode(P.kind === "pc");
+  if (typeof vpResetPhone === "function") vpResetPhone(id);
   if (typeof keepCfgPaint === "function") keepCfgPaint();
   if (typeof dispCfgPaint === "function") dispCfgPaint();
   if (!TILE) {
@@ -2090,6 +2188,7 @@ function parkAdopt(id) {                              // 04/12d: nhận lại k�
   if (P.wantTermux) { P.wantTermux = false; openTermuxRoot(); }
   if (P.wantRootAll) { P.wantRootAll = false; openRootAll(); }
   if (P.wantProxy) { P.wantProxy = false; openProxy(); }
+  if (P.wantVpn) { P.wantVpn = false; openVpn(); }
   if (P.wantStore) { P.wantStore = false; openStore(); }
   if (P.wantApkFile) { P.wantApkFile = false; setTimeout(() => { try { $("apkf").click(); } catch {} }, 180); }
   resetDecoder(); swFlush(); P.needKey = true; P.sps = null; P.pps = null;
@@ -2383,6 +2482,7 @@ async function connect() {
   if (P.wantTermux && ep.status === "active") { P.wantTermux = false; openTermuxRoot(); }
   if (P.wantRootAll && ep.status === "active") { P.wantRootAll = false; openRootAll(); }
   if (P.wantProxy && ep.status === "active" && P.kind !== "pc") { P.wantProxy = false; openProxy(); }
+  if (P.wantVpn && ep.status === "active" && P.kind !== "pc") { P.wantVpn = false; openVpn(); }
   if (P.wantStore && ep.status === "active" && P.kind !== "pc") { P.wantStore = false; openStore(); }
   if (P.wantApkFile && ep.status === "active" && P.kind !== "pc") { P.wantApkFile = false; setTimeout(() => { try { $("apkf").click(); } catch {} }, 180); }
   if (P.kind !== "pc") $("m-sub").textContent = ep.android ? "Android " + ep.android : "";
@@ -4707,6 +4807,11 @@ document.addEventListener("click", e => {
     case "pxsave": return pxDo("set");
     case "pxagain": return pxDo("again");
     case "pxoff": return pxDo("off");
+    case "pxgovpn": closeProxy(); return openVpn();
+    case "vpn": return openVpn();
+    case "vpclose": return closeVpn();
+    case "vpdoi": return vpDo("doi");
+    case "vptat": return vpDo("tat");
     case "dno": $("dlg").hidden = true; return;
     case "dok": return dlgOk();
     case "rcok": realCompatClose(); return;
@@ -5414,7 +5519,7 @@ const TL = (() => {
       "Máy sẽ tắt rồi bật lại 1–3 phút, app đang mở bị đóng. App / game sẽ coi đây là máy mới nên có thể bắt đăng nhập lại. Dữ liệu và app trong máy không mất.",
       "The phone will shut down and restart in 1–3 minutes; open apps will close. Apps / games will see this as a new device and may ask you to sign in again. Your apps and data won't be lost."
     );
-    const anyToolOpen = () => ["tooldlg", "rootdlg", "pxdlg", "storedlg", "mcdlg", "dlg", "rcdlg", "sw-sheet"].some(id => { const x = $(id); return x && !x.hidden; });
+    const anyToolOpen = () => ["tooldlg", "rootdlg", "pxdlg", "vpdlg", "storedlg", "mcdlg", "dlg", "rcdlg", "sw-sheet"].some(id => { const x = $(id); return x && !x.hidden; });
     const defTxt = L("mặc định của máy", "device default");
     const notSetTxt = L("chưa đặt", "not set");
     const fmtVal = (k, raw) => {
@@ -6088,8 +6193,16 @@ function pxKind(k) {
   document.querySelectorAll("#px-kind button").forEach(b => { const on = b.dataset.kind === PX.kind; b.classList.toggle("on", on); b.setAttribute("aria-checked", on ? "true" : "false"); });
 }
 function pxPaint(err) {
-  const j = PX.cfg, cur = $("px-cur"), st = $("px-s");
+  const j = PX.cfg, cur = $("px-cur"), st = $("px-s"), pv = $("px-vpn");
   st.className = "pxs"; $("px-off").hidden = $("px-again").hidden = !(j && j.set);
+  if (pv) {
+    if (!err && j && j.vpn) {
+      pv.innerHTML = `<span>🌍 ${esc(L("Máy đang dùng Thay đổi IP máy", "This phone is using Change device IP"))}</span><button class="btn ghost" type="button" data-a="pxgovpn">${esc(L("Mở Thay đổi IP máy", "Open Change device IP"))}</button>`;
+      pv.hidden = false;
+    } else {
+      pv.hidden = true; pv.innerHTML = "";
+    }
+  }
   if (err) { cur.textContent = err; st.textContent = ""; return; }
   if (!j) { cur.textContent = L("Đang đọc…", "Loading…"); st.textContent = ""; return; }
   if (!j.set) { cur.textContent = L("Chưa dùng proxy", "No proxy"); st.textContent = L("Máy đang đi mạng của máy chủ.", "The phone uses the server's network."); return; }
@@ -6146,6 +6259,365 @@ async function pxDo(what) {
 }
 document.querySelectorAll("#px-kind button").forEach(b => b.addEventListener("click", () => { PX.touched = true; pxKind(b.dataset.kind); }));
 $("px-in").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); pxDo("set"); } });
+
+/* ---------- 🌍 THAY ĐỔI IP MÁY (02/01r5 · #173 · cpapi GET/POST <máy>/vpn → cbvpn trên máy chủ) ---------- */
+const VP_FLAGS = "ADAEAFAGAIALAMAOAQARASATAUAWAXAZBABBBDBEBFBGBHBIBJBLBMBNBOBQBRBSBTBVBWBYBZCACCCDCFCGCHCICKCLCMCNCOCPCRCUCVCWCXCYCZDEDGDJDKDMDODZECEEEGEHERESETEUFIFJFKFMFOFRGAGBGDGEGFGGGHGIGLGMGNGPGQGRGSGTGUGWGYHKHMHNHRHTHUICIDIEILIMINIOIQIRISITJEJMJOJPKEKGKHKIKMKNKPKRKWKYKZLALBLCLILKLRLSLTLULVLYMAMCMDMEMFMGMHMKMLMMMNMOMPMQMRMSMTMUMVMWMXMYMZNANCNENFNGNINLNONPNRNUNZOMPAPCPEPFPGPHPKPLPMPNPRPSPTPWPYQARERORSRURWSASBSCSDSESGSHSISJSKSLSMSNSOSRSSSTSVSXSYSZTCTDTFTGTHTJTKTLTMTNTOTRTTTVTWTZUAUGUMUNUSUYUZVAVCVEVGVIVNVUWFWSXKXXYEYTZAZMZW";
+const VP_FL_MAP = new Map();
+for (let i = 0; i < VP_FLAGS.length; i += 2) VP_FL_MAP.set(VP_FLAGS.slice(i, i + 2), i / 2);
+const VP_CC = {
+  JP:["Nhật Bản","Japan"], KR:["Hàn Quốc","South Korea"], TH:["Thái Lan","Thailand"], SG:["Singapore","Singapore"],
+  US:["Hoa Kỳ","United States"], GB:["Vương quốc Anh","United Kingdom"], DE:["Đức","Germany"], FR:["Pháp","France"],
+  NL:["Hà Lan","Netherlands"], CA:["Canada","Canada"], AU:["Úc","Australia"], TW:["Đài Loan","Taiwan"],
+  HK:["Hồng Kông","Hong Kong"], VN:["Việt Nam","Vietnam"], ID:["Indonesia","Indonesia"], MY:["Malaysia","Malaysia"],
+  PH:["Philippines","Philippines"], IN:["Ấn Độ","India"], BR:["Brazil","Brazil"], MX:["Mexico","Mexico"],
+  RU:["Nga","Russia"], UA:["Ukraine","Ukraine"], PL:["Ba Lan","Poland"], SE:["Thụy Điển","Sweden"],
+  NO:["Na Uy","Norway"], FI:["Phần Lan","Finland"], DK:["Đan Mạch","Denmark"], CH:["Thụy Sĩ","Switzerland"],
+  AT:["Áo","Austria"], BE:["Bỉ","Belgium"], ES:["Tây Ban Nha","Spain"], IT:["Ý","Italy"],
+  PT:["Bồ Đào Nha","Portugal"], IE:["Ireland","Ireland"], CZ:["Séc","Czechia"], RO:["Romania","Romania"],
+  HU:["Hungary","Hungary"], BG:["Bulgaria","Bulgaria"], GR:["Hy Lạp","Greece"], TR:["Thổ Nhĩ Kỳ","Turkey"],
+  IL:["Israel","Israel"], AE:["UAE","United Arab Emirates"], SA:["Ả Rập Xê Út","Saudi Arabia"], ZA:["Nam Phi","South Africa"],
+  EG:["Ai Cập","Egypt"], NG:["Nigeria","Nigeria"], AR:["Argentina","Argentina"], CL:["Chile","Chile"],
+  CO:["Colombia","Colombia"], PE:["Peru","Peru"], NZ:["New Zealand","New Zealand"], KH:["Campuchia","Cambodia"],
+  LA:["Lào","Laos"], MM:["Myanmar","Myanmar"], BD:["Bangladesh","Bangladesh"], PK:["Pakistan","Pakistan"],
+  LK:["Sri Lanka","Sri Lanka"], KZ:["Kazakhstan","Kazakhstan"], IS:["Iceland","Iceland"], LU:["Luxembourg","Luxembourg"],
+  SK:["Slovakia","Slovakia"], SI:["Slovenia","Slovenia"], HR:["Croatia","Croatia"], RS:["Serbia","Serbia"],
+  EE:["Estonia","Estonia"], LV:["Latvia","Latvia"], LT:["Lithuania","Lithuania"], MD:["Moldova","Moldova"],
+  BY:["Belarus","Belarus"], CN:["Trung Quốc","China"]
+};
+const VP_DN = {};
+function vpNameLang(cc, lg) {
+  const c = String(cc || "").toUpperCase();
+  if (!c) return "";
+  try {
+    if (!(lg in VP_DN)) VP_DN[lg] = typeof Intl !== "undefined" && Intl.DisplayNames ? new Intl.DisplayNames([lg], { type: "region" }) : null;
+    if (VP_DN[lg]) { const n = VP_DN[lg].of(c); if (n && n !== c) return n; }
+  } catch {}
+  const fb = VP_CC[c];
+  return fb ? (lg === "en" ? fb[1] : fb[0]) : c;
+}
+const vpName = cc => vpNameLang(cc, LANG === "en" ? "en" : "vi");
+const vpNorm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase().trim();
+const VP = { pid: "", st: null, nuoc: [], busy: false, pickCc: "", xoay: "giu", phut: 15, ngat: false, touched: false, pollT: 0, cdT: 0, gen: 0, err: null, imgReady: false };
+
+function vpFlagHtml(cc, cls) {
+  const c = String(cc || "").toUpperCase(), k = cls ? " " + cls : "";
+  const i = /^[A-Z]{2}$/.test(c) ? VP_FL_MAP.get(c) : undefined;
+  if (i !== undefined) {
+    const col = i % 16, row = Math.floor(i / 16);
+    const bx = (col / 15 * 100).toFixed(4) + "%", by = (row / 16 * 100).toFixed(4) + "%";
+    return `<span class="vp-fl${VP.imgReady ? " vp-img" : ""}${k}" style="background-position:${bx} ${by}" aria-hidden="true"></span>`;
+  }
+  return `<span class="vp-fl vp-fb${k}" aria-hidden="true">${esc(c.slice(0, 2) || "??")}</span>`;
+}
+function vpErrText(ma, raw) {
+  const m = String(ma || "").toLowerCase();
+  if (m === "het_may") return L("Nước này hiện tạm hết máy trống, hãy chọn nước khác hoặc thử lại sau ít phút.", "No servers are available in this country right now — pick another country or try again in a few minutes.");
+  if (m === "het_ip_moi") return L("Nước này hiện chưa có IP khác, máy vẫn giữ IP hiện tại.", "No other IP is available in this country right now — keeping your current IP.");
+  if (m === "qua_gio") return L("Kết nối quá lâu, hãy thử lại hoặc chọn nước khác.", "Connection timed out — try again or pick another country.");
+  if (m === "mang") return L("Lỗi mạng trên máy chủ, thử lại sau vài giây.", "Server network error — try again in a few seconds.");
+  if (m === "nuoc_la") return L("Nước này chưa được hỗ trợ.", "This country isn't supported.");
+  if (raw) {
+    const t = String(raw);
+    if (/het_may|hết máy/i.test(t)) return L(t, "No servers are available in this country right now — pick another country or try again in a few minutes.");
+    return jobT(t);
+  }
+  return "";
+}
+function vpFmtCd(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  const p2 = n => (n < 10 ? "0" : "") + n;
+  return h > 0 ? `${h}:${p2(m)}:${p2(r)}` : `${m}:${p2(r)}`;
+}
+function vpBadgePaint() {
+  const btn = document.querySelector('#menu [data-a="vpn"]'), bd = $("vp-mbadge");
+  if (!btn || !bd) return;
+  const same = VP.pid && VP.pid === P.id && VP.st;
+  btn.hidden = !!(same && VP.st.bat === false);
+  if (same && VP.st.on && VP.st.cc) {
+    VP.imgReady = true;
+    bd.innerHTML = `<span class="vp-mdot"></span>${vpFlagHtml(VP.st.cc, "sm")}`;
+    bd.hidden = false;
+  } else {
+    bd.hidden = true; bd.innerHTML = "";
+  }
+}
+function vpResetPhone(id) {
+  if (VP.pid === id) return;
+  closeVpn();
+  VP.pid = id || ""; VP.st = null; VP.nuoc = []; VP.err = null; VP.touched = false; VP.pickCc = "";
+  vpBadgePaint();
+}
+function vpCdStop() { clearInterval(VP.cdT); VP.cdT = 0; }
+function vpCdTick() {
+  const el = $("vp-cd"), j = VP.st;
+  if (!el || !j || !j.on || !j.ke || j.ke <= 0) { vpCdStop(); return; }
+  const left = Math.max(0, Math.round(j.ke - Date.now() / 1000));
+  el.textContent = L("Tự đổi IP sau ", "Auto IP change in ") + vpFmtCd(left);
+}
+function vpCdStart() {
+  vpCdStop();
+  const j = VP.st;
+  if (j && j.on && j.ke > 0 && !$("vpdlg").hidden) { vpCdTick(); VP.cdT = setInterval(vpCdTick, 1000); }
+}
+function vpPaintControls() {
+  const dis = VP.busy || !!VP.err || !!(VP.st && (VP.st.bat === false || VP.st.dang_bat));
+  document.querySelectorAll("#vp-xoay button").forEach(b => {
+    const on = b.dataset.xoay === VP.xoay;
+    b.classList.toggle("on", on); b.setAttribute("aria-checked", on ? "true" : "false"); b.disabled = dis;
+  });
+  const mins = $("vp-mins");
+  if (mins) {
+    mins.hidden = VP.xoay !== "phut";
+    mins.querySelectorAll("button").forEach(b => {
+      const on = Number(b.dataset.phut) === Number(VP.phut);
+      b.classList.toggle("on", on); b.setAttribute("aria-checked", on ? "true" : "false"); b.disabled = dis;
+    });
+  }
+  const ng = $("vp-ngat");
+  if (ng) { ng.checked = !!VP.ngat; ng.disabled = dis; }
+}
+function vpPaintCard() {
+  const card = $("vp-card"), body = $("vp-body");
+  if (!card) return;
+  card.className = "vp-card";
+  vpCdStop();
+  if (VP.err) {
+    if (body) body.hidden = true;
+    card.classList.add("err");
+    card.innerHTML = `<div class="vp-title">${esc(VP.err.msg)}</div>`;
+    vpPaintControls();
+    return;
+  }
+  const j = VP.st;
+  if (!j) {
+    if (body) body.hidden = false;
+    card.innerHTML = `<div class="vp-top"><span class="vp-spin" aria-hidden="true"></span><div class="vp-info"><div class="vp-title">${esc(L("Đang đọc…", "Loading…"))}</div></div></div>`;
+    vpPaintControls();
+    return;
+  }
+  if (j.bat === false) {
+    if (body) body.hidden = true;
+    card.innerHTML = `<div class="vp-title">${esc(L("Công cụ đang tạm tắt", "This tool is temporarily disabled"))}</div>`;
+    vpPaintControls();
+    return;
+  }
+  if (j.dang_bat) {
+    if (body) body.hidden = true;
+    card.innerHTML = `<div class="vp-top"><span class="vp-spin" aria-hidden="true"></span><div class="vp-info"><div class="vp-title">${esc(L("Đang chuẩn bị công cụ lần đầu (~1 phút)…", "Preparing the tool for the first time (~1 minute)…"))}</div></div></div>`;
+    vpPaintControls();
+    return;
+  }
+  if (body) body.hidden = false;
+  if (!j.on || j.trang === "tat") {
+    card.innerHTML = `<div class="vp-title">${esc(L("Máy đang dùng IP thường", "Using normal IP"))}</div>`;
+    vpPaintControls();
+    return;
+  }
+  const nm = vpName(j.cc), fl = vpFlagHtml(j.cc, "lg"), dis = VP.busy ? " disabled" : "";
+  const isFast = j.loai === "vpn" || j.loai === "nhanh";
+  const tagHtml = j.loai ? `<span class="vp-tag${isFast ? "" : " slow"}">${esc(isFast ? L("Nhanh", "Fast") : L("Chậm hơn", "Slower"))}</span>` : "";
+  const msHtml = j.ms > 0 ? `<span>${esc(String(Math.round(j.ms)))} ms</span>` : "";
+  const ipHtml = j.ip ? `<button type="button" class="vp-ip" id="vp-ip-btn" title="${esc(L("Bấm để sao chép IP", "Tap to copy IP"))}" aria-label="${esc(L("Sao chép IP ", "Copy IP ") + j.ip)}">${esc(j.ip)}</button>` : "";
+  const cdHtml = j.ke > 0 ? `<div class="vp-cd" id="vp-cd"></div>` : "";
+  const actsHtml = `<div class="vp-acts"><button type="button" class="btn" data-a="vpdoi" id="vp-doi"${dis}>${esc(L("🔄 Đổi IP ngay", "🔄 Change IP now"))}</button><button type="button" class="btn ghost" data-a="vptat" id="vp-tat"${dis}>${esc(L("Tắt, dùng IP thường", "Turn off, use normal IP"))}</button></div>`;
+  if (j.trang === "noi") {
+    card.innerHTML = `<div class="vp-top"><span class="vp-spin" aria-hidden="true"></span>${fl}<div class="vp-info"><div class="vp-title">${esc(L("Đang nối ", "Connecting to ") + nm + "…")}</div>${cdHtml}</div></div>${actsHtml}`;
+  } else if (j.trang === "loi") {
+    card.classList.add("err");
+    const errTxt = vpErrText(j.ma, j.loi) || L("Chưa nối được", "Connection failed");
+    card.innerHTML = `<div class="vp-top">${fl}<div class="vp-info"><div class="vp-title">${esc(nm)} ${tagHtml}</div><div class="vp-errt">${esc(errTxt)} · ${esc(L("đang tự thử lại", "retrying automatically"))}</div>${cdHtml}</div></div>${actsHtml}`;
+  } else {
+    card.classList.add("on");
+    card.innerHTML = `<div class="vp-top">${fl}<div class="vp-info"><div class="vp-title">${esc(nm)}</div><div class="vp-meta">${ipHtml}${msHtml}${tagHtml}</div>${cdHtml}</div></div>${actsHtml}`;
+  }
+  const ipb = $("vp-ip-btn");
+  if (ipb && j.ip) ipb.addEventListener("click", () => copyOut(j.ip));
+  vpCdStart();
+  vpPaintControls();
+}
+function vpSyncListState() {
+  const curCc = VP.st && VP.st.on ? String(VP.st.cc || "").toUpperCase() : "";
+  document.querySelectorAll("#vp-lists .vp-ct").forEach(b => {
+    const cc = b.dataset.cc || "", act = !!curCc && cc === curCc, spin = VP.busy && VP.pickCc === cc;
+    b.classList.toggle("on", act);
+    b.disabled = VP.busy;
+    b.setAttribute("aria-pressed", act ? "true" : "false");
+    let st = b.querySelector(".vp-st");
+    if (spin) {
+      if (!st) { st = document.createElement("span"); st.className = "vp-st"; b.appendChild(st); }
+      st.innerHTML = '<span class="vp-spin" aria-hidden="true"></span>';
+    } else if (act) {
+      if (!st) { st = document.createElement("span"); st.className = "vp-st vp-ck"; b.appendChild(st); }
+      else st.className = "vp-st vp-ck";
+      st.textContent = "✓";
+    } else if (st) {
+      st.remove();
+    }
+  });
+}
+function vpRenderList() {
+  const box = $("vp-lists"); if (!box) return;
+  const q = vpNorm($("vp-q") ? $("vp-q").value : "");
+  const all = Array.isArray(VP.nuoc) ? VP.nuoc : [];
+  const filt = q ? all.filter(x => {
+    const cc = String(x.cc || "").toUpperCase();
+    return cc.toLowerCase().includes(q) || vpNorm(vpNameLang(cc, "vi")).includes(q) || vpNorm(vpNameLang(cc, "en")).includes(q);
+  }) : all;
+  const fast = filt.filter(x => x.loai === "nhanh");
+  const slow = filt.filter(x => x.loai !== "nhanh");
+  const curCc = VP.st && VP.st.on ? String(VP.st.cc || "").toUpperCase() : "";
+  const mkBtn = x => {
+    const cc = String(x.cc || "").toUpperCase(), nm = vpName(cc), act = !!curCc && cc === curCc, spin = VP.busy && VP.pickCc === cc;
+    const sub = x.loai === "nhanh"
+      ? ((x.vpn ? `${x.vpn} ${L("máy", "servers")}` : "") + (x.ms > 0 ? `${x.vpn ? " · " : ""}~${Math.round(x.ms)} ms` : ""))
+      : `${x.tor || 0} IP`;
+    const tail = spin ? '<span class="vp-st"><span class="vp-spin" aria-hidden="true"></span></span>' : act ? '<span class="vp-st vp-ck" aria-hidden="true">✓</span>' : "";
+    return `<button type="button" class="vp-ct${act ? " on" : ""}" data-cc="${esc(cc)}" aria-pressed="${act ? "true" : "false"}"${VP.busy ? " disabled" : ""}>${vpFlagHtml(cc, "")}<span class="vp-cn"><b>${esc(nm)}</b><small>${esc(sub)}</small></span>${tail}</button>`;
+  };
+  let html = "";
+  if (fast.length) html += `<div class="vp-gh">${esc(L("⚡ Nhanh", "⚡ Fast"))}</div><div class="vp-grid">${fast.map(mkBtn).join("")}</div>`;
+  if (slow.length) html += `<div class="vp-gh">${esc(L("🌐 Thêm nhiều nước (chậm hơn)", "🌐 More countries (slower)"))}</div><div class="vp-grid">${slow.map(mkBtn).join("")}</div>`;
+  if (!html) html = `<div class="vp-empty">${esc(all.length ? L("Không tìm thấy nước phù hợp.", "No matching countries found.") : L("Chưa có danh sách nước.", "No countries available yet."))}</div>`;
+  box.innerHTML = html;
+}
+function vpLangPaint() {
+  txtSet("vp-t", L("🌍 THAY ĐỔI IP MÁY", "🌍 CHANGE DEVICE IP"));
+  txtSet("vp-sub", L("Chọn nước, máy đổi IP ngay và không mất kết nối", "Pick a country — the phone switches IP immediately without disconnecting"));
+  txtSet("vp-close", L("Đóng", "Close"));
+  txtSet("vp-rot-h", L("Tự đổi IP", "Auto IP rotation"));
+  const xMap = { giu: L("Giữ nguyên", "Keep same"), phien: L("Mỗi lần mở máy", "Every session"), phut: L("Theo phút", "Every N min") };
+  document.querySelectorAll("#vp-xoay button").forEach(b => { if (xMap[b.dataset.xoay]) b.textContent = xMap[b.dataset.xoay]; });
+  document.querySelectorAll("#vp-mins button").forEach(b => { b.textContent = b.dataset.phut + " " + L("phút", "min"); });
+  txtSet("vp-ngat-t", L("Rớt VPN thì ngắt mạng (không lộ IP thật)", "Block Internet if VPN drops (no real IP leak)"));
+  txtSet("vp-ngat-d", L("Tắt: VPN rớt thì máy tự dùng mạng thường, không mất mạng", "Off: if VPN drops, the phone falls back to normal network without losing Internet"));
+  const q = $("vp-q"); if (q) { const ph = L("Tìm nước…", "Search country…"); q.placeholder = ph; q.setAttribute("aria-label", ph); }
+  txtSet("vp-note", L(
+    "Miễn phí. Máy chủ do tình nguyện viên khắp thế giới góp: đừng đăng nhập ngân hàng, ví tiền khi đang bật. Nhóm chậm hơn có thể bị vài trang web chặn. Game dùng UDP vẫn đi mạng thường để không bị lag. Nguồn: VPN Gate (Đại học Tsukuba, Nhật Bản) và mạng Tor.",
+    "Free. Servers are run by volunteers worldwide: do not sign into banks or wallets while on. The slower group may be blocked by some websites. UDP games still use the normal network to avoid lag. Sources: VPN Gate (University of Tsukuba, Japan) and the Tor network."
+  ));
+  if (!$("vpdlg").hidden) { vpPaintCard(); vpRenderList(); }
+}
+function vpPollStop() { clearTimeout(VP.pollT); VP.pollT = 0; }
+function vpPollSched() {
+  vpPollStop();
+  if ($("vpdlg").hidden || VP.err || (VP.st && VP.st.bat === false)) return;
+  const prep = !!(VP.st && VP.st.dang_bat);
+  VP.pollT = setTimeout(() => {
+    if ($("vpdlg").hidden) return;
+    if (VP.busy) { vpPollSched(); return; }
+    vpLoad(!prep && VP.nuoc.length > 0);
+  }, prep ? 3000 : 5000);
+}
+async function vpLoad(noList) {
+  const g = ++VP.gen, pid = P.id;
+  if (!pid) return;
+  try {
+    const j = await api(pid + "/vpn" + (noList ? "?nuoc=0" : ""), { method: "GET" });
+    if (g !== VP.gen || P.id !== pid) return;
+    VP.pid = pid; VP.err = null; VP.st = j;
+    if (j.on || !VP.touched) {
+      if (j.xoay === "giu" || j.xoay === "phien" || j.xoay === "phut") VP.xoay = j.xoay;
+      if (j.phut >= 5) VP.phut = j.phut;
+      if (typeof j.ngat === "boolean") VP.ngat = j.ngat;
+    }
+    vpBadgePaint();
+    vpPaintCard();
+    if (!noList && Array.isArray(j.nuoc)) { VP.nuoc = j.nuoc; vpRenderList(); }
+    else { vpSyncListState(); }
+    vpPollSched();
+  } catch (e) {
+    if (g !== VP.gen || P.id !== pid) return;
+    const msg = e.status === 403 ? L("Chỉ chủ máy mới xem / đổi được IP của máy này.", "Only the phone's owner can view or change this phone's IP.")
+      : (e.status === 409 && e.j && e.j.old) ? L("Máy chủ này chưa cập nhật, thử lại sau ít phút", "This server hasn't been updated yet, try again in a few minutes")
+      : L("Không đọc được: ", "Couldn't read it: ") + jobT(e.message);
+    VP.err = { status: e.status || 0, old: !!(e.j && e.j.old), msg };
+    vpPaintCard();
+  }
+}
+function openVpn() {
+  if (P.kind === "pc" || !P.id) return;
+  kbHide(); $("menu").hidden = true;
+  VP.imgReady = true;
+  if (VP.pid !== P.id) { VP.pid = P.id; VP.st = null; VP.nuoc = []; VP.touched = false; }
+  VP.err = null;
+  vpLangPaint();
+  $("vpdlg").hidden = false;
+  vpPaintCard();
+  if (VP.nuoc.length) vpRenderList();
+  else $("vp-lists").innerHTML = "";
+  vpLoad(false);
+}
+function closeVpn() {
+  vpPollStop(); vpCdStop();
+  const d = $("vpdlg"); if (d) d.hidden = true;
+}
+async function vpSaveCfg() {
+  vpPaintControls();
+  if (!VP.st || !VP.st.on) { VP.touched = true; return; }
+  if (VP.busy) return;
+  VP.busy = true; vpPaintControls(); vpSyncListState();
+  try {
+    const j = await api(P.id + "/vpn", { json: { do: "cai", xoay: VP.xoay, phut: VP.phut, ngat: VP.ngat } });
+    VP.st = Object.assign({}, VP.st, j);
+    VP.touched = false;
+    vpBadgePaint(); vpPaintCard();
+  } catch (e) {
+    toast(L("Không lưu được: ", "Couldn't save: ") + vpErrText(e.j && e.j.ma, e.message), null, 6000);
+  } finally {
+    VP.busy = false; vpPaintControls(); vpSyncListState();
+  }
+}
+async function vpDo(what, cc) {
+  if (VP.busy || !P.id) return;
+  VP.busy = true; VP.pickCc = what === "dat" ? String(cc || "").toUpperCase() : "";
+  vpPaintCard(); vpSyncListState();
+  try {
+    const body = what === "dat" ? { do: "dat", cc: VP.pickCc, xoay: VP.xoay, phut: VP.phut, ngat: VP.ngat } : { do: what };
+    const j = await api(P.id + "/vpn", { json: body });
+    if (j && j.job) {
+      const r = await watchJob(j.job, L("Thay đổi IP", "Change IP"), () => {});
+      if (r) {
+        if (r.state === "done") toast(jobT(r.msg) || L("Đã cập nhật IP.", "IP updated."), null, 5000);
+        else toast(vpErrText(r.ma, r.msg || r.error) || L("Không đổi được IP.", "Couldn't change IP."), null, 7000);
+      }
+    } else if (j && j.ok === false) {
+      toast(vpErrText(j.ma, j.loi || j.error) || L("Không đổi được IP.", "Couldn't change IP."), null, 7000);
+    }
+    VP.touched = false;
+  } catch (e) {
+    const em = (e.status === 409 && e.j && e.j.old)
+      ? L("Máy chủ này chưa cập nhật, thử lại sau ít phút", "This server hasn't been updated yet, try again in a few minutes")
+      : (vpErrText(e.j && e.j.ma, (e.j && e.j.loi) || e.message) || L("Không đổi được IP.", "Couldn't change IP."));
+    toast(em, null, 7000);
+  } finally {
+    VP.busy = false; VP.pickCc = "";
+    if (!$("vpdlg").hidden) vpLoad(VP.nuoc.length > 0);
+    else { vpPaintControls(); vpSyncListState(); }
+  }
+}
+$("vpdlg").addEventListener("click", e => { if (e.target === $("vpdlg")) closeVpn(); });
+document.querySelectorAll("#vp-xoay button").forEach(b => b.addEventListener("click", () => {
+  if (VP.busy) return;
+  VP.xoay = b.dataset.xoay;
+  vpSaveCfg();
+}));
+document.querySelectorAll("#vp-mins button").forEach(b => b.addEventListener("click", () => {
+  if (VP.busy) return;
+  VP.phut = Number(b.dataset.phut) || 15;
+  vpSaveCfg();
+}));
+$("vp-ngat").addEventListener("change", () => {
+  if (VP.busy) return;
+  VP.ngat = $("vp-ngat").checked;
+  vpSaveCfg();
+});
+$("vp-q").addEventListener("input", () => vpRenderList());
+$("vp-lists").addEventListener("click", e => {
+  const b = e.target.closest(".vp-ct[data-cc]");
+  if (!b || b.disabled || VP.busy) return;
+  vpDo("dat", b.dataset.cc);
+});
 
 /* ---------- thông số (bấm 📊 trong menu) ---------- */
 const DRN = { lag: "app chậm", q: "nghẽn", wk: "chờ khoá", full: "hàng đầy", cut: "thiếu lát" };     // web-2.4: máy chủ bỏ khung vì đâu (Thông số)
@@ -6867,13 +7339,14 @@ function pcinPtr(e, kind) {
 async function boot() {
   fitApp();
   if (TILE) tilePost({ k: "hello" });                                       // web-1.8: ô báo trang cha đã sẵn sàng (cha gửi lại trạng thái đồng bộ)
-  if (TEST) return MULTI ? showMulti(undefined, Q.get("multi") === "pc" ? "pc" : "") : openPhone(PCM || Q.get("id") || "00000000-0000-4000-8000-000000000001");
+  if (TEST) { P.wantVpn = Q.get("vpn") === "1" || Q.get("tool") === "vpn"; return MULTI ? showMulti(undefined, Q.get("multi") === "pc" ? "pc" : "") : openPhone(PCM || Q.get("id") || "00000000-0000-4000-8000-000000000001"); }
   if (!sb) { view("v-login"); $("lerr").textContent = "Không tải được thư viện đăng nhập — kiểm tra mạng rồi tải lại trang."; return; }
   const s = await session();
   if (!s) return showLogin();
   const id = Q.get("id");
   P.wantRoot = Q.get("root") === "1";
   P.wantProxy = Q.get("proxy") === "1";
+  P.wantVpn = Q.get("vpn") === "1" || Q.get("tool") === "vpn";
   if (PCM && !MULTI) return openPhone(PCM);                              // web-2.0: máy PC thật
   if (RDM && !MULTI) return openPhone(RDM, "rd");                        // web-3.66 · #171/#172: Admin điều khiển trực tiếp máy thật trong kho
   if (MULTI) showMulti(PCM || undefined, Q.get("multi") === "pc" ? "pc" : ""); else if (id && UUID.test(id)) openPhone(id); else showList();
@@ -8012,7 +8485,8 @@ function swGo(id, dir) {
     worSave(P.id, P.vw, P.vh);
   }
   if (typeof MC !== "undefined" && MC.detachForSwitch) MC.detachForSwitch();
-  for (const sid of ["menu", "dlg", "rcdlg", "rootdlg", "pxdlg", "storedlg", "mcdlg", "tooldlg", "sw-sheet"]) { const se = $(sid); if (se) se.hidden = true; }
+  for (const sid of ["menu", "dlg", "rcdlg", "rootdlg", "pxdlg", "vpdlg", "storedlg", "mcdlg", "tooldlg", "sw-sheet"]) { const se = $(sid); if (se) se.hidden = true; }
+  if (typeof closeVpn === "function") closeVpn();
   swrPillShow(`${target.name} · ${idx + 1}/${list.length}`);
   const d = dir < 0 ? -1 : 1;
   const outDist = Math.max(240, Math.round(swrViewH() * 0.9));
@@ -8820,6 +9294,7 @@ function drwStates() {                                  // công cụ dạng b�
   st("stats", !$("stats").hidden);
   st("tbar", tbOn());                                   // 12/12h · #121
   if (FS_OK) st("full", !!(document.fullscreenElement || document.webkitFullscreenElement));
+  if (typeof vpBadgePaint === "function") vpBadgePaint();
 }
 function drwPaint() {
   drwInit();
@@ -8946,6 +9421,7 @@ Object.assign(I18X, { "Tăng FPS": "Boost FPS" });      // web-3.58 · #130
 Object.assign(I18X, { "🔐 Bảo mật": "🔐 Security", "Tài khoản vừa đổi mật khẩu hoặc đã đăng xuất khỏi mọi thiết bị — hãy đăng nhập lại.": "This account's password was changed or it was signed out of all devices — please log in again." });      // web-3.59 · 13/12a · #131
 Object.assign(I18X, { "Đổi thiết bị": "Change device", "Đổi thông tin máy": "Change device info" });      // web-3.82 · 23/12f
 Object.assign(I18X, { "Chia đôi màn hình": "Split screen" });      // web-3.84 · 23/12h · #14
+Object.assign(I18X, { "Thay đổi IP máy": "Change device IP" });      // 02/01r5 · #173
 const I18X_PRE = [["Trình duyệt không giải mã được hình của máy (", "The browser can't decode the phone's video ("], ["Trình duyệt chưa giải mã được hình của máy (", "The browser can't decode the phone's video yet ("], ["Không tải được danh sách máy (", "Couldn't load your phones ("], ["Không khởi động lại được: ", "Couldn't restart: "], ["Khởi động lại chưa được: ", "Couldn't restart yet: "], ["Đã gửi xong — đang cài ", "Uploaded — installing "], ["Không đăng nhập được: ", "Couldn't log in: "], ["App shop thêm sẵn · ", "Shop's app · "], ["Khởi động lại xong: ", "Restart done: "], ["Không mở được kho: ", "Couldn't open the app store: "], ["Máy vừa sao chép: “", "The phone copied: “"], ["Khởi động lại lỗi: ", "Restart failed: "], ["Máy đang bị khoá: ", "This phone is locked: "], ["Chất lượng hình: ", "Picture quality: "], ["Không cài được: ", "Couldn't install: "], ["Không đọc được: ", "Couldn't read: "], ["Không lưu được: ", "Couldn't save: "], ["Không cài được ", "Couldn't install "], ["Khởi động lại: ", "Restart: "], ["Gửi file lỗi: ", "Upload failed: "], ["Đang chuẩn bị ", "Preparing "], ["Cài app xong: ", "App installed: "], ["Cài app lỗi: ", "App install failed: "], ["Đang bật · ", "On · "], ["Đang gửi ", "Uploading "], ["Cài app: ", "Install app: "], ["Lỗi ", "Error "]];
 const I18X_SUF = [["). Hãy cập nhật iOS / trình duyệt rồi thử lại, hoặc dùng app CloudBlue trên máy tính / Android.", "). Update iOS / your browser and try again, or use the CloudBlue app on PC / Android."], ["). Hãy thử Safari / Chrome bản mới, hoặc dùng app CloudBlue trên máy tính / Android.", "). Try the latest Safari / Chrome, or use the CloudBlue app on a computer / Android."], ["). Hãy cập nhật iOS / trình duyệt rồi thử lại.", "). Update iOS / your browser and try again."], [" Thử lại sau ít phút hoặc báo hỗ trợ.", " Try again in a few minutes or contact support."], [" — nhiệm vụ mở máy hôm nay", " — today's open-a-phone mission"], [" app được dùng su", " apps can use su"], [" Tự thử lại…", " Retrying…"], [" (mạng chậm)", " (slow network)"], [" dùng root", " uses root"]];
 const I18X_TOK = [["hỏi web chậm → nối theo địa chỉ máy đã biết", "slow web lookup → using the known phone address"], ["được — máy chủ từ chối nối (phát hình đang bật lại / bận)", "OK — the server refused the connection (stream restarting / busy)"], ["chưa kiểm tra được phiên đăng nhập (mạng chậm)", "couldn't check the session (slow network)"], ["vào được máy nhưng không nhận được hình", "got in but no video"], ["không tải được bộ giải mã phần mềm", "couldn't load the software decoder"], ["nối được nhưng máy chủ chưa trả lời", "connected but the server hasn't answered"], ["vừa không vào được — thử sau cùng", "just failed — tried last"], ["được — chỉ WebSocket không vào", "OK — only WebSocket is blocked"], ["màn hình đen dù đã đổi cách vẽ", "black screen even after switching render mode"], ["đã nối, máy chủ đang bật hình", "connected, server is starting video"], ["không chạy được luồng giải mã", "couldn't start the decoder thread"], ["máy chủ chưa bật đường thẳng", "server has no direct path"], ["màn hình đen → đổi cách vẽ (", "black screen → switching render mode ("], ["chưa lấy được thông tin máy", "couldn't get the phone's details"], ["không nhận được gì 6 giây", "nothing received for 6 s"], ["đã vào máy, đang chờ hình", "in, waiting for video"], ["không đường nào nối được", "no path connected"], ["vẽ (giải mã phần mềm) · ", "draw (software decoder) · "], ["] · không ra hình sau ", "] · no picture after "], ["có hình, đang giải mã", "video arriving, decoding"], ["treo ở bước nối (quá ", "stuck connecting (over "], ["mạng yếu → đang phát", "weak network → streaming"], ["HTTP tới máy chủ: ", "HTTP to server: "], ["không ra hình sau ", "no picture after "], ["không vào được (", "couldn't get in ("], ["giải mã phần mềm", "software decoder"], ["treo ở bước nối", "stuck connecting"], ["kết nối bị đóng", "connection closed"], [" · được chia sẻ", " · shared"], ["luồng giải mã: ", "decoder thread: "], [" → vẽ bằng CPU", " → drawing on CPU"], ["không mở được", "couldn't open"], ["nối được sau ", "connected after "], ["đang giải mã ", "decoding "], ["đường thẳng ", "direct path "], ["gửi khung · ", "send frame · "], ["máy chủ gửi", "server sends"], ["thẳng khung", "direct frame"], ["đang nối · ", "connecting · "], ["vẽ khung · ", "draw frame · "], ["Annex-B gọn", "lean Annex-B"], [" · hết hạn ", " · expires "], ["không được", "failed"], ["tạo ảnh · ", "make bitmap · "], ["đang nối…", "connecting…"], ["cấu hình ", "config "], ["gửi khung", "send frame"], ["trễ mạng", "latency"], ["chưa thử", "not tried"], ["Hết hạn ", "Expires "], ["avcC gọn", "lean avcC"], ["xin lúc ", "asked at "], ["phần mềm", "software"], ["khung/s", "fps"], ["đường: ", "path: "], ["qua ảnh", "via bitmap"], ["giải mã", "decoder"], [" · lỗi ", " · errors "], ["đã thử ", "tried "], [" → thử ", " → trying "], ["giữ chỗ", "placeholder"], [" · bỏ ", " · dropped "], [" khung", " frames"], ["đường ", "path "], [" lượt", " rounds"], [" giây", " s"], ["thẳng", "direct"], ["trung chuyển", "relay"], [" nhân", " cores"], [" cách", " modes"], ["nén: ", "codec: "], ["vẽ: ", "render: "], ["còn ", "left "], ["bộ nén Android ra ", "Android encoder: "], [" · bật lại ×", " · restarts ×"], [" (chờ khoá ×", " (for keyframes ×"], ["; bỏ vì: ", "; dropped by: "], ["app chậm ", "slow app "], ["nghẽn ", "backlog "], ["chờ khoá ", "key wait "], ["hàng đầy ", "queue full "], ["thiếu lát ", "partial frame "], [" · đọc hình ", " · read "], [" · đổi màu ", " · convert "], [" · xin khoá ×", " · key requests ×"], ["cbvideo: màn ảo ", "cbvideo: display "], [" → nạp ", " → fed "], [" → ra ", " → out "], [" · nén: bộ nén Android", " · encoder: Android"], [" · nén ", " · encode "], ["RAM ảo", "virtual RAM"]];
@@ -9010,6 +9486,7 @@ function langPaint() {
   if (typeof dispLangPaint === "function") dispLangPaint();
   if (typeof audLangPaint === "function") audLangPaint();
   if (typeof drwLangPaint === "function") drwLangPaint();          // 12/12a: ô tìm · Hay dùng · thanh dưới · dải trên
+  if (typeof vpLangPaint === "function") vpLangPaint();
   if (typeof window._cbaLangPaint === "function") window._cbaLangPaint();
   document.querySelectorAll(".langb").forEach(b => { b.textContent = LANG === "en" ? "🌐 Tiếng Việt" : "🌐 English"; b.setAttribute("aria-label", LANG === "en" ? "Chuyển sang tiếng Việt" : "Switch to English"); });
 }

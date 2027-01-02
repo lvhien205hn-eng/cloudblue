@@ -516,7 +516,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "02/01r3"
+VER = "02/01r5"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -552,6 +552,7 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
          ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "27/12r1"', "cloudphoned"),    # 27/12r1 · Box P30 LAN + lọc members từng box + hiệu chỉnh số khe box theo đèn/USB + gợi ý cứu USB/OTG
          ("windows/realphone.py", "realphone.py", 'GUARD_VER = "02.01r1"', "cloudphoned"),  # 02/01r3 · #170/#171 tắt sạch sâu dấu ADB trong bộ nhớ + 01/01r4 · #159 nén RAM sâu hơn + 01/01r3 · #152 giữ RAM trống + 01/01r1 · #151 game cấm ADB + 26/12r1 · #71 pin luôn đầy bo không pin + #19 khoá trang Cài đặt + vòng đời máy thật + SAI APK installer + chẩn đoán sâu root/model box
          ("windows/realtools.py", "realtools.py", "def real_rootcfg_get(", "cpapi"),       # 17/12r1 · công cụ máy thật + selftest + probe + real_sh_validate
+         ("windows/cbvpnctl.py", "cbvpnctl.py", 'VPN_CTL = "02/01r5"', None),              # 02/01r5 · #173: Thay đổi IP máy (cbvpn) — cài kèm cpapi, xem NEW_WITH
          ("windows/remake.py", "remake.py", "def is_real_phone_row(", None),               # 14/12j · phân tách máy thật khi kiểm làm mới máy khách
          ("windows/bang-may-that.pyw", "bang-may-that.pyw", 'LAN_VER = "17/12r1"', None),   # 17/12r1 · bảng điều khiển máy chủ máy thật (+ cột Khe + dòng tổng Box)
          ("windows/cai-may-that.pyw", "cai-may-that.pyw", "def _resolve_adb_serial(", None)]
@@ -589,7 +590,7 @@ def gen_of(data):
     """Số đời ghi trong file máy chủ (dòng "cb-gen: <số>") — file cũ chưa có dòng này = 0."""
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
-NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py",
+NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py", "cbvpnctl.py": "cpapi.py",
             "reallan.py": "realphone.py", "real_block.py": "realphone.py", "realvsync.py": "realphone.py", "realadbwd.py": "realphone.py", "realweb.py": "realphone.py", "realclone.py": "realphone.py", "realnet.py": "realphone.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (reallan.py & real_block.py cài kèm realphone.py trên máy chủ máy thật)
 MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12z", "bluestream": "bản 06/12g: lệnh tại chỗ cho bộ nén", "cpapi": "cpapi bản 10/12j"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
