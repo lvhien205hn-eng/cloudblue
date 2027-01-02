@@ -1,0 +1,198 @@
+name: ios-cai-web
+# 02/01 · #168 — Chạy bài thử cài CloudBlue ra màn hình chính bằng Safari trên máy ảo iPhone / iPad và thu ảnh thật.
+on:
+  push:
+    branches:
+      - "ios-cai-**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-cai-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cai:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            uu_tien: "iPhone 17$|iPhone 17 Pro$|iPhone 16"
+            ten: iphone-moi
+            doi: moi
+            nn: vi
+          - runner: macos-26
+            uu_tien: "iPhone 17$|iPhone 17 Pro$|iPhone 16"
+            ten: iphone-moi
+            doi: moi
+            nn: en
+          - runner: macos-26
+            uu_tien: "iPad Pro 11|iPad Air 11|iPad Pro 13"
+            ten: ipad
+            doi: moi
+            nn: vi
+          - runner: macos-15
+            uu_tien: "iPhone 16$|iPhone 16e|iPhone 15"
+            ten: iphone-cu
+            doi: cu
+            nn: vi
+          - runner: macos-15
+            uu_tien: "iPhone 16$|iPhone 16e|iPhone 15"
+            ten: iphone-cu
+            doi: cu
+            nn: en
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: ios-app/ci/mock/go.sum
+      - name: Cài XcodeGen và in phiên bản Xcode
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+      - name: Dựng máy chủ giả lập cbmock
+        working-directory: ios-app/ci/mock
+        run: go build -o "$RUNNER_TEMP/cbmock" .
+      - name: Tạo chứng chỉ thử HTTPS
+        run: bash ios-app/ci/chung-chi.sh "$RUNNER_TEMP/certs"
+      - name: Chọn máy ảo iOS, đổi ngôn ngữ, nạp chứng chỉ và đặt thanh trạng thái
+        env:
+          UU_TIEN: ${{ matrix.uu_tien }}
+          DOI: ${{ matrix.doi }}
+          NN: ${{ matrix.nn }}
+        run: |
+          set -euo pipefail
+          IFS=$'\t' read -r SIM_UDID SIM_NAME SIM_IOS < <(python3 ios-app/ci/chon-may.py "$UU_TIEN" --doi "$DOI" --github-env "$GITHUB_ENV")
+          echo "Dang khoi dong may ao: $SIM_NAME ($SIM_IOS) [$SIM_UDID] (nn=$NN)"
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+
+          if [ "$NN" = "en" ]; then
+            LANG_CODE="en-US"
+            LOCALE_CODE="en_US"
+          else
+            LANG_CODE="vi-VN"
+            LOCALE_CODE="vi_VN"
+          fi
+          xcrun simctl spawn "$SIM_UDID" defaults write "Apple Global Domain" AppleLanguages -array "$LANG_CODE"
+          xcrun simctl spawn "$SIM_UDID" defaults write "Apple Global Domain" AppleLocale -string "$LOCALE_CODE"
+
+          xcrun simctl shutdown "$SIM_UDID" || true
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+
+          xcrun simctl keychain "$SIM_UDID" add-root-cert "$RUNNER_TEMP/certs/ca.pem"
+          xcrun simctl status_bar "$SIM_UDID" override \
+            --time 9:41 \
+            --batteryState charged \
+            --batteryLevel 100 \
+            --wifiBars 3 \
+            --cellularBars 4
+      - name: Chạy cbmock ở nền
+        run: |
+          set -euo pipefail
+          SHOTS="$RUNNER_TEMP/shots"
+          mkdir -p "$SHOTS"
+          echo "SHOTS_DIR=$SHOTS" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/cbmock" \
+            -addr 127.0.0.1:8443 \
+            -ctl 127.0.0.1:8442 \
+            -cert "$RUNNER_TEMP/certs/srv.pem" \
+            -key "$RUNNER_TEMP/certs/srv.key" \
+            -site "$PWD/blueroblox-site" \
+            -clip "$PWD/ios-app/ci/clip.h264" \
+            -tone "$PWD/ios-app/ci/tone.ogg" \
+            -log "$SHOTS/mock.jsonl" \
+            > "$SHOTS/cbmock.log" 2>&1 &
+          echo "MOCK_PID=$!" >> "$GITHUB_ENV"
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8442/__log >/dev/null 2>&1; then
+              echo "cbmock da san sang"
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "::error::cbmock khong phan hoi tren cong 8442"
+          tail -n 100 "$SHOTS/cbmock.log" || true
+          exit 1
+      - name: Sinh dự án Xcode bằng XcodeGen
+        working-directory: ios-app
+        run: xcodegen generate
+      - name: Dựng ứng dụng và bài thử (build-for-testing)
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project ios-app/CloudBlue.xcodeproj \
+            -scheme CloudBlue \
+            -destination "id=$SIM_UDID" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$SHOTS_DIR/xcodebuild-build.log"
+      - name: Làm nóng kho chứng chỉ của máy ảo
+        run: |
+          xcrun simctl openurl "$SIM_UDID" "https://localhost:8443/play.html?nong=1" || true
+          OK=0
+          for sec in $(seq 1 150); do
+            PAGE=$(curl -fsS http://127.0.0.1:8442/__log 2>/dev/null \
+              | python3 -c 'import json,sys; print(int(json.load(sys.stdin).get("page", 0)))' 2>/dev/null || echo 0)
+            if [ "${PAGE:-0}" -ge 1 ]; then
+              echo "Kho chung chi da san sang sau ${sec}s (page=$PAGE)"
+              OK=1
+              break
+            fi
+            if [ $((sec % 30)) -eq 0 ] && [ "$sec" -lt 150 ]; then
+              echo "Chua thay tai trang sau ${sec}s, mo lai Safari..."
+              xcrun simctl openurl "$SIM_UDID" "https://localhost:8443/play.html?nong=1" || true
+            fi
+            sleep 1
+          done
+          xcrun simctl terminate "$SIM_UDID" com.apple.mobilesafari || true
+          if [ "$OK" -ne 1 ]; then
+            echo "::warning::Het 150s lam nong kho chung chi ma chua thay /play.html duoc tai (page=0), van tiep tuc chay bai thu."
+          fi
+      - name: Chạy bài thử cài từ Safari (CaiWebTests)
+        env:
+          NN: ${{ matrix.nn }}
+        run: |
+          set -o pipefail
+          TEST_RUNNER_CB_CAI=1 \
+          TEST_RUNNER_CB_SHOTS="$SHOTS_DIR" \
+          TEST_RUNNER_CB_NN="$NN" \
+          TEST_RUNNER_CB_URL_CAI="https://localhost:8443/ios.html" \
+          xcodebuild test-without-building \
+            -project ios-app/CloudBlue.xcodeproj \
+            -scheme CloudBlue \
+            -destination "id=$SIM_UDID" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO \
+            -parallel-testing-enabled NO \
+            -only-testing:CloudBlueUITests/CaiWebTests \
+            -resultBundlePath "$RUNNER_TEMP/result.xcresult" \
+            -retry-tests-on-failure \
+            -test-iterations 2 \
+            2>&1 | tee "$SHOTS_DIR/xcodebuild.log"
+      - name: Dừng cbmock và cắt nhật ký xcodebuild còn 3000 dòng cuối
+        if: always()
+        run: |
+          [ -n "${MOCK_PID:-}" ] && kill "$MOCK_PID" 2>/dev/null || true
+          mkdir -p "$SHOTS_DIR"
+          for logf in "$SHOTS_DIR/xcodebuild.log" "$SHOTS_DIR/xcodebuild-build.log"; do
+            if [ -f "$logf" ]; then
+              tail -n 3000 "$logf" > "${logf}.trim" && mv "${logf}.trim" "$logf"
+            fi
+          done
+          ls -la "$SHOTS_DIR" || true
+      - name: Tải lên ảnh chụp, tọa độ và nhật ký
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cai-${{ matrix.ten }}-${{ matrix.nn }}
+          path: ${{ env.SHOTS_DIR }}
+          retention-days: 3
+          if-no-files-found: ignore

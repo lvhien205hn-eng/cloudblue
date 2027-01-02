@@ -56,6 +56,18 @@
       "destination": "/index.html"
     },
     {
+      "source": "/ios",
+      "destination": "/ios.html"
+    },
+    {
+      "source": "/iphone",
+      "destination": "/ios.html"
+    },
+    {
+      "source": "/ipad",
+      "destination": "/ios.html"
+    },
+    {
       "source": "/api/pc-notify",
       "destination": "/api/notify-admin?pc=1"
     },

@@ -5013,15 +5013,9 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
   <div class="dlg appnews" role="dialog" aria-modal="true" aria-labelledby="ig-title">
     <img src="/apple-touch-icon.png" alt="" width="72" height="72" style="border-radius:16px">
     <h3 id="ig-title" data-i18n="ig_title">📱 Cài CloudBlue lên iPhone</h3>
-    <p data-i18n-html="ig_body">Thêm vào màn hình chính để dùng như <b>app thật</b>: mở toàn màn hình, thuê, gia hạn và điều khiển điện thoại đám mây ngay trên iPhone. Miễn phí, không cần App Store.</p>
-    <ol class="ansteps iossteps" data-i18n-html="ig_steps">
-      <li>Mở trang này bằng <b>Safari</b> (hoặc Chrome).</li>
-      <li>Bấm nút <b>Chia sẻ</b> <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg> ở thanh dưới (Chrome: góc trên bên phải).</li>
-      <li>Kéo xuống, chọn <b>Thêm vào MH chính</b> (Add to Home Screen) → bấm <b>Thêm</b>.</li>
-      <li>Mở biểu tượng <b>CloudBlue</b> trên màn hình chính và đăng nhập.</li>
-    </ol>
-    <p class="hint" data-i18n="ig_hint">iOS 16.4 trở lên xem mượt nhất — iPhone đời cũ vẫn mở được (web tự chuyển chế độ tương thích).</p>
-    <div class="acts"><button class="btn" type="button" id="ig-ok" data-i18n="got_it">Đã hiểu</button></div>
+    <p data-i18n-html="ig_body">Cài ra màn hình chính để dùng như <b>app thật</b>: mở toàn màn hình, thuê, gia hạn và điều khiển điện thoại đám mây ngay trên iPhone. Miễn phí, không cần App Store.</p>
+    <p class="hint" data-i18n="ig_hint">Có hình chỉ từng nút, chưa tới 1 phút.</p>
+    <div class="acts"><button class="btn ghost" type="button" id="ig-ok" data-i18n="later">Để sau</button><a class="btn" id="ig-go" href="/ios" data-i18n="ig_go">Xem cách cài</a></div>
   </div>
 </div>
 <div class="appbar" id="appbar" hidden role="region" aria-label="Tải app Android">
@@ -5827,7 +5821,7 @@ const pDesc = p => LANG === "en" ? ((p.description_en || "").trim() || trAuto(p.
 const pFeats = p => LANG === "en" && (p.features_en || []).length ? p.features_en : (p.features || []).map(f => LANG === "en" ? trAuto(f) : f);
 /* đơn vị tiền mặc định theo ngôn ngữ (EN → USD, VI → VND), nhớ lựa chọn của khách */
 cur = LANG === "en" ? "USD" : "VND";           // tiền tệ đi theo ngôn ngữ: Tiếng Việt = VND, English = USD (đã bỏ nút chọn riêng)
-Object.assign(EN, {"an_title": "📱 The CloudBlue Android app is here", "an_body": "Rent, renew and <b>control your cloud phones right from your phone</b> — paste text, copy out of the cloud phone, install APKs from your phone and get <b>reminders before a phone expires</b>.", "an_shared": "Same account and balance as the website.", "an_steps": "<li>Open this page on your Android phone and tap <b>Get the app</b>.</li><li>Open the downloaded file → allow <b>install from this source</b> → <b>Install</b>.</li><li>Log in with your website account.</li>", "an_dl": "Get the Android app", "later": "Later", "ig_title": "📱 Install CloudBlue on iPhone", "ig_body": "Add it to your Home Screen to use it like a <b>real app</b>: full screen — rent, renew and control your cloud phones right on your iPhone. Free, no App Store needed.", "ig_steps": "<li>Open this page in <b>Safari</b> (or Chrome).</li><li>Tap <b>Share</b> <svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" style=\"vertical-align:-3px\"><path d=\"M12 3v12M8 7l4-4 4 4\"/><path d=\"M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7\"/></svg> in the bottom bar (Chrome: top right).</li><li>Scroll down, choose <b>Add to Home Screen</b> → tap <b>Add</b>.</li><li>Open the <b>CloudBlue</b> icon on your Home Screen and log in.</li>", "ig_hint": "iOS 16.4 or later gives the smoothest picture — older iPhones still work (the web switches to compatibility mode).", "got_it": "Got it"});      // 16/11c: hộp iPhone / app Android song ngữ
+Object.assign(EN, {"an_title": "📱 The CloudBlue Android app is here", "an_body": "Rent, renew and <b>control your cloud phones right from your phone</b> — paste text, copy out of the cloud phone, install APKs from your phone and get <b>reminders before a phone expires</b>.", "an_shared": "Same account and balance as the website.", "an_steps": "<li>Open this page on your Android phone and tap <b>Get the app</b>.</li><li>Open the downloaded file → allow <b>install from this source</b> → <b>Install</b>.</li><li>Log in with your website account.</li>", "an_dl": "Get the Android app", "later": "Later", "ig_title": "📱 Install CloudBlue on iPhone", "ig_body": "Add it to your Home Screen and use it like a <b>real app</b>: full screen, rent, renew and control your cloud phones right on iPhone. Free, no App Store needed.", "ig_hint": "Pictures show every tap, under a minute.", "ig_go": "Show me how"});      // 16/11c: hộp iPhone / app Android song ngữ
 function applyStatic() {
   document.querySelectorAll("[data-i18n]").forEach(el => { if (!el._vi) el._vi = el.textContent; el.textContent = LANG === "en" ? (EN[el.dataset.i18n] || el._vi) : el._vi; });
   document.querySelectorAll("[data-i18n-html]").forEach(el => { if (el._vih == null) el._vih = el.innerHTML; el.innerHTML = LANG === "en" ? (EN[el.dataset.i18nHtml] || el._vih) : el._vih; });
@@ -11463,8 +11457,13 @@ function cpAppDlCard(v) {
   const mu = `<a class="btn ghost" href="/play.html?multi=1">🎮 ${L("Nhiều máy · đồng bộ", "Multi-control · sync")} <small>${L("trên web", "on the web")}</small></a>`;   // 18/11b: điều khiển nhiều máy cùng lúc + 🔗 đồng bộ thao tác ngay trên trình duyệt
   const pc = `<a class="btn${IS_ANDROID ? " ghost" : ""}" href="${CP_PC_DL}" download>💻 ${L("Tải app máy tính (Windows)", "PC app (Windows)")}${CP_PC_EXE ? ` <small>${L("tải về mở là dùng", "run to install")}</small>` : ""}</a>`;
   const an = `<a class="btn${IS_ANDROID ? "" : " ghost"}" href="${CP_APK_DL}" download>📱 ${L("Tải app Android", "Android app")}${v ? ` <small>${esc(v.split(" ")[0])}</small>` : ""}</a>`;
-  if (WEB_FIRST) return `<div class="cpappdl"><div class="t"><b>🌐 ${L("Không cần cài app", "No app needed")}</b><span>${L("iPhone, iPad và Mac điều khiển máy ngay trên trình duyệt: bấm <b>Mở máy</b> ở từng máy. Mẹo trên iPhone: Chia sẻ → <b>Thêm vào MH chính</b> để mở như app.", "iPhone, iPad and Mac control phones right in the browser: tap <b>Open phone</b>. Tip on iPhone: Share → <b>Add to Home Screen</b> to open it like an app.")}</span></div><div class="b"><a class="btn" href="/play.html">▶ ${L("Mở trang điều khiển", "Open the controller")}</a>${mu}</div></div>`;
-  const ios = `<a class="btn ghost" href="/play.html">🍎 ${L("iPhone · iPad · Mac", "iPhone · iPad · Mac")} <small>${L("không cần cài", "no install")}</small></a>`;
+  if (WEB_FIRST) { // 02/01 · #168
+    const needIos = IS_IOS && !IS_STANDALONE;
+    const tip = needIos ? " " + L("Cài ra màn hình chính để mở toàn màn hình như app.", "Install it on your Home Screen to open it full screen like an app.") : "";
+    const iosBtn = needIos ? `<a class="btn" href="/ios">📲 ${L("Cài lên iPhone, iPad", "Install on iPhone, iPad")}</a>` : "";
+    return `<div class="cpappdl"><div class="t"><b>🌐 ${L("Không cần cài app", "No app needed")}</b><span>${L("iPhone, iPad và Mac điều khiển máy ngay trên trình duyệt: bấm <b>Mở máy</b> ở từng máy.", "iPhone, iPad and Mac control phones right in the browser: tap <b>Open phone</b>.")}${tip}</span></div><div class="b">${iosBtn}<a class="btn${needIos ? " ghost" : ""}" href="/play.html">▶ ${L("Mở trang điều khiển", "Open the controller")}</a>${mu}</div></div>`;
+  }
+  const ios = `<a class="btn ghost" href="/ios">🍎 iPhone · iPad <small>${L("cài từ Safari", "install from Safari")}</small></a>`;
   return `<div class="cpappdl"><div class="t"><b>📲 ${L("Tải app", "Get the app")}</b><span>${L("Điều khiển và xem màn hình máy bằng app máy tính (Windows) hoặc app Android — đăng nhập cùng tài khoản là thấy máy. iPhone, iPad, Mac (hoặc máy chưa cài app) mở ngay trên trình duyệt: bấm <b>🌐 Mở trên web</b> ở từng máy.", "Control and view your phones with the PC app (Windows) or the Android app — sign in with the same account to see them. iPhone, iPad, Mac (or any device without the app) open them in the browser: tap <b>🌐 Open on web</b> on a phone.")}</span></div><div class="b">${(IS_ANDROID ? an + pc + ios : pc + an + ios) + mu}</div></div>`;
 }
 
@@ -15526,11 +15525,11 @@ function openIosGuide() { show("iosguide"); }
   if (/BlueRobloxApp\//.test(navigator.userAgent) || IS_STANDALONE) return;      // đang ở trong app / app web → không quảng bá
   if (IS_IOS) {                                   // iPhone: hướng dẫn "Thêm vào màn hình chính" thay cho file APK
     APP_INFO = { ios: true };
-    show("ft-app"); const fa = $("ft-app").querySelector("a"); fa.textContent = L("📱 Cài app lên iPhone", "📱 Install on iPhone"); fa.removeAttribute("download"); fa.href = "#"; fa.onclick = e => { e.preventDefault(); openIosGuide(); };
+    show("ft-app"); const fa = $("ft-app").querySelector("a"); fa.textContent = L("📱 Cài app lên iPhone", "📱 Install on iPhone"); fa.removeAttribute("download"); fa.href = "/ios"; fa.onclick = null; // 02/01 · #168
     document.querySelectorAll(".appbox").forEach(b => {
       b.hidden = false;
       b.querySelector("span").innerHTML = "📱 <b>" + L("Dùng như app trên iPhone", "Use it like an app on iPhone") + "</b> — " + L("thêm vào màn hình chính, mở toàn màn hình, thuê và điều khiển máy ngay trên iPhone.", "add to Home Screen and control your phones full-screen.");
-      const a = b.querySelector("a"); a.textContent = L("Cách cài", "How to install"); a.removeAttribute("download"); a.href = "#"; a.onclick = e => { e.preventDefault(); openIosGuide(); };
+      const a = b.querySelector("a"); a.textContent = L("Cách cài", "How to install"); a.removeAttribute("download"); a.href = "/ios"; a.onclick = null;
     });
     try { renderGrid(); } catch (e) {}
     let seenI = false; try { seenI = localStorage.getItem("br_iosnews") === "1"; } catch (e) {}

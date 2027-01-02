@@ -627,6 +627,226 @@ def main():
                f_web)
             ctx_web.close()
 
+            # ==================== (g) 02/01 · #168 R2: Thẻ cài #a2hs ====================
+            print("\n(g) 02/01 · #168 R2: Thẻ cài #a2hs (Safari iPhone / standalone / CBiOS / × / 320px / EN)")
+            # Trong app CBiOS/ (page hiện tại): phải ẩn
+            a2hs_in_app = page.evaluate("""() => {
+              showList();
+              const el = $("a2hs");
+              return { standalone: STANDALONE, hidden: !!(el && el.hidden) };
+            }""")
+            ck('(g1) R2: trong app CBiOS/ → #a2hs ẩn',
+               a2hs_in_app["standalone"] is True and a2hs_in_app["hidden"] is True, a2hs_in_app)
+
+            # Trên Safari iPhone thường (có mock supabase để vào v-list)
+            ctx_r2 = browser.new_context(**dev_web)
+            ctx_r2.add_init_script(INIT_SCRIPT)
+            p_r2 = ctx_r2.new_page()
+            p_r2.route("**/*", route_handler)
+            p_r2.goto(base_url + "/play.html", wait_until="load")
+            p_r2.wait_for_function("() => !!window.CBApp && document.body.dataset.view === 'v-list'", timeout=10000)
+            p_r2.evaluate('() => CBApp.open("mine")')
+            p_r2.wait_for_timeout(120)
+
+            r2_vi = p_r2.evaluate("""() => {
+              const card = $("a2hs");
+              const img = card.querySelector("img");
+              const link = card.querySelector("a");
+              const x = $("a2hs-x");
+              return {
+                hidden: card.hidden,
+                imgSrc: img ? img.getAttribute("src") : "",
+                imgW: img ? img.getBoundingClientRect().width : 0,
+                href: link ? link.getAttribute("href") : "",
+                btnText: link ? link.textContent.trim() : "",
+                btnH: link ? Math.round(link.getBoundingClientRect().height) : 0,
+                text: card.textContent.replace(/\\s+/g, " ").trim(),
+                hasX: !!x
+              };
+            }""")
+            ck('(g2) R2: Safari iPhone hiện thẻ cài có /apple-touch-icon.png 40px, link /ios, nút Cài cao 38px, nút ×',
+               r2_vi["hidden"] is False and r2_vi["imgSrc"] == "/apple-touch-icon.png"
+               and abs(r2_vi["imgW"] - 40) <= 1 and r2_vi["href"] == "/ios"
+               and r2_vi["btnText"] == "Cài" and abs(r2_vi["btnH"] - 38) <= 2
+               and "Cài CloudBlue ra màn hình chính" in r2_vi["text"]
+               and "Mở toàn màn hình như app, chưa tới 1 phút." in r2_vi["text"]
+               and r2_vi["hasX"] is True, r2_vi)
+
+            # Bản tiếng Anh
+            p_r2.evaluate("""() => {
+              LANG = "en"; lsSet("br_lang", "en");
+              if (typeof langPaint === "function") langPaint();
+              if (typeof i18xScan === "function") i18xScan(document.body);
+            }""")
+            p_r2.wait_for_timeout(120)
+            r2_en = p_r2.evaluate("""() => {
+              const card = $("a2hs");
+              const link = card.querySelector("a");
+              return {
+                text: card.textContent.replace(/\\s+/g, " ").trim(),
+                btnText: link ? link.textContent.trim() : ""
+              };
+            }""")
+            ck('(g3) R2: bản tiếng Anh đúng câu “Add CloudBlue to your Home Screen”, “Opens full screen like an app, under a minute.”, nút “Install”',
+               "Add CloudBlue to your Home Screen" in r2_en["text"]
+               and "Opens full screen like an app, under a minute." in r2_en["text"]
+               and r2_en["btnText"] == "Install", r2_en)
+
+            # Rộng 320px không tràn, chữ không đè nút
+            p_r2.set_viewport_size({"width": 320, "height": 568})
+            p_r2.wait_for_timeout(120)
+            r2_320 = p_r2.evaluate("""() => {
+              const card = $("a2hs");
+              const txt = card.querySelector(".a2hs-txt").getBoundingClientRect();
+              const btn = card.querySelector(".a2hs-go").getBoundingClientRect();
+              const xb = $("a2hs-x").getBoundingClientRect();
+              const cr = card.getBoundingClientRect();
+              const overlap = (a, b) => !(a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5);
+              return {
+                docOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+                cardOverflow: card.scrollWidth > card.clientWidth + 1,
+                cardRightOk: cr.right <= 320.5,
+                txtOverlapBtn: overlap(txt, btn),
+                txtOverlapX: overlap(txt, xb),
+                btnOverlapX: overlap(btn, xb)
+              };
+            }""")
+            ck('(g4) R2: rộng 320px không tràn ngang, chữ không đè nút Cài / nút ×',
+               not r2_320["docOverflow"] and not r2_320["cardOverflow"] and r2_320["cardRightOk"]
+               and not r2_320["txtOverlapBtn"] and not r2_320["txtOverlapX"] and not r2_320["btnOverlapX"],
+               r2_320)
+
+            # Bấm × → ẩn và lưu cb_a2hs_off
+            p_r2.locator("#a2hs-x").click()
+            p_r2.wait_for_timeout(80)
+            r2_x = p_r2.evaluate("""() => {
+              const hiddenAfterX = $("a2hs").hidden;
+              const lsVal = lsGet("cb_a2hs_off");
+              showList();
+              return { hiddenAfterX, lsVal, hiddenAfterReload: $("a2hs").hidden };
+            }""")
+            ck('(g5) R2: bấm × ẩn thẻ, lưu cb_a2hs_off="1", mở lại danh sách vẫn ẩn',
+               r2_x["hiddenAfterX"] is True and r2_x["lsVal"] == "1" and r2_x["hiddenAfterReload"] is True, r2_x)
+            ctx_r2.close()
+
+            # Standalone Safari (navigator.standalone = true) → ẩn
+            ctx_sa = browser.new_context(**dev_web)
+            ctx_sa.add_init_script('Object.defineProperty(navigator, "standalone", { value: true, configurable: true });')
+            ctx_sa.add_init_script(INIT_SCRIPT)
+            p_sa = ctx_sa.new_page()
+            p_sa.route("**/*", route_handler)
+            p_sa.goto(base_url + "/play.html", wait_until="load")
+            p_sa.wait_for_function("() => !!window.CBApp && document.body.dataset.view === 'v-list'", timeout=10000)
+            sa_hidden = p_sa.evaluate('() => ({ standalone: STANDALONE, hidden: $("a2hs").hidden })')
+            ck('(g6) R2: Safari standalone → #a2hs ẩn',
+               sa_hidden["standalone"] is True and sa_hidden["hidden"] is True, sa_hidden)
+            ctx_sa.close()
+
+            # ==================== (h) 02/01 · #168 R4: Clone tab Xoá hết bản clone ====================
+            print("\n(h) 02/01 · #168 R4: Clone tab nút Xoá hết bản clone")
+            r4_state = {"rmall": True, "profile": 10, "counts": {}, "apps": [], "posts": []}
+
+            ctx_r4 = browser.new_context(**dev_web)
+            ctx_r4.add_init_script(INIT_SCRIPT)
+            p_r4 = ctx_r4.new_page()
+
+            def r4_route(route):
+                url = route.request.url
+                if "/cpapi/" in url and url.endswith("/apps"):
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"apps": r4_state["apps"]}))
+                    return
+                if "/cpapi/" in url and url.endswith("/clone"):
+                    if route.request.method == "POST":
+                        body = route.request.post_data or "{}"
+                        r4_state["posts"].append(json.loads(body))
+                        r4_state["profile"] = None
+                        r4_state["counts"] = {}
+                        route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "msg": "Đã bỏ các bản clone."}))
+                    else:
+                        route.fulfill(status=200, content_type="application/json", body=json.dumps({
+                            "rmall": r4_state["rmall"],
+                            "profile": r4_state["profile"],
+                            "counts": r4_state["counts"],
+                            "max": 4
+                        }))
+                    return
+                route_handler(route)
+
+            p_r4.route("**/*", r4_route)
+            p_r4.goto(base_url + "/play.html", wait_until="load")
+            p_r4.wait_for_function("() => typeof TL === 'object' && typeof TL.clone === 'function'", timeout=10000)
+            p_r4.evaluate("""() => {
+              P.id = "11111111-1111-4111-8111-111111111111";
+              P.kind = "";
+              P.ep = { stream: { api: location.origin } };
+              window.__confirms = [];
+              window.confirm = (m) => { window.__confirms.push(m); return true; };
+            }""")
+            # Case 1: rmall=true + profile=10 + apps=[] → vẫn hiện nút ở đầu danh sách
+            p_r4.evaluate("() => TL.clone()")
+            p_r4.wait_for_function("() => !$('tooldlg').hidden && $('tl-body').textContent.includes('Xoá hết bản clone')", timeout=5000)
+            r4_has = p_r4.evaluate("""() => {
+              const btns = [...$('tl-body').querySelectorAll('button')];
+              const rm = btns.find(b => b.textContent.trim() === 'Xoá hết bản clone');
+              return {
+                found: !!rm,
+                isGhost: !!(rm && rm.classList.contains('ghost')),
+                hasDesc: $('tl-body').textContent.includes('Máy hiện thừa biểu tượng Clone thì bấm nút này.')
+              };
+            }""")
+            ck('(h1) R4: rmall=true + profile có giá trị (kể cả khi danh sách app rỗng) → hiện nút phụ Xoá hết bản clone + dòng mô tả',
+               r4_has["found"] and r4_has["isGhost"] and r4_has["hasDesc"], r4_has)
+
+            # Bấm nút → confirm + POST /clone {remove_all:true} → tải lại bảng (lúc này profile=null nên nút biến mất)
+            p_r4.locator("#tl-body button", has_text="Xoá hết bản clone").click()
+            p_r4.wait_for_function("() => !$('tl-body').textContent.includes('Xoá hết bản clone')", timeout=5000)
+            r4_confirms = p_r4.evaluate("() => window.__confirms")
+            ck('(h2) R4: bấm Xoá hết bản clone → confirm đúng câu + POST /clone {remove_all:true} + tải lại bảng',
+               len(r4_confirms) == 1 and "Xoá hết bản clone trên máy này?" in r4_confirms[0]
+               and r4_state["posts"] == [{"remove_all": True}],
+               {"confirms": r4_confirms, "posts": r4_state["posts"]})
+
+            # Case 2: không rmall → không hiện nút dù có counts > 0
+            r4_state["rmall"] = False
+            r4_state["profile"] = 10
+            r4_state["counts"] = {"com.example.game": 1}
+            r4_state["apps"] = ["com.example.game"]
+            p_r4.evaluate("() => TL.clone()")
+            p_r4.wait_for_function("() => $('tl-body').textContent.includes('com.example.game')", timeout=5000)
+            r4_no = p_r4.evaluate("() => $('tl-body').textContent.includes('Xoá hết bản clone')")
+            ck('(h3) R4: rmall=false → không hiện nút Xoá hết bản clone', r4_no is False, r4_no)
+            ctx_r4.close()
+
+            # ==================== (i) 02/01 · #168 R5: Tự tải lại play-app.js ====================
+            print("\n(i) 02/01 · #168 R5: Chặn play-app.js 2 lần đầu → lần 3 tải được, có cba-ready, chỉ 1 thanh tab")
+            r5_reqs = []
+            ctx_r5 = browser.new_context(**dev_web)
+            ctx_r5.add_init_script(INIT_SCRIPT)
+            p_r5 = ctx_r5.new_page()
+
+            def r5_route(route):
+                url = route.request.url
+                if "/play-app.js" in url and route.request.frame == p_r5.main_frame:
+                    r5_reqs.append(url)
+                    if len(r5_reqs) <= 2:
+                        route.abort("failed")
+                        return
+                route_handler(route)
+
+            p_r5.route("**/*", r5_route)
+            p_r5.goto(base_url + "/play.html", wait_until="domcontentloaded")
+            p_r5.wait_for_function("() => document.body.classList.contains('cba-ready')", timeout=10000)
+            p_r5.wait_for_timeout(300)
+            r5_res = p_r5.evaluate("""() => ({
+              ready: document.body.classList.contains('cba-ready'),
+              tabBars: document.querySelectorAll('#cba-nav').length
+            })""")
+            ck('(i) R5: chặn 2 lần đầu → lần 3 (&r=2) tải thành công, có class cba-ready, chỉ 1 thanh tab',
+               len(r5_reqs) == 3 and "&r=1" in r5_reqs[1] and "&r=2" in r5_reqs[2]
+               and r5_res["ready"] is True and r5_res["tabBars"] == 1,
+               {"reqs": r5_reqs, "res": r5_res})
+            ctx_r5.close()
+
             browser.close()
     finally:
         httpd.shutdown()

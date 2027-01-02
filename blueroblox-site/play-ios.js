@@ -78,6 +78,10 @@
   }
 
   /* ---------- 1. Hello (lỗi thử lại 3 lần cách 1 giây) ---------- */
+  var helloStarted = false;
+  var helloWaitTimer = 0;
+  var helloClassObs = null;
+
   function doHello() {
     return send("hello", { web: getVer() }).then(function (res) {
       if (res && typeof res === "object") {
@@ -98,6 +102,68 @@
       }
       return null;
     });
+  }
+
+  /* 02/01 · #168: lần gửi hello đầu tiên đợi khung tab xong (tối đa 2500 ms), trừ màn đăng nhập / mở thẳng máy */
+  function helloNoWait() {
+    var body = document.body;
+    if (body && body.classList && typeof body.classList.contains === "function" && body.classList.contains("cba-ready")) {
+      return true;
+    }
+    var w = getWall();
+    if (w && w.shell === true) return true;
+    var dv = body && body.dataset ? (body.dataset.view || "") : "";
+    if (dv === "v-login") return true;
+    try {
+      var loc = window.location;
+      if (loc && typeof loc.search === "string" && /[?&](id|pc|rd)=[^&]/.test(loc.search)) return true;
+    } catch (e) {}
+    return false;
+  }
+
+  function fireHello() {
+    if (helloStarted) return;
+    helloStarted = true;
+    if (helloWaitTimer) {
+      clearTimeout(helloWaitTimer);
+      helloWaitTimer = 0;
+    }
+    if (helloClassObs) {
+      try { helloClassObs.disconnect(); } catch (e) {}
+      helloClassObs = null;
+    }
+    doHello();
+  }
+
+  function startHello() {
+    if (helloNoWait()) {
+      fireHello();
+      return;
+    }
+    var prevShell = window._cbaShell;
+    if (typeof prevShell === "function" && !prevShell._cbIosHelloWrapped) {
+      var wrappedShell = function () {
+        var ret;
+        try { ret = prevShell.apply(this, arguments); }
+        finally { fireHello(); }
+        return ret;
+      };
+      wrappedShell._cbIosHelloWrapped = true;
+      try { window._cbaShell = wrappedShell; } catch (e) {}
+    } else if (typeof prevShell !== "function") {
+      var stubShell = function () { fireHello(); };
+      stubShell._cbIosHelloWrapped = true;
+      try { window._cbaShell = stubShell; } catch (e) {}
+    }
+    if (typeof MutationObserver === "function" && document.body) {
+      try {
+        helloClassObs = new MutationObserver(function () {
+          if (helloNoWait()) fireHello();
+        });
+        helloClassObs.observe(document.body, { attributes: true, attributeFilter: ["class", "data-view"] });
+      } catch (e) {}
+    }
+    helloWaitTimer = setTimeout(fireHello, 2500);
   }
 
   /* ---------- 2. Trạng thái màn hình (view) ---------- */
@@ -905,6 +971,7 @@
 
   setInterval(function () {
     if (document.hidden) return;
+    if (!helloStarted && helloNoWait()) fireHello();
     wrapLoadMine();
     syncView();
     syncMachines(false);
@@ -912,7 +979,7 @@
   }, 1000);
 
   lastLangUi = getLang();
-  doHello();
+  startHello();
   syncView();
   syncMachines(false);
   refreshAccountSlot();

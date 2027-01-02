@@ -88,6 +88,20 @@ h1{font-size:26px;line-height:1.2;margin:0 0 6px;font-weight:800}
 .tip{display:flex;gap:12px;align-items:flex-start;border:1px dashed var(--line2);border-radius:14px;padding:12px 14px;margin:0 0 16px;color:var(--muted);font-size:14px}
 .tip b{color:var(--fg)}
 .tip .x{margin-left:auto;background:none;border:0;color:var(--muted);font-size:18px;line-height:1;padding:2px 4px}
+/* 02/01 · #168: thẻ cài CloudBlue ra màn hình chính trên iPhone */
+.tip.a2hs{align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;box-shadow:var(--shadow)}
+.tip.a2hs .a2hs-ic{width:40px;height:40px;border-radius:10px;flex:none;display:block;object-fit:cover}
+.tip.a2hs .a2hs-txt{flex:1;min-width:0;font-size:13px;line-height:1.38}
+.tip.a2hs .a2hs-txt b{display:block;font-size:14px;margin-bottom:2px;color:var(--fg)}
+.tip.a2hs .a2hs-go{min-height:38px;height:38px;padding:0 14px;font-size:13.5px;border-radius:10px;flex:none;white-space:nowrap}
+.tip.a2hs .x{margin-left:0;min-width:28px;min-height:38px;display:inline-flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
+@media (max-width:359px){
+  .tip.a2hs{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:start;column-gap:10px;row-gap:8px}
+  .tip.a2hs .a2hs-ic{grid-column:1;grid-row:1}
+  .tip.a2hs .a2hs-txt{grid-column:2;grid-row:1}
+  .tip.a2hs .x{grid-column:3;grid-row:1;align-self:start;min-height:28px;padding:0 4px}
+  .tip.a2hs .a2hs-go{grid-column:2 / -1;grid-row:2;width:100%}
+}
 .list{display:grid;gap:12px}
 .ph{display:grid;grid-template-columns:1fr auto;gap:4px 14px;align-items:center}
 .ph h3{margin:0;font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -783,8 +797,10 @@ html.cba-store .cba-shop-only,html.cba-store #lg-foot,html.cba-store #v-list .fo
     </div>
     <h1>Máy của tôi</h1>
     <p class="sub" id="who"></p>
-    <div class="tip" id="a2hs" hidden>
-      <div>Mở CloudBlue như một app: bấm nút <b>Chia sẻ</b> của Safari, chọn <b>Thêm vào MH chính</b>. Lần sau bấm biểu tượng là vào thẳng, toàn màn hình.</div>
+    <div class="tip a2hs" id="a2hs" hidden>
+      <img class="a2hs-ic" src="/apple-touch-icon.png" width="40" height="40" alt="">
+      <div class="a2hs-txt"><b>Cài CloudBlue ra màn hình chính</b> <span>Mở toàn màn hình như app, chưa tới 1 phút.</span></div>
+      <a class="btn a2hs-go" href="/ios">Cài</a>
       <button class="x" type="button" id="a2hs-x" aria-label="Ẩn mẹo">×</button>
     </div>
     <div class="list" id="list"></div>
@@ -3465,13 +3481,14 @@ function rtcFrame(f) {
   rtcLate(f, now);
   RT.n++; RT.lastF = now;
   if (!RT.on) {                                                            // 14/12b: đủ khung đầu tiên là bật ngay đường UDP (giảm ~300 ms lúc mở máy)
-    try { f.close(); } catch {}
+    const isVd = !!(f && f.vd);                                            // 02/01 · #168: hình thẳng hiện ngay khung đầu, không bỏ
+    if (!isVd) { try { f.close(); } catch {} }
     if (RT.n >= 1) {
       RT.on = true; RT.onT = now;
       sendJSON(T_RTC, { t: "on", ms: Math.round(performance.now() - RT.t0) });
       resetDecoder(); swFlush();                                          // bộ giải mã TCP nghỉ; về TCP thì cấu hình lại từ khung khoá
     }
-    return;
+    if (!isVd) return;
   }
   P.lastVid = now; if (P.cx && !P.cx.vidAt) P.cx.vidAt = now;
   if (RT.fails && now - RT.onT > 60000) RT.fails = 0;
@@ -5056,15 +5073,15 @@ function fsBtn() {                                // nút ⛶ (dải trên) + "T
     bleedCfgPaint(); fitApp();
     if (on) return toast(L("Đã tắt tràn màn hình: hiện lại thanh dưới. Bật lại: Công cụ → Toàn màn hình.", "Edge-to-edge off: the bottom bar is back. Turn on again: Tools → Fullscreen."), null, 6000);
     return toast(L("Đã tràn màn hình: hình kín màn, các nút ở nút tròn nổi (chạm để hiện nút, kéo để dời chỗ).", "Edge-to-edge: the picture fills the screen, buttons live in the floating ball (tap for buttons, drag to move).")
-      + (STANDALONE ? "" : " " + L("Muốn mất luôn thanh Safari: nút Chia sẻ → Thêm vào MH chính, rồi mở CloudBlue từ biểu tượng.", "To hide Safari's bars too: Share → Add to Home Screen, then open CloudBlue from the icon.")), null, 9000);
+      + (STANDALONE ? "" : " " + L("Muốn mất luôn thanh Safari: mở cloudblue.vn/ios để xem cách cài ra màn hình chính.", "To hide Safari's bars too: open cloudblue.vn/ios to install it on your Home Screen.")), null, 9000); // 02/01 · #168
   }
   if (FS_OK) {
     if (fsOn()) { lsSet(FS_K, "0"); toggleFull(); }
     else { lsSet(FS_K, "1"); fsEnter(); }
     return;
   }
-  if (IS_IOS) return toast(L("iPhone chưa cho trang web toàn màn hình. Bấm nút Chia sẻ của Safari → Thêm vào MH chính, rồi mở CloudBlue từ biểu tượng trên màn hình chính: toàn màn hình như app.",
-    "iPhone doesn't allow web pages to go fullscreen. Tap Safari's Share button → Add to Home Screen, then open CloudBlue from the home screen icon: fullscreen like an app."), null, 9000);
+  if (IS_IOS) return toast(L("iPhone chưa cho trang web toàn màn hình. Mở cloudblue.vn/ios để xem cách cài ra màn hình chính.",
+    "iPhone doesn't allow web pages to go fullscreen. Open cloudblue.vn/ios to install it on your Home Screen."), null, 9000); // 02/01 · #168
   toast(L("Trình duyệt này chưa cho toàn màn hình. Mở menu trình duyệt → Thêm vào màn hình chính rồi mở CloudBlue từ biểu tượng đó.",
     "This browser doesn't allow fullscreen. Open the browser menu → Add to Home screen, then open CloudBlue from that icon."), null, 8000);
 }
@@ -5589,6 +5606,21 @@ const TL = (() => {
       list = merge();
     }
     b.innerHTML = "";
+    // 02/01 · #168: nút Xoá hết bản clone khi máy chủ hỗ trợ (c.rmall) và có hồ sơ clone hoặc bản clone
+    const totalCnt = Object.values(cnt).reduce((s, v) => s + (+v || 0), 0);
+    if (c && c.rmall === true && (c.profile || totalCnt > 0)) {
+      b.append(row("🧹", L("Xoá hết bản clone", "Remove all clones"),
+        L("Máy hiện thừa biểu tượng Clone thì bấm nút này.", "Tap this if leftover Clone icons show up on the phone."), [
+          btn(L("Xoá hết bản clone", "Remove all clones"), async () => {
+            if (!confirm(L("Xoá hết bản clone trên máy này? Dữ liệu trong các bản clone bị xoá, app chính giữ nguyên.", "Remove all clones on this phone? Data inside the clones is deleted, main apps stay."))) return;
+            try {
+              const j = await api(P.id + "/clone", { json: { remove_all: true } });
+              toast(jobT((j && j.msg) || L("Đã bỏ các bản clone.", "Clones removed.")));
+              clone();
+            } catch (e) { toast(jobT(e.message)); }
+          }, true)
+        ]));
+    }
     if (!list.length) { b.append(el("div", "rempty", L("Chưa có app nào. Cài app (vd game từ CH Play) trước.", "No apps yet. Install one first (e.g. a game from Play Store)."))); return; }
     for (const pkg of list) {
       const k = cnt[pkg] || 0, btns = [];
@@ -9265,6 +9297,7 @@ Object.assign(I18X, { "Tăng FPS": "Boost FPS" });      // web-3.58 · #130
 Object.assign(I18X, { "🔐 Bảo mật": "🔐 Security", "Tài khoản vừa đổi mật khẩu hoặc đã đăng xuất khỏi mọi thiết bị — hãy đăng nhập lại.": "This account's password was changed or it was signed out of all devices — please log in again." });      // web-3.59 · 13/12a · #131
 Object.assign(I18X, { "Đổi thiết bị": "Change device", "Đổi thông tin máy": "Change device info" });      // web-3.82 · 23/12f
 Object.assign(I18X, { "Chia đôi màn hình": "Split screen" });      // web-3.84 · 23/12h · #14
+Object.assign(I18X, { "Cài CloudBlue ra màn hình chính": "Add CloudBlue to your Home Screen", "Mở toàn màn hình như app, chưa tới 1 phút.": "Opens full screen like an app, under a minute." });      // 02/01 · #168
 const I18X_PRE = [["Trình duyệt không giải mã được hình của máy (", "The browser can't decode the phone's video ("], ["Trình duyệt chưa giải mã được hình của máy (", "The browser can't decode the phone's video yet ("], ["Không tải được danh sách máy (", "Couldn't load your phones ("], ["Không khởi động lại được: ", "Couldn't restart: "], ["Khởi động lại chưa được: ", "Couldn't restart yet: "], ["Đã gửi xong — đang cài ", "Uploaded — installing "], ["Không đăng nhập được: ", "Couldn't log in: "], ["App shop thêm sẵn · ", "Shop's app · "], ["Khởi động lại xong: ", "Restart done: "], ["Không mở được kho: ", "Couldn't open the app store: "], ["Máy vừa sao chép: “", "The phone copied: “"], ["Khởi động lại lỗi: ", "Restart failed: "], ["Máy đang bị khoá: ", "This phone is locked: "], ["Chất lượng hình: ", "Picture quality: "], ["Không cài được: ", "Couldn't install: "], ["Không đọc được: ", "Couldn't read: "], ["Không lưu được: ", "Couldn't save: "], ["Không cài được ", "Couldn't install "], ["Khởi động lại: ", "Restart: "], ["Gửi file lỗi: ", "Upload failed: "], ["Đang chuẩn bị ", "Preparing "], ["Cài app xong: ", "App installed: "], ["Cài app lỗi: ", "App install failed: "], ["Đang bật · ", "On · "], ["Đang gửi ", "Uploading "], ["Cài app: ", "Install app: "], ["Lỗi ", "Error "]];
 const I18X_SUF = [["). Hãy cập nhật iOS / trình duyệt rồi thử lại, hoặc dùng app CloudBlue trên máy tính / Android.", "). Update iOS / your browser and try again, or use the CloudBlue app on PC / Android."], ["). Hãy thử Safari / Chrome bản mới, hoặc dùng app CloudBlue trên máy tính / Android.", "). Try the latest Safari / Chrome, or use the CloudBlue app on a computer / Android."], ["). Hãy cập nhật iOS / trình duyệt rồi thử lại.", "). Update iOS / your browser and try again."], [" Thử lại sau ít phút hoặc báo hỗ trợ.", " Try again in a few minutes or contact support."], [" — nhiệm vụ mở máy hôm nay", " — today's open-a-phone mission"], [" app được dùng su", " apps can use su"], [" Tự thử lại…", " Retrying…"], [" (mạng chậm)", " (slow network)"], [" dùng root", " uses root"]];
 const I18X_TOK = [["hỏi web chậm → nối theo địa chỉ máy đã biết", "slow web lookup → using the known phone address"], ["được — máy chủ từ chối nối (phát hình đang bật lại / bận)", "OK — the server refused the connection (stream restarting / busy)"], ["chưa kiểm tra được phiên đăng nhập (mạng chậm)", "couldn't check the session (slow network)"], ["vào được máy nhưng không nhận được hình", "got in but no video"], ["không tải được bộ giải mã phần mềm", "couldn't load the software decoder"], ["nối được nhưng máy chủ chưa trả lời", "connected but the server hasn't answered"], ["vừa không vào được — thử sau cùng", "just failed — tried last"], ["được — chỉ WebSocket không vào", "OK — only WebSocket is blocked"], ["màn hình đen dù đã đổi cách vẽ", "black screen even after switching render mode"], ["đã nối, máy chủ đang bật hình", "connected, server is starting video"], ["không chạy được luồng giải mã", "couldn't start the decoder thread"], ["máy chủ chưa bật đường thẳng", "server has no direct path"], ["màn hình đen → đổi cách vẽ (", "black screen → switching render mode ("], ["chưa lấy được thông tin máy", "couldn't get the phone's details"], ["không nhận được gì 6 giây", "nothing received for 6 s"], ["đã vào máy, đang chờ hình", "in, waiting for video"], ["không đường nào nối được", "no path connected"], ["vẽ (giải mã phần mềm) · ", "draw (software decoder) · "], ["] · không ra hình sau ", "] · no picture after "], ["có hình, đang giải mã", "video arriving, decoding"], ["treo ở bước nối (quá ", "stuck connecting (over "], ["mạng yếu → đang phát", "weak network → streaming"], ["HTTP tới máy chủ: ", "HTTP to server: "], ["không ra hình sau ", "no picture after "], ["không vào được (", "couldn't get in ("], ["giải mã phần mềm", "software decoder"], ["treo ở bước nối", "stuck connecting"], ["kết nối bị đóng", "connection closed"], [" · được chia sẻ", " · shared"], ["luồng giải mã: ", "decoder thread: "], [" → vẽ bằng CPU", " → drawing on CPU"], ["không mở được", "couldn't open"], ["nối được sau ", "connected after "], ["đang giải mã ", "decoding "], ["đường thẳng ", "direct path "], ["gửi khung · ", "send frame · "], ["máy chủ gửi", "server sends"], ["thẳng khung", "direct frame"], ["đang nối · ", "connecting · "], ["vẽ khung · ", "draw frame · "], ["Annex-B gọn", "lean Annex-B"], [" · hết hạn ", " · expires "], ["không được", "failed"], ["tạo ảnh · ", "make bitmap · "], ["đang nối…", "connecting…"], ["cấu hình ", "config "], ["gửi khung", "send frame"], ["trễ mạng", "latency"], ["chưa thử", "not tried"], ["Hết hạn ", "Expires "], ["avcC gọn", "lean avcC"], ["xin lúc ", "asked at "], ["phần mềm", "software"], ["khung/s", "fps"], ["đường: ", "path: "], ["qua ảnh", "via bitmap"], ["giải mã", "decoder"], [" · lỗi ", " · errors "], ["đã thử ", "tried "], [" → thử ", " → trying "], ["giữ chỗ", "placeholder"], [" · bỏ ", " · dropped "], [" khung", " frames"], ["đường ", "path "], [" lượt", " rounds"], [" giây", " s"], ["thẳng", "direct"], ["trung chuyển", "relay"], [" nhân", " cores"], [" cách", " modes"], ["nén: ", "codec: "], ["vẽ: ", "render: "], ["còn ", "left "], ["bộ nén Android ra ", "Android encoder: "], [" · bật lại ×", " · restarts ×"], [" (chờ khoá ×", " (for keyframes ×"], ["; bỏ vì: ", "; dropped by: "], ["app chậm ", "slow app "], ["nghẽn ", "backlog "], ["chờ khoá ", "key wait "], ["hàng đầy ", "queue full "], ["thiếu lát ", "partial frame "], [" · đọc hình ", " · read "], [" · đổi màu ", " · convert "], [" · xin khoá ×", " · key requests ×"], ["cbvideo: màn ảo ", "cbvideo: display "], [" → nạp ", " → fed "], [" → ra ", " → out "], [" · nén: bộ nén Android", " · encoder: Android"], [" · nén ", " · encode "], ["RAM ảo", "virtual RAM"]];
@@ -9450,6 +9483,41 @@ if (!TILE && /\bCBiOS\//.test(navigator.userAgent)) {
   _iosS.async = false;
   (document.head || document.body).appendChild(_iosS);
 }
+
+/* 02/01 · #168: tự tải lại play-app.js nếu mạng chập chờn (tối đa 4 lần: 1, 2, 4, 8 giây; có mạng lại thử ngay) */
+window._cbaRetry = (() => {
+  const delays = [1000, 2000, 4000, 8000];
+  let n = 0, tm = 0, busy = false, onl = false;
+  const ready = () => !!(document.body && document.body.classList.contains("cba-ready"));
+  const dropOnl = () => { if (onl) { removeEventListener("online", onOnline); onl = false; } };
+  function go() {
+    tm = 0;
+    if (TILE || ready() || busy || n >= delays.length) { dropOnl(); return; }
+    n++; busy = true;
+    const s = document.createElement("script");
+    s.src = "/play-app.js?v=web-3.96&r=" + n;
+    s.defer = true;
+    s.onload = () => { busy = false; dropOnl(); };
+    s.onerror = retry;
+    (document.head || document.body).appendChild(s);
+  }
+  function onOnline() {
+    if (ready()) { if (tm) { clearTimeout(tm); tm = 0; } dropOnl(); return; }
+    if (tm) { clearTimeout(tm); go(); }
+  }
+  function retry() {
+    busy = false;
+    if (TILE || ready() || n >= delays.length) { dropOnl(); return; }
+    if (tm) return;
+    if (!onl) { addEventListener("online", onOnline); onl = true; }
+    tm = setTimeout(go, delays[n]);
+  }
+  document.addEventListener("error", e => {
+    const t = e && e.target;
+    if (t && t.tagName === "SCRIPT" && (t.getAttribute("src") || "") === "/play-app.js?v=web-3.96") retry();
+  }, true);
+  return retry;
+})();
 
 </script>
 <script src="/play-app.js?v=web-3.96" defer></script>

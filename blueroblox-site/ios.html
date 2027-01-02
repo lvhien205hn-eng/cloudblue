@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cài CloudBlue trên iPhone, iPad</title>
+<meta name="description" content="Cài CloudBlue thẳng từ Safari trên iPhone, iPad, không cần App Store. Miễn phí, chưa tới 1 phút.">
+<meta property="og:title" content="Cài CloudBlue trên iPhone, iPad">
+<meta property="og:description" content="Cài CloudBlue thẳng từ Safari trên iPhone, iPad, không cần App Store. Miễn phí, chưa tới 1 phút.">
+<meta property="og:image" content="/og.jpg">
+<link rel="manifest" href="/play.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CloudBlue">
+<meta name="theme-color" content="#e6f3ff">
+<script>/* 02/01 · #168: Sáng / Tối theo br_theme giống play.html */(function () { var t = null; try { t = localStorage.getItem("br_theme"); } catch (e) {} if (t !== "light" && t !== "dark") t = "light"; document.documentElement.setAttribute("data-theme", t); var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "dark" ? "#071226" : "#e6f3ff"); })();</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap"></noscript>
+<style>
+/* 02/01 · #168: trang hướng dẫn cài CloudBlue cho iPhone / iPad */
+:root{
+  --bg:#e6f3ff; --bg2:#d6ebff; --panel:#ffffff; --panel2:#eef5ff; --card:#ffffff; --card2:#f2f8ff; --sunk:#eef4fc; --soft:rgba(43,110,240,.07);
+  --line:rgba(43,110,240,.16); --line2:rgba(43,110,240,.30); --ring:rgba(70,165,255,.30);
+  --fg:#0a1a3a; --muted:#4a5d82; --blue:#2b6ef0; --blue2:#1f5fe0; --sky:#2b6ef0; --cyan:#1b7fd6; --deep:#0f3fb3; --money:#0f3fb3;
+  --ok:#0e9f74; --warn:#b26b00; --bad:#e0354f; --warn-bg:rgba(178,107,0,.10); --bad-bg:rgba(224,53,79,.09);
+  --hdr:rgba(243,247,252,.97); --stage:#dcebfa; --tg-off:#c5d3e8; --shadow:0 10px 28px -14px rgba(15,63,179,.45);
+  --grad:linear-gradient(180deg,#2669ee,#0b5fff); --ease:cubic-bezier(.2,.8,.2,1); --dur:.22s;
+  --font:"Be Vietnam Pro","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px); --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
+  color-scheme:light;
+}
+html[data-theme=dark]{
+  --bg:#071226; --bg2:#0b1a36; --panel:#0d1d3d; --panel2:#10244a; --card:#0d1d3d; --card2:#10244a; --sunk:rgba(3,10,26,.55); --soft:rgba(140,196,255,.08);
+  --line:rgba(90,175,255,.22); --line2:rgba(90,175,255,.36); --ring:rgba(90,175,255,.30);
+  --fg:#e8f1ff; --muted:#9fb4d8; --blue:#3d86ff; --blue2:#2b6ef0; --sky:#8cc4ff; --cyan:#8cc4ff; --deep:#8cc4ff; --money:#f2f7ff;
+  --ok:#3ce0b0; --warn:#ffd666; --bad:#ff6b81; --warn-bg:rgba(255,214,102,.12); --bad-bg:rgba(255,107,129,.14);
+  --hdr:rgba(7,18,38,.97); --stage:#000; --tg-off:#28325e; --shadow:0 12px 30px -14px rgba(0,0,0,.7);
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+a{color:var(--deep)}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+
+.page{min-height:100vh;min-height:100dvh;padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(96px + var(--sab)) calc(16px + var(--sal));
+  background:radial-gradient(70% 45% at 85% 0%,rgba(61,123,255,.16),transparent 70%),radial-gradient(60% 40% at 0% 100%,rgba(143,208,255,.10),transparent 70%)}
+html[data-theme=dark] .page{background:radial-gradient(70% 45% at 85% 0%,rgba(61,123,255,.16),transparent 70%),radial-gradient(60% 40% at 0% 100%,rgba(143,208,255,.08),transparent 70%),radial-gradient(1.5px 1.5px at 12% 8%,#fff 50%,transparent 51%) 0 0/620px 460px,radial-gradient(1px 1px at 31% 42%,#dfe9ff 50%,transparent 51%) 0 0/620px 460px,radial-gradient(1.5px 1.5px at 58% 16%,#fff 50%,transparent 51%) 0 0/620px 460px,radial-gradient(1px 1px at 77% 67%,#cfe0ff 50%,transparent 51%) 0 0/620px 460px,radial-gradient(1.2px 1.2px at 90% 30%,#fff 50%,transparent 51%) 0 0/620px 460px,radial-gradient(1px 1px at 45% 86%,#dfe9ff 50%,transparent 51%) 0 0/620px 460px,linear-gradient(180deg,#081433 0,#0e2350 70%,#0b1c44 100%)}
+.wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+
+/* Hàng đầu */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:var(--fg);min-height:44px}
+.brand img{width:36px;height:36px;border-radius:10px;display:block;flex:none}
+.brand b{font-size:1.25rem;font-weight:800;letter-spacing:-.02em}
+.brand b em{font-style:normal;color:var(--sky)}
+.langb{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 14px;border:1px solid var(--line2);border-radius:999px;background:var(--card);color:var(--fg);font-size:.875rem;font-weight:600;box-shadow:var(--shadow);flex:none}
+.langb:hover{border-color:var(--sky)}
+
+/* Khối giới thiệu */
+.hero{text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px;padding:6px 0 4px}
+.appic{width:88px;height:88px;border-radius:20px;display:block;box-shadow:0 14px 32px -10px rgba(15,63,179,.45),0 2px 6px rgba(10,26,58,.12)}
+html[data-theme=dark] .appic{box-shadow:0 14px 32px -10px rgba(0,0,0,.75),0 0 0 1px var(--line)}
+.hero h1{margin:2px 0 0;font-size:1.65rem;line-height:1.22;font-weight:800;letter-spacing:-.02em;max-width:100%;overflow-wrap:break-word}
+.hero .sub{margin:0;color:var(--muted);font-size:.97rem;max-width:440px;overflow-wrap:break-word}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:2px}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--fg);font-size:.82rem;font-weight:600}
+.chip i{font-style:normal;color:var(--ok);font-weight:800}
+
+/* Thẻ & khối nội dung */
+.sec-h2{margin:0 0 12px;font-size:1.2rem;line-height:1.3;font-weight:800;overflow-wrap:break-word}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+.card p{margin:0;overflow-wrap:break-word}
+.card p.muted{color:var(--muted);font-size:.92rem;margin-top:8px}
+.stack{display:flex;flex-direction:column;gap:12px}
+
+/* Nút bấm */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;padding:12px 18px;border:0;border-radius:14px;background:var(--grad);color:#fff;font-size:1rem;font-weight:700;text-decoration:none;text-align:center;line-height:1.3;transition:transform .15s var(--ease),filter .15s var(--ease);overflow-wrap:break-word}
+.btn:hover{filter:brightness(1.04)}
+.btn:active{transform:scale(.985)}
+.btn.sec{background:var(--card2);border:1px solid var(--line2);color:var(--fg)}
+.btn.sec:hover{border-color:var(--sky);filter:none}
+.btn.sm{min-height:46px;font-size:.92rem;padding:10px 14px}
+.acts{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+
+/* Thẻ bước hướng dẫn */
+.step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow)}
+.step-hd{display:flex;align-items:flex-start;gap:12px}
+.num{width:30px;height:30px;border-radius:50%;background:var(--grad);color:#fff;font-size:.92rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.step-bd{flex:1;min-width:0;padding-top:3px}
+.step-t{margin:0;font-size:1.0625rem;line-height:1.38;font-weight:700;color:var(--fg);overflow-wrap:break-word}
+.step-s{margin:6px 0 0;color:var(--muted);font-size:.875rem;line-height:1.45;overflow-wrap:break-word}
+
+/* Biểu tượng Chia sẻ & nút ••• nội tuyến */
+.sh-ic{display:inline-block;width:1.18em;height:1.18em;vertical-align:-.2em;color:var(--blue);flex:none}
+.dots{display:inline-flex;align-items:center;justify-content:center;padding:1px 8px;border-radius:999px;background:var(--card2);border:1px solid var(--line2);color:var(--fg);font-size:.88em;font-weight:800;letter-spacing:.08em;line-height:1.35;vertical-align:.02em}
+
+/* Ảnh minh hoạ từng bước */
+.pics{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.pic{margin:0;border-radius:14px;border:1px solid var(--line);background:var(--sunk);overflow:hidden;padding:8px;display:flex;justify-content:center}
+.pic-in{position:relative;display:inline-block;max-width:100%;line-height:0}
+.pic img{display:block;max-width:100%;max-height:300px;width:auto;height:auto;border-radius:8px}
+.vong{position:absolute;border:3px solid #ff3b5c;border-radius:10px;box-shadow:0 0 0 4px rgba(255,59,92,.26);pointer-events:none;animation:vong-p 1.6s ease-in-out infinite}
+@keyframes vong-p{0%,100%{box-shadow:0 0 0 3px rgba(255,59,92,.22)}50%{box-shadow:0 0 0 8px rgba(255,59,92,.38)}}
+
+/* Ghi chú nhỏ / cảnh báo */
+.note{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--card2);border:1px solid var(--line);color:var(--muted);font-size:.88rem;line-height:1.45;overflow-wrap:break-word}
+.note.hi{border-color:var(--warn);background:var(--warn-bg);color:var(--fg);font-weight:600}
+
+/* QR cho máy tính / Mac */
+.qr-box{display:flex;justify-content:center;margin:16px 0}
+.qr-svg{width:200px;max-width:100%;height:auto;border-radius:14px;display:block;box-shadow:0 8px 24px -10px rgba(15,63,179,.35);border:1px solid var(--line)}
+.qr-txt{text-align:center}
+.qr-txt p+p{margin-top:6px}
+.prev-wrap{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+
+/* Thẻ Cài xong bạn có */
+.benefits{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.benefits li{display:flex;align-items:flex-start;gap:10px;font-size:.95rem;line-height:1.45;overflow-wrap:break-word}
+.benefits .ck{width:22px;height:22px;border-radius:50%;background:var(--soft);color:var(--ok);font-weight:800;font-size:.82rem;display:inline-flex;align-items:center;justify-content:center;flex:none;margin-top:1px}
+
+/* Câu hỏi thường gặp & details */
+.faq{display:flex;flex-direction:column;gap:10px}
+.faq details,.alt-cai{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+.faq summary,.alt-cai>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:12px 16px;font-weight:700;font-size:.96rem;cursor:pointer;user-select:none;overflow-wrap:break-word}
+.faq summary::-webkit-details-marker,.alt-cai>summary::-webkit-details-marker{display:none}
+.faq summary .chev,.alt-cai>summary .chev{width:18px;height:18px;flex:none;color:var(--muted);transition:transform var(--dur) var(--ease)}
+.faq details[open] summary .chev,.alt-cai[open]>summary .chev{transform:rotate(180deg)}
+.faq .ans{padding:0 16px 15px;color:var(--muted);font-size:.92rem;line-height:1.5;overflow-wrap:break-word}
+.alt-in{padding:0 14px 16px}
+
+/* Chân trang */
+.foot{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 22px;padding:8px 0 4px;text-align:center}
+.foot a{display:inline-flex;align-items:center;min-height:44px;padding:6px 4px;color:var(--deep);font-size:.9rem;font-weight:600;text-decoration:none}
+.foot a:hover{text-decoration:underline}
+
+/* Mũi tên chỉ chỗ #tro */
+#tro{position:fixed;z-index:30;pointer-events:none;display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:999px;background:var(--blue2);color:#fff;font-size:.88rem;font-weight:700;line-height:1.2;box-shadow:0 10px 24px -6px rgba(11,95,255,.55);animation:tro-b 1.35s ease-in-out infinite}
+#tro .sh-ic{color:#fff}
+#tro::after{content:"";position:absolute;width:10px;height:10px;background:var(--blue2);transform:rotate(45deg)}
+#tro.pos-b{bottom:calc(10px + var(--sab));right:calc(10px + var(--sar))}
+#tro.pos-b::after{bottom:-4px;right:18px}
+#tro.pos-c{bottom:calc(10px + var(--sab));left:50%;transform:translateX(-50%);animation-name:tro-bc}
+#tro.pos-c::after{bottom:-4px;left:50%;margin-left:-5px}
+#tro.pos-d{top:calc(10px + var(--sat));right:calc(10px + var(--sar))}
+#tro.pos-d::after{top:-4px;right:18px}
+@keyframes tro-b{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes tro-bc{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-6px)}}
+
+@media (prefers-reduced-motion:reduce){
+  .vong,#tro{animation:none!important}
+  .btn,.faq summary .chev,.alt-cai>summary .chev{transition:none}
+}
+@media (max-width:359px){
+  .hero h1{font-size:1.45rem}
+  .card,.step{padding:14px}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="/">
+        <img src="/icon-192.png" width="36" height="36" alt="">
+        <b>Cloud<em>Blue</em></b>
+      </a>
+      <button type="button" class="langb" id="btn-lang" aria-label="Đổi ngôn ngữ">🌐 EN</button>
+    </header>
+
+    <section class="hero">
+      <img class="appic" src="/apple-touch-icon.png" width="88" height="88" alt="CloudBlue">
+      <h1 id="h1">CloudBlue cho iPhone &amp; iPad</h1>
+      <p class="sub" id="sub">Cài thẳng từ Safari, không cần App Store. Miễn phí, chưa tới 1 phút.</p>
+      <div class="chips" id="chips"></div>
+    </section>
+
+    <section id="link" hidden></section>
+    <main id="cai"></main>
+    <section id="sau" class="card"></section>
+    <section id="hoi" class="faq"></section>
+    <footer class="foot" id="foot"></footer>
+  </div>
+</div>
+<div id="tro" aria-hidden="true" hidden></div>
+
+<script>
+"use strict";
+/* 02/01 · #168: tự nhận máy + trình duyệt và hướng dẫn cài CloudBlue cho iPhone / iPad */
+const CFG = {
+  url: (window.BR_CONFIG && window.BR_CONFIG.supabaseUrl) || "https://nprftgodswlpzomcttal.supabase.co",
+  key: (window.BR_CONFIG && window.BR_CONFIG.supabaseAnonKey) || "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze"
+};
+const HINH = (typeof window.HINH === "object" && window.HINH) || {};
+const IOS_URL = "https://cloudblue.vn/ios";
+const X_SAFARI_URL = "x-safari-https://cloudblue.vn/ios";
+const LINK_RE = /^https:\/\/(testflight\.apple\.com\/join\/[A-Za-z0-9]+|apps\.apple\.com\/[A-Za-z0-9/._?=&%-]+)$/;
+const QR_D = "M0 0h7v1H0zM8 0h2v1H8zM11 0h4v1H11zM16 0h2v1H16zM19 0h2v1H19zM22 0h7v1H22zM0 1h1v1H0zM6 1h1v1H6zM8 1h3v1H8zM13 1h1v1H13zM15 1h1v1H15zM17 1h1v1H17zM20 1h1v1H20zM22 1h1v1H22zM28 1h1v1H28zM0 2h1v1H0zM2 2h3v1H2zM6 2h1v1H6zM8 2h4v1H8zM13 2h1v1H13zM16 2h1v1H16zM19 2h2v1H19zM22 2h1v1H22zM24 2h3v1H24zM28 2h1v1H28zM0 3h1v1H0zM2 3h3v1H2zM6 3h1v1H6zM9 3h2v1H9zM13 3h1v1H13zM17 3h1v1H17zM19 3h1v1H19zM22 3h1v1H22zM24 3h3v1H24zM28 3h1v1H28zM0 4h1v1H0zM2 4h3v1H2zM6 4h1v1H6zM11 4h2v1H11zM14 4h3v1H14zM19 4h2v1H19zM22 4h1v1H22zM24 4h3v1H24zM28 4h1v1H28zM0 5h1v1H0zM6 5h1v1H6zM8 5h4v1H8zM13 5h1v1H13zM15 5h1v1H15zM17 5h2v1H17zM22 5h1v1H22zM28 5h1v1H28zM0 6h7v1H0zM8 6h1v1H8zM10 6h1v1H10zM12 6h1v1H12zM14 6h1v1H14zM16 6h1v1H16zM18 6h1v1H18zM20 6h1v1H20zM22 6h7v1H22zM8 7h2v1H8zM12 7h1v1H12zM16 7h1v1H16zM20 7h1v1H20zM2 8h3v1H2zM6 8h1v1H6zM8 8h3v1H8zM13 8h2v1H13zM18 8h2v1H18zM21 8h3v1H21zM26 8h3v1H26zM0 9h5v1H0zM7 9h1v1H7zM9 9h1v1H9zM12 9h1v1H12zM14 9h7v1H14zM22 9h3v1H22zM28 9h1v1H28zM3 10h1v1H3zM5 10h2v1H5zM9 10h1v1H9zM12 10h2v1H12zM15 10h2v1H15zM18 10h1v1H18zM20 10h3v1H20zM26 10h1v1H26zM0 11h2v1H0zM4 11h2v1H4zM7 11h1v1H7zM10 11h1v1H10zM12 11h1v1H12zM16 11h3v1H16zM21 11h3v1H21zM25 11h1v1H25zM27 11h1v1H27zM0 12h1v1H0zM2 12h2v1H2zM6 12h1v1H6zM8 12h4v1H8zM13 12h1v1H13zM16 12h1v1H16zM18 12h2v1H18zM21 12h1v1H21zM23 12h1v1H23zM26 12h3v1H26zM2 13h2v1H2zM7 13h1v1H7zM9 13h1v1H9zM11 13h1v1H11zM15 13h1v1H15zM18 13h5v1H18zM24 13h2v1H24zM27 13h2v1H27zM0 14h1v1H0zM2 14h1v1H2zM4 14h3v1H4zM9 14h2v1H9zM13 14h1v1H13zM15 14h1v1H15zM17 14h2v1H17zM20 14h1v1H20zM23 14h1v1H23zM0 15h2v1H0zM3 15h1v1H3zM7 15h3v1H7zM11 15h4v1H11zM17 15h1v1H17zM19 15h1v1H19zM21 15h2v1H21zM24 15h2v1H24zM27 15h1v1H27zM0 16h1v1H0zM3 16h2v1H3zM6 16h4v1H6zM11 16h2v1H11zM15 16h1v1H15zM17 16h2v1H17zM25 16h2v1H25zM0 17h3v1H0zM4 17h1v1H4zM8 17h2v1H8zM11 17h7v1H11zM19 17h4v1H19zM24 17h5v1H24zM0 18h1v1H0zM5 18h5v1H5zM12 18h2v1H12zM17 18h1v1H17zM20 18h1v1H20zM22 18h3v1H22zM0 19h1v1H0zM4 19h1v1H4zM7 19h4v1H7zM12 19h1v1H12zM16 19h2v1H16zM19 19h2v1H19zM22 19h4v1H22zM27 19h1v1H27zM0 20h1v1H0zM2 20h1v1H2zM4 20h4v1H4zM10 20h1v1H10zM13 20h1v1H13zM15 20h1v1H15zM17 20h1v1H17zM19 20h10v1H19zM8 21h1v1H8zM13 21h1v1H13zM15 21h3v1H15zM20 21h1v1H20zM24 21h2v1H24zM27 21h2v1H27zM0 22h7v1H0zM10 22h1v1H10zM12 22h1v1H12zM14 22h1v1H14zM17 22h1v1H17zM19 22h2v1H19zM22 22h1v1H22zM24 22h1v1H24zM0 23h1v1H0zM6 23h1v1H6zM9 23h4v1H9zM15 23h1v1H15zM17 23h4v1H17zM24 23h2v1H24zM0 24h1v1H0zM2 24h3v1H2zM6 24h1v1H6zM8 24h1v1H8zM11 24h1v1H11zM16 24h1v1H16zM18 24h1v1H18zM20 24h7v1H20zM0 25h1v1H0zM2 25h3v1H2zM6 25h1v1H6zM8 25h5v1H8zM16 25h1v1H16zM18 25h4v1H18zM23 25h1v1H23zM25 25h1v1H25zM0 26h1v1H0zM2 26h3v1H2zM6 26h1v1H6zM8 26h1v1H8zM10 26h4v1H10zM15 26h2v1H15zM18 26h8v1H18zM27 26h1v1H27zM0 27h1v1H0zM6 27h1v1H6zM9 27h1v1H9zM11 27h1v1H11zM15 27h1v1H15zM17 27h2v1H17zM20 27h1v1H20zM22 27h1v1H22zM24 27h2v1H24zM27 27h1v1H27zM0 28h7v1H0zM10 28h2v1H10zM13 28h1v1H13zM15 28h1v1H15zM21 28h2v1H21zM24 28h1v1H24zM26 28h1v1H26z";
+
+const SHARE_SVG = '<svg class="sh-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+const CHEV_SVG = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const DOTS_HTML = '<span class="dots">•••</span>';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+/* 02/01 · #168: hàm thuần nhận máy & trình duyệt */
+function nhan(e) {
+  const o = e || {};
+  const ua = String(o.ua || "");
+  const platform = String(o.platform || "");
+  const touch = Number(o.touch || 0);
+  const installed = Boolean(o.standalone);
+
+  let os = "pc";
+  if (/iPad/.test(ua) || (platform === "MacIntel" && touch > 1)) os = "ipad";
+  else if (/iPhone|iPod/.test(ua)) os = "iphone";
+  else if (/Android/i.test(ua)) os = "android";
+  else if (/Macintosh|Mac OS X/i.test(ua) || /Mac/i.test(platform)) os = "mac";
+
+  let br = "";
+  let app = false;
+  if (/Zalo/i.test(ua)) { br = "zalo"; app = true; }
+  else if (/FBAN\/Messenger|MessengerForiOS|MessengerLite/i.test(ua)) { br = "messenger"; app = true; }
+  else if (/FBAN|FBAV|FB_IAB/i.test(ua)) { br = "facebook"; app = true; }
+  else if (/Instagram/i.test(ua)) { br = "instagram"; app = true; }
+  else if (/musical_ly|BytedanceWebview|TikTok|trill/i.test(ua)) { br = "tiktok"; app = true; }
+  else if (/\bLine\//.test(ua)) { br = "line"; app = true; }
+  else if (/\bGSA\//.test(ua)) { br = "google"; app = true; }
+  else if (/coc_?coc/i.test(ua)) br = "coccoc";
+  else if (/EdgiOS|EdgA|Edg\//.test(ua)) br = "edge";
+  else if (/OPiOS|\bOPT\/|OPR\//.test(ua)) br = "opera";
+  else if (/FxiOS|Firefox\//.test(ua)) br = "firefox";
+  else if (/CriOS|Chrome\//.test(ua)) br = "chrome";
+  else if (/Safari\//.test(ua)) br = "safari";
+  else {
+    br = "inapp";
+    if (os === "iphone" || os === "ipad") app = true;
+  }
+
+  let ver = 0;
+  if (br === "safari") {
+    const m = ua.match(/Version\/(\d+)/);
+    if (m) ver = parseInt(m[1], 10) || 0;
+  } else {
+    const m = ua.match(/OS (\d+)_/);
+    if (m) ver = parseInt(m[1], 10) || 0;
+  }
+
+  return { os, ver, br, app, installed };
+}
+
+window.__ios = { nhan };
+
+let LANG = (() => {
+  const v = lsGet("br_lang");
+  if (v === "vi" || v === "en") return v;
+  return /^vi\b/i.test(navigator.language || "") ? "vi" : "en";
+})();
+const L = (vi, en) => (LANG === "en" ? en : vi);
+
+/* 02/01 · #168: đọc ?thu=<json> chỉ để thử tình huống hiển thị */
+function readEnv() {
+  let thu = null;
+  try {
+    const raw = new URLSearchParams(location.search).get("thu");
+    if (raw) thu = JSON.parse(raw);
+  } catch {}
+  const base = {
+    ua: navigator.userAgent || "",
+    platform: navigator.platform || "",
+    touch: navigator.maxTouchPoints || 0,
+    standalone: navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || /\bCBiOS\//.test(navigator.userAgent || "")
+  };
+  if (thu && typeof thu === "object") {
+    if (typeof thu.ua === "string") base.ua = thu.ua;
+    if (typeof thu.platform === "string") base.platform = thu.platform;
+    if (thu.touch !== undefined) base.touch = Number(thu.touch) || 0;
+    if (thu.standalone !== undefined) base.standalone = Boolean(thu.standalone);
+  }
+  const info = nhan(base);
+  if (thu && typeof thu === "object" && thu.ver !== undefined && Number.isFinite(Number(thu.ver))) {
+    info.ver = Number(thu.ver);
+  }
+  return info;
+}
+
+const ENV = readEnv();
+let OFFICIAL_URL = "";
+let SHOW_PREVIEW = false;
+let copyTimer = 0;
+
+function pickCase(d) {
+  if (d.installed) return "A";
+  if (d.os === "android") return "G";
+  if (d.os === "mac" || d.os === "pc") return "H";
+  if (d.app) return "E";
+  if (d.br === "safari") {
+    if (d.os === "ipad") return "D";
+    return d.ver >= 26 ? "B" : "C";
+  }
+  return "F";
+}
+
+function appName(br) {
+  const m = {
+    zalo: ["Zalo", "Zalo"],
+    facebook: ["Facebook", "Facebook"],
+    messenger: ["Messenger", "Messenger"],
+    instagram: ["Instagram", "Instagram"],
+    tiktok: ["TikTok", "TikTok"],
+    line: ["LINE", "LINE"],
+    google: ["Google", "Google"],
+    inapp: ["ứng dụng khác", "another app"]
+  };
+  const pair = m[br] || m.inapp;
+  return L(pair[0], pair[1]);
+}
+
+function browserName(br) {
+  const m = { chrome: "Chrome", edge: "Edge", firefox: "Firefox", opera: "Opera", coccoc: "Cốc Cốc" };
+  return m[br] || "Browser";
+}
+
+function renderPics(keys, altText) {
+  if (!Array.isArray(keys) || !keys.length) return "";
+  const out = [];
+  for (const k of keys) {
+    const item = HINH && HINH[k];
+    if (!item || typeof item !== "object") continue;
+    let lg = LANG;
+    let meta = item[lg];
+    if (!meta) {
+      lg = lg === "en" ? "vi" : "en";
+      meta = item[lg];
+    }
+    if (!meta) continue;
+    const w = Number(meta.w) || 0;
+    const h = Number(meta.h) || 0;
+    const wh = (w > 0 && h > 0) ? ` width="${w}" height="${h}"` : "";
+    let vong = "";
+    if (Array.isArray(meta.v) && meta.v.length === 4) {
+      const [x, y, rw, rh] = meta.v.map(Number);
+      if ([x, y, rw, rh].every(Number.isFinite)) {
+        vong = `<span class="vong" aria-hidden="true" style="left:${x}%;top:${y}%;width:${rw}%;height:${rh}%"></span>`;
+      }
+    }
+    out.push(`<figure class="pic"><div class="pic-in"><img src="/ios/${esc(k)}-${lg}.webp"${wh} loading="lazy" decoding="async" alt="${esc(altText)}">${vong}</div></figure>`);
+  }
+  return out.length ? `<div class="pics">${out.join("")}</div>` : "";
+}
+
+function renderSteps(steps) {
+  return '<div class="stack">' + steps.map((st, idx) => {
+    const subHtml = st.sub ? `<p class="step-s">${st.sub}</p>` : "";
+    const picHtml = renderPics(st.pics, st.alt);
+    return `<article class="step"><div class="step-hd"><span class="num">${idx + 1}</span><div class="step-bd"><h3 class="step-t">${st.title}</h3>${subHtml}</div></div>${picHtml}</article>`;
+  }).join("") + "</div>";
+}
+
+function stepsB() {
+  return [
+    {
+      title: L(`Bấm dấu ${DOTS_HTML} cạnh ô địa chỉ, chọn Chia sẻ`, `Tap ${DOTS_HTML} next to the address bar, then Share`),
+      alt: L("Bấm dấu ba chấm cạnh ô địa chỉ, chọn Chia sẻ", "Tap the three dots next to the address bar, then Share"),
+      sub: L(`Thấy sẵn nút ${SHARE_SVG} ở thanh dưới thì bấm luôn nút đó.`, `If you already see the ${SHARE_SVG} button in the bottom bar, tap that.`),
+      pics: ["26-1", "26-2"]
+    },
+    {
+      title: L("Kéo lên, chọn Thêm vào MH chính", "Scroll up and tap Add to Home Screen"),
+      alt: L("Kéo lên, chọn Thêm vào MH chính", "Scroll up and tap Add to Home Screen"),
+      sub: L("Không thấy? Bấm Xem thêm ở bảng đó.", "Can't see it? Tap View More in that sheet."),
+      pics: ["26-3"]
+    },
+    {
+      title: L("Bấm Thêm", "Tap Add"),
+      alt: L("Bấm Thêm", "Tap Add"),
+      sub: L("Để nguyên công tắc Mở dưới dạng ứng dụng web.", "Leave Open as Web App switched on."),
+      pics: ["26-4"]
+    },
+    {
+      title: L("Mở biểu tượng CloudBlue trên màn hình chính", "Open the CloudBlue icon on your Home Screen"),
+      alt: L("Mở biểu tượng CloudBlue trên màn hình chính", "Open the CloudBlue icon on your Home Screen"),
+      sub: L("Đăng nhập 1 lần bằng tài khoản cloudblue.vn, lần sau bấm là vào.", "Log in once with your cloudblue.vn account. After that, just tap to open."),
+      pics: ["26-5"]
+    }
+  ];
+}
+
+function stepsC(withPics) {
+  return [
+    {
+      title: L(`Bấm nút Chia sẻ ${SHARE_SVG} ở giữa thanh dưới`, `Tap the Share button ${SHARE_SVG} in the middle of the bottom bar`),
+      alt: L("Bấm nút Chia sẻ ở giữa thanh dưới", "Tap the Share button in the middle of the bottom bar"),
+      sub: L("Không thấy thanh dưới? Kéo trang xuống một chút là thanh hiện lại.", "No bottom bar? Pull the page down a little and it comes back."),
+      pics: withPics ? ["18-1"] : []
+    },
+    {
+      title: L("Kéo lên, chọn Thêm vào MH chính", "Scroll up and tap Add to Home Screen"),
+      alt: L("Kéo lên, chọn Thêm vào MH chính", "Scroll up and tap Add to Home Screen"),
+      sub: L("Không thấy? Kéo xuống cuối bảng, bấm Sửa tác vụ.", "Can't see it? Scroll to the end and tap Edit Actions."),
+      pics: withPics ? ["18-3"] : []
+    },
+    {
+      title: L("Bấm Thêm", "Tap Add"),
+      alt: L("Bấm Thêm", "Tap Add"),
+      sub: "",
+      pics: withPics ? ["18-4"] : []
+    },
+    {
+      title: L("Mở biểu tượng CloudBlue trên màn hình chính", "Open the CloudBlue icon on your Home Screen"),
+      alt: L("Mở biểu tượng CloudBlue trên màn hình chính", "Open the CloudBlue icon on your Home Screen"),
+      sub: L("Đăng nhập 1 lần bằng tài khoản cloudblue.vn, lần sau bấm là vào.", "Log in once with your cloudblue.vn account. After that, just tap to open."),
+      pics: withPics ? ["18-5"] : []
+    }
+  ];
+}
+
+function stepsD(ver) {
+  const rest = ver >= 26 ? stepsB().slice(1) : stepsC(false).slice(1);
+  const padPics = ["pad-3", "pad-4", "pad-5"];
+  rest.forEach((s, i) => { s.pics = [padPics[i]]; });
+  return [
+    {
+      title: L(`Bấm nút Chia sẻ ${SHARE_SVG} ở góc trên bên phải`, `Tap the Share button ${SHARE_SVG} at the top right`),
+      alt: L("Bấm nút Chia sẻ ở góc trên bên phải", "Tap the Share button at the top right"),
+      sub: "",
+      pics: ["pad-1"]
+    },
+    ...rest
+  ];
+}
+
+function stepsF(br) {
+  const rest = stepsC(false).slice(1);
+  const firstTitle = br === "chrome"
+    ? L(`Bấm nút Chia sẻ ${SHARE_SVG} ở góc phải ô địa chỉ`, `Tap the Share button ${SHARE_SVG} at the right of the address bar`)
+    : L("Mở menu của trình duyệt, chọn Chia sẻ", "Open the browser menu and choose Share");
+  const firstAlt = br === "chrome"
+    ? L("Bấm nút Chia sẻ ở góc phải ô địa chỉ", "Tap the Share button at the right of the address bar")
+    : L("Mở menu của trình duyệt, chọn Chia sẻ", "Open the browser menu and choose Share");
+  return [{ title: firstTitle, alt: firstAlt, sub: "", pics: [] }, ...rest];
+}
+
+function renderCaiInner(code) {
+  if (code === "A") {
+    return `<div class="card"><h2 class="sec-h2">${esc(L("Đã cài xong", "Installed"))}</h2><p class="muted">${esc(L("Lần sau chỉ cần bấm biểu tượng CloudBlue trên màn hình chính.", "Next time just tap the CloudBlue icon on your Home Screen."))}</p><div class="acts"><a class="btn" href="/play.html">${esc(L("Mở CloudBlue", "Open CloudBlue"))}</a></div></div>`;
+  }
+  if (code === "B") {
+    return `<h2 class="sec-h2">${esc(L("Làm theo 4 bước", "Follow these 4 steps"))}</h2>${renderSteps(stepsB())}`;
+  }
+  if (code === "C") {
+    const oldNote = ENV.ver > 0 && ENV.ver < 16
+      ? `<p class="note">${esc(L(`iPhone này đang chạy iOS ${ENV.ver}. Vẫn cài được, nhưng nên cập nhật iOS để xem mượt hơn.`, `This iPhone runs iOS ${ENV.ver}. It still works, but updating iOS makes it smoother.`))}</p>`
+      : "";
+    return `<h2 class="sec-h2">${esc(L("Làm theo 4 bước", "Follow these 4 steps"))}</h2>${renderSteps(stepsC(true))}${oldNote}`;
+  }
+  if (code === "D") {
+    return `<h2 class="sec-h2">${esc(L("Làm theo 4 bước", "Follow these 4 steps"))}</h2>${renderSteps(stepsD(ENV.ver))}`;
+  }
+  if (code === "E") {
+    const nm = appName(ENV.br);
+    return `<div class="card"><h2 class="sec-h2">${esc(L(`Bạn đang xem trong ${nm}`, `You're viewing this in ${nm}`))}</h2><p class="muted">${esc(L("iPhone chỉ cho cài từ Safari. Bấm nút dưới để mở trang này bằng Safari.", "iPhone only allows installing from Safari. Tap below to open this page in Safari."))}</p><div class="acts"><a class="btn" id="open-safari" href="${X_SAFARI_URL}">${esc(L("Mở bằng Safari", "Open in Safari"))}</a><button type="button" class="btn sec" id="copy-link">${esc(L("Chép liên kết", "Copy link"))}</button></div><p class="note" id="e-hint">${esc(L("Nút không chạy? Bấm dấu ••• hoặc biểu tượng chia sẻ ở góc màn hình, chọn Mở bằng trình duyệt.", "Button not working? Tap ••• or the share icon in the corner, then Open in browser."))}</p></div>`;
+  }
+  if (code === "F") {
+    const nm = browserName(ENV.br);
+    return `<div class="stack"><a class="btn sec" href="${X_SAFARI_URL}">${esc(L("Mở bằng Safari cho dễ", "Open in Safari instead"))}</a><div><h2 class="sec-h2">${esc(L(`Bạn đang dùng ${nm}`, `You're using ${nm}`))}</h2>${renderSteps(stepsF(ENV.br))}</div></div>`;
+  }
+  if (code === "G") {
+    return `<div class="card"><h2 class="sec-h2">${esc(L("Máy này là Android", "This is an Android device"))}</h2><p class="muted">${esc(L("Android có app riêng, tải ở trang chủ.", "Android has its own app, available on the home page."))}</p><div class="acts"><a class="btn" href="/">${esc(L("Tải app Android", "Get the Android app"))}</a></div></div>`;
+  }
+  /* H: mac / pc */
+  const qrSvg = `<svg class="qr-svg" viewBox="-3 -3 35 35" role="img" aria-label="QR cloudblue.vn/ios"><rect x="-3" y="-3" width="35" height="35" fill="#fff"/><path d="${QR_D}" fill="#0a1a3a"/></svg>`;
+  const prevHtml = SHOW_PREVIEW ? `<div class="prev-wrap"><h3 class="sec-h2">${esc(L("Làm theo 4 bước", "Follow these 4 steps"))}</h3>${renderSteps(stepsB())}</div>` : "";
+  return `<div class="card"><h2 class="sec-h2">${esc(L("Mở trang này trên iPhone", "Open this page on your iPhone"))}</h2><div class="qr-box">${qrSvg}</div><div class="qr-txt"><p>${esc(L("Mở Camera trên iPhone rồi đưa vào mã này.", "Open Camera on your iPhone and point it at this code."))}</p><p class="muted">${esc(L("Hoặc gõ cloudblue.vn/ios vào Safari.", "Or type cloudblue.vn/ios into Safari."))}</p></div><div class="acts"><button type="button" class="btn sec sm" id="btn-prev" aria-expanded="${SHOW_PREVIEW ? "true" : "false"}">${esc(L("Xem trước các bước", "Preview the steps"))}</button></div>${prevHtml}</div>`;
+}
+
+function renderLink() {
+  const box = $("link");
+  const isIos = (ENV.os === "iphone" || ENV.os === "ipad") && !ENV.installed;
+  if (!isIos || !OFFICIAL_URL || !LINK_RE.test(OFFICIAL_URL)) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return false;
+  }
+  const isTf = /^https:\/\/testflight\.apple\.com\//.test(OFFICIAL_URL);
+  if (isTf) {
+    box.innerHTML = `<div class="card"><h2 class="sec-h2">${esc(L("Bản app iPhone (TestFlight)", "iPhone app (TestFlight)"))}</h2><div class="acts" style="margin-top:10px"><a class="btn" href="${esc(OFFICIAL_URL)}" target="_blank" rel="noopener">${esc(L("Cài qua TestFlight", "Install with TestFlight"))}</a></div><p class="muted">${esc(L("Máy chưa có TestFlight thì Apple mời tải trước (miễn phí), tải xong bấm lại nút này rồi chọn Chấp nhận.", "If TestFlight isn't installed, Apple offers it first (free). Then tap this button again and choose Accept."))}</p></div>`;
+  } else {
+    box.innerHTML = `<div class="card"><a class="btn" href="${esc(OFFICIAL_URL)}" target="_blank" rel="noopener">${esc(L("Tải trên App Store", "Download on the App Store"))}</a></div>`;
+  }
+  box.hidden = false;
+  return true;
+}
+
+function bindCaiEvents() {
+  const cai = $("cai");
+  cai.querySelectorAll(".pic img").forEach(im => {
+    im.addEventListener("error", () => {
+      const fig = im.closest("figure");
+      if (fig) fig.hidden = true;
+    });
+  });
+
+  const openSaf = $("open-safari");
+  if (openSaf) {
+    openSaf.addEventListener("click", () => {
+      setTimeout(() => {
+        if (document.visibilityState === "visible") {
+          const hint = $("e-hint");
+          if (hint) hint.classList.add("hi");
+        }
+      }, 1800);
+    });
+  }
+
+  const copyBtn = $("copy-link");
+  if (copyBtn) {
+    copyBtn.addEventListener("click", async () => {
+      let ok = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(IOS_URL);
+          ok = true;
+        }
+      } catch {}
+      if (!ok) {
+        const ta = document.createElement("textarea");
+        ta.value = IOS_URL;
+        ta.setAttribute("readonly", "");
+        ta.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); ok = true; } catch {}
+        document.body.removeChild(ta);
+      }
+      if (ok) {
+        copyBtn.textContent = L("Đã chép. Mở Safari rồi dán vào ô địa chỉ", "Copied. Open Safari and paste it in the address bar");
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => {
+          const b = $("copy-link");
+          if (b) b.textContent = L("Chép liên kết", "Copy link");
+        }, 5000);
+      }
+    });
+  }
+
+  const prevBtn = $("btn-prev");
+  if (prevBtn) {
+    prevBtn.addEventListener("click", () => {
+      SHOW_PREVIEW = !SHOW_PREVIEW;
+      renderAll();
+    });
+  }
+}
+
+function updateTro() {
+  const tro = $("tro");
+  const code = pickCase(ENV);
+  const hasOfficial = !$("link").hidden;
+  const portrait = window.innerHeight >= window.innerWidth;
+  if (hasOfficial || ENV.installed || !portrait || (code !== "B" && code !== "C" && code !== "D")) {
+    tro.hidden = true;
+    return;
+  }
+  const rect = $("cai").getBoundingClientRect();
+  if (rect.bottom <= 40) {
+    tro.hidden = true;
+    return;
+  }
+  tro.className = code === "B" ? "pos-b" : (code === "C" ? "pos-c" : "pos-d");
+  if (code === "B") tro.innerHTML = esc(L("Bấm •••", "Tap •••"));
+  else tro.innerHTML = `${esc(L("Bấm", "Tap"))} ${SHARE_SVG}`;
+  tro.hidden = false;
+}
+
+function renderAll() {
+  document.documentElement.lang = LANG;
+  document.title = L("Cài CloudBlue trên iPhone, iPad", "Install CloudBlue on iPhone & iPad");
+  const btnLang = $("btn-lang");
+  btnLang.textContent = LANG === "en" ? "🌐 VI" : "🌐 EN";
+  btnLang.setAttribute("aria-label", L("Switch to English", "Chuyển sang tiếng Việt"));
+
+  $("h1").textContent = L("CloudBlue cho iPhone & iPad", "CloudBlue for iPhone & iPad");
+  $("sub").textContent = L(
+    "Cài thẳng từ Safari, không cần App Store. Miễn phí, chưa tới 1 phút.",
+    "Install straight from Safari, no App Store needed. Free, under a minute."
+  );
+
+  const chips = [
+    L("Không cần máy tính", "No computer needed"),
+    L("Không hết hạn", "Never expires"),
+    L("Tự có bản mới", "Updates itself")
+  ];
+  $("chips").innerHTML = chips.map(c => `<span class="chip"><i aria-hidden="true">✓</i>${esc(c)}</span>`).join("");
+
+  const hasOfficial = renderLink();
+  const code = pickCase(ENV);
+  const caiInner = renderCaiInner(code);
+  const cai = $("cai");
+  if (hasOfficial) {
+    cai.innerHTML = `<details class="alt-cai"><summary><span>${esc(L("Cách khác: cài từ Safari", "Another way: install from Safari"))}</span>${CHEV_SVG}</summary><div class="alt-in">${caiInner}</div></details>`;
+  } else {
+    cai.innerHTML = caiInner;
+  }
+  bindCaiEvents();
+
+  const sauItems = [
+    L("Mở toàn màn hình, không còn thanh Safari", "Full screen, no Safari bars"),
+    L("Điều khiển máy, gia hạn, nạp tiền trong cùng một chỗ", "Control phones, renew and top up in one place"),
+    L("Không hết hạn, không phải cài lại", "Never expires, no reinstalling")
+  ];
+  $("sau").innerHTML = `<h2 class="sec-h2">${esc(L("Cài xong bạn có", "What you get"))}</h2><ul class="benefits">${sauItems.map(t => `<li><span class="ck" aria-hidden="true">✓</span><span>${esc(t)}</span></li>`).join("")}</ul>`;
+
+  const faqs = [
+    [
+      L("Có an toàn không?", "Is it safe?"),
+      L("Có. Đây là trang cloudblue.vn được ghim ra màn hình chính bằng tính năng có sẵn của iPhone. Không cài hồ sơ lạ, không xin thêm quyền gì.", "Yes. It is the cloudblue.vn site pinned to your Home Screen using a built-in iPhone feature. No profiles, no extra permissions.")
+    ],
+    [
+      L("Không thấy mục Thêm vào MH chính?", "No Add to Home Screen option?"),
+      L("Kéo xuống cuối bảng Chia sẻ, bấm Sửa tác vụ rồi bấm dấu + cạnh Thêm vào MH chính. Vẫn không có thì bạn đang mở trong app khác, hãy mở lại bằng Safari.", "Scroll to the end of the Share sheet, tap Edit Actions, then + next to Add to Home Screen. Still missing? You are inside another app, so open this page in Safari.")
+    ],
+    [
+      L("Sao phải đăng nhập lại?", "Why do I have to log in again?"),
+      L("iPhone tách riêng dữ liệu của app trên màn hình chính với Safari, nên lần đầu cần đăng nhập 1 lần.", "iPhone keeps Home Screen apps separate from Safari, so you log in once the first time.")
+    ],
+    [
+      L("Khi nào có trên App Store?", "When will it be on the App Store?"),
+      L("CloudBlue đang chuẩn bị bản App Store. Bản này dùng được ngay và đủ tính năng.", "We are preparing the App Store version. This one works today with all features.")
+    ],
+    [
+      L("Gỡ thế nào?", "How do I remove it?"),
+      L("Bấm giữ biểu tượng CloudBlue trên màn hình chính rồi chọn Xoá.", "Press and hold the CloudBlue icon, then choose Delete.")
+    ]
+  ];
+  $("hoi").innerHTML = faqs.map(([q, a]) => `<details><summary><span>${esc(q)}</span>${CHEV_SVG}</summary><div class="ans">${esc(a)}</div></details>`).join("");
+
+  $("foot").innerHTML = `<a href="/play.html">${esc(L("Dùng luôn trên Safari, không cài", "Use it in Safari without installing"))}</a><a href="/">${esc(L("Về trang chủ", "Home page"))}</a>`;
+
+  updateTro();
+}
+
+$("btn-lang").addEventListener("click", () => {
+  LANG = LANG === "en" ? "vi" : "en";
+  lsSet("br_lang", LANG);
+  renderAll();
+});
+
+window.addEventListener("scroll", updateTro, { passive: true });
+window.addEventListener("resize", updateTro, { passive: true });
+
+/* 02/01 · #168: hỏi 1 lần cấu hình link App Store / TestFlight từ Supabase (hạn 4 giây) */
+function loadOfficialLink() {
+  if (!CFG.url || !CFG.key || typeof fetch !== "function") return;
+  const ac = typeof AbortController === "function" ? new AbortController() : null;
+  const tm = setTimeout(() => { if (ac) ac.abort(); }, 4000);
+  fetch(`${CFG.url}/rest/v1/settings?select=ios:data->>ios_app_url&limit=1`, {
+    headers: { apikey: CFG.key, Accept: "application/json" },
+    signal: ac ? ac.signal : undefined
+  })
+    .then(r => (r.ok ? r.json() : null))
+    .then(rows => {
+      clearTimeout(tm);
+      const u = Array.isArray(rows) && rows[0] && typeof rows[0].ios === "string" ? rows[0].ios.trim() : "";
+      if (u && LINK_RE.test(u)) {
+        OFFICIAL_URL = u;
+        renderAll();
+      }
+    })
+    .catch(() => { clearTimeout(tm); });
+}
+
+renderAll();
+loadOfficialLink();
+</script>
+</body>
+</html>

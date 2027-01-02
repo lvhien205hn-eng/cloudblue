@@ -607,19 +607,19 @@ console.log(JSON.stringify(out));
             )
             f1, f2 = res["after_f1"], res["after_f2"]
             ck(
-                "Chế độ thẳng: không tạo VideoFrame, không vẽ canvas, khung đầu sau RT.on bật vdShow + đổi cỡ + vdPlace",
-                f1["rtOn"] is True and f1["vdOn"] is False and f1["vfCalls"] == 0 and f1["drawLen"] == 0
+                "Chế độ thẳng (02/01 · #168 R1): không tạo VideoFrame, không vẽ canvas, khung đầu bật RT.on + vdShow ngay + đổi cỡ + vdPlace",
+                f1["rtOn"] is True and f1["vdOn"] is True and f1["vfCalls"] == 0 and f1["drawLen"] == 0
                 and f2["vdOn"] is True and f2["bodyVd"] is True and f2["vZ"] == "1" and f2["cvZ"] == "0"
                 and f2["vfCalls"] == 0 and f2["onFrameCalls"] == 0 and f2["drawLen"] == 0
                 and f2["vw"] == 720 and f2["vh"] == 1280 and f2["cvW"] == 720 and f2["cvH"] == 1280
-                and f2["worLen"] == 1 and f2["layoutCalls"] == 1 and f2["shownCalls"] == 1
+                and f2["worLen"] == 1 and f2["layoutCalls"] == 1 and f2["shownCalls"] == 2
                 and f2["vLeft"] == "12px" and f2["vTop"] == "24px" and f2["vW"] == "360px" and f2["vH"] == "640px"
                 and f2["vFit"] == "fill" and f2["vTf"] == "translateY(40px)",
-                f2,
+                (f1, f2),
             )
             ck(
                 "vdFrame() đếm khung theo presentedFrames (tối đa 4) & vdPlace() không ghi lặp (0 ghi thừa)",
-                res["frame_caps"]["fAfter3"] == 4 and res["frame_caps"]["fAfterCap"] == 8
+                res["frame_caps"]["fAfter3"] == 5 and res["frame_caps"]["fAfterCap"] == 9
                 and res["place_idempotent_writes"] == 0,
                 (res["frame_caps"], res["place_idempotent_writes"]),
             )
@@ -697,6 +697,75 @@ console.log(JSON.stringify(out));
                 and lg["finalSrc"] == "/icon-192.png?r=3" and lg["datasetLr"] == "3"
                 and lg["otherSrc"] == "/other.png",
                 lg,
+            )
+
+        print("4b. Chạy thật trong Node — 02/01 · #168 R1: rtcFrame() khung vd hiện ngay vs khung thường bỏ khung đầu")
+        r1_harness = r"""
+let nowMs = 1700000000000;
+Date.now = () => nowMs;
+globalThis.performance = { now: () => nowMs };
+const T_RTC = 0x1E;
+let RT, P, sent, vdCalls, onCalls, resetCalls, flushCalls;
+function rtcLate() {}
+function sendJSON(t, obj) { sent.push([t, obj]); }
+function resetDecoder() { resetCalls++; }
+function swFlush() { flushCalls++; }
+function vdFrame(f) { vdCalls.push(f); }
+function onFrame(f) { onCalls.push(f); }
+""" + extract_fn(play, "function rtcFrame(") + r"""
+function init() {
+  RT = { on: false, n: 0, lastF: 0, onT: 0, t0: nowMs - 120, fails: 0 };
+  P = { lastVid: 0, cx: { vidAt: 0 } };
+  sent = []; vdCalls = []; onCalls = []; resetCalls = 0; flushCalls = 0;
+}
+// (1) Khung vd đầu tiên
+init();
+let vdClosed = 0;
+const vdF = { vd: 1, close() { vdClosed++; } };
+rtcFrame(vdF);
+const vdRes = {
+  rtOn: RT.on,
+  sentOn: sent.filter(([t, o]) => t === T_RTC && o && o.t === "on").length,
+  vdCalls: vdCalls.length,
+  onCalls: onCalls.length,
+  closed: vdClosed,
+  lastVid: P.lastVid,
+  vidAt: P.cx.vidAt,
+};
+// (2) Khung thường (VideoFrame) đầu tiên
+init();
+let vfClosed = 0;
+const vfF = { close() { vfClosed++; } };
+rtcFrame(vfF);
+const vfRes = {
+  rtOn: RT.on,
+  sentOn: sent.filter(([t, o]) => t === T_RTC && o && o.t === "on").length,
+  vdCalls: vdCalls.length,
+  onCalls: onCalls.length,
+  closed: vfClosed,
+  lastVid: P.lastVid,
+  vidAt: P.cx.vidAt,
+};
+console.log(JSON.stringify({ vdRes, vfRes }));
+"""
+        r1_file = os.path.join(tmpd, "test_r1_rtcframe.js")
+        open(r1_file, "w", encoding="utf-8").write(r1_harness)
+        r1p = subprocess.run([node, r1_file], capture_output=True, text=True, encoding="utf-8")
+        r1_out = json.loads(r1p.stdout) if r1p.returncode == 0 else {"err": r1p.stderr or r1p.stdout}
+        ck("Node R1 rtcFrame chạy không lỗi", not r1_out.get("err"), r1_out)
+        if not r1_out.get("err"):
+            vr, fr = r1_out["vdRes"], r1_out["vfRes"]
+            ck(
+                "02/01 · #168 R1: khung vd đầu tiên gọi vdFrame đúng 1 lần, RT.on=true, gửi 'on' 1 lần, không close(), cập nhật lastVid & vidAt",
+                vr["rtOn"] is True and vr["sentOn"] == 1 and vr["vdCalls"] == 1 and vr["onCalls"] == 0
+                and vr["closed"] == 0 and vr["lastVid"] > 0 and vr["vidAt"] > 0,
+                vr,
+            )
+            ck(
+                "02/01 · #168 R1: khung thường (VideoFrame) đầu tiên giữ nguyên — không gọi onFrame, có close(), RT.on=true, gửi 'on' 1 lần",
+                fr["rtOn"] is True and fr["sentOn"] == 1 and fr["vdCalls"] == 0 and fr["onCalls"] == 0
+                and fr["closed"] == 1 and fr["lastVid"] == 0 and fr["vidAt"] == 0,
+                fr,
             )
 
         print("5. Chạy thật trong Node — play-ios.js (hello / view / machines / clipboard / open / account / hap)")
@@ -785,7 +854,7 @@ const sandbox = {
   VER: "web-3.96",
   LANG: "vi",
   P: { id: "", name: "", kind: "", vw: 540, vh: 960 },
-  WALL: { rows: [], vps: [], vm: [] },
+  WALL: { rows: [], vps: [], vm: [], shell: true },
   openPhone(id, kind) { opened.push([id, kind]); },
   wallStop() {},
   loadMine: async function () {
@@ -1186,6 +1255,140 @@ console.log(JSON.stringify(out));
                 and res3["d"]["after"]["cleared"] is True
                 and res3["d"]["after"]["obs"] is None,
                 res3["d"],
+            )
+
+        print("7. Chạy thật trong Node — 02/01 · #168 R6: play-ios.js hello đợi khung tab / không đợi / hết 2500 ms")
+        r6_harness = r"""
+const fs = require("fs");
+const vm = require("vm");
+const code = fs.readFileSync(process.argv[2], "utf8");
+
+function runCase(opts) {
+  const sent = [];
+  const timeouts = [];
+  const bodyObs = [];
+  let origShellCalled = 0;
+  const cls = new Set(opts.classes || []);
+
+  class FakeMO {
+    constructor(cb) { this.cb = cb; this.disconnected = false; }
+    observe(target) { if (target === sandbox.document.body) bodyObs.push(this); }
+    disconnect() { this.disconnected = true; }
+  }
+
+  const sandbox = {
+    console, Promise, Object, Array, String, Number, Boolean, JSON, Date, RegExp, Error,
+    MutationObserver: FakeMO,
+    setTimeout(fn, ms) { const id = timeouts.length + 1; timeouts.push({ id, fn, ms, cleared: false }); return id; },
+    clearTimeout(id) { const t = timeouts.find(x => x.id === id); if (t) t.cleared = true; },
+    setInterval() { return 1; },
+    clearInterval() {},
+    VER: "web-3.96",
+    LANG: "vi",
+    P: { id: "", name: "", kind: "", vw: 540, vh: 960 },
+    WALL: { rows: [], vps: [], vm: [], shell: !!opts.wallShell },
+    location: { search: opts.search || "" },
+    document: {
+      body: {
+        dataset: { view: opts.view || "" },
+        classList: {
+          add(c) { cls.add(c); },
+          remove(c) { cls.delete(c); },
+          contains(c) { return cls.has(c); }
+        }
+      },
+      documentElement: { getAttribute() { return null; } },
+      getElementById() { return null; },
+      addEventListener() {}
+    },
+    navigator: { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) CBiOS/1.0" },
+    webkit: {
+      messageHandlers: {
+        cb: {
+          postMessage(msg) {
+            sent.push(msg);
+            return Promise.resolve({ v: 1, app: "1.0", build: "1", ios: "18.1", rot: true });
+          }
+        }
+      }
+    }
+  };
+  if (opts.hasOrigShell) {
+    sandbox._cbaShell = function () { origShellCalled++; return "orig-ok"; };
+  }
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(code, sandbox);
+  const helloCount = () => sent.filter(m => m.a === "hello").length;
+  return { sandbox, sent, timeouts, bodyObs, helloCount, getOrigShell: () => origShellCalled };
+}
+
+// (1) Đợi _cbaShell (giữ nguyên hàm cũ + huỷ hẹn giờ 2500ms)
+const c1 = runCase({ hasOrigShell: true });
+const c1Before = c1.helloCount();
+const c1Timer = c1.timeouts.find(t => t.ms === 2500);
+const c1ShellRet = c1.sandbox._cbaShell();
+const c1After = c1.helloCount();
+// Gọi lại không gửi thêm
+c1.sandbox._cbaShell();
+const c1AfterDup = c1.helloCount();
+
+// (2) Đợi class cba-ready qua MutationObserver
+const c2 = runCase({});
+const c2Before = c2.helloCount();
+c2.sandbox.document.body.classList.add("cba-ready");
+c2.bodyObs.forEach(o => { if (!o.disconnected) o.cb(); });
+const c2After = c2.helloCount();
+
+// (3) Hết 2500 ms vẫn chưa xong → tự gửi
+const c3 = runCase({});
+const c3Before = c3.helloCount();
+const c3Timer = c3.timeouts.find(t => t.ms === 2500 && !t.cleared);
+if (c3Timer) c3Timer.fn();
+const c3After = c3.helloCount();
+
+// (4) Không đợi: đã có cba-ready / WALL.shell / v-login / ?id= / ?pc= / ?rd=
+const nwReady = runCase({ classes: ["cba-ready"] }).helloCount();
+const nwShell = runCase({ wallShell: true }).helloCount();
+const nwLogin = runCase({ view: "v-login" }).helloCount();
+const nwId = runCase({ search: "?id=11111111-1111-4111-8111-111111111111" }).helloCount();
+const nwPc = runCase({ search: "?pc=11111111-1111-4111-8111-111111111111" }).helloCount();
+const nwRd = runCase({ search: "?rd=11111111-1111-4111-8111-111111111111" }).helloCount();
+
+console.log(JSON.stringify({
+  c1: { before: c1Before, has2500: !!c1Timer, cleared: !!(c1Timer && c1Timer.cleared), shellRet: c1ShellRet, origCalls: c1.getOrigShell(), after: c1After, afterDup: c1AfterDup },
+  c2: { before: c2Before, after: c2After },
+  c3: { before: c3Before, has2500: !!c3Timer, after: c3After },
+  nw: { nwReady, nwShell, nwLogin, nwId, nwPc, nwRd }
+}));
+"""
+        r6_file = os.path.join(tmpd, "test_r6_hello.js")
+        open(r6_file, "w", encoding="utf-8").write(r6_harness)
+        r6p = subprocess.run([node, r6_file, IOS_PATH], capture_output=True, text=True, encoding="utf-8")
+        r6_out = json.loads(r6p.stdout) if r6p.returncode == 0 else {"err": r6p.stderr or r6p.stdout}
+        ck("Node R6 hello wait chạy không lỗi", not r6_out.get("err"), r6_out)
+        if not r6_out.get("err"):
+            ck(
+                "02/01 · #168 R6: đợi _cbaShell → chưa gửi ngay, gọi _cbaShell giữ hàm cũ + huỷ timer 2500ms + gửi hello đúng 1 lần",
+                r6_out["c1"]["before"] == 0 and r6_out["c1"]["has2500"] is True and r6_out["c1"]["cleared"] is True
+                and r6_out["c1"]["shellRet"] == "orig-ok" and r6_out["c1"]["origCalls"] == 2
+                and r6_out["c1"]["after"] == 1 and r6_out["c1"]["afterDup"] == 1,
+                r6_out["c1"],
+            )
+            ck(
+                "02/01 · #168 R6: đợi class cba-ready qua MutationObserver → thêm cba-ready gửi hello ngay",
+                r6_out["c2"]["before"] == 0 and r6_out["c2"]["after"] == 1,
+                r6_out["c2"],
+            )
+            ck(
+                "02/01 · #168 R6: hết 2500 ms không thấy khung tab → tự gửi hello",
+                r6_out["c3"]["before"] == 0 and r6_out["c3"]["has2500"] is True and r6_out["c3"]["after"] == 1,
+                r6_out["c3"],
+            )
+            ck(
+                "02/01 · #168 R6: không đợi khi đã cba-ready / WALL.shell / v-login / ?id= / ?pc= / ?rd=",
+                r6_out["nw"] == {"nwReady": 1, "nwShell": 1, "nwLogin": 1, "nwId": 1, "nwPc": 1, "nwRd": 1},
+                r6_out["nw"],
             )
     finally:
         shutil.rmtree(tmpd, ignore_errors=True)
