@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -10,7 +11,32 @@ import sys
 FALLBACK_DEVICE_NAMES = [
     "iPhone 8",
     "iPhone SE (2nd generation)",
+    "iPhone 13",
     "iPhone 11",
+]
+
+DEFAULT_MATRIX = [
+    {
+        "runner": "macos-26",
+        "uu_tien": "iPhone 17 Pro Max|iPhone 16 Pro Max",
+        "ten": "iphone-lon",
+        "doi": "moi",
+        "tai": "",
+    },
+    {
+        "runner": "macos-26",
+        "uu_tien": "iPad Pro 13|iPad Pro|iPad Air 13",
+        "ten": "ipad",
+        "doi": "moi",
+        "tai": "",
+    },
+    {
+        "runner": "macos-15",
+        "uu_tien": r"iPhone SE \(3rd generation\)|iPhone 16e|iPhone 16",
+        "ten": "iphone-nho",
+        "doi": "cu",
+        "tai": "",
+    },
 ]
 
 
@@ -74,14 +100,71 @@ def collect_runtimes(data: dict):
         ver_tuple, ver_str = parsed
         if ver_tuple < (15, 0, 0):
             continue
+        supported = {
+            dt.get("identifier")
+            for dt in (rt.get("supportedDeviceTypes") or [])
+            if isinstance(dt, dict) and dt.get("identifier")
+        }
         out.append({
             "identifier": ident,
             "name": name or f"iOS {ver_str}",
             "ios": ver_str,
             "ver_tuple": ver_tuple,
+            "supported_device_types": supported,
         })
     out.sort(key=lambda r: (r["ver_tuple"], r["identifier"]))
     return out
+
+
+def find_matching_runtime(runtimes: list, target_ios: str):
+    """Tìm runtime khớp đời iOS yêu cầu (vd '15.5' khớp 15.5 hoặc 15.5.x)."""
+    parsed = parse_ios_version(target_ios)
+    if not parsed:
+        return None
+    want_tuple, _ = parsed
+    exact = [r for r in runtimes if r["ver_tuple"] == want_tuple]
+    if exact:
+        return exact[-1]
+    if want_tuple[2] == 0:
+        same_minor = [r for r in runtimes if r["ver_tuple"][:2] == want_tuple[:2]]
+        if same_minor:
+            return same_minor[-1]
+    return None
+
+
+def resolve_ios_tai(input_val: str = "", tai_file: str = ""):
+    """Đọc đời iOS cần tải từ đầu vào; nếu rỗng thì đọc dòng đầu tiên của tệp ios-tai.txt nếu có."""
+    val = (input_val or "").strip()
+    if val:
+        return val, "input"
+    if tai_file and os.path.isfile(tai_file):
+        with open(tai_file, "r", encoding="utf-8") as f:
+            for raw_line in f:
+                line = raw_line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                return line, "file"
+    return "", ""
+
+
+def build_matrix(ios_tai: str):
+    """Tạo danh sách dòng ma trận CI (3 máy mặc định hoặc 1 máy iphone-cu khi có ios_tai)."""
+    ver = (ios_tai or "").strip()
+    if not ver:
+        return [dict(row) for row in DEFAULT_MATRIX]
+    parsed = parse_ios_version(ver)
+    # Đời < 16.0 (vd 15.5): ưu tiên mẫu iPhone chạy được iOS 15
+    if parsed and parsed[0] < (16, 0, 0):
+        uu_tien = r"iPhone 8|iPhone SE \(2nd generation\)|iPhone 13"
+    else:
+        uu_tien = r"iPhone SE \(3rd generation\)|iPhone 8|iPhone SE \(2nd generation\)|iPhone 13|iPhone SE"
+    return [{
+        "runner": "macos-15",
+        "uu_tien": uu_tien,
+        "ten": "iphone-cu",
+        "doi": "cu",
+        "tai": ver,
+    }]
 
 
 def runtimes_from_devices(devices_data: dict):
@@ -142,7 +225,7 @@ def pick_device(devices: list, priority_expr: str):
     return fallback[0]
 
 
-def candidate_devicetypes(dt_data: dict, priority_expr: str):
+def candidate_devicetypes(dt_data: dict, priority_expr: str, supported_ids=None):
     """Lập danh sách deviceType ưu tiên theo biểu thức, sau đó thêm các mẫu iPhone dự phòng."""
     dts = [
         {"identifier": d.get("identifier") or "", "name": d.get("name") or ""}
@@ -170,6 +253,11 @@ def candidate_devicetypes(dt_data: dict, priority_expr: str):
             if d["name"].lower() == fname.lower():
                 add_dt(d)
 
+    if supported_ids:
+        compat = [d for d in ordered if d["identifier"] in supported_ids]
+        if compat:
+            return compat
+
     return ordered
 
 
@@ -184,14 +272,46 @@ def load_json_or_simctl(path: str, simctl_args: list, offline: bool):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Chọn máy ảo iOS theo danh sách ưu tiên")
-    ap.add_argument("priority", help="Biểu thức ưu tiên ngăn cách bởi | (vd: 'iPhone 17 Pro Max|iPhone 16 Pro Max')")
+    ap = argparse.ArgumentParser(description="Chọn máy ảo iOS theo danh sách ưu tiên hoặc dựng ma trận CI")
+    ap.add_argument("priority", nargs="?", help="Biểu thức ưu tiên ngăn cách bởi | (vd: 'iPhone 17 Pro Max|iPhone 16 Pro Max')")
     ap.add_argument("--doi", choices=["moi", "cu"], default="moi", help="moi = ưu tiên đời mới nhất; cu = đời iOS cũ nhất (>= 15.0)")
+    ap.add_argument("--ios", default="", help="Chọn đúng đời iOS yêu cầu (vd: 15.5, 16.4)")
     ap.add_argument("--input", help="Đọc JSON simctl devices từ tệp thay vì gọi xcrun (chế độ ngoại tuyến)")
     ap.add_argument("--runtimes", help="Đọc JSON simctl runtimes từ tệp (dùng khi thử ngoại tuyến)")
     ap.add_argument("--devicetypes", help="Đọc JSON simctl devicetypes từ tệp (dùng khi thử ngoại tuyến)")
     ap.add_argument("--github-env", help="Ghi SIM_UDID, SIM_NAME, SIM_IOS vào tệp GITHUB_ENV")
+    ap.add_argument("--matrix", action="store_true", help="Xuất ma trận JSON cho GitHub Actions")
+    ap.add_argument("--ios-tai", default="", help="Đầu vào ios_tai khi dùng --matrix")
+    ap.add_argument("--tai-file", default="ios-app/ci/ios-tai.txt", help="Tệp chứa đời iOS cần tải khi ios_tai rỗng")
+    ap.add_argument("--github-output", help="Ghi ios_tai, matrix, run_ipa, run_keep vào tệp GITHUB_OUTPUT")
     args = ap.parse_args()
+
+    if args.matrix:
+        ios_tai, src = resolve_ios_tai(args.ios_tai, args.tai_file)
+        if ios_tai and not parse_ios_version(ios_tai):
+            print(f"Đời iOS không hợp lệ trong ios_tai ({src}): {ios_tai!r}", file=sys.stderr)
+            sys.exit(1)
+        matrix = build_matrix(ios_tai)
+        matrix_json = json.dumps(matrix, ensure_ascii=False, separators=(",", ":"))
+        single_old = bool(ios_tai)
+        run_ipa = "false" if single_old else "true"
+        run_keep = "false" if single_old else "true"
+        print(
+            f"Ma trận CI: ios_tai={ios_tai or '(rỗng)'} (nguồn={src or 'mặc định'}), "
+            f"{len(matrix)} dòng, run_ipa={run_ipa}, run_keep={run_keep}",
+            file=sys.stderr,
+        )
+        print(matrix_json)
+        if args.github_output:
+            with open(args.github_output, "a", encoding="utf-8") as gf:
+                gf.write(f"ios_tai={ios_tai}\n")
+                gf.write(f"matrix={matrix_json}\n")
+                gf.write(f"run_ipa={run_ipa}\n")
+                gf.write(f"run_keep={run_keep}\n")
+        return
+
+    if not args.priority:
+        ap.error("cần truyền biểu thức priority (hoặc dùng --matrix)")
 
     offline = bool(args.input)
     devices_data = load_json_or_simctl(args.input, ["list", "devices", "available", "-j"], offline=False)
@@ -208,40 +328,55 @@ def main():
         print("Các đời iOS đang có (>= 15.0): (trống)", file=sys.stderr)
 
     chosen = None
-    if args.doi == "cu":
+    target_ios = (args.ios or "").strip()
+    if target_ios or args.doi == "cu":
         if not runtimes:
             print("Không tìm thấy đời iOS khả dụng >= 15.0 nào.", file=sys.stderr)
             sys.exit(1)
-        oldest = runtimes[0]
-        oldest_devices = [
+        if target_ios:
+            target_rt = find_matching_runtime(runtimes, target_ios)
+            if not target_rt:
+                print(
+                    f"Không tìm thấy runtime khớp iOS {target_ios} trong danh sách khả dụng.",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+        else:
+            target_rt = runtimes[0]
+
+        rt_devices = [
             d for d in devices
-            if d["runtime"] == oldest["identifier"] or d["ver_tuple"] == oldest["ver_tuple"]
+            if d["runtime"] == target_rt["identifier"] or d["ver_tuple"] == target_rt["ver_tuple"]
         ]
-        chosen = match_priority(oldest_devices, args.priority)
+        chosen = match_priority(rt_devices, args.priority)
         if not chosen:
             dt_data = load_json_or_simctl(args.devicetypes, ["list", "devicetypes", "-j"], offline=offline) or {}
-            cands = candidate_devicetypes(dt_data, args.priority)
+            cands = candidate_devicetypes(
+                dt_data,
+                args.priority,
+                supported_ids=target_rt.get("supported_device_types"),
+            )
             if not cands:
                 print(
-                    f"Không tìm thấy deviceType phù hợp để tạo máy trên iOS {oldest['ios']} ({oldest['identifier']}).",
+                    f"Không tìm thấy deviceType phù hợp để tạo máy trên iOS {target_rt['ios']} ({target_rt['identifier']}).",
                     file=sys.stderr,
                 )
                 sys.exit(1)
             if offline:
                 dt = cands[0]
-                print(f"SE_TAO {dt['identifier']} {oldest['identifier']}", file=sys.stderr)
+                print(f"SE_TAO {dt['identifier']} {target_rt['identifier']}", file=sys.stderr)
                 chosen = {
                     "udid": "DRYRUN-UDID",
                     "name": f"CB {dt['name']}",
-                    "ios": oldest["ios"],
-                    "ver_tuple": oldest["ver_tuple"],
+                    "ios": target_rt["ios"],
+                    "ver_tuple": target_rt["ver_tuple"],
                     "state": "Shutdown",
                 }
             else:
                 for dt in cands:
                     sim_name = f"CB {dt['name']}"
                     proc = subprocess.run(
-                        ["xcrun", "simctl", "create", sim_name, dt["identifier"], oldest["identifier"]],
+                        ["xcrun", "simctl", "create", sim_name, dt["identifier"], target_rt["identifier"]],
                         capture_output=True,
                         text=True,
                     )
@@ -252,15 +387,15 @@ def main():
                             chosen = {
                                 "udid": udid,
                                 "name": sim_name,
-                                "ios": oldest["ios"],
-                                "ver_tuple": oldest["ver_tuple"],
+                                "ios": target_rt["ios"],
+                                "ver_tuple": target_rt["ver_tuple"],
                                 "state": "Shutdown",
                             }
                             break
                     err_msg = (proc.stderr or proc.stdout or "").strip()
-                    print(f"Bỏ qua {dt['name']} trên iOS {oldest['ios']}: {err_msg}", file=sys.stderr)
-                if not chosen and oldest_devices:
-                    chosen = pick_device(oldest_devices, args.priority)
+                    print(f"Bỏ qua {dt['name']} trên iOS {target_rt['ios']}: {err_msg}", file=sys.stderr)
+                if not chosen and rt_devices:
+                    chosen = pick_device(rt_devices, args.priority)
     else:
         chosen = pick_device(devices, args.priority)
 

@@ -19,7 +19,7 @@ on:
         type: boolean
         default: false
       ios_tai:
-        description: "Chỉ thử trên 1 đời iOS cũ phải tải thêm, vd 16.4"
+        description: "Chỉ thử trên 1 đời iOS cũ phải tải thêm, vd 15.5 hoặc 16.4"
         type: string
         default: ""
 
@@ -35,8 +35,22 @@ jobs:
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.testflight == true) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      ios_tai: ${{ steps.plan.outputs.ios_tai }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      run_ipa: ${{ steps.plan.outputs.run_ipa }}
+      run_keep: ${{ steps.plan.outputs.run_keep }}
     steps:
       - uses: actions/checkout@v4
+      - name: Xác định đời iOS tải thêm và ma trận máy ảo
+        id: plan
+        env:
+          INPUT_IOS_TAI: ${{ github.event_name == 'workflow_dispatch' && inputs.ios_tai || '' }}
+        run: |
+          python3 ios-app/ci/chon-may.py --matrix \
+            --ios-tai "$INPUT_IOS_TAI" \
+            --tai-file ios-app/ci/ios-tai.txt \
+            --github-output "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v5
         with:
           go-version: "1.24"
@@ -56,12 +70,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: >-
-          ${{ fromJSON(
-          (github.event_name == 'workflow_dispatch' && inputs.ios_tai != '')
-          && format('[{{ "runner": "macos-15", "uu_tien": "iPhone SE \\(3rd generation\\)|iPhone 8|iPhone SE", "ten": "iphone-cu", "doi": "cu", "tai": "{0}" }}]', inputs.ios_tai)
-          || '[{"runner":"macos-26","uu_tien":"iPhone 17 Pro Max|iPhone 16 Pro Max","ten":"iphone-lon","doi":"moi","tai":""},{"runner":"macos-26","uu_tien":"iPad Pro 13|iPad Pro|iPad Air 13","ten":"ipad","doi":"moi","tai":""},{"runner":"macos-15","uu_tien":"iPhone SE \\(3rd generation\\)|iPhone 16e|iPhone 16","ten":"iphone-nho","doi":"cu","tai":""}]'
-          ) }}
+        include: ${{ fromJSON(needs.mock.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -80,11 +89,88 @@ jobs:
       - name: Tải thêm đời iOS yêu cầu (${{ matrix.tai }})
         if: ${{ matrix.tai != '' }}
         run: |
-          xcodebuild -downloadPlatform iOS -buildVersion "${{ matrix.tai }}"
-          xcrun simctl list runtimes
+          set -uo pipefail
+          VER="${{ matrix.tai }}"
+
+          has_runtime() {
+            python3 - "$VER" <<'PY'
+          import json, subprocess, sys
+          want = sys.argv[1].strip()
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "runtimes", "-j"], text=True))
+          for rt in data.get("runtimes") or []:
+              if not rt.get("isAvailable", False):
+                  continue
+              ident = (rt.get("identifier") or "").lower()
+              name = (rt.get("name") or "").lower()
+              plat = (rt.get("platform") or "").strip().lower()
+              if plat and plat != "ios":
+                  continue
+              if not plat and "simruntime.ios-" not in ident and not name.startswith("ios"):
+                  continue
+              ver = str(rt.get("version") or "").strip()
+              if ver == want or ver.startswith(want + ".") or name == f"ios {want.lower()}":
+                  sys.exit(0)
+          sys.exit(1)
+          PY
+          }
+
+          echo "=== Danh sách runtime TRƯỚC khi tải iOS $VER ==="
+          xcrun simctl list runtimes || true
+
+          if has_runtime; then
+            echo "Đã có sẵn runtime iOS $VER."
+            exit 0
+          fi
+
+          # Cách 1: tải trực tiếp qua xcodebuild (hỗ trợ tốt iOS >= 16.0)
+          echo "=== Cách 1: xcodebuild -downloadPlatform iOS -buildVersion \"$VER\" ==="
+          if xcodebuild -downloadPlatform iOS -buildVersion "$VER"; then
+            echo "Cách 1 (xcodebuild) kết thúc với mã 0."
+          else
+            XB_RC=$?
+            echo "Cách 1 (xcodebuild) thất bại với mã $XB_RC."
+          fi
+
+          echo "=== Danh sách runtime SAU cách 1 ==="
+          xcrun simctl list runtimes || true
+
+          # Cách 2 dự phòng (đặc biệt cho đời < 16.0 như 15.5): cài bằng xcodes (cần sudo cho gói .pkg)
+          if ! has_runtime; then
+            echo "Chưa thấy runtime iOS $VER sau cách 1 → chuyển sang cách 2 (xcodes)."
+            if ! command -v xcodes >/dev/null 2>&1; then
+              echo "Chưa có xcodes, đang cài qua Homebrew..."
+              if ! brew install xcodesorg/made/xcodes; then
+                echo "::error::Không cài được xcodes qua Homebrew sau khi xcodebuild thất bại."
+                exit 1
+              fi
+            fi
+            XCODES_BIN="$(command -v xcodes)"
+            echo "Dùng xcodes: $XCODES_BIN"
+            "$XCODES_BIN" version || true
+            echo "=== Danh sách runtime iOS từ xcodes ==="
+            "$XCODES_BIN" runtimes 2>&1 | grep -i "iOS" | head -n 40 || true
+            echo "=== Cách 2: sudo \"$XCODES_BIN\" runtimes install \"iOS $VER\" ==="
+            if sudo "$XCODES_BIN" runtimes install "iOS $VER"; then
+              echo "Cách 2 (xcodes) kết thúc với mã 0."
+            else
+              XC_RC=$?
+              echo "Cách 2 (xcodes) thất bại với mã $XC_RC."
+            fi
+            echo "=== Danh sách runtime SAU cách 2 ==="
+            xcrun simctl list runtimes || true
+          fi
+
+          if ! has_runtime; then
+            sleep 2
+          fi
+          if ! has_runtime; then
+            echo "::error::Không thể tải/cài runtime iOS $VER bằng cả xcodebuild -downloadPlatform lẫn xcodes runtimes install."
+            exit 1
+          fi
+          echo "Runtime iOS $VER đã sẵn sàng."
       - name: Chọn máy ảo iOS, khởi động và nạp chứng chỉ gốc
         run: |
-          IFS=$'\t' read -r SIM_UDID SIM_NAME SIM_IOS < <(python3 ios-app/ci/chon-may.py "${{ matrix.uu_tien }}" --doi "${{ matrix.doi }}" --github-env "$GITHUB_ENV")
+          IFS=$'\t' read -r SIM_UDID SIM_NAME SIM_IOS < <(python3 ios-app/ci/chon-may.py "${{ matrix.uu_tien }}" --doi "${{ matrix.doi }}" --ios "${{ matrix.tai }}" --github-env "$GITHUB_ENV")
           echo "Dang khoi dong may ao: $SIM_NAME ($SIM_IOS) [$SIM_UDID]"
           xcrun simctl boot "$SIM_UDID" || true
           xcrun simctl bootstatus "$SIM_UDID" -b
@@ -289,7 +375,8 @@ jobs:
           if-no-files-found: ignore
 
   ipa:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.testflight == true || inputs.ios_tai != '')) }}
+    needs: mock
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.testflight == true) && needs.mock.outputs.run_ipa == 'true' }}
     runs-on: macos-26
     timeout-minutes: 25
     steps:
@@ -378,7 +465,7 @@ jobs:
 
   keep:
     needs: [mock, sim, ipa]
-    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.testflight == true) }}
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.testflight == true) && needs.mock.outputs.run_keep == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -46,11 +46,12 @@ node = shutil.which("node")
 if node:
     js = ("const P = {vw:720, vh:1280, fps:30, kbps:2500, rtt:40, frames:10, bytes:0, f0:0, b0:0, f0t:0, srv:{enc:'scrcpy'}, sst:null, path:'thẳng', cands:[]};\n"
           "const RT = {on:true, rtt:12, pair:'prflx→relay', n:5, pc:null}; const SW = {}; const IS_WEBKIT = false; const DRN = {};\n"
-          "const EL = {stats:{hidden:false, textContent:''}}; const $ = id => EL[id]; function dmName(){return 'avcC';} function rtcLine(){return '\\nUDP: đang nhận hình';}\n"
+          "const EL = {stats:{hidden:false, textContent:''}}; const $ = id => EL[id]; function dmName(){return 'avcC';} function rtcLine(){return '\\nUDP: đang nhận hình';} function vdLive(){return false;}\n"
           "function statsAdm() { const ss = P.sst; return !!(ss && ss.ctl != null); }\n"
           + TK +
           "\nconst out = {};\nP.sst = {fps:30, kbps:2400, drop:0};\ntick(); out.khach = EL.stats.textContent;\n"
           "P.sst = {fps:30, kbps:2400, drop:0, ctl:'thẳng', efps:30, rs:0};\ntick(); out.admin = EL.stats.textContent;\n"
+          "vdLive = () => true; tick(); out.admin_vd = EL.stats.textContent; vdLive = () => false;\n"
           "P.sst = null;\ntick(); out.chua = EL.stats.textContent;\nconsole.log(JSON.stringify(out));\n")
     fd, fp = tempfile.mkstemp(suffix=".js"); os.close(fd)
     open(fp, "w", encoding="utf-8").write(js)
@@ -63,12 +64,13 @@ if node:
         o = json.loads(r.stdout.strip().splitlines()[-1])
     except Exception:
         o = {}
-    kh, ad, ch = o.get("khach", ""), o.get("admin", ""), o.get("chua", "")
+    kh, ad, ad_vd, ch = o.get("khach", ""), o.get("admin", ""), o.get("admin_vd", ""), o.get("chua", "")
     ck("chạy thật: KHÁCH thấy đúng 2 dòng '720×1280 · 30 khung/s' / '… kbps · trễ mạng 12 ms (UDP)'",
        kh.split("\n") == ["720×1280 · 30 khung/s", "2500 kbps · trễ mạng 12 ms (UDP)"], (o, r.stderr[-400:]))
     ck("chạy thật: khách KHÔNG thấy đường / máy chủ gửi / bộ nén / vẽ / UDP", not any(w in kh for w in ("đường:", "máy chủ gửi", "bộ nén", "vẽ:", "UDP:", "scrcpy")), kh)
     ck("chạy thật: ADMIN thấy đủ (đường · máy chủ gửi · bộ nén Android ra · vẽ · UDP)",
        all(w in ad for w in ("đường:", "máy chủ gửi", "bộ nén Android ra", "vẽ:", "UDP: đang nhận hình")) and ad.startswith(kh.split("\n")[0]), ad)
+    ck("chạy thật: ADMIN khi vdLive() trả true thấy 'vẽ: hình thẳng'", "vẽ: hình thẳng" in ad_vd, ad_vd)
     ck("chạy thật: chưa có số liệu máy chủ → như khách (2 dòng)", len(ch.split("\n")) == 2, ch)
 else:
     print("  (không có node — bỏ phần chạy thật web)")

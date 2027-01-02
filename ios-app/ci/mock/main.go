@@ -237,7 +237,10 @@ type mockServer struct {
 	keyPort   []int
 	ausLand   []accessUnit
 	keyLand   []int
+	ausSW     []accessUnit
+	keySW     []int
 	opus      *opusClip
+	startedAt time.Time // mốc khởi động mock để hạn 3 máy luôn cố định giữa các lần hỏi
 	machines  []mockMachine
 
 	logFileMu sync.Mutex
@@ -274,13 +277,14 @@ func keyIndices(aus []accessUnit) []int {
 	return ks
 }
 
-func newMockServer(addr, siteDir string, ausPort, ausLand []accessUnit, opus *opusClip, logPath string) (*mockServer, error) {
+func newMockServer(addr, siteDir string, ausPort, ausLand, ausSW []accessUnit, opus *opusClip, logPath string) (*mockServer, error) {
 	_, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		port = "8443"
 	}
-	now := time.Now().UTC()
-	created := now.Add(-24 * time.Hour).Format(time.RFC3339)
+	// Dùng mốc khởi động cố định để mọi lần gọi /rest/v1/cloud_phones trả kết quả giống hệt nhau
+	startedAt := time.Now().UTC()
+	created := startedAt.Add(-24 * time.Hour).Format(time.RFC3339)
 
 	machines := []mockMachine{
 		{
@@ -291,7 +295,7 @@ func newMockServer(addr, siteDir string, ausPort, ausLand []accessUnit, opus *op
 			RAM:       6,
 			CPU:       4,
 			Status:    "active",
-			ExpiresAt: now.Add(150 * time.Minute).Format(time.RFC3339), // +2 giờ rưỡi
+			ExpiresAt: startedAt.Add(150 * time.Minute).Format(time.RFC3339), // +2 giờ rưỡi
 			FPS:       60,
 			Res:       "720x1280",
 			DiskGB:    32,
@@ -307,7 +311,7 @@ func newMockServer(addr, siteDir string, ausPort, ausLand []accessUnit, opus *op
 			RAM:        4,
 			CPU:        8,
 			Status:     "active",
-			ExpiresAt:  now.Add(30 * time.Hour).Format(time.RFC3339), // +30 giờ
+			ExpiresAt:  startedAt.Add(30 * time.Hour).Format(time.RFC3339), // +30 giờ
 			FPS:        60,
 			Res:        "720x1280",
 			RealDevice: true,
@@ -325,7 +329,7 @@ func newMockServer(addr, siteDir string, ausPort, ausLand []accessUnit, opus *op
 			RAM:       4,
 			CPU:       4,
 			Status:    "active",
-			ExpiresAt: now.Add(6 * 24 * time.Hour).Format(time.RFC3339), // +6 ngày
+			ExpiresAt: startedAt.Add(6 * 24 * time.Hour).Format(time.RFC3339), // +6 ngày
 			FPS:       60,
 			Res:       "720x1280",
 			DiskGB:    32,
@@ -337,6 +341,7 @@ func newMockServer(addr, siteDir string, ausPort, ausLand []accessUnit, opus *op
 
 	keyPort := keyIndices(ausPort)
 	keyLand := keyIndices(ausLand)
+	keySW := keyIndices(ausSW)
 
 	var lf *os.File
 	if logPath != "" {
@@ -357,7 +362,10 @@ func newMockServer(addr, siteDir string, ausPort, ausLand []accessUnit, opus *op
 		keyPort:   keyPort,
 		ausLand:   ausLand,
 		keyLand:   keyLand,
+		ausSW:     ausSW,
+		keySW:     keySW,
 		opus:      opus,
+		startedAt: startedAt,
 		machines:  machines,
 		logFile:   lf,
 		wsConns:   make(map[*wsSession]struct{}),
@@ -365,16 +373,19 @@ func newMockServer(addr, siteDir string, ausPort, ausLand []accessUnit, opus *op
 	}, nil
 }
 
-func (m *mockServer) videoFor(land bool) ([]accessUnit, []int, int, int) {
+// videoFor chọn chuỗi khung và kích thước theo hướng màn hình và chế độ giải mã phần mềm.
+func (m *mockServer) videoFor(land, sw bool) ([]accessUnit, []int, int, int) {
 	if land && len(m.ausLand) > 0 {
 		return m.ausLand, m.keyLand, 1280, 720
+	}
+	if sw && len(m.ausSW) > 0 {
+		return m.ausSW, m.keySW, 540, 960
 	}
 	return m.ausPort, m.keyPort, 720, 1280
 }
 
 func (m *mockServer) setLand(on bool) {
 	m.land.Store(on)
-	_, _, w, h := m.videoFor(on)
 
 	m.connsMu.Lock()
 	wss := make([]*wsSession, 0, len(m.wsConns))
@@ -389,11 +400,12 @@ func (m *mockServer) setLand(on bool) {
 	for _, s := range wss {
 		s.switchWS.Store(true)
 		s.switchRTC.Store(true)
+		_, _, w, h := m.videoFor(on, s.decSW.Load())
 		wg.Add(1)
-		go func(sess *wsSession) {
+		go func(sess *wsSession, w, h int) {
 			defer wg.Done()
 			_ = sess.sendJSON(sSize, map[string]int{"w": w, "h": h})
-		}(s)
+		}(s, w, h)
 	}
 	wg.Wait()
 }
@@ -1089,6 +1101,7 @@ window.CBTestState = function () {
   try { o.view = (document.body && document.body.dataset && document.body.dataset.view) || ""; } catch (e) { o.view = ""; }
   try { o.first = typeof P !== "undefined" && P ? !!P.first : false; } catch (e) { o.first = false; }
   try { o.rtc = typeof RT !== "undefined" && RT ? !!RT.on : false; } catch (e) { o.rtc = false; }
+  try { o.wc = typeof window.VideoDecoder === "function"; } catch (e) { o.wc = false; }
   try {
     var vd = 0;
     if (typeof RT !== "undefined" && RT) {
@@ -1237,6 +1250,7 @@ type wsSession struct {
 	wmu    sync.Mutex
 
 	isCtl     bool
+	decSW     atomic.Bool
 	rtcOn     atomic.Bool
 	wantKey   atomic.Bool
 	switchWS  atomic.Bool
@@ -1341,6 +1355,7 @@ func (m *mockServer) handleWS(w http.ResponseWriter, r *http.Request) {
 		Phone string `json:"phone"`
 		PC    string `json:"pc"`
 		Audio int    `json:"audio"`
+		Dec   string `json:"dec"`
 	}
 	_ = json.Unmarshal(data[1:], &hello)
 
@@ -1353,11 +1368,13 @@ func (m *mockServer) handleWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	sess.decSW.Store(hello.Dec == "sw")
+
 	name := "Máy chơi game"
 	if mc := m.findMachine(hello.Phone); mc != nil {
 		name = mc.Name
 	}
-	_, _, w0, h0 := m.videoFor(m.land.Load())
+	_, _, w0, h0 := m.videoFor(m.land.Load(), sess.decSW.Load())
 	welcome := map[string]any{
 		"ok":      true,
 		"w":       w0,
@@ -1478,8 +1495,9 @@ func (s *wsSession) audioLoop() {
 }
 
 func (s *wsSession) wsVideoLoop() {
+	sw := s.decSW.Load()
 	curLand := s.srv.land.Load()
-	aus, keyIdxs, _, _ := s.srv.videoFor(curLand)
+	aus, keyIdxs, _, _ := s.srv.videoFor(curLand, sw)
 	if len(aus) == 0 {
 		return
 	}
@@ -1499,7 +1517,7 @@ func (s *wsSession) wsVideoLoop() {
 		wantLand := s.srv.land.Load()
 		if wantLand != curLand || s.switchWS.Swap(false) {
 			curLand = wantLand
-			aus, keyIdxs, _, _ = s.srv.videoFor(curLand)
+			aus, keyIdxs, _, _ = s.srv.videoFor(curLand, sw)
 			if len(aus) == 0 {
 				return
 			}
@@ -1840,10 +1858,10 @@ func (s *wsSession) startRTC(offerSDP string) {
 		}
 	}()
 
-	// Bơm H.264 60 khung/giây qua TrackLocalStaticSample
+	// Bơm H.264 60 khung/giây qua TrackLocalStaticSample (WebRTC luôn dùng clip thường)
 	go func() {
 		curLand := s.srv.land.Load()
-		aus, keyIdxs, _, _ := s.srv.videoFor(curLand)
+		aus, keyIdxs, _, _ := s.srv.videoFor(curLand, false)
 		if len(aus) == 0 {
 			return
 		}
@@ -1861,7 +1879,7 @@ func (s *wsSession) startRTC(offerSDP string) {
 			wantLand := s.srv.land.Load()
 			if wantLand != curLand || s.switchRTC.Swap(false) {
 				curLand = wantLand
-				aus, keyIdxs, _, _ = s.srv.videoFor(curLand)
+				aus, keyIdxs, _, _ = s.srv.videoFor(curLand, false)
 				if len(aus) == 0 {
 					return
 				}
@@ -1891,6 +1909,7 @@ func main() {
 	siteDir := flag.String("site", "blueroblox-site", "thư mục trang web blueroblox-site")
 	clipPath := flag.String("clip", "ios-app/ci/clip.h264", "tệp hình H.264 Annex-B lặp vô hạn")
 	landPath := flag.String("clip-land", "", "tệp hình H.264 ngang (mặc định clip-ngang.h264 cạnh clip)")
+	swPath := flag.String("clip-sw", "", "tệp hình H.264 Baseline cho giải mã phần mềm (mặc định clip-sw.h264 cạnh clip)")
 	tonePath := flag.String("tone", "", "tệp tiếng Ogg Opus lặp vòng (mặc định tone.ogg cạnh clip)")
 	logPath := flag.String("log", "", "tệp nhật ký JSONL")
 	flag.Parse()
@@ -1923,6 +1942,22 @@ func main() {
 		log.Printf("cảnh báo: không tìm thấy %s, dùng tạm clip dọc cho chế độ ngang", lp)
 	}
 
+	var ausSW []accessUnit
+	sp := *swPath
+	if sp == "" {
+		sp = filepath.Join(filepath.Dir(*clipPath), "clip-sw.h264")
+	}
+	if rawSW, err := os.ReadFile(sp); err == nil {
+		ausSW = parseAnnexB(rawSW)
+		if len(ausSW) == 0 {
+			log.Fatalf("clip sw %s không có khung H.264 hợp lệ", sp)
+		}
+	} else if *swPath != "" {
+		log.Fatalf("không đọc được clip sw %s: %v", sp, err)
+	} else {
+		log.Printf("cảnh báo: không tìm thấy %s, dùng clip thường cho giải mã phần mềm", sp)
+	}
+
 	var opus *opusClip
 	tp := *tonePath
 	if tp == "" {
@@ -1939,7 +1974,7 @@ func main() {
 		log.Printf("cảnh báo: không tìm thấy %s, tạm tắt âm thanh mẫu", tp)
 	}
 
-	ms, err := newMockServer(*addr, *siteDir, ausPort, ausLand, opus, *logPath)
+	ms, err := newMockServer(*addr, *siteDir, ausPort, ausLand, ausSW, opus, *logPath)
 	if err != nil {
 		log.Fatalf("khởi tạo máy chủ giả lập lỗi: %v", err)
 	}
@@ -1986,8 +2021,8 @@ func main() {
 	if opus != nil {
 		opusPkts = len(opus.Packets)
 	}
-	log.Printf("cbmock chạy tại %s (ctl: %s, clip dọc: %d khung, ngang: %d khung, tiếng: %d gói Opus, site: %s)",
-		ms.originURL, *ctlAddr, len(ausPort), len(ausLand), opusPkts, *siteDir)
+	log.Printf("cbmock chạy tại %s (ctl: %s, clip dọc: %d khung, ngang: %d khung, sw: %d khung, tiếng: %d gói Opus, site: %s)",
+		ms.originURL, *ctlAddr, len(ausPort), len(ausLand), len(ausSW), opusPkts, *siteDir)
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)

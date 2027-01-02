@@ -747,7 +747,6 @@ html.dock body.mopen .toast{margin-left:-150px}
 /* #113 · 02/01 · #166: CSS tối thiểu cho nút play-app và chế độ App Store (CBA_STORE) */
 body:not(.cba-ready) .cba-card-acts,body:not(.cba-ready) .cba-tile-more{display:none!important}
 html.cba-store .cba-shop-only,html.cba-store #lg-foot,html.cba-store #v-list .foot,html.cba-store #tb-nap,html.cba-store #tb-renew,html.cba-store #tb-bal-box,html.cba-store #di-nap,html.cba-store #di-renew,html.cba-store #drw-info .di-bal,html.cba-store #menu [data-a="renew"]{display:none!important}
-html.cb-iosapp body:not([data-view="v-play"]):not([data-view="v-multi"])::before{content:"";position:fixed;top:0;left:0;right:0;height:var(--sat);background:var(--hdr);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);pointer-events:none;z-index:30}
 .cba-card-acts{grid-column:1/-1;display:flex;flex-wrap:wrap;margin:8px -6px -6px 0;padding-top:8px;border-top:1px solid var(--line)}
 .cba-card-acts>*{margin:0 6px 6px 0}
 .cba-card-acts .cba-btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:10px;padding:6px 11px;min-height:34px;font-size:12.5px;font-weight:700;background:var(--grad);color:#fff;cursor:pointer}
@@ -1350,6 +1349,18 @@ document.addEventListener("click", e => {
   let u; try { u = new URL(href, location.href); } catch { return; }
   if (u.origin === location.origin && !/^#/.test(href)) urlOut();
 });
+/* 02/01 · #166: ảnh logo tải lỗi (mạng chập chờn) → tải lại tối đa 3 lần sau 0,8 / 2 / 5 giây */
+function logoErr(e) {
+  const im = e && e.target;
+  if (!im || String(im.tagName || "").toUpperCase() !== "IMG") return;
+  const s = String(im.src || (im.getAttribute && im.getAttribute("src")) || "");
+  if (!s.includes("/icon-192.png")) return;
+  const n = Number((im.dataset && im.dataset.lr) || 0);
+  if (n >= 3) return;
+  if (im.dataset) im.dataset.lr = String(n + 1);
+  setTimeout(() => { im.src = "/icon-192.png?r=" + (n + 1); }, [800, 2000, 5000][n]);
+}
+document.addEventListener("error", logoErr, true);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const TEST = LOCAL && Q.get("test") === "1";
 const PCM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(Q.get("pc") || "") ? Q.get("pc") : "";   // web-2.0: ?pc=<máy> → điều khiển MÁY PC THẬT (VPS GPU) thay vì điện thoại đám mây                    // chỉ chạy thử ở máy lập trình (localhost) — không có ở web thật
@@ -1543,11 +1554,10 @@ $("lf").addEventListener("submit", async e => {
 /* ---------------- danh sách máy ---------------- */
 const CBA_STORE = /\bCBiOS\b/.test(navigator.userAgent) && !/\bCBiOSPay\b/.test(navigator.userAgent);
 if (CBA_STORE) document.documentElement.classList.add("cba-store");
-if (IOSAPP) document.documentElement.classList.add("cb-iosapp");
 const ST = { active: ["Đang chạy", "ok"], pending: ["Đang tạo máy…", "wait"], creating: ["Đang tạo máy…", "wait"], expired: [CBA_STORE ? "Đã hết hạn" : "Đã hết hạn — bấm Gia hạn", "bad"],
              error: ["Máy lỗi — liên hệ hỗ trợ", "bad"], cancelling: ["Đang huỷ", "bad"] };
 const fmtT = s => { try { return new Date(s).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }); } catch { return ""; } };
-const WALL = { rows: [], vps: [], vm: [], pcMeta: null, vmMeta: null, obs: null, mode: lsGet("cb_list_mode") || "grid", frames: new Map() };
+const WALL = { rows: [], vps: [], vm: [], pcMeta: null, vmMeta: null, obs: null, mode: lsGet("cb_list_mode") || "grid", frames: new Map(), shell: false, gt: 0 }; /* 02/01 · #166: thêm shell/gt chờ play-app.js */
 /* web-3.21: tách điều kiện máy chạy được để dùng chung cho lưới Tất cả máy + dải vuốt chuyển máy */
 const canPhone = p => !!(p && UUID.test(p.id) && p.status === "active" && !(p.locked && (!p.locked_until || new Date(p.locked_until) > new Date())));
 const canPc = x => !!(x && x.state === "active" && x.pc && UUID.test(x.pc.id) && x.pc.online && x.pc.remote !== false && !x.pc.lock);
@@ -1561,10 +1571,38 @@ function wallLeft(iso) {
   return [txt, ms < 86400000];
 }
 function wallStop() {
+  if (WALL.gt) { clearTimeout(WALL.gt); WALL.gt = 0; } /* 02/01 · #166: huỷ hẹn giờ xem trước */
   if (WALL.obs) { try { WALL.obs.disconnect(); } catch {} WALL.obs = null; }
   for (const fr of WALL.frames.values()) { try { fr.src = "about:blank"; fr.remove(); } catch {} }
   WALL.frames.clear();
 }
+/* 02/01 · #166: gắn iframe xem trước tách riêng để khỏi nạp 2 lần khi play-app.js dời #list */
+function wallWatch() {
+  if (WALL.obs) { try { WALL.obs.disconnect(); } catch {} WALL.obs = null; }
+  const box = $("list");
+  if (!box) return;
+  const boxes = [...box.querySelectorAll(".wbox[data-wid]")];
+  if ("IntersectionObserver" in window) {
+    WALL.obs = new IntersectionObserver(ents => {
+      for (const e of ents) {
+        if (e.isIntersecting) wallAttach(e.target);
+        else wallDetach(e.target);
+      }
+    }, { rootMargin: "120px" });
+    boxes.forEach(b => WALL.obs.observe(b));
+  } else {
+    boxes.slice(0, 12).forEach(wallAttach);
+  }
+}
+/* 02/01 · #166: play-app.js báo khung tab xong → gắn xem trước ngay */
+window._cbaShell = function () {
+  WALL.shell = true;
+  if (WALL.gt) {
+    clearTimeout(WALL.gt);
+    WALL.gt = 0;
+    if (document.body.dataset.view === "v-list") wallWatch();
+  }
+};
 function wallAttach(box) {
   const id = box.dataset.wid, kind = box.dataset.wkind || "";
   if (!id || WALL.frames.has(id) || box.dataset.noprev === "1") return;
@@ -1716,17 +1754,14 @@ function wallRender() {
     }).join("") + `</div>`;
   }
   box.innerHTML = body;
-  const boxes = [...box.querySelectorAll(".wbox[data-wid]")];
-  if ("IntersectionObserver" in window) {
-    WALL.obs = new IntersectionObserver(ents => {
-      for (const e of ents) {
-        if (e.isIntersecting) wallAttach(e.target);
-        else wallDetach(e.target);
-      }
-    }, { rootMargin: "120px" });
-    boxes.forEach(b => WALL.obs.observe(b));
+  /* 02/01 · #166: đợi play-app.js dời #list xong mới gắn iframe (dự phòng 2,5 giây nếu tải chậm/lỗi) */
+  if (WALL.shell || document.readyState === "complete") {
+    wallWatch();
   } else {
-    boxes.slice(0, 12).forEach(wallAttach);
+    WALL.gt = setTimeout(() => {
+      WALL.gt = 0;
+      if (document.body.dataset.view === "v-list") wallWatch();
+    }, 2500);
   }
   if (typeof window._cbaRenderDone === "function") window._cbaRenderDone();
 }
@@ -2128,7 +2163,7 @@ function parkAdopt(id) {                              // 04/12d: nhận lại k�
   ws.onclose = () => { if (P.ws === ws) linkLost("kết nối bị đóng"); };
   ws.onerror = () => {};
   startTimers();
-  sendJSON(T.QUALITY, { q: P.q, fps: P.fps30 || P.sw ? 30 : fpsWant() });
+  sendJSON(T.QUALITY, { q: P.q, fps: fpsWant() });                       // 02/01 · #166
   RT.want = !!e.rtc; if (RT.want && rtcCan()) rtcStart();                 // 06/12a: nhận lại máy đỗ nền → mở lại đường UDP
   P.lastAsk = 0; askKey();
   send(T.PING, u64(Date.now()));
@@ -2638,7 +2673,7 @@ const maxH = () => {
   if (P.q === "2k" && P.kind !== "pc") return Math.min(3200, Math.max(2560, px));
   return Math.min(1920, Math.max(1280, px));
 };
-const maxhWant = () => PREVIEW ? (T_MAXH || 360) : Math.min(T_MAXH || Q_MAXH || 9999, P.sw ? Math.min(maxH(), SW_MAXH) : maxH());
+const maxhWant = () => PREVIEW ? (T_MAXH || 360) : Math.min(T_MAXH || Q_MAXH || 9999, P.sw && !vdLive() ? Math.min(maxH(), SW_MAXH) : maxH()); // 02/01 · #166
 
 function startTimers() {
   stopTimers();
@@ -3105,8 +3140,11 @@ function onErr(j) {
 const T_RTC = 0x1E, T_RTC_S = 0x8B;
 const T_IME_S = 0x8C;                               // 12/12c · #112: máy chủ → {ime: 1|0, it: inputType Android, n: lượt chạm}
 const RTC_IN = new Set([0x10, 0x11, 0x12, 0x13, 0x14, 0x18]);           // chạm · phím · chữ · cuộn · lệnh · dán (khớp RTC_INPUT ở máy chủ)
-const HAS_RTC = typeof RTCPeerConnection === "function" && typeof VideoFrame === "function"
-  && (typeof MediaStreamTrackProcessor === "function" || (typeof HTMLVideoElement !== "undefined" && "requestVideoFrameCallback" in HTMLVideoElement.prototype));
+const HAS_VF = typeof VideoFrame === "function";                                          // 02/01 · #166: iOS 15.4–16.3 không có VideoFrame vẫn đi UDP hình thẳng
+const HAS_RVFC = typeof HTMLVideoElement !== "undefined" && "requestVideoFrameCallback" in HTMLVideoElement.prototype;
+const HAS_RTC = typeof RTCPeerConnection === "function" && (HAS_RVFC || (HAS_VF && typeof MediaStreamTrackProcessor === "function"));
+function rtcDirect() { return HAS_RVFC && vdWant(); }                                     // 02/01 · #166: đường UDP hình thẳng không cần WebCodecs
+function vdLive() { return RT.on && VD.on; }                                              // 02/01 · #166: đang chạy hình thẳng bằng chip giải mã
 const RT = { want: false, pc: null, dc: null, dcf: null, rx: null, rd: null, vid: null, on: false, seq: 0, t0: 0, offT: 0, onT: 0, lastF: 0, n: 0, fails: 0, nextT: 0,
             st: null, stBusy: false, pair: "", rtt: null, why: "", visT: 0, jb: 0, jbGood: 0, inT: 0, siteOff: false, siteChk: false, ice: null, relay: false };
 /* 02/01 · #166: chế độ HÌNH THẲNG (VD) cho iPhone / iPad / Safari — cho thẻ <video> hiện thẳng thay vì chép qua VideoFrame + canvas mỗi khung */
@@ -3153,9 +3191,13 @@ function cvSync() {
   }
   try { ctx.drawImage(v, 0, 0, cv.width, cv.height); return true; } catch { return false; }
 }
+function vdQual() {                                                                       // 02/01 · #166: vào/ra hình thẳng khi sw/fps30 → xin lại fps & maxh
+  if ((P.fps30 || P.sw) && P.ws && !P.stopped) sendJSON(T.QUALITY, Object.assign(qWire(P.q), { fps: fpsWant(), maxh: maxhWant() }));
+}
 function vdShow() {
   const v = RT.vid;
   if (!v) return;
+  const was = VD.on;
   VD.on = true;
   if (document.body) document.body.classList.add("vd");
   v.style.zIndex = "1";
@@ -3164,6 +3206,7 @@ function vdShow() {
     cv.style.zIndex = "0";
   }
   vdPlace();
+  if (!was) vdQual();                                                                     // 02/01 · #166: gửi đúng 1 lần khi VD.on đổi false → true
 }
 function vdHide(keep) {
   if (!VD.on) return;
@@ -3172,6 +3215,7 @@ function vdHide(keep) {
   if (RT.vid) RT.vid.style.zIndex = "0";
   VD.on = false;
   if (document.body) document.body.classList.remove("vd");
+  vdQual();                                                                               // 02/01 · #166: rời hình thẳng → xin lại 30 / 960 nếu sw/fps30
 }
 function vdBlack() {
   if (!VD.on || VD.bcOk >= 5) return;
@@ -3239,7 +3283,7 @@ function rtcSiteChk() {                                                 // web-3
     if (RT.pc && !(Q.get("rtc") === "1" || lsGet("cb_rtc") === "1")) rtcDown("admin đang tắt đường UDP");
   }).catch(() => {});
 }
-function rtcCan() { return HAS_RTC && !PREVIEW && !TILE && P.kind !== "pc" && !P.sw && rtcWant() && Date.now() >= RT.nextT; }
+function rtcCan() { return HAS_RTC && (HAS_VF || rtcDirect()) && !PREVIEW && !TILE && P.kind !== "pc" && (!P.sw || rtcDirect()) && rtcWant() && Date.now() >= RT.nextT; } // 02/01 · #166
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") RT.visT = Date.now(); });
 function rtcSend(type, payload) {                                       // thao tác qua UDP; 14/12a: TOUCH MOVE đi in_fast (unordered, 0 kẹt SCTP trên 4G/5G)
   const p = payload || new Uint8Array(0);
@@ -3374,6 +3418,7 @@ function rtcTrack(track, my) {
       });
     } else {
       if (VD.on) vdHide(false);
+      if (!HAS_VF) { rtcDown("máy này chỉ xem được hình thẳng"); return; }                // 02/01 · #166: không có VideoFrame → về TCP
       let f = null;
       try { f = new VideoFrame(v, { timestamp: ts }); } catch (e) { RT.why = "đọc khung UDP · " + errText(e); }
       if (f) rtcFrame(f);
@@ -3493,7 +3538,7 @@ async function rtcStats() {
   try {
     const rep = await pc.getStats(); if (pc !== RT.pc) return;
     let inb = null, selId = "";
-    rep.forEach(x => { if (x.type === "inbound-rtp" && x.kind === "video") inb = x; else if (x.type === "transport" && x.selectedCandidatePairId) selId = x.selectedCandidatePairId; });
+    rep.forEach(x => { if (x.type === "inbound-rtp" && (x.kind || x.mediaType) === "video") inb = x; else if (x.type === "transport" && x.selectedCandidatePairId) selId = x.selectedCandidatePairId; }); // 02/01 · #166: iOS cũ dùng mediaType
     let pr = selId ? rep.get(selId) : null;
     if (!pr) rep.forEach(x => { if (!pr && x.type === "candidate-pair" && x.nominated && x.state === "succeeded") pr = x; });
     if (pr) {
@@ -3905,7 +3950,7 @@ function resetDecoder() {
   if (P.pend) { try { P.pend.close(); } catch {} P.pend = null; }
 }
 function onVideo(p) {
-  if (P.sw) return swVideo(p);
+  if (P.sw) { if (RT.on) { P.bytes += p.length + 1; return; } return swVideo(p); }       // 02/01 · #166: UDP đã bật → bỏ khung TCP phần mềm trễ
   if (p.length < 10) return;
   const flags = p[0], pts = new DataView(p.buffer, p.byteOffset + 1, 8).getBigUint64(0), au = p.subarray(9);
   P.pts = pts; P.newVid = true; P.bytes += p.length + 1; P.lastVidIn = Date.now();
@@ -4018,7 +4063,7 @@ function swOut(m) {
     for (const [k, v] of SW.ids) { if (k <= id) { P.pts = v; SW.ids.delete(k); } }
     SW.q = SW.ids.size; P.newVid = true;
   }
-  if (P.stopped || !P.sw || !m.width || !m.height) return swReuse(m.buf);
+  if (P.stopped || !P.sw || RT.on || !m.width || !m.height) return swReuse(m.buf);      // 02/01 · #166: UDP đã bật → bỏ khung phần mềm trễ
   if (SW.pend) swReuse(SW.pend.buf);               // chưa kịp vẽ khung trước → bỏ, vẽ khung mới nhất
   SW.pend = m; P.frames++;
   if (!SW.raf) SW.raf = requestAnimationFrame(swPaint);
@@ -4027,6 +4072,7 @@ function swReuse(b) { if (SW.w && b) { try { SW.w.postMessage({ reuse: b }, [b])
 function swPaint() {
   SW.raf = 0;
   const m = SW.pend; if (!m) return; SW.pend = null;
+  if (RT.on) { swReuse(m.buf); return; }                                                // 02/01 · #166: UDP đã bật → không vẽ/đổi cỡ canvas từ khung phần mềm trễ
   const W = m.width, H = m.height, z = P.swz, cut = z && z.w <= W && z.h <= H;
   const dw = cut ? z.w : W, dh = cut ? z.h : H;
   try {
@@ -4104,13 +4150,14 @@ function hzMeasure() {
 function fpsWant() {
   if (PREVIEW) return 10;
   if (TILE) return T_FPS;
-  if (P.fps30 || P.sw) return 30;
+  if ((P.fps30 || P.sw) && !vdLive()) return 30;                         // 02/01 · #166: hình thẳng dùng chip giải mã, không khoá 30
   const maxHz = Math.max(60, Math.min(120, P.hz || 60));
   return IS_IOS && !(P.pcf && P.pcf > 60) ? Math.min(60, maxHz) : maxHz;   // web-3.71 · #205: iOS xin tối đa 60 khung trừ khi khách tự chọn cao hơn
 }
 if (!PREVIEW) hzMeasure();                      // web-3.37: đo ngay lúc tải trang (~0,3–0,7 giây, xong trước khi nối máy)
 const dqMax = () => Math.max(6, Math.round((P.wfps || 30) / 4));      // P.wfps: số hình/giây máy chủ báo lúc vào máy (WELCOME)
 function decOver() {
+  if ((RT.pc && !RT.on && rtcDirect()) || vdLive()) return;              // 02/01 · #166: đang nối / chạy UDP hình thẳng → không khoá 30 oan
   const now = Date.now(); P.ovl = (P.ovl || []).filter(t => now - t < 20000); P.ovl.push(now);
   if (P.ovl.length < 3 || P.fps30 || (P.wfps || 60) <= 30) return;      // web-3.37: Safari cũng tự về 30 khi giải mã không kịp (không khoá 30 từ đầu)
   P.fps30 = true; P.ovl = []; lsSet("cb_fps30", String(now));
@@ -4177,7 +4224,7 @@ function decMidStall() {
 /* Có dữ liệu hình mà bộ giải mã KHÔNG ra khung nào, cũng không báo lỗi (Safari đôi khi im lặng) → coi như hỏng: đổi cách đóng gói
    ngay; thử hết các cách vẫn im lặng → báo rõ (trước đây: quay mãi). */
 function decSilent() {
-  if (P.first || P.stopped) return;
+  if (P.first || P.stopped || RT.on) return;                             // 02/01 · #166: UDP đã bật thì không gọi swFail oan
   if (P.sw) return swFail("không ra hình sau " + DEC_SILENT / 1000 + " giây");
   P.lastErr = "giải mã" + (P.codec ? " " + P.codec : "") + " [" + dmName() + "] · không ra hình sau " + DEC_SILENT / 1000 + " giây";
   console.warn(P.lastErr);
@@ -4831,7 +4878,7 @@ document.addEventListener("keyup", e => {
 /* ---------- nút + menu ---------- */
 const QN = { auto: "Tự động", eco: "Tiết kiệm", bal: "Cân bằng", hd: "Nét", uhd: "Siêu nét", "2k": "2K" };
 function qMsg(q) {                                                     // gói đổi chất lượng: máy PC kèm FPS khách chọn (fpsx, 0 = theo mức nét)
-  const o = qWire(q); if (P.fps30) o.fps = 30;                         // web-3.37: Safari cũng vậy (hết khoá 30 từ đầu)
+  const o = qWire(q); if (P.fps30 && !vdLive()) o.fps = 30;              // web-3.37 + 02/01 · #166: hình thẳng không khoá 30
   if (P.kind === "pc") o.fpsx = P.pcf || 0;
   if (!TILE && !PREVIEW) o.maxh = maxhWant();                          // web-3.55 · #124: vào / ra 2K giữa chừng → trần cạnh dài mới (máy chủ 12/12i đọc)
   return o;
@@ -6431,8 +6478,9 @@ function tick() {
       (ss.dr ? "; bỏ vì: " + Object.entries(ss.dr).map(([k, v]) => (DRN[k] || k) + " " + v).join(", ") : "") : "") +
     (ss && ss.cbs ? `\ncbvideo: màn ảo ${ss.cbs.in} → nạp ${ss.cbs.sub} → ra ${ss.cbs.out} khung/s · đọc hình ${ss.cbs.read} ms · đổi màu ${ss.cbs.conv} ms` +
       (ss.cbs.enc != null ? ` · nén ${ss.cbs.enc} ms (openh264)` : " · nén: bộ nén Android") + (ss.kq ? ` · xin khoá ×${ss.kq}` : "") : "") +
-    (P.sw ? `\nvẽ: ${SW.gl ? "WebGL" : "CPU"} · giải mã phần mềm · ${P.frames} khung${SW.q ? " · đang giải mã " + SW.q : ""}`
-          : `\nvẽ: ${P.rmode ? "qua ảnh" : "thẳng khung"}${IS_WEBKIT ? " (Safari)" : ""} · giải mã ${dmName()} · ${P.frames} khung${P.decErr ? " · lỗi " + P.decErr : ""}`) +
+    (vdLive() ? `\nvẽ: hình thẳng · chip giải mã · ${P.frames} khung`    // 02/01 · #166
+      : P.sw ? `\nvẽ: ${SW.gl ? "WebGL" : "CPU"} · giải mã phần mềm · ${P.frames} khung${SW.q ? " · đang giải mã " + SW.q : ""}`
+             : `\nvẽ: ${P.rmode ? "qua ảnh" : "thẳng khung"}${IS_WEBKIT ? " (Safari)" : ""} · giải mã ${dmName()} · ${P.frames} khung${P.decErr ? " · lỗi " + P.decErr : ""}`) +
     ((P.cands || []).length > 1 ? "\n" + P.cands.map(c => c.k + ": " + (c.res || "chưa thử")).join(" · ") : "") +
     rtcLine() +
     (P.lastErr ? `\n${P.lastErr}` : "");

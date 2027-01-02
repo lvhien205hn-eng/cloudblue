@@ -97,9 +97,19 @@ ck(
     m_ver and m_ver.group(0)[:200],
 )
 ck(
-    "Khai báo VD và đủ các hàm vdWant / vdPlace / cvSync / vdShow / vdHide / vdBlack / vdFrame",
+    "Khai báo VD và đủ các hàm vdWant / vdPlace / cvSync / vdQual / vdShow / vdHide / vdBlack / vdFrame / rtcDirect / vdLive",
     "const VD = { on: false, siteOff: false, ct: 0, bcN: 0, bcOk: 0, bcT: 0, pf: 0 };" in play
-    and all(f"function {fn}(" in play for fn in ("vdWant", "vdPlace", "cvSync", "vdShow", "vdHide", "vdBlack", "vdFrame")),
+    and all(f"function {fn}(" in play for fn in ("vdWant", "vdPlace", "cvSync", "vdQual", "vdShow", "vdHide", "vdBlack", "vdFrame", "rtcDirect", "vdLive")),
+)
+ck(
+    "02/01 · #166: HAS_VF / HAS_RVFC / HAS_RTC mở UDP hình thẳng cho iOS 15.4–16.3, rtcStats nhận mediaType, thông số quản trị ghi hình thẳng · chip giải mã, bỏ CSS cb-iosapp",
+    'const HAS_VF = typeof VideoFrame === "function";' in play
+    and '"requestVideoFrameCallback" in HTMLVideoElement.prototype' in play
+    and "(x.kind || x.mediaType) === \"video\"" in play
+    and "hình thẳng · chip giải mã · ${P.frames} khung" in play
+    and 'document.addEventListener("error", logoErr, true);' in play
+    and "html.cb-iosapp" not in play
+    and 'classList.add("cb-iosapp")' not in play,
 )
 fn_rtc_close = extract_fn(play, "function rtcClose(")
 ck(
@@ -173,6 +183,16 @@ ck(
     and "CBN.account(box)" in fn_acc
     and fn_acc.find("box.innerHTML = html;") < fn_acc.find("CBN.account(box)"),
 )
+fn_shell = extract_fn(app, "function buildShell(")
+ck(
+    "02/01 · #166: play-app.js gọi _cbaShell() sau minePane.appendChild(listEl) và selectTab(saved, true)",
+    bool(fn_shell)
+    and "minePane.appendChild(listEl);" in fn_shell
+    and "selectTab(saved, true);" in fn_shell
+    and "window._cbaShell()" in fn_shell
+    and fn_shell.rfind("window._cbaShell()") > fn_shell.find("minePane.appendChild(listEl);")
+    and fn_shell.rfind("window._cbaShell()") > fn_shell.find("selectTab(saved, true);"),
+)
 ios_strip = re.sub(r"^\s*/\*[\s\S]*?\*/\s*", "", ios).strip()
 ck(
     "play-ios.js là 1 IIFE strict mode và gắn window.CBN = CBN",
@@ -233,12 +253,17 @@ if node:
         ck(f"node --check {len(blocks)} khối <script> nội tuyến của play.html", all_ok, bad_err)
 
         print("4. Chạy thật trong Node — VD (vdWant / vdFrame / vdShow / vdHide / vdPlace / vdBlack / rtcClose)")
+        m_maxh = re.search(r"const maxhWant = [^\n]+", play)
+        m_qwire = re.search(r"const qWire = [^\n]+", play)
         vd_code = "\n".join([
             "const VD = { on: false, siteOff: false, ct: 0, bcN: 0, bcOk: 0, bcT: 0, pf: 0 };",
+            extract_fn(play, "function rtcDirect("),
+            extract_fn(play, "function vdLive("),
             extract_fn(play, "function vdWant("),
             extract_fn(play, "function vdSetStyle("),
             extract_fn(play, "function vdPlace("),
             extract_fn(play, "function cvSync("),
+            extract_fn(play, "function vdQual("),
             extract_fn(play, "function vdShow("),
             extract_fn(play, "function vdHide("),
             extract_fn(play, "function vdBlack("),
@@ -246,6 +271,16 @@ if node:
             extract_fn(play, "function rtcClose("),
             extract_fn(play, "function rtcFrame("),
             extract_fn(play, "function rtcTrack("),
+            extract_fn(play, "function rtcCan("),
+            extract_fn(play, "function fpsWant("),
+            extract_fn(play, "function decOver("),
+            extract_fn(play, "function qMsg("),
+            extract_fn(play, "function onVideo("),
+            extract_fn(play, "function swOut("),
+            extract_fn(play, "function swPaint("),
+            extract_fn(play, "function logoErr("),
+            m_maxh.group(0) if m_maxh else "",
+            m_qwire.group(0) if m_qwire else "",
         ])
         vd_harness = r"""
 let nowMs = 1700000000000;
@@ -253,7 +288,10 @@ const _origNow = Date.now;
 Date.now = () => nowMs;
 globalThis.performance = { now: () => nowMs };
 
-let IS_WEBKIT = true;
+let IS_WEBKIT = true, IS_IOS = true, PREVIEW = false, TILE = false, T_FPS = 30, T_MAXH = 0, Q_MAXH = 0;
+let HAS_VF = true, HAS_RVFC = true, HAS_RTC = true;
+const SW_MAXH = 960;
+const maxH = () => 1920;
 const qMap = new Map();
 const Q = { get: k => (qMap.has(k) ? qMap.get(k) : null) };
 const store = {};
@@ -261,6 +299,7 @@ const lsGet = k => (k in store ? store[k] : null);
 const lsSet = (k, v) => { store[k] = String(v); };
 
 let drawCalls = [], vfCalls = 0, layoutCalls = 0, shownCalls = 0, worCalls = [], onFrameCalls = 0, styleWrites = 0;
+let sentJson = [], toasts = [], rtcDowns = [], swVideoCalls = 0, swReused = [], swPaintCalls = 0, rvfcScheds = 0;
 let blackPixels = false;
 
 function mkStyle() {
@@ -316,7 +355,7 @@ const document = {
         setAttribute() {},
         remove() { this._removed = true; },
         play() { return Promise.resolve(); },
-        requestVideoFrameCallback(cb) { rvfcCb = cb; },
+        requestVideoFrameCallback(cb) { rvfcScheds++; rvfcCb = cb; },
         _tick(now, meta) { const cb = rvfcCb; rvfcCb = null; if (cb) cb(now, meta); }
       };
       return el;
@@ -326,18 +365,28 @@ const document = {
 };
 class MediaStream { constructor(tracks) { this.tracks = tracks; } }
 class VideoFrame { constructor() { vfCalls++; } close() {} }
+const T = { QUALITY: 0x16 };
 const T_RTC = 0x1E;
-const RT = { pc: null, dc: null, dcf: null, rx: null, vid: null, rd: null, on: false, seq: 1, t0: 0, n: 0, fails: 0, onT: 0, lastF: 0, fAt: 0, fTs: NaN };
-const P = { id: "11111111-1111-4111-8111-111111111111", vw: 540, vh: 960, frames: 0, lastVid: 0, lastFrameOut: 0, bootWait0: 1, cx: { vidAt: 0 }, lastErr: "" };
+const RT = { pc: null, dc: null, dcf: null, rx: null, vid: null, rd: null, on: false, seq: 1, t0: 0, n: 0, fails: 0, onT: 0, lastF: 0, fAt: 0, fTs: NaN, nextT: 0 };
+const P = { id: "11111111-1111-4111-8111-111111111111", kind: "", q: "auto", pcf: 0, hz: 60, sw: false, fps30: false, wfps: 60, ws: null, stopped: false, ovl: [], vw: 540, vh: 960, frames: 0, bytes: 0, lastVid: 0, lastFrameOut: 0, bootWait0: 1, cx: { vidAt: 0 }, lastErr: "" };
+const SW = { w: null, q: 0, n: 0, ids: new Map(), pend: null, raf: 0 };
+const rtcWant = () => true;
 function rtcLate() {}
-function sendJSON() {}
+function sendJSON(t, obj) { sentJson.push([t, obj]); }
 function resetDecoder() {}
 function swFlush() {}
+function swVideo() { swVideoCalls++; }
+function swReuse(b) { swReused.push(b); }
+function swGL() { swPaintCalls++; return false; }
+function swCPU() { swPaintCalls++; }
+function rtcDown(why) { rtcDowns.push(why); }
+function toast(msg) { toasts.push(msg); }
 function errText(e) { return String(e); }
 function worSave(id, w, h) { worCalls.push([id, w, h]); }
 function layout() { layoutCalls++; }
 function shown() { shownCalls++; }
 function onFrame() { onFrameCalls++; }
+function requestAnimationFrame(fn) { return 1; }
 """ + vd_code + r"""
 const out = {};
 
@@ -412,6 +461,113 @@ out.close_sync = {
   vidCleared: RT.vid === null && v.srcObject === null && v._removed === true
 };
 
+// 6) 02/01 · #166: rtcCan matrix (5 tổ hợp iOS cũ / WebKit / Chrome)
+function evalRtcCan(opts) {
+  HAS_VF = !!opts.vf;
+  HAS_RVFC = !!opts.rvfc;
+  HAS_RTC = HAS_RVFC || (HAS_VF && !!opts.mstp);
+  P.sw = !!opts.sw;
+  IS_WEBKIT = !!opts.wk;
+  VD.siteOff = !!opts.siteOff;
+  RT.nextT = 0;
+  return rtcCan();
+}
+out.rtc_can = {
+  vf_nosw_wk: evalRtcCan({ vf: true, rvfc: true, sw: false, wk: true }),
+  novf_sw_vd_rvfc: evalRtcCan({ vf: false, rvfc: true, sw: true, wk: true }),
+  novf_novd: evalRtcCan({ vf: false, rvfc: true, sw: false, wk: false }),
+  sw_vf_chrome: evalRtcCan({ vf: true, rvfc: true, mstp: true, sw: true, wk: false }),
+  norvfc_novf: evalRtcCan({ vf: false, rvfc: false, sw: false, wk: true }),
+};
+HAS_VF = true; HAS_RVFC = true; HAS_RTC = true; IS_WEBKIT = true; VD.siteOff = false; P.sw = false;
+
+// 7) fpsWant / maxhWant / qMsg khi sw / fps30 + trước và sau vdLive
+P.hz = 60; P.q = "hd"; P.pcf = 0; P.kind = "";
+P.sw = true; P.fps30 = false; RT.on = false; VD.on = false;
+const sw_before = { fps: fpsWant(), maxh: maxhWant() };
+RT.on = true; VD.on = true;
+const sw_live = { fps: fpsWant(), maxh: maxhWant() };
+P.sw = false; P.fps30 = true; RT.on = false; VD.on = false;
+const f30_before = { fps: fpsWant(), qfps: qMsg("hd").fps };
+RT.on = true; VD.on = true;
+const f30_live = { fps: fpsWant(), qfps: qMsg("hd").fps };
+out.qual_want = { sw_before, sw_live, f30_before, f30_live };
+
+// 8) vdShow / vdHide gửi QUALITY đúng 1 lần khi sw, trả lại 30 / 960 khi tắt; không sw/fps30 → không gửi
+sentJson = [];
+P.ws = {}; P.stopped = false; P.q = "uhd"; P.sw = true; P.fps30 = false;
+RT.on = true; VD.on = false; RT.vid = document.createElement("video");
+vdShow();
+vdShow(); // gọi lặp khi VD.on đã true → không gửi thêm
+const qAfterShow = sentJson.filter(([t]) => t === T.QUALITY).map(([, o]) => o);
+vdHide(false);
+const qAfterHide = sentJson.filter(([t]) => t === T.QUALITY).map(([, o]) => o);
+sentJson = [];
+P.sw = false; P.fps30 = false; RT.on = true; VD.on = false;
+vdShow();
+vdHide(false);
+const qNoSw = sentJson.filter(([t]) => t === T.QUALITY);
+out.vd_qual = { qAfterShow, qAfterHide, qNoSwLen: qNoSw.length };
+
+// 9) decOver khi đang nối UDP hình thẳng / vdLive vs khi RT.pc null
+sentJson = []; toasts = []; delete store.cb_fps30;
+P.fps30 = false; P.ovl = []; P.wfps = 60; P.q = "auto"; IS_WEBKIT = true; HAS_RVFC = true;
+RT.pc = {}; RT.on = false; VD.on = false;
+for (let i = 0; i < 4; i++) decOver();
+const decConnecting = { fps30: P.fps30, cb: store.cb_fps30 || null, qLen: sentJson.length, toastLen: toasts.length };
+RT.on = true; VD.on = true;
+for (let i = 0; i < 4; i++) decOver();
+const decVdLive = { fps30: P.fps30, cb: store.cb_fps30 || null, qLen: sentJson.length, toastLen: toasts.length };
+RT.pc = null; RT.on = false; VD.on = false;
+for (let i = 0; i < 3; i++) decOver();
+const decNoRtc = { fps30: P.fps30, hasCb: !!store.cb_fps30, q: sentJson[0] || null, toastLen: toasts.length };
+out.dec_over = { decConnecting, decVdLive, decNoRtc };
+
+// 10) rtcTrack khi !HAS_VF + vdWant()=false → rtcDown, không gọi VideoFrame, không đặt rVFC tiếp
+HAS_VF = false; IS_WEBKIT = false; RT.on = false; VD.on = false; RT.seq++;
+vfCalls = 0; rtcDowns = [];
+rtcTrack({ kind: "video" }, RT.seq);
+const v2 = RT.vid;
+const schedBefore = rvfcScheds;
+v2._tick(400, { mediaTime: 0.4, presentedFrames: 1 });
+out.novf_fallback = { rtcDowns, vfCalls, schedDelta: rvfcScheds - schedBefore };
+HAS_VF = true; IS_WEBKIT = true;
+
+// 11) Khung TCP / phần mềm về trễ khi RT.on → onVideo chỉ cộng bytes, swOut & swPaint swReuse + không vẽ
+P.sw = true; RT.on = true; P.stopped = false; P.bytes = 100; swVideoCalls = 0; swReused = []; swPaintCalls = 0;
+onVideo(new Uint8Array(25));
+const lateBuf1 = new ArrayBuffer(16), lateBuf2 = new ArrayBuffer(16);
+swOut({ buf: lateBuf1, width: 320, height: 640 });
+SW.pend = { buf: lateBuf2, width: 320, height: 640 };
+const cvWBefore = cv.width;
+swPaint();
+out.sw_late = {
+  bytesAfter: P.bytes, swVideoCalls,
+  reusedCount: swReused.length, swPaintCalls,
+  cvUnchanged: cv.width === cvWBefore
+};
+
+// 12) logoErr: lỗi 4 lần → tải lại đúng 3 lần sau 800 / 2000 / 5000 ms với ?r=1..3
+const logoTimers = [];
+const _origST = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms) => { logoTimers.push({ fn, ms }); return logoTimers.length; };
+const fakeImg = { tagName: "IMG", src: "/icon-192.png", dataset: {}, getAttribute(k) { return k === "src" ? this.src : null; } };
+const otherImg = { tagName: "IMG", src: "/other.png", dataset: {} };
+logoErr({ target: otherImg });
+logoErr({ target: { tagName: "SCRIPT", src: "/icon-192.png" } });
+for (let i = 0; i < 4; i++) {
+  logoErr({ target: fakeImg });
+  if (logoTimers[i]) logoTimers[i].fn();
+}
+globalThis.setTimeout = _origST;
+out.logo = {
+  retryCount: logoTimers.length,
+  delays: logoTimers.map(x => x.ms),
+  finalSrc: fakeImg.src,
+  datasetLr: fakeImg.dataset.lr,
+  otherSrc: otherImg.src
+};
+
 console.log(JSON.stringify(out));
 """
         vd_file = os.path.join(tmpd, "test_vd.js")
@@ -459,6 +615,67 @@ console.log(JSON.stringify(out));
                 "rtcClose(): chép khung cuối (cvSync) TRƯỚC khi gỡ srcObject / remove thẻ video",
                 cs["vdOn"] is False and cs["drawCount"] == 1 and cs["drewBeforeRemove"] is True and cs["vidCleared"] is True,
                 cs,
+            )
+            rc = res["rtc_can"]
+            ck(
+                "rtcCan(): đủ 5 tổ hợp (có VF/WebKit · không VF + sw + vdWant + rVFC · không VF + vdWant=false · sw + VF + Chrome · không rVFC + không VF)",
+                rc["vf_nosw_wk"] is True
+                and rc["novf_sw_vd_rvfc"] is True
+                and rc["novf_novd"] is False
+                and rc["sw_vf_chrome"] is False
+                and rc["norvfc_novf"] is False,
+                rc,
+            )
+            qw = res["qual_want"]
+            ck(
+                "fpsWant() / maxhWant() / qMsg(): sw chưa thẳng → 30 / ≤960; sw + vdLive → 60 / maxH(); fps30 + vdLive → 60 & không ép fps=30",
+                qw["sw_before"] == {"fps": 30, "maxh": 960}
+                and qw["sw_live"] == {"fps": 60, "maxh": 1920}
+                and qw["f30_before"]["fps"] == 30 and qw["f30_before"]["qfps"] == 30
+                and qw["f30_live"]["fps"] == 60 and "qfps" not in qw["f30_live"],
+                qw,
+            )
+            vq = res["vd_qual"]
+            ck(
+                "vdShow() gửi QUALITY đúng 1 lần (fps 60, maxh 1920) khi sw; vdHide() gửi lại fps 30 + maxh 960; không sw/fps30 → không gửi",
+                len(vq["qAfterShow"]) == 1
+                and vq["qAfterShow"][0].get("fps") == 60 and vq["qAfterShow"][0].get("maxh") == 1920
+                and vq["qAfterShow"][0].get("q") == "hd" and vq["qAfterShow"][0].get("uhd") == 1
+                and len(vq["qAfterHide"]) == 2
+                and vq["qAfterHide"][1].get("fps") == 30 and vq["qAfterHide"][1].get("maxh") == 960
+                and vq["qNoSwLen"] == 0,
+                vq,
+            )
+            do = res["dec_over"]
+            ck(
+                "decOver(): đang nối UDP hình thẳng hoặc vdLive → không đặt fps30; RT.pc null → đặt fps30 + nhớ + báo như cũ",
+                do["decConnecting"] == {"fps30": False, "cb": None, "qLen": 0, "toastLen": 0}
+                and do["decVdLive"] == {"fps30": False, "cb": None, "qLen": 0, "toastLen": 0}
+                and do["decNoRtc"]["fps30"] is True and do["decNoRtc"]["hasCb"] is True
+                and do["decNoRtc"]["q"] == [0x16, {"q": "auto", "fps": 30}]
+                and do["decNoRtc"]["toastLen"] == 1,
+                do,
+            )
+            nf = res["novf_fallback"]
+            ck(
+                "rtcTrack() khi !HAS_VF + rời hình thẳng: gọi rtcDown, không tạo VideoFrame, không gọi rVFC tiếp",
+                nf["rtcDowns"] == ["máy này chỉ xem được hình thẳng"] and nf["vfCalls"] == 0 and nf["schedDelta"] == 0,
+                nf,
+            )
+            sl = res["sw_late"]
+            ck(
+                "Khung TCP / phần mềm về trễ khi RT.on: onVideo chỉ cộng bytes; swOut & swPaint trả buf (swReuse), không vẽ/đổi cỡ",
+                sl["bytesAfter"] == 126 and sl["swVideoCalls"] == 0
+                and sl["reusedCount"] == 2 and sl["swPaintCalls"] == 0 and sl["cvUnchanged"] is True,
+                sl,
+            )
+            lg = res["logo"]
+            ck(
+                "logoErr(): ảnh /icon-192.png lỗi 4 lần → tải lại đúng 3 lần (0,8 / 2 / 5 s, ?r=1..3); bỏ qua ảnh khác",
+                lg["retryCount"] == 3 and lg["delays"] == [800, 2000, 5000]
+                and lg["finalSrc"] == "/icon-192.png?r=3" and lg["datasetLr"] == "3"
+                and lg["otherSrc"] == "/other.png",
+                lg,
             )
 
         print("5. Chạy thật trong Node — play-ios.js (hello / view / machines / clipboard / open / account / hap)")
@@ -786,6 +1003,168 @@ vm.runInContext(code, sandbox);
                 and res2["hasLockWhenNoBio"] is False
                 and len(res2["haps"]) == 1 and res2["haps"][0]["k"] == "sel",
                 {k: res2[k] for k in ("accHasTitle", "accHasFace", "accHasVer", "lockStateAfter", "notifStateAfter", "notifDeniedHidden", "hasLockWhenNoBio", "haps")},
+            )
+
+        print("6. Chạy thật trong Node — 02/01 · #166: wallRender / wallWatch / _cbaShell / wallStop (chống nạp iframe 2 lần)")
+        m_wall = re.search(r"const WALL = [^\n]+", play)
+        m_can_phone = re.search(r"const canPhone = [^\n]+", play)
+        m_can_pc = re.search(r"const canPc = [^\n]+", play)
+        wall_code = "\n".join([
+            m_wall.group(0) if m_wall else "",
+            m_can_phone.group(0) if m_can_phone else "",
+            m_can_pc.group(0) if m_can_pc else "",
+            extract_fn(play, "function wallLeft("),
+            extract_fn(play, "function wallStop("),
+            extract_fn(play, "function wallWatch("),
+            extract_fn(play, "window._cbaShell = function") + ";",
+            extract_fn(play, "function wallAttach("),
+            extract_fn(play, "function wallDetach("),
+            extract_fn(play, "function wallRender("),
+        ])
+        wall_harness = r"""
+const window = globalThis;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CBA_STORE = false, MULTI = false, TEST = false, sb = {}, PAGE = "/play.html";
+const ST = { active: ["Đang chạy", "ok"] };
+const lsGet = () => null;
+const lsSet = () => {};
+const L = (vi) => vi;
+const esc = s => String(s == null ? "" : s);
+const fmtT = () => "";
+
+let timers = [], nextTid = 1;
+globalThis.setTimeout = (fn, ms) => { const id = nextTid++; timers.push({ id, fn, ms, cleared: false }); return id; };
+globalThis.clearTimeout = (id) => { const t = timers.find(x => x.id === id); if (t) t.cleared = true; };
+
+let obsCreated = 0, obsDisc = 0, observed = [], iframesCreated = 0;
+globalThis.IntersectionObserver = class FakeIO {
+  constructor(cb) { obsCreated++; this.cb = cb; }
+  observe(el) { observed.push(el); }
+  disconnect() { obsDisc++; }
+};
+
+const listBox = {
+  _html: "",
+  _boxes: [],
+  set innerHTML(v) {
+    this._html = String(v);
+    this._boxes = [];
+    const re = /data-wid="([^"]+)"/g;
+    let m;
+    while ((m = re.exec(this._html)) !== null) {
+      this._boxes.push({
+        dataset: { wid: m[1], wkind: "", wname: "Phone" },
+        firstChild: null,
+        classList: { remove() {} },
+        insertBefore(fr) { this.firstChild = fr; }
+      });
+    }
+  },
+  get innerHTML() { return this._html; },
+  querySelectorAll(sel) { return sel === ".wbox[data-wid]" ? this._boxes : []; }
+};
+const $ = id => (id === "list" ? listBox : null);
+const document = {
+  readyState: "interactive",
+  body: { dataset: { view: "v-list" } },
+  createElement(tag) {
+    if (tag === "iframe") { iframesCreated++; return { title: "", src: "", remove() {} }; }
+    return {};
+  }
+};
+""" + wall_code + r"""
+const sampleRows = [{ id: "11111111-1111-4111-8111-111111111111", name: "Phone 1", status: "active" }];
+const out = {};
+
+// (a) wallRender lúc chưa có khung -> chưa gắn iframe / chưa tạo observer; gọi _cbaShell -> tạo đúng 1 observer
+WALL.rows = sampleRows;
+WALL.shell = false;
+document.readyState = "interactive";
+wallRender();
+const aBefore = { obsCreated, frames: WALL.frames.size, iframesCreated, gt: WALL.gt, tMs: timers[0] && timers[0].ms };
+window._cbaShell();
+const aAfter = { obsCreated, shell: WALL.shell, gt: WALL.gt, cleared: timers[0] && timers[0].cleared, obsLen: observed.length };
+out.a = { before: aBefore, after: aAfter };
+
+// (b) khung đã dựng -> tạo ngay (và readyState === "complete" cũng tạo ngay)
+obsCreated = 0; observed = []; timers = [];
+WALL.shell = true;
+document.readyState = "interactive";
+wallRender();
+const bShell = { obsCreated, gt: WALL.gt, timersLen: timers.length, obsLen: observed.length };
+obsCreated = 0; observed = []; timers = [];
+WALL.shell = false;
+document.readyState = "complete";
+wallRender();
+const bComplete = { obsCreated, gt: WALL.gt, timersLen: timers.length, obsLen: observed.length };
+out.b = { bShell, bComplete };
+
+// (c) quá 2,5 giây không có khung -> tự tạo
+obsCreated = 0; observed = []; timers = [];
+WALL.shell = false;
+document.readyState = "interactive";
+wallRender();
+const cBefore = { obsCreated, gt: WALL.gt, tMs: timers[0] && timers[0].ms };
+timers[0].fn();
+const cAfter = { obsCreated, gt: WALL.gt, obsLen: observed.length };
+out.c = { before: cBefore, after: cAfter };
+
+// (d) wallStop xoá hẹn giờ
+obsCreated = 0; observed = []; timers = [];
+WALL.shell = false;
+document.readyState = "interactive";
+wallRender();
+const dBefore = { gt: WALL.gt, cleared: timers[0] && timers[0].cleared };
+wallStop();
+const dAfter = { gt: WALL.gt, cleared: timers[0] && timers[0].cleared, obs: WALL.obs };
+out.d = { before: dBefore, after: dAfter };
+
+console.log(JSON.stringify(out));
+"""
+        wall_test_file = os.path.join(tmpd, "test_wall.js")
+        open(wall_test_file, "w", encoding="utf-8").write(wall_harness)
+        r3 = subprocess.run([node, wall_test_file], capture_output=True, text=True, encoding="utf-8")
+        res3 = json.loads(r3.stdout) if r3.returncode == 0 else {"err": r3.stderr or r3.stdout}
+        ck("Node wallWatch / _cbaShell chạy không lỗi", not res3.get("err"), res3)
+        if not res3.get("err"):
+            ck(
+                "(a) wallRender lúc chưa có khung → chưa gắn iframe / chưa tạo observer; gọi _cbaShell → huỷ hẹn giờ & tạo đúng 1 observer",
+                res3["a"]["before"]["obsCreated"] == 0
+                and res3["a"]["before"]["frames"] == 0
+                and res3["a"]["before"]["iframesCreated"] == 0
+                and res3["a"]["before"]["gt"] > 0
+                and res3["a"]["before"]["tMs"] == 2500
+                and res3["a"]["after"]["obsCreated"] == 1
+                and res3["a"]["after"]["shell"] is True
+                and res3["a"]["after"]["gt"] == 0
+                and res3["a"]["after"]["cleared"] is True
+                and res3["a"]["after"]["obsLen"] == 1,
+                res3["a"],
+            )
+            ck(
+                "(b) khung đã dựng (WALL.shell=true) hoặc readyState=complete → tạo observer ngay, không đặt hẹn giờ",
+                res3["b"]["bShell"] == {"obsCreated": 1, "gt": 0, "timersLen": 0, "obsLen": 1}
+                and res3["b"]["bComplete"] == {"obsCreated": 1, "gt": 0, "timersLen": 0, "obsLen": 1},
+                res3["b"],
+            )
+            ck(
+                "(c) quá 2,5 giây không có khung → tự tạo observer dự phòng",
+                res3["c"]["before"]["obsCreated"] == 0
+                and res3["c"]["before"]["gt"] > 0
+                and res3["c"]["before"]["tMs"] == 2500
+                and res3["c"]["after"]["obsCreated"] == 1
+                and res3["c"]["after"]["gt"] == 0
+                and res3["c"]["after"]["obsLen"] == 1,
+                res3["c"],
+            )
+            ck(
+                "(d) wallStop() xoá hẹn giờ WALL.gt",
+                res3["d"]["before"]["gt"] > 0
+                and res3["d"]["before"]["cleared"] is False
+                and res3["d"]["after"]["gt"] == 0
+                and res3["d"]["after"]["cleared"] is True
+                and res3["d"]["after"]["obs"] is None,
+                res3["d"],
             )
     finally:
         shutil.rmtree(tmpd, ignore_errors=True)

@@ -12,6 +12,7 @@ final class WebController: UIViewController {
     private(set) var state = PageState()
     private(set) var forceLandscape = false
     private(set) var webView: WKWebView!
+    private let statusBarBackdrop = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
     let coverView = CoverView(frame: .zero)
 
     private var bridge: Bridge!
@@ -57,6 +58,7 @@ final class WebController: UIViewController {
         state.lang = initialLang
 
         setupWebView()
+        setupStatusBarBackdrop()
         setupCoverView()
         applyBackground(dark: initialDark)
 
@@ -154,6 +156,7 @@ final class WebController: UIViewController {
             setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
             setNeedsUpdateOfHomeIndicatorAutoHidden()
         }
+        updateStatusBarBackdrop()
 
         updateOrientation(for: s)
 
@@ -214,6 +217,7 @@ final class WebController: UIViewController {
         cleared.land = false
         cleared.ccw = false
         apply(cleared)
+        updateStatusBarBackdrop()
 
         if homeTimestamps.count > 3 {
             cancelLoadTimers()
@@ -388,6 +392,14 @@ final class WebController: UIViewController {
     // MARK: - Thiết lập nội bộ
 
     private func setupWebView() {
+        if let old = webView {
+            old.scrollView.delegate = nil
+            old.navigationDelegate = nil
+            old.uiDelegate = nil
+            old.configuration.userContentController.removeScriptMessageHandler(forName: "cb", contentWorld: .page)
+            old.removeFromSuperview()
+        }
+
         bridge = Bridge(controller: self)
 
         let cfg = WKWebViewConfiguration()
@@ -439,7 +451,14 @@ final class WebController: UIViewController {
 
         KeyboardPatch.install(on: wv)
 
-        view.addSubview(wv)
+        // Giữ webView luôn nằm dưới nền thanh trạng thái, màn phủ và nhãn kiểm thử
+        if statusBarBackdrop.superview === view {
+            view.insertSubview(wv, belowSubview: statusBarBackdrop)
+        } else if coverView.superview === view {
+            view.insertSubview(wv, belowSubview: coverView)
+        } else {
+            view.insertSubview(wv, at: 0)
+        }
         NSLayoutConstraint.activate([
             wv.topAnchor.constraint(equalTo: view.topAnchor),
             wv.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -448,6 +467,33 @@ final class WebController: UIViewController {
         ])
 
         self.webView = wv
+    }
+
+    private func setupStatusBarBackdrop() {
+        // Nền mờ dưới thanh trạng thái để chữ trang không chui dưới đồng hồ khi mở bàn phím
+        statusBarBackdrop.translatesAutoresizingMaskIntoConstraints = false
+        statusBarBackdrop.isUserInteractionEnabled = false
+        statusBarBackdrop.accessibilityElementsHidden = true
+        updateStatusBarBackdrop()
+
+        if let wv = webView, wv.superview === view {
+            view.insertSubview(statusBarBackdrop, aboveSubview: wv)
+        } else if coverView.superview === view {
+            view.insertSubview(statusBarBackdrop, belowSubview: coverView)
+        } else {
+            view.addSubview(statusBarBackdrop)
+        }
+
+        NSLayoutConstraint.activate([
+            statusBarBackdrop.topAnchor.constraint(equalTo: view.topAnchor),
+            statusBarBackdrop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            statusBarBackdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            statusBarBackdrop.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor)
+        ])
+    }
+
+    private func updateStatusBarBackdrop() {
+        statusBarBackdrop.isHidden = state.playing
     }
 
     private func setupCoverView() {

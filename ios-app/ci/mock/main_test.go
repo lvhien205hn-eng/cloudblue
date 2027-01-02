@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"io"
 	"math"
 	"net"
 	"net/http"
@@ -246,7 +247,7 @@ func TestLandAndAudioAndForgotEndpoints(t *testing.T) {
 		t.Fatalf("parseOggOpus: %v", err)
 	}
 
-	ms, err := newMockServer("127.0.0.1:0", filepath.Join("..", "..", "..", "blueroblox-site"), parseAnnexB(rawPort), parseAnnexB(rawLand), opus, "")
+	ms, err := newMockServer("127.0.0.1:0", filepath.Join("..", "..", "..", "blueroblox-site"), parseAnnexB(rawPort), parseAnnexB(rawLand), nil, opus, "")
 	if err != nil {
 		t.Fatalf("newMockServer: %v", err)
 	}
@@ -441,7 +442,7 @@ func TestCtlServerWhenDownAndPageLog(t *testing.T) {
 		t.Fatalf("đọc clip.h264: %v", err)
 	}
 	logPath := filepath.Join(t.TempDir(), "mock.jsonl")
-	ms, err := newMockServer("127.0.0.1:0", filepath.Join("..", "..", "..", "blueroblox-site"), parseAnnexB(rawPort), nil, nil, logPath)
+	ms, err := newMockServer("127.0.0.1:0", filepath.Join("..", "..", "..", "blueroblox-site"), parseAnnexB(rawPort), nil, nil, nil, logPath)
 	if err != nil {
 		t.Fatalf("newMockServer: %v", err)
 	}
@@ -517,5 +518,174 @@ func TestCtlServerWhenDownAndPageLog(t *testing.T) {
 	}
 	if !strings.Contains(string(rawLog), `"kind":"page"`) || !strings.Contains(string(rawLog), `"q":"nong=1"`) {
 		t.Fatalf("mock.jsonl thiếu bản ghi page/nong=1: %s", string(rawLog))
+	}
+}
+
+func TestCloudPhonesStableAcrossRequests(t *testing.T) {
+	rawPort, err := os.ReadFile(filepath.Join("..", "clip.h264"))
+	if err != nil {
+		t.Fatalf("đọc clip.h264: %v", err)
+	}
+	ms, err := newMockServer("127.0.0.1:0", filepath.Join("..", "..", "..", "blueroblox-site"), parseAnnexB(rawPort), nil, nil, nil, "")
+	if err != nil {
+		t.Fatalf("newMockServer: %v", err)
+	}
+	ts := httptest.NewServer(ms)
+	defer ts.Close()
+
+	fetch := func() []byte {
+		resp, err := http.Get(ts.URL + "/rest/v1/cloud_phones")
+		if err != nil {
+			t.Fatalf("GET /rest/v1/cloud_phones lỗi: %v", err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("kỳ vọng 200, nhận %d", resp.StatusCode)
+		}
+		b, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatalf("đọc thân trả lời lỗi: %v", err)
+		}
+		return b
+	}
+
+	first := fetch()
+	time.Sleep(1100 * time.Millisecond)
+	second := fetch()
+
+	if !bytes.Equal(first, second) {
+		t.Fatalf("thân trả lời danh sách máy thay đổi sau > 1 giây:\nlần 1: %s\nlần 2: %s", string(first), string(second))
+	}
+
+	var rows []mockMachine
+	if err := json.Unmarshal(first, &rows); err != nil {
+		t.Fatalf("giải mã JSON danh sách máy lỗi: %v", err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("kỳ vọng 3 máy, nhận %d", len(rows))
+	}
+}
+
+// spsProfileIDC tìm NAL SPS (type 7) trong khung Annex-B và trả về byte profile_idc.
+func spsProfileIDC(au []byte) (byte, bool) {
+	n := len(au)
+	for i := 0; i+4 < n; i++ {
+		var body int
+		if au[i] == 0 && au[i+1] == 0 && au[i+2] == 1 {
+			body = i + 3
+		} else if i+4 < n && au[i] == 0 && au[i+1] == 0 && au[i+2] == 0 && au[i+3] == 1 {
+			body = i + 4
+		} else {
+			continue
+		}
+		if body+1 < n && (au[body]&0x1f) == 7 {
+			return au[body+1], true
+		}
+	}
+	return 0, false
+}
+
+func TestHelloDecSWUsesBaselineClip(t *testing.T) {
+	rawPort, err := os.ReadFile(filepath.Join("..", "clip.h264"))
+	if err != nil {
+		t.Fatalf("đọc clip.h264: %v", err)
+	}
+	rawLand, err := os.ReadFile(filepath.Join("..", "clip-ngang.h264"))
+	if err != nil {
+		t.Fatalf("đọc clip-ngang.h264: %v", err)
+	}
+	rawSW, err := os.ReadFile(filepath.Join("..", "clip-sw.h264"))
+	if err != nil {
+		t.Fatalf("đọc clip-sw.h264: %v", err)
+	}
+	ausPort := parseAnnexB(rawPort)
+	ausLand := parseAnnexB(rawLand)
+	ausSW := parseAnnexB(rawSW)
+	if len(ausPort) == 0 || len(ausSW) == 0 {
+		t.Fatalf("clip rỗng: port=%d sw=%d", len(ausPort), len(ausSW))
+	}
+	portProf, ok := spsProfileIDC(ausPort[0].Data)
+	if !ok {
+		t.Fatal("clip.h264 thiếu SPS ở khung đầu")
+	}
+	if portProf == 66 {
+		t.Fatalf("clip.h264 không nên có profile_idc=66 để phân biệt với clip-sw")
+	}
+
+	ms, err := newMockServer("127.0.0.1:0", filepath.Join("..", "..", "..", "blueroblox-site"), ausPort, ausLand, ausSW, nil, "")
+	if err != nil {
+		t.Fatalf("newMockServer: %v", err)
+	}
+	ts := httptest.NewServer(ms)
+	defer ts.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/v2/stream"
+
+	readWelcomeAndFirstKey := func(helloJSON string) (w, h int, prof byte) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		conn, _, err := websocket.Dial(ctx, wsURL, nil)
+		if err != nil {
+			t.Fatalf("websocket.Dial: %v", err)
+		}
+		defer conn.Close(websocket.StatusNormalClosure, "")
+
+		if err := conn.Write(ctx, websocket.MessageBinary, append([]byte{cHello}, []byte(helloJSON)...)); err != nil {
+			t.Fatalf("gửi HELLO: %v", err)
+		}
+		gotWelcome := false
+		for {
+			_, msg, err := conn.Read(ctx)
+			if err != nil {
+				t.Fatalf("đọc WS: %v", err)
+			}
+			if len(msg) == 0 {
+				continue
+			}
+			switch msg[0] {
+			case sWelcome:
+				var wm struct{ W, H int }
+				if err := json.Unmarshal(msg[1:], &wm); err != nil {
+					t.Fatalf("giải mã WELCOME: %v", err)
+				}
+				w, h = wm.W, wm.H
+				gotWelcome = true
+			case sVideo:
+				if len(msg) <= 10 {
+					t.Fatalf("gói VIDEO quá ngắn: %d", len(msg))
+				}
+				flags := msg[1]
+				if flags&1 == 0 {
+					continue
+				}
+				p, found := spsProfileIDC(msg[10:])
+				if !found {
+					t.Fatal("khung khoá TCP đầu tiên thiếu SPS")
+				}
+				if !gotWelcome {
+					t.Fatal("nhận VIDEO trước WELCOME")
+				}
+				return w, h, p
+			}
+		}
+	}
+
+	// HELLO có dec=sw → WELCOME 540x960 và khung khoá đầu tiên có SPS profile_idc=66 (Baseline)
+	wSW, hSW, profSW := readWelcomeAndFirstKey(`{"phone":"aaaaaaaa-1111-4111-8111-111111111111","dec":"sw"}`)
+	if wSW != 540 || hSW != 960 {
+		t.Fatalf("HELLO dec=sw: WELCOME phải 540x960, nhận %dx%d", wSW, hSW)
+	}
+	if profSW != 66 {
+		t.Fatalf("HELLO dec=sw: kỳ vọng SPS profile_idc=66, nhận %d", profSW)
+	}
+
+	// HELLO không có dec → WELCOME 720x1280 và profile như clip thường
+	wDef, hDef, profDef := readWelcomeAndFirstKey(`{"phone":"aaaaaaaa-1111-4111-8111-111111111111"}`)
+	if wDef != 720 || hDef != 1280 {
+		t.Fatalf("HELLO thường: WELCOME phải 720x1280, nhận %dx%d", wDef, hDef)
+	}
+	if profDef != portProf {
+		t.Fatalf("HELLO thường: kỳ vọng SPS profile_idc=%d, nhận %d", portProf, profDef)
 	}
 }

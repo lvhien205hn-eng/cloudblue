@@ -331,11 +331,15 @@ final class CloudBlueUITests: XCTestCase {
         }
         let m0 = measureMode(vd: 0, seconds: 12)
 
-        let report: [String: Any] = [
+        var report: [String: Any] = [
             "ts": ISO8601DateFormatter().string(from: Date()),
+            "ios": UIDevice.current.systemVersion,
             "vd1": m1.json,
             "vd0": m0.json
         ]
+        if let wc = m1.lastState?.webWC ?? m0.lastState?.webWC {
+            report["wc"] = wc
+        }
 
         // Luôn ghi do-muot.json trước khi đánh hỏng nếu có chế độ chưa đạt
         if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
@@ -376,9 +380,11 @@ final class CloudBlueUITests: XCTestCase {
             return MeasureResult(json: dict, ready: false, frames: 0, vdThuc: last?.webVD ?? -1, vdMatchCount: 0, sampleCount: 0, lastState: last)
         }
 
+        // Trên iOS cũ không có WebCodecs: vd=1 vẫn đi UDP, còn vd=0 giải mã phần mềm qua TCP (rtc=false)
+        let requireRTC = (vd == 1)
         let ready = waitUntil(timeout: 40) {
             guard let st = self.readState() else { return false }
-            return st.webView == "v-play" && st.webRTC && st.webFrames > 0
+            return st.webView == "v-play" && (!requireRTC || st.webRTC) && st.webFrames > 0
         }
         guard ready, let startState = readState() else {
             let last = readState()
@@ -761,6 +767,78 @@ final class CloudBlueUITests: XCTestCase {
         saveShot("09-sau-doi-mk")
     }
 
+    // MARK: - Bài 10: Chụp bộ ảnh giới thiệu app bằng tiếng Việt
+
+    func test10_anh_tieng_viet() throws {
+        _ = try? mockCtl(query: "clear=1")
+        launchApp(vietnamese: true)
+        try ensureOnList()
+
+        // Vào Tài khoản và bảo đảm giao diện đang ở tiếng Việt (đổi trực tiếp, không tải lại trang)
+        tapWebTab(vi: "Tài khoản", en: "Account")
+        pause(0.8)
+
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: 8), "Không thấy WKWebView")
+
+        let viPred = NSPredicate(format: "label ==[c] %@", "Tiếng Việt")
+        let viBtn = web.buttons.matching(viPred).firstMatch
+        if viBtn.waitForExistence(timeout: 4) && viBtn.isHittable {
+            viBtn.tap()
+            pause(1.5)
+            let onList = waitUntil(timeout: 20) {
+                self.readState()?.webView == "v-list"
+            }
+            XCTAssertTrue(onList, "Không ở lại v-list sau khi bấm Tiếng Việt")
+        }
+
+        tapWebTab(vi: "Trang chủ", en: "Home")
+        pause(1.0)
+        saveShot("10-vi-trang-chu")
+
+        tapWebTab(vi: "Máy của tôi", en: "My phones")
+        pause(4.0)
+        saveShot("10-vi-may-cua-toi")
+
+        tapWebTab(vi: "Tài khoản", en: "Account")
+        pause(1.0)
+        saveShot("10-vi-tai-khoan")
+
+        try openFirstMachine()
+        let playing = waitUntil(timeout: 40) {
+            guard let st = self.readState() else { return false }
+            return st.webView == "v-play" && st.webFrames > 60
+        }
+        XCTAssertTrue(playing, "Chưa phát quá 60 khung hình trong 40 giây")
+        pause(5.0)
+        saveShot("10-vi-dieu-khien")
+
+        // Đóng app, mở lại rồi đăng xuất để chụp màn đăng nhập tiếng Việt
+        if app.state != .notRunning {
+            app.terminate()
+        }
+        launchApp(vietnamese: true)
+        try ensureOnList()
+        try logoutToLogin()
+
+        let onLogin = waitUntil(timeout: 40) {
+            self.readState()?.webView == "v-login"
+        }
+        XCTAssertTrue(onLogin, "Không về được màn đăng nhập (v-login)")
+        pause(1.0)
+        saveShot("10-vi-dang-nhap")
+
+        let loginWeb = app.webViews.firstMatch
+        let loginViPred = NSPredicate(format: "label CONTAINS[c] %@", "Đăng nhập")
+        let hasLoginVi = loginWeb.waitForExistence(timeout: 5) && (
+            loginWeb.buttons.matching(loginViPred).firstMatch.exists ||
+            loginWeb.staticTexts.matching(loginViPred).firstMatch.exists
+        )
+        if !hasLoginVi {
+            XCTFail("Giao diện chưa ra tiếng Việt")
+        }
+    }
+
     private func logoutToLogin() throws {
         tapWebTab(vi: "Tài khoản", en: "Account")
         pause(0.8)
@@ -856,7 +934,7 @@ final class CloudBlueUITests: XCTestCase {
 
     // MARK: - Hỗ trợ điều khiển app và web
 
-    private func launchApp(extraQuery: String = "") {
+    private func launchApp(extraQuery: String = "", vietnamese: Bool = false) {
         let application = XCUIApplication()
         var url = "\(baseURL)/play.html"
         if !extraQuery.isEmpty {
@@ -864,6 +942,9 @@ final class CloudBlueUITests: XCTestCase {
         }
         application.launchEnvironment["CB_URL"] = url
         application.launchEnvironment["CB_TEST"] = "1"
+        if vietnamese {
+            application.launchArguments += ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+        }
         application.launch()
         self.app = application
     }
@@ -1037,6 +1118,7 @@ final class CloudBlueUITests: XCTestCase {
         let webView: String
         let webFirst: Bool
         let webRTC: Bool
+        let webWC: Bool?
         let webVD: Int
         let webFrames: Int
         let webFPS: Int
@@ -1112,6 +1194,7 @@ final class CloudBlueUITests: XCTestCase {
             webView: (web["view"] as? String) ?? "",
             webFirst: (web["first"] as? Bool) ?? false,
             webRTC: (web["rtc"] as? Bool) ?? false,
+            webWC: web["wc"] as? Bool,
             webVD: (web["vd"] as? NSNumber)?.intValue ?? ((web["vd"] as? Bool) == true ? 1 : 0),
             webFrames: (web["frames"] as? NSNumber)?.intValue ?? 0,
             webFPS: (web["fps"] as? NSNumber)?.intValue ?? 0,

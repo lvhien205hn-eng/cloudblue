@@ -1041,7 +1041,11 @@ body.cba-lock{overflow:hidden!important}
     const vList = $("v-list");
     const wrap = vList && vList.querySelector(".wrap");
     const listEl = $("list");
-    if (!vList || !wrap || !listEl) return;
+    if (!vList || !wrap || !listEl) {
+      /* 02/01 · #166: thiếu phần tử vẫn báo để lưới xem trước không phải chờ 2,5 giây */
+      if (typeof window._cbaShell === "function") window._cbaShell();
+      return;
+    }
     S.inited = true;
     document.body.classList.add("cba-ready");
     injectCss();
@@ -1184,6 +1188,9 @@ body.cba-lock{overflow:hidden!important}
         if (S.rendered[S.tab]) repaintCurrentTab();
       });
     });
+
+    /* 02/01 · #166: đã dời #list và chọn tab → báo play.html gắn iframe xem trước 1 lần */
+    if (typeof window._cbaShell === "function") window._cbaShell();
   }
 
   function validTab(t) {
