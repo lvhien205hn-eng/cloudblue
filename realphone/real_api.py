@@ -7307,22 +7307,24 @@ class H(BaseHTTPRequestHandler):
                     bat = vpn_cfg_on()
                     st = _vpn.trang(HOME, sr_v, luu=luu, nuoc=want_nuoc)
                     if not isinstance(st, dict) or not st.get("ok") or st.get("ma") == "tat" or st.get("dang_bat"):
-                        def _boot_vpn():
-                            global _vpn_boot_t
-                            with _vpn_boot_lock:
-                                now_b = time.time()
-                                if now_b - _vpn_boot_t < 15:
-                                    return
-                                _vpn_boot_t = now_b
-                            try:
-                                lip = realtools.lan_ip_cho(sh_v)
-                                if lip:
-                                    _vpn_fw_allow(HOME)
-                                _vpn.san_sang(HOME, lip or None)
-                            except Exception:
-                                pass
-                        threading.Thread(target=_boot_vpn, daemon=True).start()
-                        res = {"ok": True, "on": False, "trang": "tat", "nuoc": [], "dang_bat": True, "bat": bat}
+                        can_boot = bool((bat or luu) and getattr(_vpn, "da_phat_hanh", lambda: True)())
+                        if can_boot:
+                            def _boot_vpn():
+                                global _vpn_boot_t
+                                with _vpn_boot_lock:
+                                    now_b = time.time()
+                                    if now_b - _vpn_boot_t < 15:
+                                        return
+                                    _vpn_boot_t = now_b
+                                try:
+                                    lip = realtools.lan_ip_cho(sh_v)
+                                    if lip:
+                                        _vpn_fw_allow(HOME)
+                                    _vpn.san_sang(HOME, lip or None)
+                                except Exception:
+                                    pass
+                            threading.Thread(target=_boot_vpn, daemon=True).start()
+                        res = {"ok": True, "on": False, "trang": "tat", "nuoc": [], "dang_bat": can_boot, "bat": bat}
                         if not want_nuoc:
                             res.pop("nuoc", None)
                         return self.send_json(200, res)
@@ -7336,7 +7338,7 @@ class H(BaseHTTPRequestHandler):
                 b = self.jbody()
                 mode = str(b.get("do") or "").strip().lower()
                 if mode not in ("dat", "doi", "cai", "tat"):
-                    return self.send_json(400, {"error": "Thiếu việc cần làm (dat / doi / cai / tat)."})
+                    return self.send_json(400, {"error": "Thiếu việc cần làm (đổi nước / đổi IP / cài đặt / tắt)."})
                 if mode in ("dat", "doi", "cai") and not vpn_cfg_on():
                     return self.send_json(403, {"error": "Công cụ Thay đổi IP máy đang tạm tắt."})
                 cc = str(b.get("cc") or "").strip().upper()
@@ -7363,7 +7365,9 @@ class H(BaseHTTPRequestHandler):
                     r_c = _vpn.goi(HOME, "POST", "/cai", {"may": sr_v, "xoay": xoay, "phut": phut, "ngat": ngat})
                     if not isinstance(r_c, dict) or not r_c.get("ok"):
                         code_c = 503 if (isinstance(r_c, dict) and r_c.get("ma") == "tat") else 400
-                        return self.send_json(code_c, {"error": (r_c or {}).get("loi") or "Chưa lưu được cài đặt."})
+                        err_c = (_vpn.cau_loi(r_c, mac_dinh="Chưa lưu được cài đặt đổi IP, thử lại sau.")
+                                 if hasattr(_vpn, "cau_loi") else ((r_c or {}).get("loi") or "Chưa lưu được cài đặt."))
+                        return self.send_json(code_c, {"error": err_c})
                     ngat_doi = bool(luu.get("ngat")) != ngat
                     luu_moi = dict(luu, xoay=xoay, phut=phut, ngat=ngat)
                     realtools.real_vpn_set(REAL_VPN_F, sr_v, luu_moi)
@@ -7383,6 +7387,13 @@ class H(BaseHTTPRequestHandler):
                     return self.send_json(409, {"error": "Đang thay đổi IP / proxy cho máy này, đợi vài giây."})
                 _pxbusy.add(pid)
                 jid = new_job(me["uid"], "Thay đổi IP máy")
+                def _vpn_px_sach(m_px, mac_dinh="Chưa áp dụng được thay đổi IP lên điện thoại, thử lại sau."):
+                    s_px = str(m_px or "").strip()
+                    if "quyền root" in s_px.lower():
+                        return "Máy chưa có quyền root — kiểm tra lại quyền root rồi thử lại."
+                    if "proxy" in s_px.lower():
+                        return mac_dinh
+                    return _vpn.sach_loi(s_px, mac_dinh) if hasattr(_vpn, "sach_loi") else (s_px or mac_dinh)
                 def work_vpn(j):
                     try:
                         if mode == "dat":
@@ -7394,13 +7405,17 @@ class H(BaseHTTPRequestHandler):
                             JOBS[j]["msg"] = "Đang khởi động công cụ đổi IP…"
                             ok_ss, msg_ss = _vpn.san_sang(HOME, lan_ip)
                             if not ok_ss:
-                                raise RuntimeError(msg_ss or "Công cụ đổi IP chưa sẵn sàng, thử lại sau.")
+                                err_ss = (_vpn.sach_loi(msg_ss, "Công cụ đổi IP chưa sẵn sàng, thử lại sau.")
+                                          if hasattr(_vpn, "sach_loi") else (msg_ss or "Công cụ đổi IP chưa sẵn sàng, thử lại sau."))
+                                raise RuntimeError(err_ss)
                             luu_cu = realtools.real_vpn_get(REAL_VPN_F, sr_v) or {}
                             mk = luu_cu.get("mk") or _vpn.mk_moi()
                             JOBS[j]["msg"] = f"Đang kết nối sang {_vpn.ten_nuoc(cc)}…"
                             r_d = _vpn.goi(HOME, "POST", "/dat", {"may": sr_v, "mk": mk, "cc": cc, "xoay": xoay, "phut": phut, "ngat": ngat})
                             if not isinstance(r_d, dict) or not r_d.get("ok"):
-                                raise RuntimeError((r_d or {}).get("loi") or "Chưa đổi được IP, thử lại sau.")
+                                err_d = (_vpn.cau_loi(r_d, cc=cc)
+                                         if hasattr(_vpn, "cau_loi") else ((r_d or {}).get("loi") or f"Chưa nối được sang {_vpn.ten_nuoc(cc)}, thử lại hoặc chọn nước khác."))
+                                raise RuntimeError(err_d)
                             px_cur_v = realtools.real_px_store_get(REAL_PROXY_F, sr_v)
                             proxy_khach = luu_cu.get("proxy_khach")
                             if isinstance(px_cur_v, dict) and not px_cur_v.get("vpn"):
@@ -7416,7 +7431,7 @@ class H(BaseHTTPRequestHandler):
                                 JOBS[j]["msg"] = "Đang áp dụng lên điện thoại…"
                                 ok_px, msg_px, _ = realtools.real_px_apply(sh_v, push_v, px_vpn, HOME, CFG)
                                 if not ok_px:
-                                    raise RuntimeError(msg_px)
+                                    raise RuntimeError(_vpn_px_sach(msg_px))
                             may_d = r_d.get("may") or {}
                             ms_d = int(may_d.get("ms") or 0)
                             ten_d = _vpn.ten_nuoc(may_d.get("cc") or cc)
@@ -7425,7 +7440,9 @@ class H(BaseHTTPRequestHandler):
                             JOBS[j]["msg"] = "Đang đổi sang IP mới…"
                             r_x = _vpn.goi(HOME, "POST", "/doi", {"may": sr_v})
                             if not isinstance(r_x, dict) or not r_x.get("ok"):
-                                raise RuntimeError((r_x or {}).get("loi") or "Chưa đổi được IP mới, thử lại sau.")
+                                err_x = (_vpn.cau_loi(r_x, mac_dinh="Chưa đổi được IP mới, thử lại sau ít phút.")
+                                         if hasattr(_vpn, "cau_loi") else ((r_x or {}).get("loi") or "Chưa đổi được IP mới, thử lại sau."))
+                                raise RuntimeError(err_x)
                             may_x = r_x.get("may") or {}
                             ms_x = int(may_x.get("ms") or 0)
                             cc_x = may_x.get("cc") or (realtools.real_vpn_get(REAL_VPN_F, sr_v) or {}).get("cc") or ""
@@ -7444,12 +7461,12 @@ class H(BaseHTTPRequestHandler):
                             realtools.real_px_store_set(REAL_PROXY_F, sr_v, proxy_khach)
                             ok_px, msg_px, _ = realtools.real_px_apply(sh_v, push_v, proxy_khach, HOME, CFG)
                             if not ok_px:
-                                raise RuntimeError(msg_px)
+                                raise RuntimeError(_vpn_px_sach(msg_px))
                             return "Đã tắt Thay đổi IP máy và khôi phục proxy riêng của máy."
                         realtools.real_px_store_set(REAL_PROXY_F, sr_v, None)
                         ok_px, msg_px, _ = realtools.real_px_apply(sh_v, push_v, None, HOME, CFG)
                         if not ok_px:
-                            raise RuntimeError(msg_px)
+                            raise RuntimeError(_vpn_px_sach(msg_px))
                         return "Đã tắt Thay đổi IP máy — máy đi mạng thường."
                     finally:
                         _pxbusy.discard(pid)

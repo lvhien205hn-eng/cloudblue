@@ -190,11 +190,18 @@ def main():
         px_ex = cbvpnctl.px_cho("cp_1", "abc", "10.0.2.2")
         ck("px_cho đúng cấu trúc", px_ex == {"kind": "socks5", "host": "10.0.2.2", "port": 12099, "user": "cp_1", "pass": "abc", "vpn": True})
 
-        # md5 rỗng -> san_sang trả False với đúng câu báo
+        # sha256 rỗng -> san_sang trả False với đúng câu báo, canh() không làm gì
         ok_s, msg_s = cbvpnctl.san_sang(home)
-        ck("md5 rỗng -> san_sang trả False + câu báo", (not ok_s) and "chưa có công cụ đổi IP" in msg_s, (ok_s, msg_s))
+        ck("sha256 rỗng -> san_sang trả False + đúng câu báo",
+           (not ok_s) and msg_s == "Máy chủ đang cập nhật công cụ đổi IP, thử lại sau ít phút.", (ok_s, msg_s))
+        canh_bat = []
+        _orig_bat = cbvpnctl._bat_tien_trinh
+        cbvpnctl._bat_tien_trinh = lambda h: (canh_bat.append(h), (True, ""))[1]
+        cbvpnctl.canh(home, True)
+        cbvpnctl._bat_tien_trinh = _orig_bat
+        ck("sha256 rỗng -> canh() không bật tiến trình", len(canh_bat) == 0, canh_bat)
 
-        # zip độc (../x) bị từ chối
+        # zip độc (../x, đường dẫn tuyệt đối, ổ đĩa, quá dung lượng) bị từ chối
         evil_zip = os.path.join(home, "evil.zip")
         with zipfile.ZipFile(evil_zip, "w") as zf:
             zf.writestr("../escape.txt", "bad")
@@ -206,23 +213,173 @@ def main():
             err_zip = str(e)
         ck("giải nén zip độc (../x) bị từ chối", bool(err_zip) and not os.path.exists(os.path.join(home, "escape.txt")), err_zip)
 
-        # md5 sai không dùng
-        class BadDlHandler(http.server.BaseHTTPRequestHandler):
+        abs_zip = os.path.join(home, "abs.zip")
+        with zipfile.ZipFile(abs_zip, "w") as zf:
+            zf.writestr("/etc/evil.txt", "bad")
+        err_abs = None
+        try:
+            cbvpnctl._giai_nen_an_toan(abs_zip, dest_dir)
+        except ValueError as e:
+            err_abs = str(e)
+        ck("giải nén zip đường dẫn tuyệt đối bị từ chối", bool(err_abs), err_abs)
+
+        drv_zip = os.path.join(home, "drv.zip")
+        with zipfile.ZipFile(drv_zip, "w") as zf:
+            zf.writestr("C:/evil.txt", "bad")
+        err_drv = None
+        try:
+            cbvpnctl._giai_nen_an_toan(drv_zip, dest_dir)
+        except ValueError as e:
+            err_drv = str(e)
+        ck("giải nén zip chứa ổ đĩa (C:/) bị từ chối", bool(err_drv), err_drv)
+
+        big_zip = os.path.join(home, "big.zip")
+        with zipfile.ZipFile(big_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("tor.exe", b"A" * 4096)
+        err_big = None
+        try:
+            cbvpnctl._giai_nen_an_toan(big_zip, dest_dir, max_bytes=1024)
+        except ValueError as e:
+            err_big = str(e)
+        ck("giải nén zip vượt giới hạn dung lượng bị từ chối", bool(err_big) and not os.path.exists(dest_dir), err_big)
+
+        good_zip = os.path.join(home, "good.zip")
+        with zipfile.ZipFile(good_zip, "w") as zf:
+            zf.writestr("tor.exe", b"tor-binary")
+        cbvpnctl._giai_nen_an_toan(good_zip, dest_dir)
+        ck("giải nén zip hợp lệ qua thư mục tạm rồi đổi tên",
+           os.path.isfile(os.path.join(dest_dir, "tor.exe")) and open(os.path.join(dest_dir, "tor.exe"), "rb").read() == b"tor-binary")
+
+        # sha256 sai không dùng; sha256 đúng tải và lưu thành công
+        dl_payload = [b"corrupted-binary-content"]
+        class DlHandler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a): pass
             def do_GET(self):
                 self.send_response(200)
                 self.end_headers()
-                self.wfile.write(b"corrupted-binary-content")
-        dl_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), BadDlHandler)
+                self.wfile.write(dl_payload[0])
+        dl_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), DlHandler)
         dl_port = dl_srv.server_address[1]
         threading.Thread(target=dl_srv.serve_forever, daemon=True).start()
         dl_home = tempfile.mkdtemp(prefix="cb_vpndl_")
         with open(os.path.join(dl_home, "cloudphone.conf"), "w", encoding="utf-8") as f:
             f.write(f"REPO_API=http://127.0.0.1:{dl_port}\nREPO_RAW=http://127.0.0.1:{dl_port}\n")
-        res_dl = cbvpnctl._tai_file(dl_home, "cbvpn.exe", hashlib.md5(b"expected-good").hexdigest())
+        res_dl = cbvpnctl._tai_file(dl_home, "cbvpn.exe", hashlib.sha256(b"expected-good").hexdigest())
+        ck("sha256 sai không dùng và không lưu file", res_dl is None and not os.path.exists(os.path.join(dl_home, "vpn", "cbvpn.exe")))
+        dl_payload[0] = b"expected-good"
+        os.remove(os.path.join(dl_home, "vpn", "tai_loi.json"))
+        res_dl_ok = cbvpnctl._tai_file(dl_home, "cbvpn.exe", hashlib.sha256(b"expected-good").hexdigest())
         dl_srv.shutdown(); dl_srv.server_close()
-        ck("md5 sai không dùng và không lưu file", res_dl is None and not os.path.exists(os.path.join(dl_home, "vpn", "cbvpn.exe")))
+        ck("sha256 đúng tải và lưu thành công", bool(res_dl_ok) and os.path.isfile(os.path.join(dl_home, "vpn", "cbvpn.exe")))
         shutil.rmtree(dl_home, ignore_errors=True)
+
+        # ---- 1b. _ensure_conf không cộng dồn lan_ip & giữ lan_ip khi lan_ip=None ----
+        cf_home = tempfile.mkdtemp(prefix="cb_vpncf_")
+        c1 = cbvpnctl._ensure_conf(cf_home, lan_ip="192.0.2.10")
+        c2 = cbvpnctl._ensure_conf(cf_home, lan_ip="192.0.2.20")
+        c3 = cbvpnctl._ensure_conf(cf_home, lan_ip=None)
+        ck("_ensure_conf thay lan_ip mới, không cộng dồn cũ",
+           c1["socks"] == ["127.0.0.1:12099", "192.0.2.10:12099"]
+           and c2["socks"] == ["127.0.0.1:12099", "192.0.2.20:12099"], (c1["socks"], c2["socks"]))
+        ck("_ensure_conf(lan_ip=None) giữ lan_ip đang có trong conf.json",
+           c3["socks"] == ["127.0.0.1:12099", "192.0.2.20:12099"], c3["socks"])
+        shutil.rmtree(cf_home, ignore_errors=True)
+
+        # ---- 1c. san_sang kiểm 'nghe', tắt pid khi treo, bỏ qua nếu bản cũ không có 'nghe', và khoá file ----
+        ss_home = tempfile.mkdtemp(prefix="cb_vpnss_")
+        cbvpnctl._ensure_conf(ss_home)
+        _orig_files = (cbvpnctl.CBVPN_FILE, cbvpnctl.CBTOR_FILE)
+        _orig_goi = cbvpnctl.goi
+        _orig_dbf = cbvpnctl._dam_bao_file
+        _orig_bt = cbvpnctl._bat_tien_trinh
+        _orig_ktp = cbvpnctl._kiem_va_tat_pid
+        try:
+            cbvpnctl.CBVPN_FILE = ("cbvpn.exe", "a" * 64)
+            cbvpnctl.CBTOR_FILE = ("cbtor.zip", "b" * 64)
+            cbvpnctl._dam_bao_file = lambda h: (True, "")
+
+            # Bản cũ không trả 'nghe' -> bỏ qua, không khởi động lại
+            restarts = []
+            cbvpnctl._bat_tien_trinh = lambda h: (restarts.append(1), (True, ""))[1]
+            cbvpnctl.goi = lambda h, m, p, b=None, timeout=50: {"ok": True, "ver": cbvpnctl.VPN_VER}
+            ok_old, _ = cbvpnctl.san_sang(ss_home, lan_ip="192.0.2.33")
+            ck("san_sang bản cũ không trả 'nghe' -> bỏ qua bước khởi động lại", ok_old and len(restarts) == 0, (ok_old, restarts))
+
+            # Tiến trình đang chạy nhưng 'nghe' thiếu lan_ip -> ghi conf mới, gọi /tat, bật lại
+            state_ss = {"running": True, "nghe": ["127.0.0.1:12099"], "tat": 0, "bat": 0}
+            def fake_goi_nghe(h, m, p, b=None, timeout=50):
+                if p == "/tt":
+                    if not state_ss["running"]:
+                        return {"ok": False, "ma": "tat"}
+                    return {"ok": True, "ver": cbvpnctl.VPN_VER, "nghe": list(state_ss["nghe"]), "pid": 4321}
+                if p == "/tat":
+                    state_ss["tat"] += 1
+                    state_ss["running"] = False
+                    return {"ok": True}
+                return {"ok": True}
+            def fake_bat_nghe(h):
+                state_ss["bat"] += 1
+                state_ss["running"] = True
+                state_ss["nghe"] = ["127.0.0.1:12099", "192.0.2.44:12099"]
+                return True, ""
+            cbvpnctl.goi = fake_goi_nghe
+            cbvpnctl._bat_tien_trinh = fake_bat_nghe
+            ok_ng, _ = cbvpnctl.san_sang(ss_home, lan_ip="192.0.2.44", cho=5)
+            conf_after = cbvpnctl._read_conf(ss_home)
+            ck("san_sang thiếu lan_ip trong 'nghe' -> ghi conf mới, /tat và bật lại",
+               ok_ng and state_ss["tat"] == 1 and state_ss["bat"] == 1 and "192.0.2.44:12099" in conf_after.get("socks", []),
+               (ok_ng, state_ss, conf_after.get("socks")))
+
+            # Tiến trình treo không thoát sau /tat -> gọi _kiem_va_tat_pid đúng pid
+            killed_pids = []
+            cbvpnctl.goi = lambda h, m, p, b=None, timeout=50: {"ok": True, "ver": cbvpnctl.VPN_VER, "pid": 9876} if p == "/tt" else {"ok": True}
+            cbvpnctl._kiem_va_tat_pid = lambda pid: (killed_pids.append(pid), True)[1]
+            cbvpnctl._dung_tien_trinh(ss_home, {"pid": 9876}, timeout=0.2)
+            ck("_dung_tien_trinh quá hạn gọi _kiem_va_tat_pid đúng pid", killed_pids == [9876], killed_pids)
+
+            # Khoá file: 2 luồng cùng gọi san_sang -> chỉ bật cbvpn 1 lần
+            conc_state = {"up": False, "spawns": 0}
+            def fake_goi_conc(h, m, p, b=None, timeout=50):
+                if p == "/tt":
+                    return {"ok": True, "ver": cbvpnctl.VPN_VER} if conc_state["up"] else {"ok": False, "ma": "tat"}
+                return {"ok": True}
+            def fake_bat_conc(h):
+                conc_state["spawns"] += 1
+                time.sleep(0.3)
+                conc_state["up"] = True
+                return True, ""
+            cbvpnctl.goi = fake_goi_conc
+            cbvpnctl._bat_tien_trinh = fake_bat_conc
+            res_conc = []
+            ths = [threading.Thread(target=lambda: res_conc.append(cbvpnctl.san_sang(ss_home, cho=5))) for _ in range(2)]
+            for t in ths: t.start()
+            for t in ths: t.join()
+            ck("2 tiến trình cùng gọi san_sang -> khoá file ngăn bật 2 cbvpn",
+               conc_state["spawns"] == 1 and all(ok for ok, _ in res_conc), (conc_state, res_conc))
+        finally:
+            cbvpnctl.CBVPN_FILE, cbvpnctl.CBTOR_FILE = _orig_files
+            cbvpnctl.goi = _orig_goi
+            cbvpnctl._dam_bao_file = _orig_dbf
+            cbvpnctl._bat_tien_trinh = _orig_bt
+            cbvpnctl._kiem_va_tat_pid = _orig_ktp
+            shutil.rmtree(ss_home, ignore_errors=True)
+
+        # ---- 1d. trang() chuyển tiếp mbps & câu lỗi sạch tiếng Việt ----
+        fake.mays["cp_mbps"] = {
+            "ten": "cp_mbps", "on": True, "cc": "JP", "ip": "203.0.113.55",
+            "loai": "vpn", "ms": 70, "mbps": 42.5, "tu": int(time.time()),
+            "trang": "dang", "loi": "", "xoay": "giu", "phut": 30, "ngat": False, "ke": 0, "dem": 1,
+        }
+        tr_mbps = cbvpnctl.trang(home, "cp_mbps", nuoc=False)
+        tr_no_mbps = cbvpnctl.trang(home, "cp_none", nuoc=False)
+        ck("trang() chuyển tiếp mbps khi cbvpn có trả, không có thì thôi",
+           tr_mbps.get("mbps") == 42.5 and "mbps" not in tr_no_mbps, (tr_mbps, tr_no_mbps))
+        fake.mays.pop("cp_mbps", None)
+
+        msg_clean = cbvpnctl.cau_loi({"ok": False, "ma": "qua_gio", "loi": "cbvpn SOCKS5 adb HTTP 500"}, cc="JP")
+        ck("cau_loi lọc từ kỹ thuật và trả câu tiếng Việt thường",
+           msg_clean == "Chưa nối được sang Nhật Bản, thử lại hoặc chọn nước khác."
+           and not any(w in msg_clean.lower() for w in ("cbproxy", "cbvpn", "socks", "adb", "500")), msg_clean)
 
         # mo() không chặn khi cổng chết (< 50 ms)
         dead_s = socket.socket()
@@ -346,6 +503,49 @@ def main():
         pc._proxy_keep(pc.load()["phones"][0])
         ck("cbvpn mất trí nhớ -> _proxy_keep tự đặt lại", "cp_1" in fake.mays and fake.mays["cp_1"]["cc"] == "JP", fake.mays)
 
+        # ---- 2b. _vpn_ghi: không đè mất thay đổi song song trong lúc chờ + máy bị xoá trong lúc chờ ----
+        _orig_goi_pc = cbvpnctl.goi
+        def goi_concurrent_edit(h, method, path, body=None, timeout=50):
+            if method == "POST" and path == "/dat":
+                # Mô phỏng lệnh khác gia hạn + thêm máy cp_2 trong lúc cmd_vpn đang chờ cbvpn
+                st_other = pc.load()
+                st_other["phones"][0]["expires_at"] = "2029-12-31"
+                st_other["phones"].append({"name": "cp_2", "port": 16416})
+                pc.save(st_other)
+            return _orig_goi_pc(h, method, path, body=body, timeout=timeout)
+        cbvpnctl.goi = goi_concurrent_edit
+        rc, out = run_cmd(pc.cmd_vpn, types.SimpleNamespace(name="cp_1", get=False, gon=False, stdin=True),
+                          json.dumps({"do": "dat", "cc": "KR", "xoay": "giu", "phut": 30, "ngat": False}) + "\n")
+        cbvpnctl.goi = _orig_goi_pc
+        st_after_conc = pc.load()["phones"]
+        cp1_after = next((x for x in st_after_conc if x["name"] == "cp_1"), {})
+        ck("_vpn_ghi giữ thay đổi song song (gia hạn + máy mới) trong lúc chờ",
+           rc == 0 and cp1_after.get("expires_at") == "2029-12-31"
+           and any(x["name"] == "cp_2" for x in st_after_conc)
+           and (cp1_after.get("vpn") or {}).get("cc") == "KR", st_after_conc)
+
+        # Máy bị xoá trong lúc chờ /dat -> không tạo lại, gọi cbvpnctl.bo và báo lỗi gọn
+        bo_deleted = []
+        _orig_bo_pc = cbvpnctl.bo
+        cbvpnctl.bo = lambda h, ten: (bo_deleted.append(ten), _orig_bo_pc(h, ten))[1]
+        def goi_delete_phone(h, method, path, body=None, timeout=50):
+            res_g = _orig_goi_pc(h, method, path, body=body, timeout=timeout)
+            if method == "POST" and path == "/dat":
+                st_d = pc.load()
+                st_d["phones"] = [x for x in st_d["phones"] if x["name"] != "cp_2"]
+                with open(pj, "w", encoding="utf-8") as f:
+                    json.dump(st_d, f)
+            return res_g
+        cbvpnctl.goi = goi_delete_phone
+        rc, out = run_cmd(pc.cmd_vpn, types.SimpleNamespace(name="cp_2", get=False, gon=False, stdin=True),
+                          json.dumps({"do": "dat", "cc": "JP", "xoay": "giu", "phut": 30, "ngat": False}) + "\n")
+        cbvpnctl.goi = _orig_goi_pc
+        cbvpnctl.bo = _orig_bo_pc
+        st_after_del = pc.load()["phones"]
+        ck("máy bị xoá trong lúc chờ -> không tạo lại, gọi cbvpnctl.bo và báo VPN_FAIL",
+           rc == 1 and "VPN_FAIL" in out and "cp_2" in bo_deleted
+           and not any(x["name"] == "cp_2" for x in st_after_del), (rc, out, bo_deleted, st_after_del))
+
         # ---- 3. Kiểm thử cpapi.py ----
         cp = load_mod("cpapi_vpn_test", "cpapi.py")
         cp.HOME = home
@@ -414,13 +614,22 @@ def main():
         st_c, body_c = api_req("GET", f"/cpapi/{CLOUD_ID}/vpn?nuoc=0")
         ck("GET cpapi ?nuoc=0 không kèm nuoc", st_c == 200 and "nuoc" not in body_c, body_c)
 
-        # settings tắt (settings.data.vpn = {"on": false})
+        # settings tắt (settings.data.vpn = {"on": false}): dat/doi/cai bị 403, NHƯNG tat vẫn được phép (200)
         SETTINGS["vpn"] = {"on": False}
         cp._vpn_cfg_cache["t"] = 0.0
         st_c, body_c = api_req("GET", f"/cpapi/{CLOUD_ID}/vpn")
-        ck("settings tắt -> GET trả bat=False", st_c == 200 and body_c.get("bat") is False, body_c)
+        ck("settings tắt -> GET trả bat=False và vẫn thấy on=True", st_c == 200 and body_c.get("bat") is False and body_c.get("on") is True, body_c)
         st_c, body_c = api_req("POST", f"/cpapi/{CLOUD_ID}/vpn", body={"do": "dat", "cc": "JP"})
         ck("settings tắt -> POST dat bị 403", st_c == 403, (st_c, body_c))
+        st_c, body_c = api_req("POST", f"/cpapi/{CLOUD_ID}/vpn", body={"do": "doi"})
+        ck("settings tắt -> POST doi bị 403", st_c == 403, (st_c, body_c))
+        st_c, body_c = api_req("POST", f"/cpapi/{CLOUD_ID}/vpn", body={"do": "cai", "xoay": "giu", "phut": 30, "ngat": False})
+        ck("settings tắt -> POST cai bị 403", st_c == 403, (st_c, body_c))
+        _orig_run_job = cp.run_job
+        cp.run_job = lambda jid, fn: cp._pxbusy.discard(CLOUD_ID)
+        st_c, body_c = api_req("POST", f"/cpapi/{CLOUD_ID}/vpn", body={"do": "tat"})
+        cp.run_job = _orig_run_job
+        ck("settings tắt -> POST tat VẪN được phép (200 + job)", st_c == 200 and "job" in body_c, (st_c, body_c))
         SETTINGS.clear()
         cp._vpn_cfg_cache["t"] = 0.0
 

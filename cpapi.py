@@ -5316,7 +5316,9 @@ class H(BaseHTTPRequestHandler):
                     if not line.startswith("VPN_OK"):
                         if not line and old_v(r):
                             return self.send_json(409, {"error": "Máy chủ chưa cập nhật bản có Thay đổi IP máy.", "old": True})
-                        err = line.split(" ", 1)[1].strip() if " " in line else "Không lưu được cài đặt đổi IP."
+                        err = line.split(" ", 1)[1].strip() if " " in line else "Chưa lưu được cài đặt đổi IP."
+                        if hasattr(cbvpnctl, "sach_loi"):
+                            err = cbvpnctl.sach_loi(err, "Chưa lưu được cài đặt đổi IP.")
                         return self.send_json(400, {"error": err})
                     lp = (local_phones() or {}).get(cont) or {}
                     out_v = cbvpnctl.trang(HOME, cont, luu=lp.get("vpn"), nuoc=False)
@@ -5336,7 +5338,9 @@ class H(BaseHTTPRequestHandler):
                             ms = int(may.get("ms") or 0)
                             tn = cbvpnctl.ten_nuoc(c_)
                             return f"Đã đổi sang IP {tn} mới · {ms} ms" if ms else f"Đã đổi sang IP {tn} mới"
-                        raise RuntimeError(str(res.get("loi") or "Không đổi được IP mới."))
+                        msg_e = (cbvpnctl.cau_loi(res, mac_dinh="Chưa đổi được IP mới, thử lại sau ít phút.")
+                                 if hasattr(cbvpnctl, "cau_loi") else str(res.get("loi") or "Chưa đổi được IP mới."))
+                        raise RuntimeError(msg_e)
                     finally: _pxbusy.discard(pid)
                 run_job(jid, work_doi)
                 return self.send_json(200, {"job": jid})
@@ -5348,7 +5352,10 @@ class H(BaseHTTPRequestHandler):
                     line = next((l for l in reversed((r.stdout or "").splitlines()) if l.startswith(("VPN_OK", "VPN_FAIL"))), "")
                     if line.startswith("VPN_OK"): return line.split(" ", 1)[1].strip() if " " in line else "Đã xong."
                     if not line and old_v(r): raise RuntimeError("Máy chủ chưa cập nhật bản có Thay đổi IP máy — báo admin cập nhật.")
-                    raise RuntimeError(line.split(" ", 1)[1].strip() if " " in line else "Không đổi được IP, thử lại sau.")
+                    err_v = line.split(" ", 1)[1].strip() if " " in line else "Chưa đổi được IP, thử lại sau."
+                    if hasattr(cbvpnctl, "sach_loi"):
+                        err_v = cbvpnctl.sach_loi(err_v, "Chưa đổi được IP, thử lại sau.")
+                    raise RuntimeError(err_v)
                 finally: _pxbusy.discard(pid)
             run_job(jid, work_vpn)
             return self.send_json(200, {"job": jid})

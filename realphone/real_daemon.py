@@ -5019,13 +5019,24 @@ def real_vpn_watch_tick(seen=None, now=None):
     import realtools as _rt
     t_now = time.time() if now is None else float(now)
     vpn = _get_cbvpnctl()
+    vpn_ready = bool(
+        vpn is not None
+        and (
+            vpn.da_phat_hanh()
+            if hasattr(vpn, "da_phat_hanh")
+            else bool(
+                (getattr(vpn, "CBVPN_FILE", (None, "1"))[1])
+                and (getattr(vpn, "CBTOR_FILE", (None, "1"))[1])
+            )
+        )
+    )
     vpn_map = _rt.real_vpn_all(REAL_VPN_F)
     px_map = _rt.real_px_store_all(REAL_PROXY_F)
     can = bool(vpn_map)
     if seen is None:
         seen = real_list()
     lan_ip = None
-    if can:
+    if can and vpn_ready:
         # Ưu tiên máy đang có VPN để tìm IP mạng nhà của máy chủ
         cand_srs = [s for s in vpn_map if (seen.get(s) or {}).get("state") == "device"]
         cand_srs += [s for s, info in seen.items() if s not in cand_srs and (info or {}).get("state") == "device"]
@@ -5035,7 +5046,7 @@ def real_vpn_watch_tick(seen=None, now=None):
             if lip:
                 lan_ip = lip
                 break
-    if vpn is not None:
+    if vpn is not None and vpn_ready:
         try:
             vpn.canh(HOME, can, lan_ip)
         except Exception as e:
@@ -5049,6 +5060,9 @@ def real_vpn_watch_tick(seen=None, now=None):
         luu = vpn_map.get(sr)
         px_saved = px_map.get(sr)
         if not luu and not px_saved:
+            continue
+        if luu and not vpn_ready:
+            # cbvpnctl chưa có mã SHA-256 ghim → không làm gì, không ghi log mỗi phút
             continue
         if t_now - float(re_t.get(sr) or 0) < 180:
             continue

@@ -282,7 +282,10 @@ cp.adb = lambda port, args, timeout=20: types.SimpleNamespace(returncode=0, stdo
 # Mock realtools functions used by real_api
 apply_calls = []
 px_alive = [False]
-cp.realtools.lan_ip_cho = lambda sh: "192.0.2.5"
+sh_calls = []
+lan_calls = []
+cp.shell = lambda port, cmd, t=20: (sh_calls.append(cmd), types.SimpleNamespace(returncode=0, stdout="", stderr=""))[1]
+cp.realtools.lan_ip_cho = lambda sh: (lan_calls.append(1), "192.0.2.5")[1]
 cp.realtools.real_px_state = lambda sh: {"alive": px_alive[0], "mode": "proxy" if px_alive[0] else "dead"}
 
 
@@ -327,19 +330,45 @@ ck("Người được chia sẻ GET /vpn → 403", st == 403, (st, j))
 st, j = req("POST", f"/cpapi/{REAL_PID}/vpn", uid=SHARED, body={"do": "dat", "cc": "JP"})
 ck("Người được chia sẻ POST /vpn → 403", st == 403, (st, j))
 
-# 3b. GET when process not running -> dang_bat=True + background san_sang
+# 3b. GET when process not running -> dang_bat=True + background san_sang (giãn ≥ 15s)
 fake_vpn.running = False
+lan_calls.clear()
+sh_calls.clear()
+cp._vpn_boot_t = 0.0
 st, j = req("GET", f"/cpapi/{REAL_PID}/vpn")
 ck("GET /vpn khi tiến trình tắt → dang_bat=True, nuoc=[]", st == 200 and j.get("dang_bat") is True and j.get("trang") == "tat" and j.get("nuoc") == [], j)
 time.sleep(0.15)
 ck("GET /vpn khi tắt đã kích san_sang ngầm", len(fake_vpn.san_sang_calls) >= 1, fake_vpn.san_sang_calls)
+# Hỏi thêm 3 lần ngay trong < 15s → lan_ip_cho không bị gọi thêm
+for _ in range(3):
+    req("GET", f"/cpapi/{REAL_PID}/vpn")
+time.sleep(0.1)
+ck("GET /vpn khi tắt giãn ≥ 15s: lan_ip_cho chỉ gọi đúng 1 lần", len(lan_calls) == 1, lan_calls)
 
-# 3c. ?nuoc=0 & settings.data.vpn.on === false -> bat=False
+# 3b2. GET khi tiến trình đang chạy (5 lần liên tiếp) KHÔNG gọi adb / sh / lan_ip_cho
+fake_vpn.running = True
+lan_calls.clear()
+sh_calls.clear()
+for _ in range(5):
+    st, j = req("GET", f"/cpapi/{REAL_PID}/vpn")
+ck("GET /vpn khi đang chạy 5 lần liên tiếp → 0 lệnh sh/adb và 0 lan_ip_cho",
+   st == 200 and len(sh_calls) == 0 and len(lan_calls) == 0, (len(sh_calls), len(lan_calls)))
+
+# 3c. ?nuoc=0 & settings.data.vpn.on === false -> bat=False, dat/doi/cai -> 403, tat -> 200
 fake_vpn.running = True
 SETTINGS_DATA["vpn"] = {"on": False}
 cp._vpn_cfg_cache["t"] = 0.0
 st, j = req("GET", f"/cpapi/{REAL_PID}/vpn?nuoc=0")
 ck("GET /vpn?nuoc=0 không kèm nuoc và bat=False", st == 200 and "nuoc" not in j and j.get("bat") is False, j)
+st, j = req("POST", f"/cpapi/{REAL_PID}/vpn", body={"do": "dat", "cc": "JP"})
+ck("settings tắt → POST dat bị 403", st == 403, (st, j))
+st, j = req("POST", f"/cpapi/{REAL_PID}/vpn", body={"do": "doi"})
+ck("settings tắt → POST doi bị 403", st == 403, (st, j))
+st, j = req("POST", f"/cpapi/{REAL_PID}/vpn", body={"do": "cai", "xoay": "giu", "phut": 30, "ngat": False})
+ck("settings tắt → POST cai bị 403", st == 403, (st, j))
+st, j = req("POST", f"/cpapi/{REAL_PID}/vpn", body={"do": "tat"})
+jr_off = wait_job(j["job"]) if st == 200 and "job" in j else {}
+ck("settings tắt → POST tat VẪN được phép và chạy xong", st == 200 and jr_off.get("ok"), (st, j, jr_off))
 SETTINGS_DATA.clear()
 cp._vpn_cfg_cache["t"] = 0.0
 
@@ -463,6 +492,34 @@ try:
     ck("vòng canh đổi IP LAN → ghi lại px + áp lại cho máy VPN",
        len(dm_applied) == 1 and dm_applied[0][0] == SER_VPN and dm_applied[0][1]["host"] == "192.0.2.9"
        and _real_rt.real_px_store_get(dm.REAL_PROXY_F, SER_VPN)["host"] == "192.0.2.9", dm_applied)
+
+    # real_vpn_watch_tick khi cbvpnctl chưa có mã ghim → không làm gì, không ghi log
+    import io as _io
+    rt.real_vpn_set(dm.REAL_VPN_F, SER_VPN, {"cc": "JP", "xoay": "giu", "phut": 30, "ngat": True, "mk": mk_v, "proxy_khach": None})
+    dm._rl["vpn_re_t"] = {}
+    dm_applied.clear()
+    fake_vpn.canh_calls.clear()
+    fake_vpn.goi_calls.clear()
+    unpinned_vpn = types.SimpleNamespace(
+        CBVPN_FILE=("cbvpn.exe", ""),
+        CBTOR_FILE=("cbtor.zip", ""),
+        da_phat_hanh=lambda: False,
+        canh=lambda *a, **kw: fake_vpn.canh_calls.append(a),
+        goi=lambda *a, **kw: (fake_vpn.goi_calls.append(a), {"ok": False})[1],
+        px_cho=fake_vpn.px_cho,
+    )
+    dm.cbvpnctl = unpinned_vpn
+    buf_log = _io.StringIO()
+    _old_out = sys.stdout
+    sys.stdout = buf_log
+    try:
+        dm.real_vpn_watch_tick(seen={SER_VPN: {"state": "device"}}, now=2000.0)
+    finally:
+        sys.stdout = _old_out
+        dm.cbvpnctl = fake_vpn
+    ck("vòng canh khi cbvpnctl chưa có mã ghim → không gọi canh/goi/apply và không ghi log",
+       len(fake_vpn.canh_calls) == 0 and len(fake_vpn.goi_calls) == 0 and len(dm_applied) == 0 and buf_log.getvalue() == "",
+       (fake_vpn.canh_calls, fake_vpn.goi_calls, dm_applied, buf_log.getvalue()))
 
     # real_do_wipe clears real-vpn.json, real-proxy.json, and calls cbvpnctl.bo (even when offline)
     fake_vpn.bo_calls.clear()
