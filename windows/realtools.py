@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010207
+# cb-gen: 2027010208
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -2314,8 +2314,6 @@ KHO_GAMES = [
     {"id": "g-ffmax", "name": "Free Fire MAX", "pkg": "com.dts.freefiremax", "icon": "🔥",
      "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
     {"id": "g-pubgvn", "name": "PUBG Mobile VN", "pkg": "com.vng.pubgmobile", "icon": "🎯",
-     "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
-    {"id": "g-roblox", "name": "Roblox VN", "pkg": "com.roblox.client.vnggames", "icon": "🧱",
      "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},
     {"id": "g-wildrift", "name": "LMHT: Tốc Chiến", "pkg": "com.riotgames.league.wildriftvn", "icon": "🛡️",
      "desc": _KHO_GAME_DESC, "desc_en": _KHO_GAME_DESC_EN, "src": "play", "grp": "game"},

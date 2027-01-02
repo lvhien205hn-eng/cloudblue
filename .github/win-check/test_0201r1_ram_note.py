@@ -337,7 +337,7 @@ b_rp = open(os.path.join(ROOT, "windows", "realphone.py"), "rb").read()
 b_rd = open(os.path.join(ROOT, "realphone", "real_daemon.py"), "rb").read()
 b_sua = open(os.path.join(ROOT, "realphone", "sua-may-that.py"), "rb").read()
 
-ck("e1. sua-may-that.py VER in ('02/01r1', '02/01r2', '02/01r3')", sua.VER in ("02/01r1", "02/01r2", "02/01r3", "02/01r5", "02/01r6", "02/01r7"), sua.VER)
+ck("e1. sua-may-that.py VER in ('02/01r1', '02/01r2', '02/01r3')", sua.VER in ("02/01r1", "02/01r2", "02/01r3", "02/01r5", "02/01r6", "02/01r7", "02/01r8"), sua.VER)
 ck("e2. cb-gen cả 3 file (realphone.py, real_daemon.py, sua-may-that.py) ≥ 2027010201",
    gen_of(b_rp) >= 2027010201 and gen_of(b_rd) >= 2027010201 and gen_of(b_sua) >= 2027010201,
    (gen_of(b_rp), gen_of(b_rd), gen_of(b_sua)))

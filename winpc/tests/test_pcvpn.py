@@ -420,6 +420,92 @@ try:
     time.sleep(0.15)
     ck("pcremote thiếu pcvpn → trả err:UNKNOWN kèm _req",
        len(sent) == 1 and sent[0][0] == pcremote.S_MACRO and sent[0][1] == {"ok": False, "err": "UNKNOWN", "_req": 99}, sent)
+
+    print("6. 02.01c: tải sẵn lúc rảnh, thay file không cần tắt trước, nhớ danh sách nước, mã XT (#183 #184)")
+    g6 = os.path.join(tmp, "g6")
+    exe6, wt6, zip6 = b"exe-moi", b"wintun-moi", make_zip({"tor/tor.exe": b"tor"})
+    pcvpn.FILES.clear()
+    pcvpn.FILES.update({"cbvpn.exe": sha(exe6), "cbvpn-2012.exe": sha(b"2012"), "wintun.dll": sha(wt6), "cbtor.zip": sha(zip6)})
+    kho6 = {"cbvpn.exe": exe6, "wintun.dll": wt6, "cbtor.zip": zip6}
+    lan6, hong6 = [], [0]
+
+    def tai6(url, limit=0):
+        fn = url.rsplit("/", 1)[-1]
+        lan6.append(fn)
+        if hong6[0] > 0:
+            hong6[0] -= 1
+            raise OSError("rot mang")
+        return kho6[fn]
+
+    sleep0 = pcvpn.time.sleep
+    v6 = pcvpn.PcVpn(g6, tai=tai6)
+    v6._legacy_override = False
+    v6.api_port = 1                                  # chưa có gì chạy
+    hen = v6._san_t - time.time()
+    ck("hẹn tải sẵn rải trong 20 giây – 10 phút", 15 < hen <= 600, hen)
+    v6.canh()
+    ck("chưa tới giờ hẹn → chưa tải gì", not lan6)
+    v6._san_t = 0
+    v6.canh()
+    ck("tới giờ → tải sẵn đủ 3 tệp, chưa bật gì", v6._san_xong and sorted(lan6) == ["cbtor.zip", "cbvpn.exe", "wintun.dll"], lan6)
+    v6.canh()
+    ck("không tải lại lần 2", len(lan6) == 3)
+    v6.chuan_bi()
+    ck("bật lần đầu dùng ngay tệp đã tải sẵn, không tải thêm", len(lan6) == 3 and v6._tor_du(), lan6)
+    pcvpn.time.sleep = lambda s: None
+    try:
+        kho6["cbvpn.exe"] = b"exe-moi-hon"
+        pcvpn.FILES["cbvpn.exe"] = sha(b"exe-moi-hon")
+        hong6[0] = 2
+        v6.tai_san()
+        ck("rớt mạng 2 lần → tự tải lại tới khi được", open(v6._p("cbvpn.exe"), "rb").read() == b"exe-moi-hon" and not hong6[0])
+        pcvpn.FILES["cbvpn.exe"] = sha(b"ban-nua")
+        kho6["cbvpn.exe"] = b"sai-noi-dung"
+        try:
+            v6.tai_san()
+            sai = False
+        except ValueError:
+            sai = True
+        ck("tệp sai mã → từ chối, bản đang có vẫn nguyên", sai and open(v6._p("cbvpn.exe"), "rb").read() == b"exe-moi-hon")
+    finally:
+        pcvpn.time.sleep = sleep0
+
+    api6 = FakeApi("K" * 48)
+    api6.nuoc = [{"cc": c, "loai": "nhanh", "vpn": 3, "tor": 0, "ms": 90, "mbps": 30, "rbx": True} for c in ("JP", "KR", "TH")]
+    v6.api_port, v6._khoa = api6.port, "K" * 48
+    api6.ver = "ban-cu"
+    r6, _ = v6.bat()
+    ck("có bản mới mà chưa tải được → dùng tiếp bản đang chạy, không tắt", r6 and api6.alive and not any(c[1] == "/tat" for c in api6.calls), api6.calls)
+    api6.ver = pcvpn.VPN_VER
+    g1 = v6.xu_ly({"v": "get"})
+    ck("danh sách nước không lộ trường nội bộ", len(g1["nuoc"]) == 3 and not any("rbx" in x for x in g1["nuoc"]), g1)
+    api6.may = {"on": True, "cc": "JP", "chon": "XR", "trang": "dang"}
+    ck("« IP tốt nhất » gửi cho web / app bằng mã XT", v6.xu_ly({"v": "get", "nuoc": 0}).get("chon") == "XT")
+    v6._wait_card_on = lambda timeout=8.0: (True, "")
+    v6.xu_ly({"v": "dat", "cc": "XT"})
+    ck("web / app gửi XT hay XR đều được", [c[2]["cc"] for c in api6.calls if c[1] == "/dat"] == ["XR"] and v6._read_saved().get("cc") == "XR")
+    v6._bat_bg = lambda: None
+    api6.close()
+    v6.api_port = 1
+    t6 = time.time()
+    g2 = v6.xu_ly({"v": "get"})
+    ck("công cụ chưa chạy → trả lời nhanh, có ngay danh sách đã nhớ", time.time() - t6 < 2 and len(g2["nuoc"]) == 3 and "dang_bat" not in g2 and g2["chon"] == "XT" and g2["trang"] == "noi", g2)
+    os.remove(v6._p("nuoc_nho.json"))
+    g3 = v6.xu_ly({"v": "get"})
+    ck("chưa từng có danh sách → báo đang khởi động", g3.get("dang_bat") is True and g3["nuoc"] == [])
+    goi6, bat6 = [], []
+    v6.bat = lambda: (bat6.append(1), (True, ""))[1]
+    v6.goi = lambda m, p, b=None, timeout=15: (goi6.append(p), {"ok": False, "ma": "tat"} if p == "/doi" else {"ok": True, "may": {"on": True, "cc": "JP"}})[1]
+    r7 = v6.xu_ly({"v": "doi"})
+    ck("đổi IP lúc công cụ vừa chết → tự bật lại rồi nối", r7.get("ok") and bat6 == [1] and goi6 == ["/doi", "/dat"], (r7, goi6))
+    ck("câu lỗi không có tên game", pcvpn._cau_loi_pc({"ma": "het_may"}, "XR") == "Chưa tìm được IP phù hợp, thử lại sau ít phút.")
+    lk = os.path.join(g6, "k.lock")
+    open(lk, "w").write("999999999 1.0\n")
+    os.utime(lk, (time.time() - 5, time.time() - 5))
+    t6 = time.time()
+    with pcvpn._FileLock(lk, ttl=240, wait=5):
+        pass
+    ck("nơi giữ khoá đã chết → lấy khoá ngay", time.time() - t6 < 2)
 finally:
     pcvpn.FILES.clear()
     pcvpn.FILES.update(orig_files)

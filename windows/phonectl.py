@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010208 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -7983,6 +7983,7 @@ def cmd_vpn(a):
     act = str(req.get("do") or "").strip().lower()
     if act == "dat":
         cc = str(req.get("cc") or "").strip().upper()
+        cc = vc.ma_vao(cc) if hasattr(vc, "ma_vao") else cc              # 02/01r8 · #183: XT (« IP tốt nhất ») = XR của cbvpn
         if not re.match(r"^[A-Z]{2}$", cc):
             print("VPN_FAIL Mã nước phải gồm đúng 2 chữ cái."); sys.exit(1)
         xoay = str(req.get("xoay") or "giu").strip().lower()
@@ -8028,10 +8029,9 @@ def cmd_vpn(a):
                 print("VPN_FAIL " + _vpn_px_err(vc, msg_a)); sys.exit(1)
         may = res.get("may") if isinstance(res.get("may"), dict) else {}
         ms = int(may.get("ms") or 0)
-        # 02/01r7 · #180: câu báo dùng nước thật trong res["may"]["cc"], với XR thêm "(vào được web Roblox)"
+        # 02/01r7 · #180: câu báo dùng nước thật trong res["may"]["cc"]
         tn = vc.ten_chon(may, cc) if hasattr(vc, "ten_chon") else vc.ten_nuoc(str(may.get("cc") or cc))
-        duoi = " (vào được web Roblox)" if (cc == "XR" or str(may.get("chon") or "").upper() == "XR") else ""
-        print(f"VPN_OK Đã đổi sang IP {tn} · {ms} ms{duoi}" if ms else f"VPN_OK Đã đổi sang IP {tn}{duoi}")
+        print(f"VPN_OK Đã đổi sang IP {tn} · {ms} ms" if ms else f"VPN_OK Đã đổi sang IP {tn}")
         return
     if act == "tat":
         vc.bo(HOME, name)
@@ -8065,10 +8065,9 @@ def cmd_vpn(a):
         may = res.get("may") if isinstance(res.get("may"), dict) else {}
         cc_luu = str((p_new.get("vpn") or {}).get("cc") or "").strip().upper()
         ms = int(may.get("ms") or 0)
-        # 02/01r7 · #180: câu báo dùng nước thật trong res["may"]["cc"], với XR thêm "(vào được web Roblox)"
+        # 02/01r7 · #180: câu báo dùng nước thật trong res["may"]["cc"]
         tn = vc.ten_chon(may, cc_luu) if hasattr(vc, "ten_chon") else vc.ten_nuoc(str(may.get("cc") or cc_luu))
-        duoi = " (vào được web Roblox)" if (cc_luu == "XR" or str(may.get("chon") or "").upper() == "XR") else ""
-        print(f"VPN_OK Đã đổi sang IP {tn} mới · {ms} ms{duoi}" if ms else f"VPN_OK Đã đổi sang IP {tn} mới{duoi}")
+        print(f"VPN_OK Đã đổi sang IP {tn} mới · {ms} ms" if ms else f"VPN_OK Đã đổi sang IP {tn} mới")
         return
     if act == "cai":
         cur_v0 = p0.get("vpn")

@@ -679,7 +679,7 @@ SUA = rd("windows", "sua-tat-ca.py")
 GU = rd(".github", "guard", "check.py")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck("4a. cb-gen ≥ 2027010101 · VER 01/01r5 · MUST (sua-tat-ca + guard) có _rtc_step & _seam_start",
-   gen(BS) >= 2027010101 and gen(SUA) >= 2027010101 and any(f'VER = "{v}"' in SUA for v in ("01/01r5", "01/01r6", "01/01r7", "01/01r8", "02/01r5", "02/01r6", "02/01r7"))
+   gen(BS) >= 2027010101 and gen(SUA) >= 2027010101 and any(f'VER = "{v}"' in SUA for v in ("01/01r5", "01/01r6", "01/01r7", "01/01r8", "02/01r5", "02/01r6", "02/01r7", "02/01r8"))
    and all('"def _rtc_step(", "def _seam_start("' in x for x in (SUA, GU)),
    (gen(BS), gen(SUA)))
 ck("4b. dòng khởi động bản 01/01r5 + thông số admin st['sm'] = self.n_seam",

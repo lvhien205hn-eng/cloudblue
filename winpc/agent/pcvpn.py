@@ -10,8 +10,10 @@ import http.client
 import ipaddress
 import json
 import os
+import random
 import re
 import secrets
+import shutil
 import socket
 import ssl
 import string
@@ -42,6 +44,10 @@ IDLE_STOP_S = 600.0
 VIEW_GAP_S = 60.0
 CARD_FRESH_S = 30.0
 CARD_CACHE_S = 2.0
+LOCK_TAI_S = 240.0                                   # 02.01c · #184: khoá bật / tải (mạng chậm tải ~30 MB có thể quá 90 giây)
+NHO_HAN_S = 14 * 86400.0                             # 02.01c · #184: danh sách nước đã nhớ dùng được 14 ngày
+TAI_SAN_TRE_S = (20.0, 600.0)                        # 02.01c · #184: tải sẵn sau 20 giây – 10 phút (rải ra, các VPS không tải cùng lúc)
+TAI_SAN_TRONG = 1 << 30                              # còn dưới 1 GB trống thì không tải sẵn
 BACKOFF_STEPS = (30, 60, 120, 300)
 BIND_ERRNOS = frozenset((10049, 10051, 10065, 10022, 99, 101, 113))
 MSG_UNRELEASED = "Công cụ đang được cập nhật, thử lại sau ít phút."
@@ -49,8 +55,20 @@ MSG_NO_CARD = "Máy chưa mở được card mạng ảo, khởi động lại m
 WIN = os.name == "nt"
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 _CC_RE = re.compile(r"^[A-Za-z]{2}$")
-_CHON_DAC_BIET = ("XR", "XA")                        # 02/01r7 · #180: lựa chọn đặc biệt (vào web Roblox / ngẫu nhiên)
+_CHON_DAC_BIET = ("XR", "XA")                        # 02/01r7 · #180: lựa chọn đặc biệt (IP tốt nhất / ngẫu nhiên)
 _ALNUM = string.ascii_letters + string.digits
+
+
+def ma_vao(cc):
+    """02.01c · #183: mã web / app gửi → mã của cbvpn (XT = « IP tốt nhất », cbvpn gọi là XR)."""
+    c = str(cc or "").strip().upper()
+    return "XR" if c == "XT" else c
+
+
+def ma_ra(cc):
+    """02.01c · #183: mã của cbvpn → mã gửi cho web / app."""
+    c = str(cc or "").strip().upper()
+    return "XT" if c == "XR" else c
 
 
 def _cau_loi_pc(r, cc=""):
@@ -59,7 +77,7 @@ def _cau_loi_pc(r, cc=""):
     ma = str(d.get("ma") or "").strip().lower()
     cc_u = str(cc or "").strip().upper()
     if cc_u == "XR":
-        mac_dinh = "Chưa tìm được IP vào web Roblox, thử lại sau ít phút."
+        mac_dinh = "Chưa tìm được IP phù hợp, thử lại sau ít phút."
     elif cc_u == "XA":
         mac_dinh = "Chưa nối được, thử lại giúp mình."
     else:
@@ -113,6 +131,62 @@ def _read_json(path):
             return d if isinstance(d, dict) else {}
     except Exception:
         return {}
+
+
+def _doi_cho(src, dst, cho=6.0):
+    """02.01c · #184: đặt src vào chỗ dst. Windows không cho ghi đè file đang chạy nhưng cho ĐỔI TÊN nó: ghi đè không được
+       thì đổi tên file cũ sang « .cu-… » rồi đặt file mới; file đang bị giữ chặt thì thử lại trong ~6 giây."""
+    han, lan, cu = time.time() + float(cho), 0, ""
+    while True:
+        try:
+            os.replace(src, dst)
+            return True
+        except OSError:
+            lan += 1
+        if not cu and os.path.exists(dst):
+            ten_cu = "%s.cu-%d" % (dst, int(time.time() * 1000))
+            try:
+                os.replace(dst, ten_cu)
+                cu = ten_cu
+                continue
+            except OSError:
+                pass
+        if time.time() >= han or not os.path.exists(src):
+            if cu and not os.path.exists(dst):
+                try:
+                    os.replace(cu, dst)
+                except OSError:
+                    pass
+            return False
+        time.sleep(min(0.2 * lan, 1.0))
+
+
+def _pid_song(pid):
+    """02.01c: tiến trình mang số này còn sống không (không xem được thì coi như còn)."""
+    try:
+        pid = int(pid)
+        if pid <= 0:
+            return True
+        if not WIN:
+            os.kill(pid, 0)
+            return True
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenProcess.restype = ctypes.c_void_p
+        k32.OpenProcess.argtypes = [ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
+        k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        h = k32.OpenProcess(0x00100000, 0, pid)
+        if not h:
+            return ctypes.get_last_error() != 87     # 87 = không có tiến trình mang số này
+        try:
+            return k32.WaitForSingleObject(h, 0) != 0
+        finally:
+            k32.CloseHandle(h)
+    except ProcessLookupError:
+        return False
+    except Exception:
+        return True
 
 
 def _is_legacy_win():
@@ -201,12 +275,19 @@ class _FileLock:
             except FileExistsError:
                 try:
                     age = time.time() - os.path.getmtime(self.path)
-                    if age > self.ttl:
+                    chu = ""
+                    if age > 1.0:                    # 02.01c: nơi giữ khoá đã chết (agent vừa bị tắt) → lấy khoá ngay, không chờ hết hạn
+                        try:
+                            with open(self.path, "r", encoding="ascii") as f:
+                                chu = f.read().split(" ")[0].strip()
+                        except (OSError, ValueError):
+                            chu = ""
+                    if age > self.ttl or (chu.isdigit() and not _pid_song(chu)):
                         try:
                             os.remove(self.path)
+                            continue
                         except OSError:
-                            pass
-                        continue
+                            pass                     # nơi khác đang đọc → chờ nhịp sau (vẫn tính hạn chờ)
                 except OSError:
                     continue
                 if time.time() >= deadline:
@@ -216,8 +297,16 @@ class _FileLock:
     def __exit__(self, exc_type, exc_val, exc_tb):
         if self.held:
             self.held = False
+            for _ in range(10):                      # 02.01c · #184: nơi khác đang đọc file khoá thì Windows chưa cho xoá → thử lại, đừng để khoá kẹt
+                try:
+                    os.remove(self.path)
+                    return False
+                except FileNotFoundError:
+                    return False
+                except OSError:
+                    time.sleep(0.02)
             try:
-                os.remove(self.path)
+                os.utime(self.path, (1, 1))          # vẫn vướng → ghi là hết hạn để nơi sau lấy được ngay
             except OSError:
                 pass
         return False
@@ -339,6 +428,10 @@ class PcVpn:
         self._last_view = 0.0
         self._khoa = ""
         self._legacy_override = None
+        self._san_t = time.time() + random.uniform(*TAI_SAN_TRE_S)      # 02.01c · #184: lúc tải sẵn công cụ
+        self._san_loi = 0
+        self._san_xong = False
+        self._nho_t = 0.0
 
     def _p(self, *parts):
         return os.path.join(self.dir, *parts)
@@ -398,29 +491,125 @@ class PcVpn:
 
     def _ensure_file(self, src_name, dst_path, expected_sha):
         want = expected_sha.lower()
-        if os.path.isfile(dst_path):
+        if self._dung_ma(dst_path, want):
+            return
+        moi = dst_path + ".moi"
+        if not self._dung_ma(moi, want):
+            url = GOC.rstrip("/") + "/" + src_name
+            self.log("[vpn] dang tai %s" % src_name)
+            data, loi = None, None
+            for cho in (0, 2, 5):                    # 02.01c · #184: rớt mạng giữa chừng thì tự tải lại, không báo lỗi cho khách ngay
+                if cho:
+                    time.sleep(cho)
+                try:
+                    data = self._download(url)
+                    if hashlib.sha256(data).hexdigest().lower() == want:
+                        break
+                    data, loi = None, ValueError("sai sha256 %s" % src_name)
+                except Exception as e:
+                    data, loi = None, e
+            if data is None:
+                raise loi if loi is not None else ValueError("khong tai duoc %s" % src_name)
+            tmp = "%s.tmp.%d" % (dst_path, os.getpid())
             try:
-                if _sha256_file(dst_path) == want:
-                    return
-            except OSError:
-                pass
-        url = GOC.rstrip("/") + "/" + src_name
-        self.log("[vpn] dang tai %s" % src_name)
-        data = self._download(url)
-        got = hashlib.sha256(data).hexdigest().lower()
-        if got != want:
-            raise ValueError("sai sha256 %s" % src_name)
-        tmp = "%s.tmp.%d" % (dst_path, os.getpid())
+                with open(tmp, "wb") as f:
+                    f.write(data)
+                if not _doi_cho(tmp, moi):
+                    raise OSError("khong luu duoc %s" % src_name)
+            finally:
+                try:
+                    if os.path.exists(tmp):
+                        os.remove(tmp)
+                except OSError:
+                    pass
+        if not _doi_cho(moi, dst_path):
+            raise OSError("khong thay duoc %s (dang bi giu)" % src_name)
+
+    @staticmethod
+    def _dung_ma(path, want):
         try:
-            with open(tmp, "wb") as f:
-                f.write(data)
-            os.replace(tmp, dst_path)
-        finally:
-            try:
-                if os.path.exists(tmp):
-                    os.remove(tmp)
-            except OSError:
-                pass
+            return os.path.isfile(path) and _sha256_file(path) == want
+        except OSError:
+            return False
+
+    def _tor_du(self):
+        """Tor đã giải nén đúng bản ghim chưa (không ghim = không cần)."""
+        sha = FILES.get("cbtor.zip", "")
+        if not _is_sha256(sha):
+            return True
+        try:
+            with open(self._p("tor", ".sha256"), "r", encoding="ascii") as f:
+                return f.read().strip().lower() == sha.lower() and bool(self._find_tor_exe())
+        except OSError:
+            return False
+
+    def tai_san(self):
+        """02.01c · #184: tải sẵn các tệp còn thiếu mà KHÔNG đụng bản đang chạy → khách bấm là bật được ngay. Trả True khi đã đủ."""
+        self._secure_dir()
+        exe_src = self._exe_src_name()
+        for src, dst in ((exe_src, self._p("cbvpn.exe")), ("wintun.dll", self._p("wintun.dll"))):
+            self._ensure_file(src, dst, FILES[src])
+        if not self._tor_du():
+            self._ensure_file("cbtor.zip", self._p("cbtor.zip"), FILES["cbtor.zip"])
+        return True
+
+    def _tien_trinh(self, tat=False):
+        """02.01c: tên các file .exe đang chạy trong thư mục này (cbvpn, tor); tat=True thì tắt hẳn để nhả cổng, card ảo và file."""
+        ra = []
+        if not WIN:
+            return ra
+        goc = os.path.normcase(os.path.abspath(self.dir)) + os.sep
+        try:
+            import ctypes
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.OpenProcess.restype = ctypes.c_void_p
+            k32.OpenProcess.argtypes = [ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
+            k32.QueryFullProcessImageNameW.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_ulong)]
+            k32.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+            k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+            k32.CloseHandle.argtypes = [ctypes.c_void_p]
+            pids, can = (ctypes.c_ulong * 8192)(), ctypes.c_ulong(0)
+            if not k32.K32EnumProcesses(ctypes.byref(pids), ctypes.sizeof(pids), ctypes.byref(can)):
+                return ra
+            for pid in pids[:can.value // ctypes.sizeof(ctypes.c_ulong)]:
+                if not pid or pid == os.getpid():
+                    continue
+                h = k32.OpenProcess(0x1000 | 0x00100000 | (0x0001 if tat else 0), 0, pid)        # xem tên + chờ (+ tắt)
+                if not h:
+                    continue
+                try:
+                    ten, dai = ctypes.create_unicode_buffer(1024), ctypes.c_ulong(1024)
+                    if k32.QueryFullProcessImageNameW(h, 0, ten, ctypes.byref(dai)) and os.path.normcase(ten.value).startswith(goc) \
+                            and k32.WaitForSingleObject(h, 0) != 0:
+                        if tat and k32.TerminateProcess(h, 1):
+                            k32.WaitForSingleObject(h, 3000)
+                        ra.append(os.path.basename(ten.value).lower())
+                finally:
+                    k32.CloseHandle(h)
+        except Exception:
+            pass
+        return ra
+
+    def _cho_tra_loi(self, cho=15.0):
+        """02.01c: cbvpn đang sống mà chưa trả lời = thường là VPS đang nặng tải → chờ thêm, đừng tắt oan (khách đang dùng sẽ rớt)."""
+        han = time.time() + cho
+        while time.time() < han and any(x.startswith("cbvpn") for x in self._tien_trinh()):
+            tt = self.goi("GET", "/tt", timeout=6)
+            if tt.get("ok"):
+                return tt
+            time.sleep(0.5)
+        return {"ok": False, "ma": "tat"}
+
+    def _don_rac(self):
+        try:
+            for ten in os.listdir(self.dir):
+                if ".cu-" in ten:
+                    try:
+                        os.remove(self._p(ten))
+                    except OSError:
+                        pass
+        except OSError:
+            pass
 
     def _find_tor_exe(self):
         for rel in (("tor", "tor.exe"), ("tor", "tor", "tor.exe")):
@@ -514,6 +703,10 @@ class PcVpn:
         """Gọi API HTTP cục bộ 127.0.0.1:12097 kèm X-Khoa, không đi qua proxy hệ thống."""
         khoa = self._load_khoa()
         conn = None
+        try:                                         # 02.01c · #184: Windows mất ~2 giây mới báo cổng đóng → tự hỏi nhanh trong 0,8 giây
+            socket.create_connection((self.api_host, self.api_port), 0.8).close()
+        except OSError:
+            return {"ok": False, "ma": "tat", "loi": "Công cụ đổi IP chưa chạy."}
         try:
             conn = http.client.HTTPConnection(self.api_host, self.api_port, timeout=timeout)
             hdrs = {"X-Khoa": khoa, "Connection": "close"}
@@ -567,10 +760,17 @@ class PcVpn:
 
     def bat(self):
         """Đảm bảo cbvpn.exe đúng bản VPN_VER đang chạy và trả lời GET /tt trong ≤ 12 giây."""
-        with _FileLock(self._p("pcvpn.lock"), ttl=LOCK_TTL_S, wait=20.0):
+        with _FileLock(self._p("pcvpn.lock"), ttl=LOCK_TAI_S, wait=45.0):
             tt = self.goi("GET", "/tt", timeout=2)
+            if not tt.get("ok"):
+                tt = self._cho_tra_loi()
             if tt.get("ok"):
                 if str(tt.get("ver") or "") == VPN_VER:
+                    return True, ""
+                try:
+                    self.tai_san()                   # 02.01c · #184: tải đủ bản mới rồi mới tắt bản cũ; chưa tải được thì dùng tiếp bản cũ
+                except Exception as e:
+                    self.log("[vpn] chua tai duoc ban moi (%s) -> dung tiep ban dang chay" % str(e)[:120])
                     return True, ""
                 self.log("[vpn] ban cu (%s != %s) -> tat de bat ban moi" % (tt.get("ver"), VPN_VER))
                 self.goi("POST", "/tat", timeout=3)
@@ -580,6 +780,9 @@ class PcVpn:
                         break
                     time.sleep(0.25)
 
+            sot = self._tien_trinh(tat=True)
+            if sot:
+                self.log("[vpn] da tat tien trinh treo: %s" % ", ".join(sot)[:100])
             try:
                 self.chuan_bi()
             except RuntimeError as e:
@@ -600,8 +803,9 @@ class PcVpn:
                     self.log("[vpn] cbvpn.exe thoat som ma %s" % proc.returncode)
                     return False, "Công cụ đổi IP thoát sớm."
                 if self.goi("GET", "/tt", timeout=1.5).get("ok"):
+                    self._don_rac()
                     return True, ""
-                time.sleep(0.3)
+                time.sleep(0.2)
             self.log("[vpn] cho GET /tt qua 12 giay khong tra loi")
             return False, "Công cụ đổi IP khởi động quá lâu."
 
@@ -657,6 +861,29 @@ class PcVpn:
         except OSError:
             pass
 
+    def _nho_ghi(self, nuoc, tong, chon):
+        """02.01c · #184: nhớ danh sách nước (≤ 1 lần / 10 phút) để lúc công cụ chưa chạy khách vẫn chọn được ngay."""
+        now = time.time()
+        if not nuoc or now - self._nho_t < 600.0:
+            return
+        self._nho_t = now
+        if len(nuoc) < 0.7 * len(self._nho_doc(2 * 86400.0)[0]):        # vừa bật, chưa dò xong → 1 phút sau xem lại
+            self._nho_t = now - 540.0
+            return
+        try:
+            _write_json_atomic(self._p("nuoc_nho.json"), {"t": int(now), "tong": int(tong or 0), "chon": list(chon or []), "nuoc": nuoc})
+        except Exception:
+            pass
+
+    def _nho_doc(self, han=NHO_HAN_S):
+        d = _read_json(self._p("nuoc_nho.json"))
+        try:
+            if isinstance(d.get("nuoc"), list) and d["nuoc"] and -86400 < time.time() - float(d.get("t") or 0) < han:
+                return d["nuoc"], int(d.get("tong") or 0), [str(x) for x in (d.get("chon") or [])]
+        except (TypeError, ValueError):
+            pass
+        return [], 0, []
+
     def _fmt_status(self, may, saved=None, nuoc=None, dang_bat=False, tong=None, chon_nhanh=None):
         m = may if isinstance(may, dict) else {}
         sv = saved if isinstance(saved, dict) else {}
@@ -684,7 +911,7 @@ class PcVpn:
             "bat": True,
         }
         if chon:                                     # 02/01r7 · #180: chuyển tiếp lựa chọn đặc biệt (XR / XA)
-            out["chon"] = chon
+            out["chon"] = ma_ra(chon)
         if nuoc is not None:
             out["nuoc"] = nuoc
             if tong is not None:
@@ -778,21 +1005,21 @@ class PcVpn:
                     "ms": 0,
                     "mbps": 0,
                     "tu": 0,
-                    "trang": "tat",
+                    "trang": "noi" if sv.get("on") else "tat",
                     "loi": "",
                     "xoay": str(sv.get("xoay") or "giu"),
                     "phut": int(sv.get("phut") or 15),
                     "ngat": False,
                     "ke": 0,
                     "bat": True,
-                    "dang_bat": True,
                 }
                 if sv.get("on") and la_db:
-                    res["chon"] = sv_cc
+                    res["chon"] = ma_ra(sv_cc)
+                nho = self._nho_doc()                # 02.01c · #184: có danh sách đã nhớ thì khách chọn được ngay, không báo « đang chuẩn bị »
+                if not nho[0]:
+                    res["dang_bat"] = True
                 if want_nuoc:
-                    res["nuoc"] = []
-                    res["tong"] = 0
-                    res["chon_nhanh"] = []
+                    res["nuoc"], res["tong"], res["chon_nhanh"] = nho
                 return _ret(res)
             rm = self.goi("GET", "/may?ten=vps", timeout=5)
             may = rm.get("may") if rm.get("ok") else {}
@@ -802,20 +1029,19 @@ class PcVpn:
             if want_nuoc:
                 rn = self.goi("GET", "/nuoc", timeout=5)
                 if rn.get("ok"):
-                    nuoc = rn.get("nuoc") if isinstance(rn.get("nuoc"), list) else []
+                    nuoc = [{k: x[k] for k in x if k != "rbx"} for x in (rn.get("nuoc") if isinstance(rn.get("nuoc"), list) else []) if isinstance(x, dict)]
                     try:
                         tong = int(rn.get("tong") or 0)
                     except (TypeError, ValueError):
                         tong = 0
-                    chon_nhanh = [str(x) for x in rn.get("chon")] if isinstance(rn.get("chon"), list) else []
-                else:
-                    nuoc = []
-                    tong = 0
-                    chon_nhanh = []
+                    chon_nhanh = [ma_ra(x) for x in rn.get("chon")] if isinstance(rn.get("chon"), list) else []
+                    self._nho_ghi(nuoc, tong, chon_nhanh)
+                if not nuoc:
+                    nuoc, tong, chon_nhanh = self._nho_doc()
             return _ret(self._fmt_status(may, self._read_saved(), nuoc=nuoc, tong=tong, chon_nhanh=chon_nhanh))
 
         if v == "dat":
-            cc = str(req.get("cc") or "").strip().upper()
+            cc = ma_vao(req.get("cc"))
             xoay = str(req.get("xoay") or "giu").strip().lower()
             try:
                 phut = int(req.get("phut", 15))
@@ -846,6 +1072,15 @@ class PcVpn:
 
         if v == "doi":
             r = self.goi("POST", "/doi", {"may": "vps"}, timeout=50)
+            sv = self._read_saved()
+            if r.get("ma") == "tat" and sv.get("on") and sv.get("cc"):      # 02.01c: công cụ vừa tắt → tự bật lại rồi nối, không báo lỗi cho khách
+                ok, msg = self.bat()
+                if not ok:
+                    return self._err("tat", msg, rid)
+                r = self.goi("POST", "/dat", {
+                    "may": "vps", "mk": str(sv.get("mk") or "") or _rand_str(24), "cc": sv["cc"], "xoay": sv.get("xoay", "giu"),
+                    "phut": int(sv.get("phut") or 15), "ngat": False,
+                }, timeout=50)
             if not r.get("ok"):
                 return self._err(str(r.get("ma") or "loi"), str(r.get("loi") or "Không đổi được IP."), rid)
             return _ret(self._fmt_status(r.get("may"), self._read_saved()))
@@ -918,11 +1153,29 @@ class PcVpn:
                     elif now - seen >= IDLE_STOP_S:
                         self.log("[vpn] ranh 10 phut -> tat cbvpn cho nhe may")
                         self.goi("POST", "/tat", timeout=3)
+                elif not self._san_xong and now >= self._san_t and self._has_pins():
+                    self._tai_san_canh(now)
         except Exception as e:
             try:
                 self.log("[vpn] canh loi: %s" % str(e)[:120])
             except Exception:
                 pass
+
+    def _tai_san_canh(self, now):
+        """02.01c · #184: VPS chưa dùng công cụ bao giờ → tải sẵn lúc rảnh (~30 MB, 1 lần), khách mở lần đầu là dùng được ngay."""
+        try:
+            self._secure_dir()
+            if shutil.disk_usage(self.dir).free < TAI_SAN_TRONG:
+                self._san_t = now + 3600.0
+                return
+            with _FileLock(self._p("pcvpn.lock"), ttl=LOCK_TAI_S, wait=1.0):
+                self.tai_san()
+            self._san_xong = True
+            self.log("[vpn] da tai san cong cu doi IP")
+        except Exception as e:
+            self._san_loi += 1
+            self._san_t = now + min(3600.0, 60.0 * 2 ** min(self._san_loi, 6))
+            self.log("[vpn] tai san chua duoc (%s), thu lai sau %ds" % (str(e)[:80], self._san_t - now))
 
     def mo(self):
         """Khách vừa mở điều khiển (sau ≥ 60 giây không ai xem) -> nếu xoay=='phien' thì POST /mo."""

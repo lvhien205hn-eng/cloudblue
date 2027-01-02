@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010208 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -1259,14 +1259,16 @@ def _vpn_fw_allow(home):
         _vpn_fw_done = True
     nm = "CloudBlue cbvpn LAN"
     nw = 0x08000000 if IS_WIN else 0
-    exe = os.path.join(home, "vpn", "cbvpn.exe")
-    if not os.path.isfile(exe):
-        exe = os.path.join(home, "cbvpn.exe")
+    exe = os.path.abspath(os.path.join(home, "vpn", "cbvpn.exe"))
     try:
-        r = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={nm}"],
+        r = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={nm}", "verbose"],
                            capture_output=True, creationflags=nw, timeout=20)
         if r.returncode == 0:
-            return
+            if exe.lower().encode("mbcs" if IS_WIN else "utf-8", "replace") in (r.stdout or b"").lower():
+                return
+            # 02/01r8: luật cũ trỏ sai file (tạo lúc cbvpn.exe chưa tải xong) → xoá, tạo lại
+            subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={nm}"],
+                           capture_output=True, creationflags=nw, timeout=20)
         cong = str(getattr(cbvpnctl, "CONG_SOCKS", 12099) or 12099)
         subprocess.run(
             ["netsh", "advfirewall", "firewall", "add", "rule", f"name={nm}", "dir=in", "action=allow",
@@ -4023,7 +4025,7 @@ def win_run(sh, do, sleep=time.sleep, inst=None, memo=None):
         grown = [w for w in wins if w["vis"] and big(st["geo"], w["b"])]
         if not full and not grown:
             return 409, {"error": "Các tab đang là cửa sổ nhỏ rồi — mở thêm tab khác (VD bản clone) rồi bấm Thu nhỏ tab."
-                         if wins else "Chưa có app nào đang mở toàn màn — mở app (VD Roblox) rồi bấm Thu nhỏ tab."}
+                         if wins else "Chưa có app nào đang mở toàn màn — mở app (VD game) rồi bấm Thu nhỏ tab."}
         if full:
             t = full[0]; done = None
             for attempt in (0, 1):
@@ -4191,7 +4193,7 @@ def win_run(sh, do, sleep=time.sleep, inst=None, memo=None):
         return 200, {"ok": True, "n": len(wins), "msg": f"Đã phóng to {win_name(t)} hết màn. Muốn toàn màn như cũ: bấm nút ▭ trên thanh tiêu đề cửa sổ."}
     if do in ("grow", "shrink"):                                # 23/11c: khách tự cho cửa sổ to / nhỏ (kéo mép qua luồng hình khó trúng)
         vis = [t for t in wins if t["vis"]]
-        if not vis: return 409, {"error": "Chưa có tab nhỏ nào đang hiện — thu nhỏ app (VD Roblox) trước rồi bấm Cửa sổ to hơn / nhỏ hơn."}
+        if not vis: return 409, {"error": "Chưa có tab nhỏ nào đang hiện — thu nhỏ app (VD game) trước rồi bấm Cửa sổ to hơn / nhỏ hơn."}
         t = vis[0]                                              # cửa sổ trên cùng = cửa sổ khách vừa bấm vào
         nb = win_scale(st["geo"], t["b"], WIN_STEP if do == "grow" else 1 / WIN_STEP)
         ow, oh = t["b"][2] - t["b"][0], t["b"][3] - t["b"][1]
@@ -4237,7 +4239,7 @@ def win_run(sh, do, sleep=time.sleep, inst=None, memo=None):
         vis = [t for t in wins if t["vis"]]
         fulls = [t for t in win_std(st, "fullscreen") if t["vis"]]
         if not vis and not fulls:
-            return 409, {"error": "Chưa có tab nhỏ nào đang hiện — thu nhỏ app (VD Roblox) trước rồi bấm Mở lại vừa khung."}
+            return 409, {"error": "Chưa có tab nhỏ nào đang hiện — thu nhỏ app (VD game) trước rồi bấm Mở lại vừa khung."}
         if sdk < WIN_REFIT_SDK:
             return 409, {"error": "Máy Android 9 chưa mở lại vừa khung được (Android 9 xoay màn theo game nên cửa sổ bị lệch) — game vẫn chạy, "
                                   "chưa tắt gì. Bấm Phóng to tab để chơi toàn màn, hoặc dùng máy Android 12 / 15 (game tự vừa khung)."}
@@ -6813,7 +6815,7 @@ class H(BaseHTTPRequestHandler):
                 ram, cpu = float(p.get("ram") or 0), float(p.get("cpu") or 0)
                 memu_cap = int(min((ram - 3) // 3, (cpu - 2) // 2))
                 if memu_cap < 1:
-                    return self.send_json(400, {"error": f"Máy {ram:g}GB / {cpu:g} nhân chưa đủ để chạy thêm Roblox (máy sẽ bị đứng). "
+                    return self.send_json(400, {"error": f"Máy {ram:g}GB / {cpu:g} nhân chưa đủ để chạy thêm game (máy sẽ bị đứng). "
                                                          "Clone tab cần tối thiểu 6GB RAM + 4 nhân cho 1 bản clone (mỗi bản thêm cần +3GB, +2 nhân) — "
                                                          "bấm Nâng cấp RAM/CPU rồi clone lại. Hoặc thuê thêm máy và dùng Nhiều máy + Đồng bộ."})
             try: n = max(1, min(CLONE_MAX, int(b.get("n") or 1)))
@@ -7374,9 +7376,10 @@ class H(BaseHTTPRequestHandler):
                                 except Exception:
                                     pass
                             threading.Thread(target=_boot_vpn, daemon=True).start()
-                        res = {"ok": True, "on": False, "trang": "tat", "nuoc": [], "tong": 0, "chon_nhanh": [], "dang_bat": can_boot, "bat": bat}
-                        if isinstance(st, dict) and st.get("ok") and st.get("on"):      # máy đang bật đổi IP mà cbvpn vừa khởi động lại: vẫn báo đúng nước / chon, trạng thái « đang nối »
-                            res = dict(st, nuoc=[], tong=0, chon_nhanh=[], dang_bat=can_boot, bat=bat)
+                        # 02/01r8 · #184: công cụ đang khởi động lại → vẫn trả danh sách nước đã nhớ (trang() đã gắn sẵn); chỉ báo « đang chuẩn bị » khi chưa từng có danh sách
+                        res = dict(st) if isinstance(st, dict) and st.get("ok") else {"ok": True, "on": False, "trang": "tat", "nuoc": [], "tong": 0, "chon_nhanh": []}
+                        res["dang_bat"] = bool(can_boot and not (res.get("nuoc") or (hasattr(_vpn, "co_nho") and _vpn.co_nho(HOME))))
+                        res["bat"] = bat
                         if not want_nuoc:
                             res.pop("nuoc", None)
                             res.pop("tong", None)
@@ -7398,6 +7401,7 @@ class H(BaseHTTPRequestHandler):
                 if mode in ("dat", "doi", "cai") and not vpn_cfg_on(pid):
                     return self.send_json(403, {"error": "Công cụ Thay đổi IP máy đang tạm tắt."})
                 cc = str(b.get("cc") or "").strip().upper()
+                cc = _vpn.ma_vao(cc) if hasattr(_vpn, "ma_vao") else cc      # 02/01r8 · #183: XT (« IP tốt nhất ») = XR của cbvpn
                 xoay = str(b.get("xoay") or "giu").strip().lower()
                 try:
                     phut = int(b.get("phut") if b.get("phut") is not None else 30)
@@ -7466,7 +7470,7 @@ class H(BaseHTTPRequestHandler):
                             luu_cu = realtools.real_vpn_get(REAL_VPN_F, sr_v) or {}
                             mk = luu_cu.get("mk") or _vpn.mk_moi()
                             if cc == "XR":                   # 02/01r7 · #180: câu báo đang nối cho XR / XA
-                                JOBS[j]["msg"] = "Đang tìm IP vào được web Roblox (~5–30 giây)…"
+                                JOBS[j]["msg"] = "Đang tìm IP tốt nhất (~5–30 giây)…"
                             elif cc == "XA":
                                 JOBS[j]["msg"] = "Đang nối một nước ngẫu nhiên (~5–30 giây)…"
                             else:
@@ -7495,8 +7499,7 @@ class H(BaseHTTPRequestHandler):
                             may_d = r_d.get("may") or {}
                             ms_d = int(may_d.get("ms") or 0)
                             ten_d = _vpn.ten_chon(may_d, cc) if hasattr(_vpn, "ten_chon") else _vpn.ten_nuoc(may_d.get("cc") or cc)
-                            duoi_d = " (vào được web Roblox)" if (cc == "XR" or str(may_d.get("chon") or "").upper() == "XR") else ""
-                            return f"Đã đổi sang IP {ten_d} · {ms_d} ms{duoi_d}" if ms_d else f"Đã đổi sang IP {ten_d}{duoi_d}"
+                            return f"Đã đổi sang IP {ten_d} · {ms_d} ms" if ms_d else f"Đã đổi sang IP {ten_d}"
                         if mode == "doi":
                             JOBS[j]["msg"] = "Đang đổi sang IP mới…"
                             r_x = _vpn.goi(HOME, "POST", "/doi", {"may": sr_v})
@@ -7508,8 +7511,7 @@ class H(BaseHTTPRequestHandler):
                             ms_x = int(may_x.get("ms") or 0)
                             cc_luu_x = (realtools.real_vpn_get(REAL_VPN_F, sr_v) or {}).get("cc") or ""
                             ten_x = _vpn.ten_chon(may_x, cc_luu_x) if hasattr(_vpn, "ten_chon") else _vpn.ten_nuoc(may_x.get("cc") or cc_luu_x)
-                            duoi_x = " (vào được web Roblox)" if (str(cc_luu_x).upper() == "XR" or str(may_x.get("chon") or "").upper() == "XR") else ""
-                            return f"Đã đổi sang IP {ten_x} · {ms_x} ms{duoi_x}" if ms_x else f"Đã đổi sang IP {ten_x}{duoi_x}"
+                            return f"Đã đổi sang IP {ten_x} · {ms_x} ms" if ms_x else f"Đã đổi sang IP {ten_x}"
                         # mode == "tat"
                         JOBS[j]["msg"] = "Đang tắt Thay đổi IP máy…"
                         luu_cu = realtools.real_vpn_get(REAL_VPN_F, sr_v) or {}

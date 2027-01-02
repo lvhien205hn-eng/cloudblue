@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010208 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -1946,13 +1946,21 @@ def sw_tune(st):
                  "gpu": [{k: c.get(k) for k in ("name", "drv", "stuck", "why", "vram_full")} for c in cards[:2] if isinstance(c, dict)]}) if iv else None
     return t2, i2
 
+def vpn_info():
+    """02/01r8 · #185: tình trạng công cụ « Thay đổi IP máy » của máy chủ này (metrics.sw.vpn) → admin xem được mọi máy chủ một lượt."""
+    if not WIN: return None
+    try:
+        import cbvpnctl
+        return _small(cbvpnctl.kham(HOME), 600)
+    except Exception: return None
+
 def sw_info():
     """Phần báo lên web (metrics.sw): bản đang chạy, lúc cài, cập nhật sạch không, đang cập nhật không (+ 27/11k: tối ưu như ISO, phần mềm trên máy)."""
     st = sw_state(); last = st.get("last") if isinstance(st.get("last"), dict) else None
     tu, iv = sw_tune(st)
     return {"ver": st.get("ver"), "at": st.get("at"), "upd": bool(st.get("upd")), "ok": bool(st.get("ok")), "auto": bool(st.get("auto")),
             "run": sw_running(st), "last": last, "cpd": CPD_VER, "follow": FOLLOW_ON, "first": True, "win": WIN, "tune": tu, "inv": iv,
-            "home": home_info(), "brand": brand_info(), "ao": _small(cao_info(), 500), "feat": (_small(st.get("feat"), 700) if isinstance(st.get("feat"), dict) else None), "channel": "cloud"}   # 03/12h: công tắc chức năng · 15/12g: tách kênh cloud/real · 01/01r6: ao
+            "home": home_info(), "brand": brand_info(), "ao": _small(cao_info(), 500), "vpn": vpn_info(), "feat": (_small(st.get("feat"), 700) if isinstance(st.get("feat"), dict) else None), "channel": "cloud"}   # 03/12h: công tắc chức năng · 15/12g: tách kênh cloud/real · 01/01r6: ao
 
 # 03/12b · 🏠 CLOUDBLUE HOME (màn hình chính riêng trong máy khách) + 🔒 tách ổ chung của giả lập + 🔎 quét nhãn giả lập:
 #   công tắc web admin settings.data.launcher_on:
