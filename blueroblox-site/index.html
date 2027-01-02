@@ -15620,7 +15620,7 @@ function openIosGuide() { show("iosguide"); }
     let seenI = false; try { seenI = localStorage.getItem("br_iosnews") === "1"; } catch (e) {}
     if (!seenI) {
       const t = setInterval(() => {
-        if (!window.__siteLoaded || !$("noticedlg").hidden || !$("maintov").hidden) return;
+        if (!window.__siteLoaded || !$("noticedlg").hidden || !$("maintov").hidden || !$("auth").hidden) return;
         clearInterval(t); openIosGuide(); try { localStorage.setItem("br_iosnews", "1"); } catch (e) {}
       }, 1500);
       setTimeout(() => clearInterval(t), 120000);
@@ -15641,7 +15641,7 @@ function openIosGuide() { show("iosguide"); }
   let seen = false; try { seen = localStorage.getItem("br_appnews") === "1"; } catch (e) {}
   if (!seen) {
     const t = setInterval(() => {
-      if (!window.__siteLoaded || !$("noticedlg").hidden || !$("maintov").hidden) return;     // chờ đóng bảng thông báo / nội quy
+      if (!window.__siteLoaded || !$("noticedlg").hidden || !$("maintov").hidden || !$("auth").hidden) return;     // chờ đóng bảng thông báo / nội quy / đăng nhập
       clearInterval(t);
       $("an-v").textContent = L("Phiên bản ", "Version ") + info.version + mb;
       show("appnews");
