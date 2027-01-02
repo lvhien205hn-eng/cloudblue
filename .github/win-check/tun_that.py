@@ -212,9 +212,11 @@ if n_ != 6_000_000:                 # Cloudflare đôi khi trả 403 / 429 cho I
     n_, mb = tai(6_000_000, "archive.torproject.org", "/tor-package-archive/torbrowser/16.0.4/tor-expert-bundle-windows-x86_64-16.0.4.tar.gz")
 ck("tải 6 MB qua Nhật", n_ == 6_000_000, "%s Mbps" % (round(mb, 1) if isinstance(mb, float) else mb))
 
-# 9 — đổi IP
-t = time.time(); r = goi("POST", "/doi", {"may": "vps"}); ok = ck("bấm Đổi IP", r.get("ok"), "%.1fs · %s" % (time.time() - t, r.get("loi") or ""))
-if ok: ip2, loc2, t = trace_cho(lambda i, l: i != ip1, 15); ck("IP mới khác IP cũ, vẫn Nhật", ip2 != ip1 and loc2 == "JP", "%s → %s" % (che(ip1), che(ip2)))
+# 9 — đổi IP (khi VPN Nhật chậm, cbvpn có thể chuyển sang Tor Nhật → Cloudflare trả loc=T1)
+t = time.time(); r = goi("POST", "/doi", {"may": "vps"}); m = r.get("may") or {}; loai = m.get("loai")
+ok = ck("bấm Đổi IP", r.get("ok"), "%.1fs · %s" % (time.time() - t, r.get("loi") or loai or ""))
+mong = "T1" if (ok and loai == "tor") else "JP"
+if ok: ip2, loc2, t = trace_cho(lambda i, l: i != ip1 and l == mong, 15); ck("IP mới khác IP cũ, vẫn Nhật", ip2 != ip1 and loc2 == mong, "%s → %s %s" % (che(ip1), che(ip2), loc2))
 
 # 11 — 30 kết nối song song
 res = []
@@ -222,7 +224,7 @@ def mot():
     try: res.append(trace(timeout=25)[1])
     except Exception as e: res.append("loi")
 ts = [threading.Thread(target=mot) for _ in range(30)]; t = time.time(); [x.start() for x in ts]; [x.join() for x in ts]
-ck("30 kết nối cùng lúc", res.count("JP") >= 28, "%d/30 trong %.1fs" % (res.count("JP"), time.time() - t))
+ck("30 kết nối cùng lúc", res.count(mong) >= 28, "%d/30 %s trong %.1fs" % (res.count(mong), mong, time.time() - t))
 
 # 10 — nhóm nhiều nước
 t = time.time(); r = goi("POST", "/dat", {"may": "vps", "mk": MK, "cc": "DE", "xoay": "giu", "phut": 30, "ngat": False}); m = r.get("may") or {}
