@@ -247,7 +247,7 @@ ck("6h. ffmpeg báo lỗi → « card không nén được » · STREAM_CPU=1 �
 SUA, GUARD = rd("windows", "sua-tat-ca.py"), rd(".github", "guard", "check.py")
 gb = int(re.search(r"cb-gen: (\d+)", BS).group(1)); gs = int(re.search(r"cb-gen: (\d+)", SUA).group(1))
 ck("7a. số đời bluestream + sua-tat-ca ≥ 2026122806", gb >= 2026122806 and gs >= 2026122806, (gb, gs))
-ck("7b. VER ≥ 28/12b + nhật ký 28/12a + 28/12b", re.search(r'VER = "(?:28/12[f-z]|29/12[a-z]|3[01]/12[a-z]|01/01r\d+)"', SUA) is not None and "#        28/12a — 🎞 #114" in SUA
+ck("7b. VER ≥ 28/12b + nhật ký 28/12a + 28/12b", re.search(r'VER = "(?:28/12[f-z]|29/12[a-z]|3[01]/12[a-z]|0[1-9]/01r\d+)"', SUA) is not None and "#        28/12a — 🎞 #114" in SUA
    and "#        28/12b — 🎞 #114 lượt 2" in SUA and "#        28/12c — 🎞 #114 lượt 3" in SUA and "#        28/12d — 🎞 #114 lượt 4" in SUA and "#        28/12e — 🎞 #114 lượt 5" in SUA and "#        28/12f — 🎞 #114 lượt 6" in SUA)
 ADD = '"class NemuSource", "def nemu_lib(", "def nemu_acquire("'
 ck("7c. MUST sua-tat-ca + guard có NemuSource / nemu_lib / nemu_acquire (và các mục cũ)", all(x.count(ADD) == 1 and x.count('"def over_next(", "self._over_tick(n, key, bool(fm))"') == 1 for x in (SUA, GUARD)))

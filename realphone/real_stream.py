@@ -6041,8 +6041,10 @@ class Session:
         if old and not old.closed and old.t_hello > self.t_hello:     # HELLO cũ đến muộn → không đá phiên mới hơn
             self.link.send_nowait(S_ERROR, json.dumps({"code": "BUSY", "msg": "Đang mở máy ở kết nối khác."}).encode())
             await self.link.close(); return
+        _vpn_had_old = bool(old and not old.closed)
         SESSIONS[self.pid] = self
         mark_seen(self.phone, write=True)                    # máy có người xem → phonectl idle không cho ngủ
+        _vpn_mo_if_new(self.phone, self.serial, self.is_preview, _vpn_had_old)
         if old and old is not self: await old.kick()
         _rt = route_note("v", self.link)                     # 03/12m: sổ đường nối (thẻ máy chủ trên web admin)
         os_note(self.os)
@@ -7198,6 +7200,10 @@ class Session:
         if getattr(self, "ctl_tok", ""): CTL_SESS.pop(self.ctl_tok, None); self.ctl_tok = ""
         if self.rtc_sid: RTC_HUB.close(self.rtc_sid); self.rtc_sid = 0      # 06/12a
         mark_seen(self.phone, write=True)                    # lúc rời máy = mốc tính "rảnh" của máy
+        if not self.is_preview:
+            _vsr = str((self.phone or {}).get("real_serial") or (self.serial if (self.phone or {}).get("real") else "") or "")
+            if _vsr:
+                _VPN_SEEN[_vsr] = time.time()
         objs = [x for x in (self.enc, self.src, self.ctl, getattr(self, "aud", None)) if x]
         def stop_all():
             for x in objs:
@@ -7341,6 +7347,34 @@ _WAKING = {}                   # tên máy → lần bật lại gần nhất {p
 
 
 _SEEN_REAL = {}
+_VPN_SEEN = {}
+
+
+def _vpn_mo_call(sr):
+    """02/01r5 · #173: Báo cbvpnctl.mo khi khách mở phiên mới (không bao giờ ném lỗi)."""
+    try:
+        _m = globals().get("cbvpnctl")
+        if _m is None:
+            import cbvpnctl as _m
+        _m.mo(B, sr)
+    except Exception:
+        pass
+
+
+def _vpn_mo_if_new(phone, serial, is_preview, had_active_old, now=None):
+    """02/01r5 · #173: Phiên mới (≥ 60 giây không ai xem máy này) & không phải ô xem trước → cbvpnctl.mo chạy ngầm."""
+    if is_preview:
+        return False
+    sr = str((phone or {}).get("real_serial") or (serial if (phone or {}).get("real") else "") or "")
+    if not sr:
+        return False
+    t_now = time.time() if now is None else float(now)
+    last_t = max(float(_VPN_SEEN.get(sr) or 0), float(_SEEN_REAL.get(sr) or 0))
+    is_new = (not had_active_old) and (last_t <= 0 or (t_now - last_t) >= 60)
+    _VPN_SEEN[sr] = t_now
+    if is_new:
+        threading.Thread(target=_vpn_mo_call, args=(sr,), daemon=True).start()
+    return is_new
 
 def mark_seen(phone, write=False):
     port = str((phone or {}).get("port") or "")

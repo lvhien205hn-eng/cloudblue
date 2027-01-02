@@ -332,6 +332,10 @@ def _forget_files(name):
         except Exception: pass
     try: _boot_done(name)
     except Exception: pass
+    try:
+        vc = _vpnctl()
+        if vc: vc.bo(HOME, name)
+    except Exception: pass
 def _vmdata_rm_if_gone(name):
     """Chỉ xoá thư mục riêng khi đọc được danh sách máy và CHẮC CHẮN không còn máy nào tên đó."""
     if not _vmname_ok(name): return
@@ -5811,6 +5815,10 @@ def cmd_forget(a):
     if not v: print(f"LỖI: không đọc được danh sách máy của {EMU_NAME} — thử lại sau."); sys.exit(4)
     if any(x["name"] == a.name for x in v.values()): print(f"LỖI: '{a.name}' vẫn còn trong {EMU_NAME} — không bỏ khỏi danh sách."); sys.exit(3)
     drop_phone(st, a.name); save(st); _vmdata_rm(a.name)
+    try:
+        vc = _vpnctl()
+        if vc: vc.bo(HOME, a.name)
+    except Exception: pass
     print(f"Đã bỏ '{a.name}' khỏi danh sách ({EMU_NAME} không còn máy này).")
 
 def set_hold(name, on, sleep=False):
@@ -7799,6 +7807,7 @@ def _px_apply(p, quiet=False):
     import tempfile
     binp = _px_local()
     conf = {"kind": px.get("kind") or "auto", "host": px["host"], "ips": ips, "port": int(px["port"]), "user": px.get("user") or "", "pass": px.get("pass") or ""}
+    if px.get("ngat"): conf["failover"] = False
     fd, cf = tempfile.mkstemp(suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as f: json.dump(conf, f)
     # 1 lần chạy root duy nhất (máy KernelSU: mỗi lần = adbd khởi động lại 2 lần) — file cbproxy luôn đẩy kèm (2,8MB qua adb nội bộ, < 1 giây),
@@ -7829,11 +7838,70 @@ def _px_apply(p, quiet=False):
     if not quiet: print(f"   🌐 {p['name']}: {msg}", flush=True)
     return True, msg, stt
 
+def _vpnctl():
+    """Tải mô-đun cbvpnctl (cùng thư mục phonectl.py). Máy chủ đời cũ chưa có file → None."""
+    try:
+        import cbvpnctl
+        return cbvpnctl
+    except ImportError:
+        return None
+
+def _vpn_ghi(name, sua):
+    """Đọc lại phones.json ngay trước khi ghi để không đè mất thay đổi của lệnh khác trong lúc chờ."""
+    st = load()
+    p = rec(name, st)
+    if not p:
+        return None
+    sua(p)
+    save(st)
+    return p
+
+def _vpn_px_err(vc, msg, mac_dinh="Chưa áp dụng được thay đổi IP vào máy, thử lại sau."):
+    """Biến lỗi _px_apply thành câu tiếng Việt thường cho khách, không lộ tên kỹ thuật."""
+    s = str(msg or "").strip()
+    if "quyền root" in s.lower():
+        return "Máy chưa có quyền root — bấm Root máy rồi thử lại."
+    if "proxy" in s.lower():
+        return mac_dinh
+    return vc.sach_loi(s, mac_dinh) if hasattr(vc, "sach_loi") else mac_dinh
+
+def _vpn_ensure_server(p):
+    """Bảo đảm cbvpn trên máy chủ biết máy đang bật VPN (sau chuyển máy chủ hoặc mất may.json)."""
+    name = p["name"]
+    v = p.get("vpn")
+    if not isinstance(v, dict) or not v.get("cc"): return
+    vc = _vpnctl()
+    if not vc: return
+    try:
+        import urllib.parse
+        q = "/may?ten=" + urllib.parse.quote(name, safe="")
+        rm = vc.goi(HOME, "GET", q, timeout=5)
+        if not rm.get("ok") and rm.get("ma") == "tat":
+            ok_s, _ = vc.san_sang(HOME)
+            if not ok_s: return
+            rm = vc.goi(HOME, "GET", q, timeout=5)
+        may = rm.get("may") if isinstance(rm.get("may"), dict) else {}
+        if rm.get("ok") and not may.get("on"):
+            p_now = rec(name)
+            if not p_now:
+                vc.bo(HOME, name)
+                return
+            v_now = p_now.get("vpn")
+            if not isinstance(v_now, dict) or not v_now.get("cc"):
+                return
+            vc.goi(HOME, "POST", "/dat", {
+                "may": name, "mk": v_now.get("mk") or "", "cc": v_now.get("cc") or "",
+                "xoay": v_now.get("xoay") or "giu", "phut": int(v_now.get("phut") or 30), "ngat": bool(v_now.get("ngat")),
+            }, timeout=50)
+    except Exception:
+        pass
+
 def _proxy_keep(p, port=None):
     """Máy vừa bật lại (iptables + tiến trình trong máy mất hết) / tiến trình proxy chết → bật lại. Máy không đặt proxy → bỏ qua."""
     p = rec(p["name"]) or p
     if not p.get("proxy"): return
     if port: p = dict(p, port=port)
+    if p.get("vpn"): _vpn_ensure_server(p)
     try:
         s = _px_state(p)
         if s and s.get("alive") and s.get("ver") == CBPX_VER: return
@@ -7852,8 +7920,16 @@ def cmd_proxy(a):
             url = sys.stdin.buffer.readline().decode("utf-8", "replace").strip() if a.url_stdin else a.url
             try: px = _px_parse(url, a.kind)
             except ValueError as e: print(f"PROXY_FAIL {e}"); sys.exit(2)
+            if p.get("vpn") or (p.get("proxy") or {}).get("vpn"):
+                try:
+                    vc = _vpnctl()
+                    if vc: vc.bo(HOME, p["name"])
+                except Exception: pass
+                p.pop("vpn", None); p.pop("proxy_khach", None)
             p["proxy"] = px
         elif a.off:
+            if p.get("vpn") or (p.get("proxy") or {}).get("vpn"):
+                print("PROXY_FAIL Máy đang dùng Thay đổi IP máy — tắt ở công cụ đó."); sys.exit(1)
             had = bool(p.pop("proxy", None))
         elif not p.get("proxy"): print("PROXY_FAIL Máy chưa đặt proxy."); sys.exit(2)
         if not a.again: save(st)                                   # lưu TRƯỚC: máy tắt / khởi động lại vẫn áp dụng đúng
@@ -7871,6 +7947,10 @@ def cmd_proxy(a):
         if not ok: sys.exit(1)
         return
     px = p.get("proxy") or None
+    if px and px.get("vpn"):
+        info = {"set": False, "vpn": True, "kind": "auto", "show": "", "host": "", "port": 0, "user": "",
+                "has_pass": False, "online": is_running(p["name"], p), "state": None}
+        print("PROXY " + json.dumps(info, ensure_ascii=False)); return
     info = {"set": bool(px), "kind": (px or {}).get("kind") or "auto", "show": _px_mask(px), "host": (px or {}).get("host") or "",
             "port": (px or {}).get("port") or 0, "user": (px or {}).get("user") or "", "has_pass": bool((px or {}).get("pass")),
             "online": False, "state": None}
@@ -7879,6 +7959,151 @@ def cmd_proxy(a):
         try: info["state"] = _px_state(p)
         except Exception as e: info["error"] = str(e)[:200]
     print("PROXY " + json.dumps(info, ensure_ascii=False))
+
+def cmd_vpn(a):
+    """vpn TÊN --get [--gon] | --stdin — Thay đổi IP máy (02/01r5 · #173)."""
+    _, p0 = _need(a.name)
+    name = p0["name"]
+    vc = _vpnctl()
+    if not vc:
+        msg_old = "Máy chủ đang cập nhật công cụ đổi IP, thử lại sau ít phút."
+        if a.get:
+            print("VPN " + json.dumps({"ok": False, "loi": msg_old}, ensure_ascii=False))
+        else:
+            print("VPN_FAIL " + msg_old)
+        sys.exit(1)
+    if a.get:
+        info = vc.trang(HOME, name, luu=p0.get("vpn"), nuoc=not a.gon)
+        print("VPN " + json.dumps(info, ensure_ascii=False))
+        return
+    raw = sys.stdin.buffer.readline().decode("utf-8", "replace").strip()
+    try: req = json.loads(raw) if raw else {}
+    except ValueError: print("VPN_FAIL Dữ liệu yêu cầu không hợp lệ."); sys.exit(1)
+    if not isinstance(req, dict): print("VPN_FAIL Dữ liệu yêu cầu không hợp lệ."); sys.exit(1)
+    act = str(req.get("do") or "").strip().lower()
+    if act == "dat":
+        cc = str(req.get("cc") or "").strip().upper()
+        if not re.match(r"^[A-Z]{2}$", cc):
+            print("VPN_FAIL Mã nước phải gồm đúng 2 chữ cái."); sys.exit(1)
+        xoay = str(req.get("xoay") or "giu").strip().lower()
+        if xoay not in ("giu", "phien", "phut"):
+            print("VPN_FAIL Chế độ xoay IP không hợp lệ."); sys.exit(1)
+        try: phut = int(req.get("phut") if req.get("phut") is not None else 30)
+        except (TypeError, ValueError): phut = 30
+        phut = max(5, min(240, phut))
+        ngat = bool(req.get("ngat"))
+        ok_s, err_s = vc.san_sang(HOME)
+        if not ok_s:
+            print("VPN_FAIL " + (vc.sach_loi(err_s) if hasattr(vc, "sach_loi") else str(err_s or "Công cụ đổi IP chưa sẵn sàng."))); sys.exit(1)
+        cur_v = p0.get("vpn") if isinstance(p0.get("vpn"), dict) else {}
+        mk = str(cur_v.get("mk") or "") or vc.mk_moi()
+        res = vc.goi(HOME, "POST", "/dat", {
+            "may": name, "mk": mk, "cc": cc, "xoay": xoay, "phut": phut, "ngat": ngat,
+        }, timeout=50)
+        if not res.get("ok"):
+            print("VPN_FAIL " + vc.cau_loi(res, cc=cc)); sys.exit(1)
+        new_px = vc.px_cho(name, mk, "10.0.2.2")
+        if ngat: new_px["ngat"] = True
+        same_px = [False]
+        def _sua_dat(p):
+            old_px = p.get("proxy") if isinstance(p.get("proxy"), dict) else None
+            same_px[0] = bool(
+                old_px and old_px.get("vpn")
+                and old_px.get("host") == new_px["host"]
+                and int(old_px.get("port") or 0) == int(new_px["port"])
+                and old_px.get("user") == new_px["user"]
+                and old_px.get("pass") == new_px["pass"]
+                and bool(old_px.get("ngat")) == bool(new_px.get("ngat"))
+            )
+            if old_px and not old_px.get("vpn"):
+                p["proxy_khach"] = old_px
+            p["vpn"] = {"cc": cc, "xoay": xoay, "phut": phut, "ngat": ngat, "mk": mk}
+            p["proxy"] = new_px
+        p_new = _vpn_ghi(name, _sua_dat)
+        if not p_new:
+            vc.bo(HOME, name)
+            print("VPN_FAIL Máy không còn tồn tại."); sys.exit(1)
+        if not same_px[0] and is_running(p_new["name"], p_new):
+            try: ok_a, msg_a, _ = _px_apply(p_new, quiet=True)
+            except Exception: ok_a, msg_a = False, "Chưa áp dụng được thay đổi IP vào máy, thử lại sau."
+            if not ok_a:
+                print("VPN_FAIL " + _vpn_px_err(vc, msg_a)); sys.exit(1)
+        may = res.get("may") if isinstance(res.get("may"), dict) else {}
+        ms = int(may.get("ms") or 0)
+        tn = vc.ten_nuoc(cc)
+        print(f"VPN_OK Đã đổi sang IP {tn} · {ms} ms" if ms else f"VPN_OK Đã đổi sang IP {tn}")
+        return
+    if act == "tat":
+        vc.bo(HOME, name)
+        def _sua_tat(p):
+            p.pop("vpn", None)
+            khach = p.pop("proxy_khach", None)
+            if khach:
+                p["proxy"] = khach
+            elif isinstance(p.get("proxy"), dict) and p["proxy"].get("vpn"):
+                p.pop("proxy", None)
+        p_new = _vpn_ghi(name, _sua_tat)
+        if not p_new:
+            print("VPN_FAIL Máy không còn tồn tại."); sys.exit(1)
+        if is_running(p_new["name"], p_new):
+            try: ok_a, msg_a, _ = _px_apply(p_new, quiet=True)
+            except Exception: ok_a, msg_a = False, "Chưa áp dụng được thay đổi IP vào máy, thử lại sau."
+            if not ok_a:
+                print("VPN_FAIL " + _vpn_px_err(vc, msg_a)); sys.exit(1)
+        print("VPN_OK Đã tắt — máy dùng lại IP thường.")
+        return
+    if act == "doi":
+        if not p0.get("vpn"):
+            print("VPN_FAIL Máy chưa bật Thay đổi IP máy."); sys.exit(1)
+        res = vc.goi(HOME, "POST", "/doi", {"may": name}, timeout=50)
+        if not res.get("ok"):
+            print("VPN_FAIL " + vc.cau_loi(res, mac_dinh="Chưa đổi được IP mới, thử lại sau ít phút.")); sys.exit(1)
+        p_new = rec(name)
+        if not p_new:
+            vc.bo(HOME, name)
+            print("VPN_FAIL Máy không còn tồn tại."); sys.exit(1)
+        may = res.get("may") if isinstance(res.get("may"), dict) else {}
+        cc = str(may.get("cc") or (p_new.get("vpn") or {}).get("cc") or "")
+        ms = int(may.get("ms") or 0)
+        tn = vc.ten_nuoc(cc)
+        print(f"VPN_OK Đã đổi sang IP {tn} mới · {ms} ms" if ms else f"VPN_OK Đã đổi sang IP {tn} mới")
+        return
+    if act == "cai":
+        cur_v0 = p0.get("vpn")
+        if not isinstance(cur_v0, dict):
+            print("VPN_FAIL Máy chưa bật Thay đổi IP máy."); sys.exit(1)
+        xoay = str(req.get("xoay") if req.get("xoay") is not None else cur_v0.get("xoay") or "giu").strip().lower()
+        if xoay not in ("giu", "phien", "phut"):
+            print("VPN_FAIL Chế độ xoay IP không hợp lệ."); sys.exit(1)
+        try: phut = int(req.get("phut") if req.get("phut") is not None else cur_v0.get("phut") or 30)
+        except (TypeError, ValueError): phut = 30
+        phut = max(5, min(240, phut))
+        ngat = bool(req.get("ngat") if "ngat" in req else cur_v0.get("ngat"))
+        res = vc.goi(HOME, "POST", "/cai", {"may": name, "xoay": xoay, "phut": phut, "ngat": ngat}, timeout=20)
+        if not res.get("ok"):
+            print("VPN_FAIL " + vc.cau_loi(res, mac_dinh="Chưa lưu được cài đặt đổi IP, thử lại sau.")); sys.exit(1)
+        ngat_doi = [False]
+        def _sua_cai(p):
+            cv = p.get("vpn")
+            if not isinstance(cv, dict):
+                return
+            ngat_doi[0] = bool(cv.get("ngat")) != ngat
+            cv["xoay"] = xoay; cv["phut"] = phut; cv["ngat"] = ngat
+            if isinstance(p.get("proxy"), dict) and p["proxy"].get("vpn"):
+                if ngat: p["proxy"]["ngat"] = True
+                else: p["proxy"].pop("ngat", None)
+        p_new = _vpn_ghi(name, _sua_cai)
+        if not p_new:
+            vc.bo(HOME, name)
+            print("VPN_FAIL Máy không còn tồn tại."); sys.exit(1)
+        if ngat_doi[0] and is_running(p_new["name"], p_new):
+            try: ok_a, msg_a, _ = _px_apply(p_new, quiet=True)
+            except Exception: ok_a, msg_a = False, "Chưa áp dụng được thay đổi IP vào máy, thử lại sau."
+            if not ok_a:
+                print("VPN_FAIL " + _vpn_px_err(vc, msg_a)); sys.exit(1)
+        print("VPN_OK Đã lưu cài đặt đổi IP.")
+        return
+    print("VPN_FAIL Yêu cầu đổi IP không hợp lệ."); sys.exit(1)
 
 def _proxy_later(name):
     """Lệnh nền (tách khỏi lệnh đang chạy): chờ Android của máy vừa bật lại lên → bật lại proxy (proxykeep TÊN --wait)."""
@@ -10080,7 +10305,7 @@ def cmd_strays(a):
 #                (cp_move_commit) → movefin (bỏ dấu move_in) · lỗi → moveabort TÊN_MỚI --job J (chỉ xoá máy mang đúng dấu move_in của lượt đó)
 #   máy chủ CŨ:  xong → movedrop TÊN (xoá bản cũ) · lỗi → moveback TÊN (bỏ dấu, máy trước đó đang chạy thì bật lại, đang tắt / ngủ thì để nguyên)
 MOVE_DIR = os.path.join(HOME, "redroid", "move")
-MOVE_KEEP = ("root_on", "root_apps", "ksu_apps", "proxy", "disk_gb", "disk_new", "disk_buy", "disk_try", "created")   # cài đặt riêng của khách đi theo máy
+MOVE_KEEP = ("root_on", "root_apps", "ksu_apps", "proxy", "vpn", "proxy_khach", "disk_gb", "disk_new", "disk_buy", "disk_try", "created")   # cài đặt riêng của khách đi theo máy
 _JOB_RX = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 def _mv_f(name): return os.path.join(MOVE_DIR, f"out_{name}.json")
 def _mv_get(name):
@@ -10886,6 +11111,9 @@ def main():
     for k_ in ("--get", "--set", "--off", "--again"): g_.add_argument(k_, action="store_true")
     px.add_argument("--url", default=""); px.add_argument("--url-stdin", action="store_true")
     px.add_argument("--kind", default="auto", choices=["auto", "socks5", "http"]); px.set_defaults(f=cmd_proxy)
+    vp = s.add_parser("vpn"); vp.add_argument("name"); g_ = vp.add_mutually_exclusive_group(required=True)
+    g_.add_argument("--get", action="store_true"); g_.add_argument("--stdin", action="store_true")
+    vp.add_argument("--gon", action="store_true"); vp.set_defaults(f=cmd_vpn)
     pk = s.add_parser("proxykeep"); pk.add_argument("name", nargs="?", default=""); pk.add_argument("--all", action="store_true"); pk.add_argument("--wait", action="store_true")
     pk.set_defaults(f=cmd_proxykeep)
     gg = s.add_parser("gfxget"); gg.add_argument("name"); gg.set_defaults(f=cmd_gfxget)

@@ -88,7 +88,7 @@ ck("hộp chạm đang mở → body.kbdlg + thôi xoay; wantRot trả false khi
    'document.body.classList.add("kbdlg"); if (isRot()) fitApp();' in tb
    and 'if (document.body.classList.contains("kbdlg")) return false;' in PLAY)
 ck("đóng hộp (dlg.hidden) → bỏ kbdlg + fitApp xoay lại (MutationObserver thuộc tính hidden)",
-   'if ($("dlg").hidden && document.body.classList.contains("kbdlg")) { document.body.classList.remove("kbdlg"); fitApp(); }' in PLAY
+   re.search(r'if \(\$\("dlg"\)\.hidden\) \{\s*if \(document\.body\.classList\.contains\("kbdlg"\)\) \{ document\.body\.classList\.remove\("kbdlg"\); fitApp\(\); \}', PLAY)
    and '.observe($("dlg"), { attributes: true, attributeFilter: ["hidden"] });' in PLAY)
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

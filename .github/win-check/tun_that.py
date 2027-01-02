@@ -1,0 +1,214 @@
+# -*- coding: utf-8 -*-
+"""02/01r5 · #173: thử THẬT « cbvpn tun » trên máy Windows của GitHub (có quyền quản trị): card mạng ảo, VPN Gate + Tor thật.
+   python tun_that.py --dir <thư mục có cbvpn.exe, wintun.dll, tor\\tor\\tor.exe>
+   Nhật ký Actions là công khai → mọi IP chỉ in 2 cụm đầu. Bước nào hỏng vẫn chạy tiếp, cuối cùng mới trả mã lỗi."""
+import argparse, http.client, json, os, re, secrets, socket, ssl, struct, subprocess, sys, threading, time
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+P = argparse.ArgumentParser(); P.add_argument("--dir", required=True); P.add_argument("--exe", default="cbvpn.exe"); A = P.parse_args()
+D = os.path.abspath(A.dir); EXE = os.path.join(D, A.exe); VPN = os.path.join(D, "du-lieu"); os.makedirs(VPN, exist_ok=True)
+KHOA = secrets.token_hex(24); CONG = 12097; MK = secrets.token_hex(12)
+kq = []; T0 = time.time()
+
+
+def che(ip):
+    ip = str(ip or "")
+    return "v6" if ":" in ip else ".".join(ip.split(".")[:2] + ["x", "x"]) if ip.count(".") == 3 else ip or "?"
+
+
+def ck(ten, dat, them=""):
+    kq.append((ten, bool(dat)))
+    print("%6.1fs  %s  %s%s" % (time.time() - T0, "OK  " if dat else "HONG", ten, (" · " + str(them)) if them != "" else ""), flush=True)
+    return bool(dat)
+
+
+class H(http.client.HTTPSConnection):
+    """HTTPS có thể gắn địa chỉ nguồn (giả làm chương trình điều khiển từ xa gắn vào card vật lý)."""
+    def __init__(self, host, nguon=None, timeout=12):
+        super().__init__(host, timeout=timeout, context=ssl.create_default_context(), source_address=(nguon, 0) if nguon else None)
+
+
+def trace(c=None, nguon=None, timeout=12):
+    moi = c is None
+    c = c or H("www.cloudflare.com", nguon, timeout)
+    try:
+        c.request("GET", "/cdn-cgi/trace", headers={"User-Agent": "curl/8"}); r = c.getresponse(); b = r.read().decode("utf-8", "replace")
+        g = dict(x.split("=", 1) for x in b.splitlines() if "=" in x)
+        return g.get("ip", ""), g.get("loc", "")
+    finally:
+        if moi: c.close()
+
+
+def trace_cho(dk, han=20, nguon=None):
+    """Hỏi lại tới khi dk(ip, loc) đúng hoặc hết hạn → (ip, loc, số giây)."""
+    t = time.time(); ip = loc = ""
+    while time.time() - t < han:
+        try:
+            ip, loc = trace(nguon=nguon, timeout=8)
+            if dk(ip, loc): return ip, loc, time.time() - t
+        except Exception as e: loc = "loi %s" % type(e).__name__
+        time.sleep(0.4)
+    return ip, loc, time.time() - t
+
+
+def goi(m, p, b=None, timeout=60):
+    c = http.client.HTTPConnection("127.0.0.1", CONG, timeout=timeout)
+    try:
+        c.request(m, p, json.dumps(b) if b is not None else None, {"X-Khoa": KHOA, "Content-Type": "application/json"})
+        return json.loads(c.getresponse().read().decode("utf-8"))
+    except Exception as e: return {"ok": False, "loi": "%s" % e}
+    finally: c.close()
+
+
+def card():
+    try: return json.load(open(os.path.join(VPN, "card.json"), encoding="utf-8"))
+    except Exception: return {}
+
+
+def cho(dk, han):
+    t = time.time()
+    while time.time() - t < han:
+        if dk(): return time.time() - t
+        time.sleep(0.1)
+    return None
+
+
+def ps(lenh):
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", lenh], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
+    return r.stdout.decode("utf-8", "replace").strip()
+
+
+def co_card(): return "CloudBlue IP" in ps("Get-NetAdapter -IncludeHidden -ErrorAction SilentlyContinue | Where-Object Name -eq 'CloudBlue IP' | ForEach-Object Name")
+def bang_duong(): return ps("Get-NetRoute -PolicyStore ActiveStore | Sort-Object DestinationPrefix,ifIndex,NextHop | ForEach-Object { \"$($_.DestinationPrefix) $($_.NextHop) $($_.ifIndex)\" }")
+
+
+def bat():
+    env = dict(os.environ, GODEBUG="x509usefallbackroots=1")
+    p = subprocess.Popen([EXE, "tun", "-c", os.path.join(D, "conf.json")], cwd=D, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    threading.Thread(target=lambda: [print("        cbvpn:", x.decode("utf-8", "replace").rstrip()) for x in p.stdout], daemon=True).start()
+    return p, cho(lambda: goi("GET", "/tt", timeout=3).get("ok"), 15)
+
+
+json.dump({"khoa": KHOA, "api": "127.0.0.1:%d" % CONG, "dir": VPN, "tor": os.path.join(D, "tor", "tor", "tor.exe"), "vpngate": True, "tor_on": True,
+           "tun": True, "thang": ["cloudblue.vn", "supabase.co"], "nghi_phut": 0}, open(os.path.join(D, "conf.json"), "w"))
+
+# 1 — lúc đầu
+ip0, loc0 = trace(); print("IP lúc đầu %s · nước %s · %s" % (che(ip0), loc0, sys.getwindowsversion()), flush=True)
+duong0 = bang_duong()
+
+# 2 — kết nối giữ sống suốt bài (giả làm đường điều khiển từ xa đã nối sẵn)
+song = {"n": 0, "ngat": 0.0, "ip": set(), "loi": "", "chay": True}
+def giu_song():
+    c = H("www.cloudflare.com", timeout=15); cuoi = time.time()
+    while song["chay"]:
+        try:
+            ip, _ = trace(c); song["ip"].add(ip); song["n"] += 1
+            song["ngat"] = max(song["ngat"], time.time() - cuoi); cuoi = time.time()
+        except Exception as e: song["loi"] = "%s sau %d lượt: %s" % (type(e).__name__, song["n"], e); return
+        time.sleep(1)
+threading.Thread(target=giu_song, daemon=True).start()
+time.sleep(2)
+
+# 3 — bật chương trình, chưa chọn nước
+p, t = bat(); ck("chương trình trả lời", t is not None, "%.1fs" % (t or -1))
+time.sleep(2); ip, loc = trace()
+ck("chưa chọn nước → mạng giữ nguyên, chưa có card", ip == ip0 and not co_card() and card().get("bat") is False, card().get("loi"))
+n = goi("GET", "/nuoc"); ds = n.get("nuoc") or []
+ck("có danh sách nước", len(ds) >= 20, "%d nước, nhanh: %s" % (len(ds), ",".join(x["cc"] for x in ds if x["loai"] == "nhanh")))
+
+# 4 — Nhật
+t = time.time(); r = goi("POST", "/dat", {"may": "vps", "mk": MK, "cc": "JP", "xoay": "giu", "phut": 30, "ngat": False}); m = r.get("may") or {}
+ck("chọn Nhật Bản", r.get("ok"), "%.1fs · %s ms · %s Mbps · %s" % (time.time() - t, m.get("ms"), m.get("mbps"), r.get("loi") or m.get("loai")))
+t = cho(lambda: card().get("bat") is True, 12); ck("card mạng ảo mở trong 5 giây", t is not None and t <= 5, "%s · %s" % ("%.1fs" % t if t is not None else "không mở", card().get("loi") or ""))
+ip1, loc1, t = trace_cho(lambda i, l: l == "JP", 15); ck("mọi ứng dụng ra mạng bằng IP Nhật", loc1 == "JP" and ip1 != ip0, "%s %s sau %.1fs" % (che(ip1), loc1, t))
+o = subprocess.run(["curl.exe", "-s", "--max-time", "15", "https://www.cloudflare.com/cdn-cgi/trace"], stdout=subprocess.PIPE).stdout.decode()
+ck("chương trình khác (curl) cũng vậy", "loc=JP" in o, (re.search(r"loc=\w+", o) or [""])[0])
+
+# 5 — gắn vào card vật lý
+c5 = card(); ip5, loc5, _ = trace_cho(lambda i, l: i == ip0, 10, nguon=c5.get("ip")); ck("kết nối gắn card vật lý vẫn đi mạng thường", ip5 == ip0, "%s %s" % (che(ip5), loc5))
+
+# 6 — DNS
+def tra(ten, fam=0):
+    try: return sorted({x[4][0] for x in socket.getaddrinfo(ten, 443, fam, socket.SOCK_STREAM)})
+    except OSError as e: return ["loi %s" % e.errno]
+a = tra("example.com"); ck("tên miền: có IPv4, không lộ IPv6", a and all(re.fullmatch(r"[\d.]+", x) for x in a), "%d địa chỉ" % len(a))
+ck("tên miền của CloudBlue vẫn tra được", all(re.fullmatch(r"[\d.]+", x) for x in tra("cloudblue.vn")))
+t = time.time(); [tra("www.%s" % x) for x in ("google.com", "wikipedia.org", "github.com", "microsoft.com", "python.org")]; ck("tra 5 tên mới", time.time() - t < 8, "%.2fs" % (time.time() - t))
+
+# 7 — UDP
+def udp(ip, cong, goi_, han=5):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(han); t = time.time()
+    try: s.connect((ip, cong)); s.send(goi_); return len(s.recv(2048)), time.time() - t
+    except OSError as e: return "%s" % (e.errno or type(e).__name__), time.time() - t
+    finally: s.close()
+ntp = None
+for h in ("time.cloudflare.com", "time.google.com"):
+    x = tra(h, socket.AF_INET)
+    if x and re.fullmatch(r"[\d.]+", x[0]):
+        ntp = udp(x[0], 123, b"\x1b" + 47 * b"\0")
+        if ntp[0] == 48: break
+ck("UDP (kiểu game) đi được", ntp and ntp[0] == 48, ntp)
+q = udp("1.1.1.1", 443, b"x" * 1200); ck("QUIC bị từ chối ngay để trình duyệt dùng đường thường", q[0] in ("10054", "10061") and q[1] < 2, q)
+
+# 8 — tốc độ
+def tai(byte):
+    c = H("speed.cloudflare.com", timeout=40); t = time.time(); n = 0
+    try:
+        c.request("GET", "/__down?bytes=%d" % byte, headers={"User-Agent": "curl/8"}); r = c.getresponse(); t1 = time.time()
+        while True:
+            b = r.read(65536)
+            if not b: break
+            n += len(b)
+            if time.time() - t > 30: break
+        return n, n * 8 / max(0.01, time.time() - t1) / 1e6
+    except Exception as e: return n, "%s" % type(e).__name__
+    finally: c.close()
+n_, mb = tai(6_000_000); ck("tải 6 MB qua Nhật", n_ == 6_000_000, "%s Mbps" % (round(mb, 1) if isinstance(mb, float) else mb))
+
+# 9 — đổi IP
+t = time.time(); r = goi("POST", "/doi", {"may": "vps"}); ok = ck("bấm Đổi IP", r.get("ok"), "%.1fs · %s" % (time.time() - t, r.get("loi") or ""))
+if ok: ip2, loc2, t = trace_cho(lambda i, l: i != ip1, 15); ck("IP mới khác IP cũ, vẫn Nhật", ip2 != ip1 and loc2 == "JP", "%s → %s" % (che(ip1), che(ip2)))
+
+# 11 — 30 kết nối song song
+res = []
+def mot():
+    try: res.append(trace(timeout=25)[1])
+    except Exception as e: res.append("loi")
+ts = [threading.Thread(target=mot) for _ in range(30)]; t = time.time(); [x.start() for x in ts]; [x.join() for x in ts]
+ck("30 kết nối cùng lúc", res.count("JP") >= 28, "%d/30 trong %.1fs" % (res.count("JP"), time.time() - t))
+
+# 10 — nhóm nhiều nước
+t = time.time(); r = goi("POST", "/dat", {"may": "vps", "mk": MK, "cc": "DE", "xoay": "giu", "phut": 30, "ngat": False}); m = r.get("may") or {}
+ok = ck("chuyển sang Đức (nhóm chậm hơn)", r.get("ok"), "%.1fs · %s ms · %s Mbps · %s" % (time.time() - t, m.get("ms"), m.get("mbps"), r.get("loi") or m.get("loai")))
+if ok:
+    ip3, loc3, t = trace_cho(lambda i, l: l in ("T1", "DE"), 20); ck("IP Đức", loc3 in ("T1", "DE") and ip3 != ip0, "%s %s" % (che(ip3), loc3))
+    n_, mb = tai(3_000_000); ck("tải 3 MB qua Đức", n_ == 3_000_000, "%s Mbps" % (round(mb, 1) if isinstance(mb, float) else mb))
+    ck("UDP vẫn đi được (mạng thường)", udp(tra("time.cloudflare.com", socket.AF_INET)[0], 123, b"\x1b" + 47 * b"\0")[0] == 48)
+
+# 12 — chương trình chết đột ngột
+r = goi("POST", "/dat", {"may": "vps", "mk": MK, "cc": "JP", "xoay": "giu", "phut": 30, "ngat": False}); cho(lambda: card().get("bat") is True, 8)
+subprocess.run(["taskkill", "/F", "/PID", str(p.pid)], stdout=subprocess.DEVNULL); t = time.time()
+ip4, loc4, t = trace_cho(lambda i, l: i == ip0, 20); ck("chương trình chết → máy tự về mạng thường ngay", ip4 == ip0 and t <= 8, "%.1fs" % t)
+ck("card ảo tự biến mất", cho(lambda: not co_card(), 15) is not None)
+
+# 13 — bật lại tự nối
+p, t = bat(); ck("bật lại", t is not None)
+ip6, loc6, t = trace_cho(lambda i, l: l == "JP", 60); ck("bật lại tự nối đúng nước đã chọn", loc6 == "JP", "%.1fs" % t)
+
+# 14, 15 — tắt
+t = time.time(); r = goi("POST", "/bo", {"may": "vps"}); x = cho(lambda: card().get("bat") is False, 6)
+ip7, loc7, t = trace_cho(lambda i, l: i == ip0, 15); ck("bấm Tắt → về IP thường", ip7 == ip0, "%.1fs" % t); ck("bấm Tắt → card biến mất", cho(lambda: not co_card(), 10) is not None)
+goi("POST", "/tat"); ck("tắt hẳn < 5 giây", cho(lambda: p.poll() is not None, 5) is not None, p.poll())
+time.sleep(2); duong1 = bang_duong()
+ck("bảng đường mạng y như lúc đầu", duong1 == duong0, "" if duong1 == duong0 else "khác %d dòng" % len(set(duong1.splitlines()) ^ set(duong0.splitlines())))
+
+# 2 — kết quả kết nối giữ sống
+song["chay"] = False; time.sleep(1.5)
+ck("kết nối đã mở từ trước KHÔNG rớt suốt bài", not song["loi"] and song["n"] > 20, song["loi"] or "%d lượt" % song["n"])
+ck("… và vẫn là IP thật, ngắt lâu nhất < 5 giây", song["ip"] == {ip0} and song["ngat"] < 5, "%.1fs" % song["ngat"])
+
+try:
+    s = open(os.path.join(VPN, "cbvpn.log"), encoding="utf-8", errors="replace").read()
+    print("---- nhật ký cbvpn (che IP)\n" + re.sub(r"\b(\d+\.\d+)\.\d+\.\d+\b", r"\1.x.x", s)[-5000:])
+except OSError: pass
+h = [x for x, d in kq if not d]; print("== %d/%d đạt · %.0f giây%s" % (len(kq) - len(h), len(kq), time.time() - T0, "" if not h else " · HỎNG: " + " | ".join(h)))
+sys.exit(1 if h else 0)

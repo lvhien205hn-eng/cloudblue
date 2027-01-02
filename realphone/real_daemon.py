@@ -4651,6 +4651,10 @@ def _real_loop():
         except Exception as e: print("   máy thật: lỗi tải CloudBlue GSF Helper:", e)
         try: real_tick()
         except Exception as e: print("lỗi máy thật:", e)
+        if time.time() - float(_rl.get("vpn_watch_t") or 0) >= 60:
+            _rl["vpn_watch_t"] = time.time()
+            try: real_vpn_watch_tick()
+            except Exception as e: print("   máy thật: lỗi vòng canh VPN/proxy:", e)
         _real["kick"].wait(30)
         _real["kick"].clear()
 
@@ -4798,7 +4802,15 @@ def real_wipe(sr):
             pass
     try:
         import realtools as _rt
+        _rt.real_px_store_set(REAL_PROXY_F, sr, None)
+        _rt.real_vpn_set(REAL_VPN_F, sr, None)
         _rt.real_rootall_set(REAL_ROOTALL_F, sr, False)
+    except Exception:
+        pass
+    try:
+        _vpn = _get_cbvpnctl()
+        if _vpn is not None:
+            _vpn.bo(HOME, sr)
     except Exception:
         pass
     _, o_id, _ = real_adb(sr, "shell", "su -c id", timeout=15)
@@ -4975,6 +4987,134 @@ REAL_CHECK_S = max(60.0, _f("REAL_CHECK_S", 120))                     # 08/12: 2
 REAL_ROOT_MIN_BAT = int(_f("REAL_ROOT_MIN_BAT", 50))                  # 08/12: pin dưới mức này chưa tự root (flash cần pin)
 REAL_BUSY_F = os.path.join(HOME, "logs", "real-busy.json")       # 05/12: cpapi ghi cờ bận (VD reboot) để real_tick / real_auto_tick không đụng
 REAL_ROOTALL_F = os.path.join(HOME, "logs", "real-rootall.json") # 05/12 · F: cờ root toàn máy của máy thật (cpapi ghi, cloudphoned đồng bộ mỗi ~30 giây + xoá khi dọn)
+REAL_PROXY_F = os.path.join(HOME, "logs", "real-proxy.json")     # 02/01r5 · #173: proxy + VPN của máy thật
+REAL_VPN_F = os.path.join(HOME, "logs", "real-vpn.json")         # 02/01r5 · #173: cài đặt Thay đổi IP máy theo serial
+
+
+def _get_cbvpnctl():
+    """02/01r5 · #173: Tải mô-đun cbvpnctl (nếu có); không có → None."""
+    m = globals().get("cbvpnctl")
+    if m is not None:
+        return m
+    try:
+        for _d in (HOME, os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"),
+                   os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "windows"),
+                   os.path.dirname(os.path.abspath(__file__))):
+            if os.path.isfile(os.path.join(_d, "cbvpnctl.py")) and _d not in sys.path:
+                sys.path.insert(0, _d)
+        import cbvpnctl as _m
+        globals()["cbvpnctl"] = _m
+        return _m
+    except Exception:
+        return None
+
+
+def real_vpn_watch_tick(seen=None, now=None):
+    """02/01r5 · #173: Vòng canh ~60 giây cho Thay đổi IP máy + proxy riêng của máy thật:
+    - Gọi cbvpnctl.canh(HOME, can, lan_ip).
+    - Với từng máy đang nối (state == 'device'):
+      • Có VPN đã lưu: cbproxy không alive (vừa khởi động lại) hoặc crashed > 30 phút hoặc IP LAN máy chủ đổi
+        → đảm bảo cbvpn biết máy (GET /may → on=false thì POST /dat) rồi real_px_apply lại; giãn ≥ 3 phút / máy / lần.
+      • Có proxy riêng của khách (không phải VPN): cbproxy không alive → real_px_apply lại; giãn ≥ 3 phút / máy / lần."""
+    import realtools as _rt
+    t_now = time.time() if now is None else float(now)
+    vpn = _get_cbvpnctl()
+    vpn_ready = bool(
+        vpn is not None
+        and (
+            vpn.da_phat_hanh()
+            if hasattr(vpn, "da_phat_hanh")
+            else bool(
+                (getattr(vpn, "CBVPN_FILE", (None, "1"))[1])
+                and (getattr(vpn, "CBTOR_FILE", (None, "1"))[1])
+            )
+        )
+    )
+    vpn_map = _rt.real_vpn_all(REAL_VPN_F)
+    px_map = _rt.real_px_store_all(REAL_PROXY_F)
+    can = bool(vpn_map)
+    if seen is None:
+        seen = real_list()
+    lan_ip = None
+    if can and vpn_ready:
+        # Ưu tiên máy đang có VPN để tìm IP mạng nhà của máy chủ
+        cand_srs = [s for s in vpn_map if (seen.get(s) or {}).get("state") == "device"]
+        cand_srs += [s for s, info in seen.items() if s not in cand_srs and (info or {}).get("state") == "device"]
+        for sr_c in cand_srs:
+            sh_c = lambda c, t=15, _s=sr_c: real_adb(_s, "shell", c, timeout=t)[1]
+            lip = _rt.lan_ip_cho(sh_c)
+            if lip:
+                lan_ip = lip
+                break
+    if vpn is not None and vpn_ready:
+        try:
+            vpn.canh(HOME, can, lan_ip)
+        except Exception as e:
+            print("   máy thật: lỗi cbvpnctl.canh:", e)
+    re_t = _rl.setdefault("vpn_re_t", {})
+    for sr, info in (seen or {}).items():
+        if not isinstance(info, dict) or info.get("state") != "device":
+            continue
+        if _rl.get("busy", {}).get(sr):
+            continue
+        luu = vpn_map.get(sr)
+        px_saved = px_map.get(sr)
+        if not luu and not px_saved:
+            continue
+        if luu and not vpn_ready:
+            # cbvpnctl chưa có mã SHA-256 ghim → không làm gì, không ghi log mỗi phút
+            continue
+        if t_now - float(re_t.get(sr) or 0) < 180:
+            continue
+        sh_d = lambda c, t=20, _s=sr: real_adb(_s, "shell", c, timeout=t)[1]
+        push_d = lambda src, dst, t=120, _s=sr: real_adb(_s, "push", src, dst, timeout=t)
+        if luu:
+            lan_now = _rt.lan_ip_cho(sh_d)
+            ip_changed = bool(lan_now and px_saved and px_saved.get("host") != lan_now)
+            stt = _rt.real_px_state(sh_d)
+            not_alive = not (isinstance(stt, dict) and stt.get("alive"))
+            crashed_long = bool(isinstance(stt, dict) and stt.get("mode") == "crashed"
+                                and float(stt.get("since") or 0) > 0
+                                and (t_now - float(stt.get("since") or 0) > 1800))
+            if not (not_alive or crashed_long or ip_changed):
+                continue
+            re_t[sr] = t_now
+            if (ip_changed or not px_saved) and vpn is not None:
+                host_use = lan_now or (px_saved or {}).get("host") or ""
+                if host_use:
+                    px_new = dict(vpn.px_cho(sr, luu.get("mk") or "", host_use))
+                    px_new["ngat"] = bool(luu.get("ngat"))
+                    _rt.real_px_store_set(REAL_PROXY_F, sr, px_new)
+                    px_saved = px_new
+            if vpn is not None:
+                try:
+                    r_m = vpn.goi(HOME, "GET", f"/may?ten={urllib.parse.quote(sr)}")
+                    may_m = (r_m.get("may") or {}) if isinstance(r_m, dict) and r_m.get("ok") else {}
+                    if not may_m.get("on"):
+                        vpn.goi(HOME, "POST", "/dat", {
+                            "may": sr,
+                            "mk": luu.get("mk") or "",
+                            "cc": luu.get("cc") or "",
+                            "xoay": luu.get("xoay") or "giu",
+                            "phut": int(luu.get("phut") or 30),
+                            "ngat": bool(luu.get("ngat")),
+                        })
+                except Exception as e:
+                    print(f"[máy thật] {sr}: lỗi khôi phục VPN ở cbvpn:", e)
+            if px_saved:
+                try:
+                    _rt.real_px_apply(sh_d, push_d, px_saved, HOME, CFG)
+                except Exception as e:
+                    print(f"[máy thật] {sr}: lỗi bật lại cbproxy VPN:", e)
+        elif px_saved and not px_saved.get("vpn"):
+            stt = _rt.real_px_state(sh_d)
+            if isinstance(stt, dict) and stt.get("alive"):
+                continue
+            re_t[sr] = t_now
+            try:
+                _rt.real_px_apply(sh_d, push_d, px_saved, HOME, CFG)
+            except Exception as e:
+                print(f"[máy thật] {sr}: lỗi bật lại proxy riêng:", e)
 ROMTOOL_DIR = (CFG.get("ROMTOOL_DIR") or "").strip() or next(
     (p for p in (os.path.join(HOME, "romtool"), os.path.join(HOME, "CloudBlue-ROM-Magisk-Tool"))
      if os.path.isfile(os.path.join(p, "romtool.py"))),
@@ -7186,11 +7326,17 @@ def real_do_wipe(d):
     """14/12j · #162 + 14/12l · #169: Xoá sạch mềm (làm trắng máy: gỡ app khách · xoá tài khoản có/không root · xoá file · đặt lại cài đặt)
        → khởi động lại nếu cần → chuẩn bị lại → tự sửa nếu còn vướng → tự kiểm → ✅ Sẵn sàng / 🧹 kèm lý do."""
     sr = d["serial"]; lb = d.get("label") or sr
-    try:                                                    # 05/12: proxy (có mật khẩu) + cờ root toàn máy của khách trước KHÔNG được sang khách sau (xoá ngay cả khi máy đang offline)
+    try:                                                    # 05/12: proxy (có mật khẩu) + VPN + cờ root toàn máy của khách trước KHÔNG được sang khách sau (xoá ngay cả khi máy đang offline)
         import realtools as _rt
-        _rt.real_px_store_set(os.path.join(HOME, "logs", "real-proxy.json"), sr, None)
+        _rt.real_px_store_set(REAL_PROXY_F, sr, None)
+        _rt.real_vpn_set(REAL_VPN_F, sr, None)
         _rt.real_rootall_set(REAL_ROOTALL_F, sr, False)
-    except Exception as e: print(f"[máy thật] {lb}: chưa xoá được proxy / rootall đã lưu: {e!r}")
+    except Exception as e: print(f"[máy thật] {lb}: chưa xoá được proxy / VPN / rootall đã lưu: {e!r}")
+    try:
+        _vpn = _get_cbvpnctl()
+        if _vpn is not None:
+            _vpn.bo(HOME, sr)
+    except Exception as e: print(f"[máy thật] {lb}: chưa báo bỏ VPN cho cbvpn: {e!r}")
     _rl["rootall_t"].pop(sr, None)
     if real_list(fresh=True).get(sr, {}).get("state") != "device":
         _rbase_set(sr, wipe_pending=True, wipe_dev=d["id"])

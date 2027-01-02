@@ -5159,6 +5159,27 @@ if __name__ == "__main__":
     if GF_ON and not emu_none(): threading.Thread(target=_gf_loop, daemon=True).start()   # 27/11a: chia đều card đồ hoạ giữa các máy khách
     if CF_ON and not emu_none(): threading.Thread(target=_cf_loop, daemon=True).start()   # 06/12d: cân CPU giữa 2 CPU (dời máy ảo sang CPU nguội)
     if not emu_none(): threading.Thread(target=_stuck_loop, daemon=True).start()  # 16/11f: đơn tạo máy treo quá lâu → tự huỷ + hoàn tiền (luồng riêng)
+    if WIN and not emu_none():
+        def _vpn_loop():
+            """02/01r5 · #173: canh cbvpn mỗi 60 giây — có máy bật VPN thì giữ chạy, không thì tải sẵn file ngầm."""
+            _vd = os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows")
+            if os.path.isfile(os.path.join(_vd, "cbvpnctl.py")) and _vd not in sys.path:
+                sys.path.insert(0, _vd)
+            while True:
+                try:
+                    import cbvpnctl
+                    can = False
+                    try:
+                        with open(PHONES_JSON, encoding="utf-8-sig") as f:
+                            d = json.load(f)
+                        can = any(isinstance(x, dict) and x.get("vpn") for x in (d.get("phones") or []))
+                    except Exception:
+                        can = False
+                    cbvpnctl.canh(HOME, can)
+                except Exception:
+                    pass
+                time.sleep(60)
+        threading.Thread(target=_vpn_loop, daemon=True).start()
     if REAL_ON:
         threading.Thread(target=_real_loop, daemon=True).start()   # 28/11e: 📱 máy thật cắm USB — báo máy đang cắm, pin, lần thấy
         print("📱 Máy thật (BlueReal, SQL v70): BẬT — điện thoại cắm USB (bật Gỡ lỗi USB) tự hiện ở admin › 📱 Máy thật"

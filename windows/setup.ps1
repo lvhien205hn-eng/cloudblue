@@ -379,7 +379,7 @@ if ($LASTEXITCODE -ne 0) { Warn "pip chua cai du thu vien (ma $LASTEXITCODE) - c
 $REAL_SRV = $NO_EMU -and -not $IS_MAY_CHINH
 $REAL_MAP = [ordered]@{ "real_daemon.py" = "cloudphoned.py"; "real_api.py" = "cpapi.py"; "real_stream.py" = "bluestream.py"; "real_panel.py" = "panel.py"; "real_block.py" = "real_block.py"; "sua-may-that.py" = "sua-may-that.py" }
 if ($REAL_SRV) { foreach ($k in @($REAL_MAP.Keys)) { Get "$RAW/realphone/$k" "$B\$($REAL_MAP[$k])" } } else { foreach ($f in "cloudphoned.py", "cpapi.py") { Get "$RAW/$f" "$B\$f" } }
-foreach ($f in "phonectl.py", "run.py", "remake.py", "keep.bat", "start-blue.bat", "panel.py", "wallpaper.png", "donweb.py", "kiemtra.py", "suachua.ps1", "bluestream.py", "pcrelay.py", "doi-ten-mien.py", "baomat.py", "maythat.py", "reallan.py", "realphone.py", "realtools.py", "vnrelay.py", "vpsrelay.py", "sua-tat-ca.py", "bang-may-that.pyw", "cai-may-that.pyw") {
+foreach ($f in "phonectl.py", "cbvpnctl.py", "run.py", "remake.py", "keep.bat", "start-blue.bat", "panel.py", "wallpaper.png", "donweb.py", "kiemtra.py", "suachua.ps1", "bluestream.py", "pcrelay.py", "doi-ten-mien.py", "baomat.py", "maythat.py", "reallan.py", "realphone.py", "realtools.py", "vnrelay.py", "vpsrelay.py", "sua-tat-ca.py", "bang-may-that.pyw", "cai-may-that.pyw") {
   if ($REAL_SRV -and ($REAL_MAP.Values -contains $f)) { continue }   # máy chủ máy thật: panel.py / bluestream.py đã lấy bản realphone/ ở trên
   Get "$RAW/windows/$f" "$B\$f" }
 Ok ("Da tai phonectl / cloudphoned / cpapi / bluestream / maythat / bang dieu khien" + $(if ($REAL_SRV) { " (may chu MAY THAT: ban realphone/)" } else { "" }))

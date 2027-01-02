@@ -253,7 +253,7 @@ ck("hai file giống hệt các dòng 22/12h trong restart_services",
 # ---------------------------------------------------------------- 7. phát hành
 print("7. phát hành 22/12h / 22/12r6")
 sua, smt = MODS[0][1], MODS[1][1]
-ck('sua-tat-ca VER ≥ "22/12h" + nhật ký 22/12h', bool(re.fullmatch(r"22/12[h-z]|(?:2[3-9]|3[01])/12[a-z]|01/01r\d+", sua.VER)) and "#        22/12h — 🩺 MÁY CHỦ QUÁ TẢI BÁO OAN" in SUA)
+ck('sua-tat-ca VER ≥ "22/12h" + nhật ký 22/12h', bool(re.fullmatch(r"22/12[h-z]|(?:2[3-9]|3[01])/12[a-z]|0[1-9]/01r\d+", sua.VER)) and "#        22/12h — 🩺 MÁY CHỦ QUÁ TẢI BÁO OAN" in SUA)
 ck('sua-may-that VER ≥ "22/12r6" + nhật ký 22/12r6', bool(re.fullmatch(r"(?:22/12r([6-9]|\d\d)|23/12r\d+|26/12r\d+)", smt.VER)) and "#        22/12r6 — 🩺 máy chủ quá tải" in SMT)
 g1 = int(re.search(r"cb-gen: (\d+)", SUA).group(1)); g2 = int(re.search(r"cb-gen: (\d+)", SMT).group(1))
 ck("cb-gen tăng (sua-tat-ca ≥ 2026122208 · sua-may-that ≥ 2026122206)", g1 >= 2026122208 and g2 >= 2026122206, (g1, g2))

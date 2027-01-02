@@ -6308,7 +6308,14 @@ class Session:
             self.link.send_nowait(S_ERROR, json.dumps({"code": "BUSY", "msg": "Đang mở máy ở kết nối khác."}).encode())
             await self.link.close(); return
         SESSIONS[self.pid] = self
+        _vpn_prev = float(_SEEN.get(str((self.phone or {}).get("port") or "")) or 0.0)
         mark_seen(self.phone, write=True)                    # máy có người xem → phonectl idle không cho ngủ
+        if not self.is_preview and (time.time() - _vpn_prev) >= 60.0 and self.name:
+            try:                                             # 02/01r5 · #173: phiên mới mở máy → báo cbvpn xoay IP theo phiên (ngầm)
+                import cbvpnctl
+                cbvpnctl.mo(B, self.name)
+            except Exception:
+                pass
         if old and old is not self: await old.kick()
         _rt = route_note("v", self.link)                     # 03/12m: sổ đường nối (thẻ máy chủ trên web admin)
         os_note(self.os)                                     # 17/12a · #205: đếm lượt mở theo OS trong logs/routes.json

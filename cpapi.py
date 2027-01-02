@@ -390,6 +390,55 @@ except Exception as _rte:
     realtools = None
     print("⚠ máy thật: thiếu windows/realtools.py:", _rte)
 
+# 02/01r5 · #173: điều khiển cbvpn (Thay đổi IP máy) — thiếu file trên máy chủ cũ thì bỏ qua êm
+try:
+    for _vtd in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.dirname(os.path.abspath(__file__)), HOME):
+        if os.path.isfile(os.path.join(_vtd, "cbvpnctl.py")) and _vtd not in sys.path:
+            sys.path.insert(0, _vtd)
+    import cbvpnctl
+except Exception:
+    cbvpnctl = None
+
+_vpn_cfg_cache = {"t": 0.0, "v": True, "thu": ()}
+_vpn_cfg_lock = threading.Lock()
+VPN_CFG_CACHE_S = 60
+_vpn_boot_t = [0.0]
+
+
+def _vpn_ma_thu(raw):
+    """02/01r5 · #173: settings.data.vpn.thu = ["8 ký tự đầu mã máy", …] — máy thử dùng được cả khi công cụ đang tắt với khách."""
+    ds = raw.get("thu") if isinstance(raw, dict) else None
+    return tuple(str(x).strip().lower() for x in ds if len(str(x).strip()) >= 8)[:50] if isinstance(ds, list) else ()
+
+
+def vpn_feature_on(pid=""):
+    """02/01r5 · #173: admin có tắt công cụ Thay đổi IP máy không (settings.data.vpn = {"on": false, "thu": [...]}). Cache 60 giây."""
+    return _vpn_cfg_on() or bool(pid and str(pid).lower().startswith(_vpn_cfg_cache["thu"]))
+
+
+def _vpn_cfg_on():
+    with _vpn_cfg_lock:
+        now = time.time()
+        if now - _vpn_cfg_cache["t"] < VPN_CFG_CACHE_S:
+            return _vpn_cfg_cache["v"]
+        try:
+            rows = sb_get("/rest/v1/settings?id=eq.1&select=data") or []
+            data = (rows[0].get("data") if rows and isinstance(rows[0], dict) else None) or {}
+            raw = data.get("vpn") if isinstance(data, dict) else None
+            _vpn_cfg_cache["thu"] = _vpn_ma_thu(raw)
+            if isinstance(raw, dict) and "on" in raw:
+                v0 = raw.get("on")
+                val = v0 if isinstance(v0, bool) else (v0 != 0 if isinstance(v0, (int, float)) else str(v0).strip().lower() not in _REAL_ROOT_OFF)
+            elif isinstance(raw, bool):
+                val = raw
+            else:
+                val = True
+            _vpn_cfg_cache["v"] = val
+            _vpn_cfg_cache["t"] = time.time()
+        except Exception:
+            _vpn_cfg_cache["t"] = time.time()
+        return _vpn_cfg_cache["v"]
+
 REAL_ROOT_APPS = str(CFG.get("REAL_ROOT_APPS", "0")).strip().lower() in ("1", "true", "yes", "on")   # 05/12: =1 ép luôn cho khách bật root (bỏ qua công tắc web)
 _real_root_cache = {"t": 0.0, "v": True}
 _real_root_lock = threading.Lock()
@@ -438,7 +487,7 @@ _real_reboot_t = {}
 REAL_ACTS = (
     "info", "key", "ime", "text", "url", "shot", "apps", "launch", "stop", "uninstall", "clear",
     "upload", "fromurl", "play", "home", "macro",
-    "rotate", "density", "gsf", "gfix", "pif", "store", "gps", "clone", "win", "display", "root", "rootcfg", "proxy", "reboot",
+    "rotate", "density", "gsf", "gfix", "pif", "store", "gps", "clone", "win", "display", "root", "rootcfg", "proxy", "vpn", "reboot",
 )
 _rcache = {}
 
@@ -5201,6 +5250,125 @@ class H(BaseHTTPRequestHandler):
                     raise RuntimeError(line.split(" ", 1)[1].strip() if " " in line else "Không áp dụng được proxy, thử lại sau.")
                 finally: _pxbusy.discard(pid)
             run_job(jid, work)
+            return self.send_json(200, {"job": jid})
+
+        if act == "vpn":                                     # 02/01r5 · #173: THAY ĐỔI IP MÁY (cbvpn) — CHỈ chủ máy / admin
+            if not me["admin"] and p.get("user_id") != me["uid"]:
+                return self.send_json(403, {"error": "Chỉ chủ máy mới xem / đổi được IP của máy này."})
+            if p.get("real_device"):
+                return self.send_json(409, {"error": "Máy chủ chưa cập nhật bản có Thay đổi IP máy.", "old": True})
+            if not cont:
+                return self.send_json(409, {"error": "Không xác định được máy."})
+            if not cbvpnctl:
+                return self.send_json(409, {"error": "Máy chủ chưa cập nhật bản có Thay đổi IP máy.", "old": True})
+            if self.command == "GET":
+                lp = (local_phones() or {}).get(cont) or {}
+                luu = lp.get("vpn") if isinstance(lp.get("vpn"), dict) else None
+                want_nuoc = q.get("nuoc") != "0"
+                bat = vpn_feature_on(pid)
+                tt = cbvpnctl.goi(HOME, "GET", "/tt", timeout=2)
+                if not tt.get("ok") and tt.get("ma") == "tat":
+                    if bat and time.time() - _vpn_boot_t[0] > 15:
+                        _vpn_boot_t[0] = time.time()
+                        threading.Thread(target=cbvpnctl.san_sang, args=(HOME,), daemon=True).start()
+                    if luu and luu.get("cc"):
+                        out_v = {"ok": True, "on": True, "cc": str(luu.get("cc") or ""), "ip": "", "loai": "", "ms": 0, "tu": 0,
+                                 "trang": "noi", "loi": "", "xoay": str(luu.get("xoay") or "giu"), "phut": int(luu.get("phut") or 30),
+                                 "ngat": bool(luu.get("ngat")), "ke": 0, "bat": bat}
+                    else:
+                        out_v = {"ok": True, "on": False, "cc": "", "ip": "", "loai": "", "ms": 0, "tu": 0,
+                                 "trang": "tat", "loi": "", "xoay": "giu", "phut": 30, "ngat": False, "ke": 0, "bat": bat}
+                    if want_nuoc: out_v["nuoc"] = []
+                    if bat: out_v["dang_bat"] = True
+                    return self.send_json(200, out_v)
+                out_v = cbvpnctl.trang(HOME, cont, luu=luu, nuoc=want_nuoc)
+                out_v["bat"] = bat
+                return self.send_json(200, out_v)
+            if self.command != "POST":
+                return self.send_json(405, {"error": "Chỉ GET hoặc POST."})
+            b = self.jbody(); mode = str(b.get("do") or "").strip().lower()
+            if mode not in ("dat", "doi", "tat", "cai"):
+                return self.send_json(400, {"error": "Thiếu việc cần làm (đổi nước / đổi IP / tắt / cài đặt)."})
+            if mode != "tat" and not vpn_feature_on(pid):
+                return self.send_json(403, {"error": "Công cụ Thay đổi IP máy đang tạm tắt."})
+            payload = {"do": mode}
+            cc = ""
+            if mode == "dat":
+                cc = str(b.get("cc") or "").strip().upper()
+                if not re.match(r"^[A-Z]{2}$", cc):
+                    return self.send_json(400, {"error": "Mã nước không hợp lệ."})
+                xoay = str(b.get("xoay") or "giu").strip().lower()
+                if xoay not in ("giu", "phien", "phut"):
+                    return self.send_json(400, {"error": "Chế độ xoay IP không hợp lệ."})
+                try: phut = int(b.get("phut") if b.get("phut") is not None else 30)
+                except (TypeError, ValueError): return self.send_json(400, {"error": "Thời gian xoay không hợp lệ."})
+                payload.update({"cc": cc, "xoay": xoay, "phut": max(5, min(240, phut)), "ngat": bool(b.get("ngat"))})
+            elif mode == "cai":
+                if "xoay" in b:
+                    xoay = str(b.get("xoay") or "").strip().lower()
+                    if xoay not in ("giu", "phien", "phut"):
+                        return self.send_json(400, {"error": "Chế độ xoay IP không hợp lệ."})
+                    payload["xoay"] = xoay
+                if "phut" in b:
+                    try: payload["phut"] = max(5, min(240, int(b.get("phut"))))
+                    except (TypeError, ValueError): return self.send_json(400, {"error": "Thời gian xoay không hợp lệ."})
+                if "ngat" in b:
+                    payload["ngat"] = bool(b.get("ngat"))
+            if pid in _pxbusy:
+                return self.send_json(409, {"error": "Đang xử lý đổi IP / proxy cho máy này, đợi vài giây."})
+            pc_ = os.path.join(HOME, "phonectl.py")
+            old_v = lambda r: r.returncode == 2 and "vpn" in (r.stderr or "") and "invalid choice" in (r.stderr or "")
+            if mode == "cai":
+                _pxbusy.add(pid)
+                try:
+                    r = subprocess.run([sys.executable, pc_, "vpn", cont, "--stdin"], input=json.dumps(payload) + "\n",
+                                       capture_output=True, text=True, timeout=60)
+                    line = next((l for l in reversed((r.stdout or "").splitlines()) if l.startswith(("VPN_OK", "VPN_FAIL"))), "")
+                    if not line.startswith("VPN_OK"):
+                        if not line and old_v(r):
+                            return self.send_json(409, {"error": "Máy chủ chưa cập nhật bản có Thay đổi IP máy.", "old": True})
+                        err = line.split(" ", 1)[1].strip() if " " in line else "Chưa lưu được cài đặt đổi IP."
+                        if hasattr(cbvpnctl, "sach_loi"):
+                            err = cbvpnctl.sach_loi(err, "Chưa lưu được cài đặt đổi IP.")
+                        return self.send_json(400, {"error": err})
+                    lp = (local_phones() or {}).get(cont) or {}
+                    out_v = cbvpnctl.trang(HOME, cont, luu=lp.get("vpn"), nuoc=False)
+                    out_v["bat"] = vpn_feature_on(pid)
+                    return self.send_json(200, out_v)
+                finally: _pxbusy.discard(pid)
+            _pxbusy.add(pid)
+            jid = new_job(me["uid"], "Đổi IP")
+            if mode == "doi":
+                def work_doi(j):
+                    try:
+                        JOBS[j]["msg"] = "Đang đổi sang IP mới (~5–30 giây)…"
+                        res = cbvpnctl.goi(HOME, "POST", "/doi", {"may": cont}, timeout=50)
+                        if res.get("ok"):
+                            may = res.get("may") if isinstance(res.get("may"), dict) else {}
+                            c_ = str(may.get("cc") or "")
+                            ms = int(may.get("ms") or 0)
+                            tn = cbvpnctl.ten_nuoc(c_)
+                            return f"Đã đổi sang IP {tn} mới · {ms} ms" if ms else f"Đã đổi sang IP {tn} mới"
+                        msg_e = (cbvpnctl.cau_loi(res, mac_dinh="Chưa đổi được IP mới, thử lại sau ít phút.")
+                                 if hasattr(cbvpnctl, "cau_loi") else str(res.get("loi") or "Chưa đổi được IP mới."))
+                        raise RuntimeError(msg_e)
+                    finally: _pxbusy.discard(pid)
+                run_job(jid, work_doi)
+                return self.send_json(200, {"job": jid})
+            def work_vpn(j):
+                try:
+                    JOBS[j]["msg"] = (f"Đang nối {cbvpnctl.ten_nuoc(cc)} (~5–30 giây)…" if mode == "dat" else "Đang tắt đổi IP…")
+                    r = subprocess.run([sys.executable, pc_, "vpn", cont, "--stdin"], input=json.dumps(payload) + "\n",
+                                       capture_output=True, text=True, timeout=PCTL_LONG)
+                    line = next((l for l in reversed((r.stdout or "").splitlines()) if l.startswith(("VPN_OK", "VPN_FAIL"))), "")
+                    if line.startswith("VPN_OK"): return line.split(" ", 1)[1].strip() if " " in line else "Đã xong."
+                    if not line and old_v(r): raise RuntimeError("Máy chủ chưa cập nhật bản có Thay đổi IP máy — báo admin cập nhật.")
+                    err_v = line.split(" ", 1)[1].strip() if " " in line else "Chưa đổi được IP, thử lại sau."
+                    if hasattr(cbvpnctl, "sach_loi"):
+                        err_v = cbvpnctl.sach_loi(err_v, "Chưa đổi được IP, thử lại sau.")
+                    raise RuntimeError(err_v)
+                finally: _pxbusy.discard(pid)
+            run_job(jid, work_vpn)
             return self.send_json(200, {"job": jid})
 
         if act == "device":                                  # 23/12c · #7: 🎲 ĐỔI THIẾT BỊ (máy ảo MuMu): mẫu máy / IMEI / số ĐT / Android ID / MAC — CHỈ chủ máy / admin
