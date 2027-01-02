@@ -3627,17 +3627,19 @@ body.cba-lock{overflow:hidden!important}
     const body = openSheet("🔐 " + L("Bảo mật tài khoản", "Account Security"), skelHtml());
     const sesRes = await rpc("my_sessions");
     const sessions = (!sesRes.error && Array.isArray(sesRes.data)) ? sesRes.data : [];
+    const ggR = await rpc("google_after"), GG = ggR && !ggR.error && ggR.data && typeof ggR.data === "object" ? ggR.data : null, noPw = !!GG && !GG.co_mk;   // 02/01 · #169
 
     function draw(list) {
       body.innerHTML = `<div class="cba-card">
-          <b>🔑 ${esc(L("Đổi mật khẩu", "Change password"))}</b>
+          <b>🔑 ${esc(noPw ? L("Đặt mật khẩu", "Set a password") : L("Đổi mật khẩu", "Change password"))}</b>
+          ${GG && GG.gg ? `<div class="cba-muted" style="margin-top:6px">${esc(L("Đã liên kết Google: ", "Google linked: "))}${esc(GG.gg_mail || "")}</div>` : ""}
           <div class="cba-list" style="margin-top:8px">
-            <input type="password" class="cba-in" id="cba-pw-cur" autocomplete="current-password" placeholder="${esc(L("Mật khẩu hiện tại", "Current password"))}">
+            <input type="password" class="cba-in" id="cba-pw-cur"${noPw ? ' style="display:none"' : ""} autocomplete="current-password" placeholder="${esc(L("Mật khẩu hiện tại", "Current password"))}">
             <input type="password" class="cba-in" id="cba-pw-n1" autocomplete="new-password" placeholder="${esc(L("Mật khẩu mới (≥ 8 ký tự)", "New password (≥ 8 chars)"))}">
             <input type="password" class="cba-in" id="cba-pw-n2" autocomplete="new-password" placeholder="${esc(L("Nhập lại mật khẩu mới", "Confirm new password"))}">
           </div>
           <div class="cba-err" id="cba-pw-err"></div>
-          <button type="button" class="cba-btn wide" id="cba-pw-go" style="margin-top:8px">${esc(L("Đổi mật khẩu", "Change password"))}</button>
+          <button type="button" class="cba-btn wide" id="cba-pw-go" style="margin-top:8px">${esc(noPw ? L("Đặt mật khẩu", "Set a password") : L("Đổi mật khẩu", "Change password"))}</button>
         </div>
         <div class="cba-sec">📱 ${esc(L("Phiên đăng nhập", "Active sessions"))} (${list.length})</div>
         <div class="cba-list">${list.length ? list.map(x => `<div class="cba-item">
@@ -3653,7 +3655,7 @@ body.cba-lock{overflow:hidden!important}
       $("cba-pw-go").addEventListener("click", e => runBusy(e.currentTarget, async () => {
         const er = $("cba-pw-err"); er.textContent = "";
         const cur = $("cba-pw-cur").value, n1 = $("cba-pw-n1").value, n2 = $("cba-pw-n2").value;
-        if (!cur) { er.textContent = L("Nhập mật khẩu hiện tại.", "Enter current password."); return; }
+        if (!cur && !noPw) { er.textContent = L("Nhập mật khẩu hiện tại.", "Enter current password."); return; }
         if (n1.length < 8) { er.textContent = L("Mật khẩu mới cần ít nhất 8 ký tự.", "New password needs at least 8 characters."); return; }
         if (n1 !== n2) { er.textContent = L("Hai mật khẩu mới không khớp.", "Passwords do not match."); return; }
         if (n1 === cur) { er.textContent = L("Mật khẩu mới phải khác mật khẩu hiện tại.", "New password must differ from current."); return; }
@@ -3661,6 +3663,7 @@ body.cba-lock{overflow:hidden!important}
         if (!em) { er.textContent = L("Không đọc được email tài khoản.", "Account email unavailable."); return; }
 
         let vr, ac = null, tm = 0;
+        if (!noPw) {                                                       // tài khoản tạo bằng Google, chưa có mật khẩu → đặt luôn
         try {
           const opts = {
             method: "POST", headers: { apikey: CFG.key, "Content-Type": "application/json" },
@@ -3694,12 +3697,14 @@ body.cba-lock{overflow:hidden!important}
             method: "POST", headers: { apikey: CFG.key, Authorization: "Bearer " + vd.access_token }
           }).catch(() => {});
         }
+        }
         const upd = await timedOp(sb.auth.updateUser({ password: n1 }), 15000);
         if (upd.error) { er.textContent = fmtErr(upd.error); return; }
         try { await sb.auth.signOut({ scope: "others" }); } catch (ex) {}
         try { await rpc("pw_changed"); } catch (ex) {}
         $("cba-pw-cur").value = ""; $("cba-pw-n1").value = ""; $("cba-pw-n2").value = "";
         toast(L("✅ Đã đổi mật khẩu & đăng xuất các thiết bị khác.", "✅ Password changed."));
+        if (noPw) return openSecuritySheet();
         const nr = await rpc("my_sessions");
         draw((!nr.error && Array.isArray(nr.data)) ? nr.data : []);
       }));
