@@ -133,6 +133,25 @@ elif me == "pm":
         print("Success: created user id " + new(a[-1], 0x20))
     elif k == "remove-user":
         U.pop(a[0], None); knox(); save(); print("Success: removed user")
+elif me == "dumpsys":
+    if a and a[0] == "content":
+        us = sorted(U.items(), key=lambda x: int(x[0]))
+        print("Data connected: true")
+        print("Auto sync: " + " ".join(f"u{i}=true" for i, _ in us) + " ")
+        print("Accounts: %d" % sum(int(u.get("acc", 0)) for _, u in us))
+        print("Now: 50195312 (2027-01-02 08:32:57)")
+        print("Sync Status")
+        for i, u in us:
+            for k_ in range(int(u.get("acc", 0))):
+                print("Account a%d u%s com.google" % (k_, i))
+                print("=======================================================================")
+    elif a and a[0] == "account":
+        for i, u in sorted(U.items(), key=lambda x: int(x[0])):
+            print("User UserInfo{%s:%s:%x}:" % (i, u["name"], u["flags"]))
+            print("  Active Sessions: 0")
+    elif a and a[0] == "activity":
+        if st.get("front") is not None:
+            print(f" ResumedActivity:ActivityRecord{{abc u{st['front']} com.android.chrome/.Main t5}}")
 elif me == "su":
     uid = "0"
     if a and a[0].isdigit(): uid = a.pop(0)
@@ -154,7 +173,7 @@ class May:
         if old and "knox" not in kw: self.st["prop"]["persist.sys.knox.userinfo"] = ":".join(old)
         self.save()
         with open(os.path.join(self.d, "fake.py"), "w", encoding="utf-8", newline="\n") as f: f.write(FAKE)
-        for n in ("pm", "am", "su", "service", "getprop", "setprop", "settings"):
+        for n in ("pm", "am", "su", "service", "getprop", "setprop", "settings", "dumpsys"):
             with open(os.path.join(self.bin, n), "w", encoding="utf-8", newline="\n") as f:
                 f.write(f'#!/bin/sh\nexec "{sys.executable.replace(os.sep, "/")}" -I "{self.d.replace(os.sep, "/")}/fake.py" {n} "$@"\n')
             os.chmod(os.path.join(self.bin, n), 0o755)
@@ -173,7 +192,8 @@ class May:
 
     def run(self, *a):
         src = os.path.join(self.d, "s.sh")
-        with open(src, "w", encoding="utf-8", newline="\n") as f: f.write(RC.script(*a).replace("sleep 1;", "sleep 0.05;").replace("sleep 2;", "sleep 0.05;"))
+        with open(src, "w", encoding="utf-8", newline="\n") as f:
+            f.write(RC.script(*a).replace("sleep 1;", "sleep 0.05;").replace("sleep 1\n", "sleep 0.05\n").replace("sleep 2;", "sleep 0.05;"))
         env = dict(os.environ, CBF=self.d, CBF_SH=SH, CBC_ROOT=self.d.replace(os.sep, "/") + "/r", PYTHONUTF8="1", PYTHONIOENCODING="utf-8", MSYS_NO_PATHCONV="1", MSYS2_ARG_CONV_EXCL="*")
         pre = f'PATH="$(cygpath -u "{self.bin}" 2>/dev/null || echo "{self.bin}"):$PATH"; export PATH; exec "{SH.replace(os.sep, "/")}" "{src.replace(os.sep, "/")}"'
         r = subprocess.run([SH, "-c", pre], env=env, capture_output=True, timeout=180)
@@ -274,7 +294,7 @@ LOG = []; TT = {"users": U0, "cap": "CB_CLONE_OK", "ret": "CBC_BEGIN\nCBC_END\n"
 def sh_gia(port, cmd, timeout=60):
     LOG.append(cmd)
     if cmd == RC.CAP_SH: o = TT["cap"]
-    elif cmd == RC.IDLE_SH: o = "\n".join(l for l in TT["users"].splitlines() if "CloneTab" in l) + "\nCBC_L"
+    elif cmd in (RC.IDLE_SH, RC.IDLE2_SH): o = "\n".join(l for l in TT["users"].splitlines() if "CloneTab" in l) + "\nCBC_L"
     elif cmd.startswith("su -c 'sh -c"): o = TT["ret"](cmd) if callable(TT["ret"]) else TT["ret"]
     elif cmd == "pm list users": o = "Users:\n" + TT["users"]
     elif cmd == "pm list packages -3": o = TT["p3"]
@@ -317,7 +337,7 @@ GOI = []; X = {"u": "", "cap": "CB_CLONE_OK", "ret": "CBC_BEGIN\nREDO 10 11 Clon
 def adb_gia(sr, *a, timeout=20):
     GOI.append(a[1]); c = a[1]
     if X.get("no"): raise RuntimeError("mất kết nối")
-    return 0, (X["u"] + "\nCBC_L" if c == RC.IDLE_SH else X["cap"] if c == RC.CAP_SH else X["ret"]), ""
+    return 0, (X["u"] + "\nCBC_L" if c in (RC.IDLE_SH, RC.IDLE2_SH) else X["cap"] if c == RC.CAP_SH else X["ret"]), ""
 
 
 ns = {"_rl": {}, "time": time, "REAL_CLONE": True, "real_adb": adb_gia, "_real_viewed": lambda sr, g=300: X["xem"], "real_short": lambda s: s[-4:]}

@@ -797,13 +797,6 @@ public class Home extends Activity {
                                 try { acts = la.getActivityList(null, u); } catch (Throwable e) { }
                                 if (acts == null) continue;
                                 HashSet<String> cseen = new HashSet<>();
-                                // 10/12w · hồ sơ có app khách tự cài (Clone tab chỉ clone app tự cài) → chỉ hiện các app đó, ẩn app hệ thống có sẵn
-                                //   trong hồ sơ (Camera, Danh bạ, CH Play…). Hồ sơ chỉ có app hệ thống (clone app hệ thống) → hiện như cũ.
-                                boolean userApps = false;
-                                for (LauncherActivityInfo info : acts) {
-                                    ApplicationInfo ai0 = null; try { ai0 = info.getApplicationInfo(); } catch (Throwable e) { }
-                                    if (ai0 != null && (ai0.flags & ApplicationInfo.FLAG_SYSTEM) == 0) { userApps = true; break; }
-                                }
                                 for (LauncherActivityInfo info : acts) {
                                     ComponentName cn = info.getComponentName();
                                     if (cn == null || cn.getPackageName() == null || cn.getClassName() == null) continue;
@@ -816,12 +809,12 @@ public class Home extends Activity {
                                     ApplicationInfo ai = null; try { ai = info.getApplicationInfo(); } catch (Throwable e) { }
                                     boolean isSys = ai != null && (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
                                     if (hidden(pkg, rawLabel, isSys)) continue;
-                                    // 10/12u · app hệ thống vẫn để nguyên trong hồ sơ (CH Play cần cho mua trong game), chỉ không vẽ biểu tượng
-                                    if (isSys && userApps) continue;
+                                    // 02/01 · #167 · Clone tab chỉ clone app khách tự cài; app hệ thống (Chrome, CH Play, Danh bạ…) vẫn nằm trong hồ sơ vì game cần, chỉ không vẽ biểu tượng
+                                    if (isSys) continue;
                                     App x = new App();
                                     x.pkg = pkg; x.cls = cls; x.key = key;
                                     x.user = u; x.userSerial = serial; x.cloneIdx = idx;
-                                    x.system = isSys && (ai.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0;
+                                    x.system = false;
                                     x.label = rawLabel + " · Clone " + idx;
                                     x.fold = fold(x.label) + " " + pkg.toLowerCase(Locale.US);
                                     String ckey = pkg + "/" + cls + "/" + serial + "/" + ipx + "/c" + idx;
@@ -1071,7 +1064,9 @@ public class Home extends Activity {
         final boolean inTop = tops.contains(a.key);
         if (!isFav(a)) mn.add(0, 1, 0, inTop ? t("Bỏ khỏi đầu", "Remove from top") : t("Đưa lên đầu", "Move to top"));
         mn.add(0, 2, 0, t("Thông tin ứng dụng", "App info"));
-        if (!a.system && (a.user == null || Build.VERSION.SDK_INT >= 26)) mn.add(0, 3, 0, t("Gỡ cài đặt", "Uninstall"));
+        if (!a.system && (a.user == null || Build.VERSION.SDK_INT >= 26)) {
+            mn.add(0, 3, 0, a.user != null ? t("Xoá bản clone này", "Remove this clone") : t("Gỡ cài đặt", "Uninstall"));
+        }
         m.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
             @Override public boolean onMenuItemClick(android.view.MenuItem it) {
                 switch (it.getItemId()) {
