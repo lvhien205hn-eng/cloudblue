@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """02/01 · #173–#177 · App PC: thẻ công cụ « 🌍 Thay đổi IP máy » trong Công cụ (Cloud Phone + máy thật)
    và lối mở web cho máy PC (VPS GPU / VPS NVMe). Không mở cửa sổ Tk thật.
-   Chạy:  python .github/app-check/test_pc_iptool.py [thư mục pc-client]"""
+   02/01r7 · #180 nút « 🎮 Vào web Roblox » / « 🎲 Ngẫu nhiên » + dòng tổng · #181 bỏ hẳn công tắc « Rớt VPN thì ngắt mạng » (mục 6, 7).
+   Chạy:  python .github/app-check/test_pc_iptool.py [thư mục pc-client] [play.html khác để so chữ]"""
 import inspect, json, os, re, sys, tempfile, threading, time, types
 try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception: pass
@@ -15,7 +16,7 @@ with open(os.path.join(_tmp, "BlueRobloxPC", "settings.json"), "w", encoding="ut
 
 PC_DIR = sys.argv[1] if len(sys.argv) > 1 else os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "pc-client"))
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-PLAY_PATH = os.path.join(ROOT, "blueroblox-site", "play.html")
+PLAY_PATH = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "blueroblox-site", "play.html")
 
 sys.path.insert(0, PC_DIR)
 import bluepc as B
@@ -23,6 +24,10 @@ import bluepc_en as EN
 
 PLAY = open(PLAY_PATH, encoding="utf-8").read()
 SRC = open(B.__file__, encoding="utf-8").read()
+# 02/01r7 · #180: chữ mới có trên web từ web-3.101; nhánh còn giữ bản web cũ thì chỉ bỏ phần SO VỚI WEB của các chữ đó, phần của app vẫn kiểm đủ
+_ver = re.search(r'const VER = "web-(\d+)\.(\d+)"', PLAY)
+WEB_MOI = not _ver or tuple(map(int, _ver.groups())) >= (3, 101)
+if not WEB_MOI: print(f"(!) play.html đang là web-{'.'.join(_ver.groups())}: chưa so được chữ của #180 / #181 với web, chỉ kiểm trong app")
 
 OK = [0, 0]
 def ck(name, cond, extra=""):
@@ -71,6 +76,7 @@ B.SITE["d"] = {}
 print("2. Lời chữ trùng với blueroblox-site/play.html & bảng VP_CC")
 m_cc = re.search(r"const VP_CC = \{([\s\S]*?)\};", PLAY)
 play_cc = {c: (vi, en) for c, vi, en in re.findall(r'([A-Z]{2}):\["([^"]+)","([^"]+)"\]', m_cc.group(1) if m_cc else "")}
+if not WEB_MOI: play_cc["GB"] = ("Anh", "United Kingdom")          # web-3.101 đổi « Vương quốc Anh » → « Anh »
 ck(f"VP_CC trong bluepc.py đủ toàn bộ {len(play_cc)} mã của play.html và đúng từng cặp [Việt, Anh]",
    len(play_cc) >= 65 and set(B.VP_CC.keys()) == set(play_cc.keys())
    and all(tuple(B.VP_CC[k]) == play_cc[k] for k in play_cc),
@@ -81,8 +87,14 @@ ck("vp_name trả đúng tên Việt / Anh (VP_CC ưu tiên + đủ 250 nước 
    and B.vp_name("PY") == "Paraguay" and "Virgin" in B.vp_name("VG", "vi"))
 ck("không còn ký tự '⟳' (U+27F3) trong bluepc.py", "\u27f3" not in SRC)
 
-ck("dòng lưu ý cuối tiếng Việt trùng nguyên văn play.html", B.VP_NOTE_VI in PLAY)
-ck("dòng lưu ý cuối tiếng Anh trùng nguyên văn play.html", B.VP_NOTE_EN in PLAY)
+ck("dòng lưu ý cuối tiếng Việt trùng nguyên văn play.html", B.VP_NOTE_VI in PLAY or not WEB_MOI)
+ck("dòng lưu ý cuối tiếng Anh trùng nguyên văn play.html", B.VP_NOTE_EN in PLAY or not WEB_MOI)
+ck("dòng lưu ý cuối có câu web Roblox ở đầu + câu « VPN rớt thì máy tự về mạng thường » (VI + EN), bảng tiếng Anh khớp",
+   B.VP_NOTE_VI.startswith("Web Roblox không mở được bằng mạng Việt Nam nên cần IP nước ngoài. ")
+   and " VPN rớt thì máy tự về mạng thường, không mất điều khiển. " in B.VP_NOTE_VI
+   and B.VP_NOTE_EN.startswith("The Roblox website doesn't open on Vietnamese networks, so it needs a foreign IP. ")
+   and " If the VPN drops, the machine goes back to the normal network and you keep control of it. " in B.VP_NOTE_EN
+   and EN.tr(B.VP_NOTE_VI) == B.VP_NOTE_EN and EN.tr(B.VP_NOTE_EN) == B.VP_NOTE_EN)
 for vi, en in (
     ("🌍 THAY ĐỔI IP MÁY", "🌍 CHANGE DEVICE IP"),
     ("Chọn nước, máy đổi IP ngay và không mất kết nối", "Pick a country — the phone switches IP immediately without disconnecting"),
@@ -91,8 +103,6 @@ for vi, en in (
     ("Mỗi lần mở máy", "Every session"),
     ("Theo phút", "Every N min"),
     ("Đổi sau mỗi (phút)", "Change every (min)"),
-    ("Rớt VPN thì ngắt mạng (không lộ IP thật)", "Block Internet if VPN drops (no real IP leak)"),
-    ("Tắt: VPN rớt thì máy tự dùng mạng thường, không mất mạng", "Off: if VPN drops, the phone falls back to normal network without losing Internet"),
     ("Tìm nước…", "Search country…"),
     ("⚡ Nhanh", "⚡ Fast"),
     ("🌐 Thêm nhiều nước (chậm hơn)", "🌐 More countries (slower)"),
@@ -105,6 +115,25 @@ for vi, en in (
     ck(f"câu « {vi[:38]} » khớp play.html & bluepc_en",
        vi in PLAY and en in PLAY and vi in SRC and en in SRC and EN.tr(vi) == en, (EN.tr(vi), en))
 
+# 02/01r7 · #180: chữ của 2 nút chọn nhanh, nhãn, dòng tổng
+CHU_180 = {
+    "XR": {"t": ("🎮 Vào web Roblox", "🎮 Open Roblox web"), "d": ("Tự chọn IP vào được, ưu tiên nhanh", "Picks a working, fast IP"),
+           "tag": ("🎮 vào được web Roblox", "🎮 opens Roblox web"), "conn": ("Đang tìm IP vào được web Roblox…", "Finding an IP that opens Roblox web…"),
+           "name": ("IP vào được web Roblox", "a Roblox-ready IP")},
+    "XA": {"t": ("🎲 Ngẫu nhiên", "🎲 Random"), "d": ("Mỗi lần một nước khác", "A different country each time"),
+           "tag": ("🎲 ngẫu nhiên", "🎲 random"), "conn": ("Đang nối một nước ngẫu nhiên…", "Connecting to a random country…"),
+           "name": ("nước ngẫu nhiên", "a random country")}}
+GHI_CHU = ("không vào web Roblox", "can't open Roblox web")
+CAU_TONG = ("Gõ “roblox” để chỉ xem nước vào được web Roblox.", "Type “roblox” to see only countries that can open the Roblox website.")
+LOI_SP = (("Chưa tìm được IP vào web Roblox, thử lại sau ít phút.", "Couldn't find an IP that opens Roblox web. Try again in a few minutes."), ("Chưa nối được, thử lại giúp mình.", "Couldn't connect. Please try again."))
+cap_180 = [c for m in CHU_180.values() for c in m.values()] + [GHI_CHU, CAU_TONG, *LOI_SP]
+sai = [c for c in cap_180 if c[0] not in SRC or c[1] not in SRC or EN.tr(c[0]) != c[1] or EN.tr(c[1]) != c[1] or (WEB_MOI and (c[0] not in PLAY or c[1] not in PLAY))]
+ck(f"#180: {len(cap_180)} câu mới (nút, nhãn, đang nối, dòng tổng) đủ VI + EN, khớp bluepc_en" + (" và play.html" if WEB_MOI else ""), not sai, sai)
+ck("#180: XR / XA không phải tên nước (vp_name trả rỗng), mã nước thường không có chữ của nút nhanh",
+   all(B.vp_name(c, lg) == "" for c in ("XR", "xa", " XA ") for lg in (None, "vi", "en")) and not any(B.vp_spec_meta(c) for c in ("JP", "", None, "XX")))
+ck("#180: 4 câu máy chủ gửi về cho 🎮 / 🎲 có bản tiếng Anh, không dịch nửa vời",
+   all(EN.tr(c) != c and not EN.has_vi(EN.tr(c)) for c in ("Đang tìm IP vào được web Roblox (~5–30 giây)…", "Đang nối một nước ngẫu nhiên (~5–30 giây)…",
+                                                           "Chưa tìm được IP vào web Roblox, thử lại sau ít phút.", "Chưa nối được, thử lại giúp mình.")))
 ck("vp_fmt_cd định dạng m:ss và h:mm:ss như vpFmtCd",
    B.vp_fmt_cd(0) == "0:00" and B.vp_fmt_cd(65) == "1:05" and B.vp_fmt_cd(3661) == "1:01:01")
 ck("vp_country_sub giống web (bỏ ms < 30, bỏ ms khi active, cộng vpn+tor ở nhóm chậm)",
@@ -149,6 +178,11 @@ try:
         got_en = B.vp_err_text(ma, raw, status=st, data=dt)
         ck(f"lỗi {ma or st}: khớp VI + EN của play.html",
            got_vi == exp_vi and got_en == exp_en and exp_vi in PLAY and exp_en in PLAY, (got_vi, got_en))
+    for lg, en in ((0, None), (1, EN)):
+        B.EN_UI = en
+        got = [B.vp_err_text("het_may", "", chon=c) for c in ("XR", "xa", "JP", None)] + [B.vp_err_text("", c[0]) for c in LOI_SP] + [B.vp_err_text("", "Hết máy", chon="XR")]
+        ck("#180: 🎮 / 🎲 hết máy có câu riêng, nước thường giữ câu cũ" + (" (EN)" if lg else ""),
+           got == [LOI_SP[0][lg], LOI_SP[1][lg], ERR_CASES[0][4 + lg], ERR_CASES[0][4 + lg], LOI_SP[0][lg], LOI_SP[1][lg], LOI_SP[0][lg]], got)
 finally:
     B.EN_UI = orig_en
 
@@ -197,6 +231,7 @@ class FakeCp:
     def __init__(self):
         self.calls = []
         self.waits = []
+        self.bao = []                                       # câu tiến độ máy chủ báo trong lúc chờ việc
         self.get_resp = lambda path: {"ok": True, "on": False, "trang": "tat", "xoay": "giu", "phut": 15, "ngat": False, "bat": True, "nuoc": []}
         self.post_resp = lambda body: {"job": "j1"}
         self.job_resp = lambda jid: "Đã đổi IP sang JP (203.0.113.10)."
@@ -205,6 +240,7 @@ class FakeCp:
         return self.get_resp(path) if method == "GET" else self.post_resp(body)
     def wait_job(self, jid, on_msg=None, limit=1800):
         self.waits.append(jid)
+        for m in self.bao: on_msg(m)
         r = self.job_resp(jid)
         if isinstance(r, Exception): raise r
         return r
@@ -221,9 +257,10 @@ def make_dlg(pid=pid_a):
     d.cp = FakeCp()
     d.app = types.SimpleNamespace(ui=lambda fn: fn(), scrollers={}, show_login=lambda m: None)
     d.vp_pid = pid; d.vp_st = None; d.vp_nuoc = []; d.vp_err = None
-    d.vp_busy = False; d.vp_loi_n = 0; d.vp_viec = 0; d.vp_pick_cc = ""; d.vp_xoay = "giu"; d.vp_phut = 15; d.vp_ngat = False
+    d.vp_busy = False; d.vp_loi_n = 0; d.vp_viec = 0; d.vp_pick_cc = ""; d.vp_xoay = "giu"; d.vp_phut = 15
     d.vp_touched = False; d.vp_poll_t = None; d.vp_cd_t = None; d.vp_gen = 0
     d.vp_tiles = {}; d._vp_grid_sig = None; d._vp_card_sig = None; d._vp_cd_lbl = FakeLbl()
+    d.vp_chon_nhanh = []; d.vp_tong = 0; d.vp_qtiles = {}; d._vp_quick_sig = None; d._vp_sum_txt = ""; d._vp_bo = set(); d.vp_quick = None; d.vp_sum = None
     d.vp_msg = FakeLbl(); d.vp_q_ent = FakeEnt("")
     d.vp_card = None; d.vp_lists = None; d.vp_xoay_btns = {}; d.vp_min_btns = {}; d.vp_mins_frm = None
     d.pages = {"vpn": types.SimpleNamespace(pack=lambda **k: None, pack_forget=lambda: None),
@@ -251,9 +288,10 @@ NUOC_50 = [{"cc": c, "loai": "nhanh" if i < 10 else "cham", "vpn": 10 if i < 10 
 def run_sync(fn):
     before = set(threading.enumerate())
     fn()
-    for th in list(threading.enumerate()):
-        if th not in before and th.is_alive():
-            th.join(timeout=3.0)
+    for _ in range(6):                                      # việc xong lại mở luồng đọc trạng thái → đợi tới khi hết luồng mới
+        moi = [th for th in threading.enumerate() if th not in before and th.is_alive()]
+        if not moi: break
+        for th in moi: th.join(timeout=3.0)
 
 
 d = make_dlg()
@@ -287,7 +325,7 @@ d.vp_q_ent.v = "jp"
 ck("tìm theo mã 'jp' ra JP", [x["cc"] for x in d._vp_filtered()] == ["JP"])
 d.vp_q_ent.v = "kr"
 ck("tìm theo mã 'kr' có KR (và khớp chuỗi con như web)", "KR" in [x["cc"] for x in d._vp_filtered()])
-d.vp_nuoc.extend([{"cc": "PY", "loai": "cham", "vpn": 0, "tor": 2}, {"cc": "VG", "loai": "cham", "vpn": 0, "tor": 1}])
+d.vp_nuoc = d.vp_nuoc + [{"cc": "PY", "loai": "cham", "vpn": 0, "tor": 2}, {"cc": "VG", "loai": "cham", "vpn": 0, "tor": 1}]
 d.vp_q_ent.v = "paraguay"
 ck("tìm tên nước mới 'paraguay' ra PY", [x["cc"] for x in d._vp_filtered()] == ["PY"])
 d.vp_q_ent.v = "virgin"
@@ -297,16 +335,16 @@ d.vp_q_ent.v = ""
 
 # Chưa bật VPN → đổi cài đặt KHÔNG gửi POST ngay, rồi bấm chọn nước JP → gửi POST do:'dat' kèm xoay/phut/ngat + chờ wait_job
 d.cp.calls.clear()
-d._vp_pick_xoay("phut"); d._vp_pick_phut(10); d.vp_ngat = True; d.vp_save_cfg()
-ck("chưa bật VPN: chỉnh Tự đổi IP / phút / ngắt mạng chưa gửi POST (vp_touched=True)",
+d._vp_pick_xoay("phut"); d._vp_pick_phut(10)
+ck("chưa bật VPN: chỉnh Tự đổi IP / phút chưa gửi POST (vp_touched=True)",
    d.cp.calls == [] and d.vp_touched is True, d.cp.calls)
 
 d.cp.get_resp = lambda path: {"ok": True, "on": True, "cc": "JP", "ip": "203.0.113.10", "loai": "vpn", "ms": 80,
-                              "trang": "dang", "xoay": "phut", "phut": 10, "ngat": True, "ke": int(time.time()) + 300, "bat": True}
+                              "trang": "dang", "xoay": "phut", "phut": 10, "ngat": False, "ke": int(time.time()) + 300, "bat": True}
 run_sync(lambda: d.vp_do("dat", "JP"))
 posts = [c[2] for c in d.cp.calls if c[0] == "POST"]
-ck("bấm chọn nước JP gửi POST 'vpn' {do:'dat', cc:'JP', xoay:'phut', phut:10, ngat:True} và chờ wait_job('j1')",
-   posts == [{"do": "dat", "cc": "JP", "xoay": "phut", "phut": 10, "ngat": True}]
+ck("bấm chọn nước JP gửi POST 'vpn' {do:'dat', cc:'JP', xoay:'phut', phut:10, ngat:False} và chờ wait_job('j1')",
+   posts == [{"do": "dat", "cc": "JP", "xoay": "phut", "phut": 10, "ngat": False}]
    and d.cp.waits == ["j1"] and "Nhật Bản" in d.vp_msg.text and "203.0.113.10" in d.vp_msg.text,
    (posts, d.cp.waits, d.vp_msg.text))
 
@@ -321,8 +359,8 @@ d.cp.calls.clear()
 d.cp.post_resp = lambda body: {"ok": True, "on": True, "cc": "JP", "xoay": body["xoay"], "phut": body["phut"], "ngat": body["ngat"], "ke": 0}
 run_sync(lambda: d._vp_pick_xoay("phien"))
 posts_cai = [c[2] for c in d.cp.calls if c[0] == "POST"]
-ck("đang bật VPN: đổi Tự đổi IP gửi ngay POST {do:'cai', xoay:'phien', phut:10, ngat:True}",
-   posts_cai == [{"do": "cai", "xoay": "phien", "phut": 10, "ngat": True}], posts_cai)
+ck("đang bật VPN: đổi Tự đổi IP gửi ngay POST {do:'cai', xoay:'phien', phut:10, ngat:False}",
+   posts_cai == [{"do": "cai", "xoay": "phien", "phut": 10, "ngat": False}], posts_cai)
 
 # Bấm Đổi IP ngay (do:'doi') và Tắt (do:'tat')
 d.cp.calls.clear(); d.cp.waits.clear()
@@ -520,6 +558,237 @@ try:
 finally:
     B.webbrowser.open = orig_open
     B.SITE["d"] = {}
+
+# ========================================================================= 6. 02/01r7 · #180: nút chọn nhanh, nhãn, dòng tổng, ghi chú web Roblox
+print("6. #180: 🎮 Vào web Roblox · 🎲 Ngẫu nhiên, nhãn trên thẻ, dòng tổng, ghi chú từng nước")
+
+
+class W:
+    """Widget giả có cây cha con + thứ tự pack: chạy được _page_vpn THẬT rồi đọc « trên màn đang có chữ gì », không mở cửa sổ."""
+    def __init__(self, master=None, **kw):
+        self.m = master; self.kw = kw; self.ch = []; self.dat = []; self.ev = {}; self.cfg = 0; self.hien = False
+        if isinstance(master, W): master.ch.append(self)
+    def pack(self, **kw):
+        ds = self.m.dat
+        if self in ds: ds.remove(self)
+        moc = kw.get("before") or kw.get("after")
+        ds.insert(len(ds) if moc is None else ds.index(moc) + (1 if kw.get("after") else 0), self); self.hien = True; return self
+    def grid(self, **kw):
+        if self not in self.m.dat: self.m.dat.append(self)
+        self.hien = True; return self
+    def pack_forget(self):
+        if self in self.m.dat: self.m.dat.remove(self)
+        self.hien = False
+    def destroy(self): self.pack_forget(); self.m.ch.remove(self)
+    def winfo_ismapped(self): return self.hien
+    def winfo_exists(self): return True
+    def winfo_children(self): return list(self.ch)
+    def grid_columnconfigure(self, *a, **kw): pass
+    def place(self, **kw): pass
+    def place_forget(self): pass
+    def config(self, **kw): self.cfg += 1; self.kw.update(kw)
+    def cget(self, k): return self.kw.get(k, "")
+    __getitem__ = cget
+    def bind(self, seq, fn, add=None): self.ev.setdefault(seq, []).append(fn)
+    def ban(self, seq):
+        for fn in self.ev.get(seq, []): fn(None)
+    def get(self): return self.kw.get("go", "")
+    def focus_set(self): pass
+
+
+def het(w):
+    """Mọi widget đang đặt trên màn, từ trên xuống."""
+    out = [w]
+    for c in w.dat: out += het(c)
+    return out
+
+
+def chu(w): return [x.kw["text"] for x in het(w) if x.kw.get("text")]
+
+
+def make_page(pid=pid_a, lang=None):
+    d = make_dlg(pid); del d._vp_build_grid
+    B.EN_UI = lang
+    d.app.tk = types.SimpleNamespace(Frame=W, Label=W, Entry=W)        # không có Checkbutton: còn dựng công tắc là hỏng ngay
+    d.app.f_s, d.app.f_t = ("Segoe UI", 9), ("Segoe UI", 10)
+    d.app.btn = lambda box, text, cmd, kind="", **kw: W(box, text=text, command=cmd, kind=kind)
+    d.body = W(); d.pages = {"vpn": W(d.body), "proxy": W(d.body)}; d._vp_cd_lbl = None
+    d._page_vpn()
+    d.noi = []; goc = d.say
+    d.say = lambda lbl, t, col=B.TXT: (d.noi.append(t), goc(lbl, t, col))      # nhớ mọi câu đã báo
+    d.dung = 0; g0 = d._vp_build_grid
+    def dem(f, c): d.dung += 1; g0(f, c)
+    d._vp_build_grid = dem
+    return d
+
+
+def nap(d, j, no_list=False):
+    d.vp_gen += 1; d._vp_on_loaded(d.vp_gen, d.vp_pid, no_list, j)
+
+
+MA = re.compile(r"\bX[RA]\b")
+def lo_ma(d): return [t for t in chu(d.pages["vpn"]) + d.noi if MA.search(t)]
+
+
+def nuoc_rbx(khong=("JP", "BR")):
+    """52 nước: nước trong « khong » không vào được web Roblox, VN chưa biết (0), còn lại vào được."""
+    return [{"cc": c, "loai": "nhanh" if i < 10 else "cham", "vpn": 10 if i < 10 else 0, "tor": 0 if i < 10 else 50, "ms": 80 if i < 10 else 0,
+             "rbx": -1 if c in khong else 0 if c == "VN" else 1} for i, c in enumerate(list(B.VP_CC)[:52])]
+
+
+TAT = {"ok": True, "on": False, "trang": "tat", "xoay": "giu", "phut": 15, "ngat": False, "bat": True, "dang_bat": False}
+MOI = {"chon_nhanh": ["XR", "XA"], "tong": 1894}
+BAT = dict(TAT, on=True, trang="dang", cc="JP", ip="203.0.113.10", loai="vpn", ms=45)
+
+try:
+    # ---- máy chủ cũ: y như trước
+    d = make_page(); nap(d, dict(TAT, nuoc=NUOC_50)); t_cu = chu(d.pages["vpn"])
+    ck("máy chủ cũ (không có chon_nhanh / tong / rbx): không hiện nút nhanh, dòng tổng hay ghi chú nào, 50 nước vẫn đủ",
+       not d.vp_quick.hien and not d.vp_sum.hien and d.vp_qtiles == {} and len(d.vp_tiles) == 50
+       and not [t for t in t_cu if t != B.VP_NOTE_VI and re.search(r"Roblox|nhiên|\d nước", t)], [t for t in t_cu if re.search(r"Roblox|nhiên|\d nước", t)])
+    d.vp_q_ent.kw["go"] = "roblox"; d._vp_on_query()
+    ck("máy chủ cũ: gõ « roblox » → báo không tìm thấy, không lỗi", "Không tìm thấy nước phù hợp." in chu(d.vp_lists))
+
+    # ---- máy chủ mới
+    d = make_page(); nap(d, dict(TAT, nuoc=nuoc_rbx(), **MOI)); t = chu(d.pages["vpn"])
+    vt = [t.index(x) for x in ("Máy đang dùng IP thường", "🎮 Vào web Roblox", "Tự chọn IP vào được, ưu tiên nhanh", "🎲 Ngẫu nhiên", "Mỗi lần một nước khác", "Tự đổi IP")]
+    ck("2 nút nhanh nằm ngay dưới thẻ trạng thái, trước « Tự đổi IP »", vt == sorted(vt), vt)
+    tong = "1.894 IP · 52 nước · Gõ “roblox” để chỉ xem nước vào được web Roblox."
+    ck("dòng tổng « 1.894 IP · 52 nước · … » nằm trên danh sách nước", tong in t and t.index("Tự đổi IP") < t.index(tong) < t.index("⚡ Nhanh"), [x for x in t if " IP ·" in x][:3])
+    ck("đúng 2 nước rbx = -1 có dòng « không vào web Roblox »",
+       t.count("không vào web Roblox") == 2 and "không vào web Roblox" in chu(d.vp_tiles["JP"]["fr"]) and "không vào web Roblox" not in chu(d.vp_tiles["VN"]["fr"]))
+    ck("không chỗ nào lộ chữ XR / XA", not lo_ma(d), lo_ma(d))
+
+    # ---- lượt hỏi 5 giây (?nuoc=0): không kèm tong / chon_nhanh → giữ nguyên, không dựng lại, không vẽ lại gì
+    cu = [id(x) for x in het(d.vp_body)]; cfg0 = sum(x.cfg for q in d.vp_qtiles.values() for x in (q["fr"],) + q["ws"]) + sum(x["fr"].cfg for x in d.vp_tiles.values()) + d.vp_sum.cfg
+    for _ in range(3): nap(d, dict(TAT), no_list=True)
+    cfg1 = sum(x.cfg for q in d.vp_qtiles.values() for x in (q["fr"],) + q["ws"]) + sum(x["fr"].cfg for x in d.vp_tiles.values()) + d.vp_sum.cfg
+    ck("3 lượt hỏi ?nuoc=0: nút nhanh + dòng tổng còn nguyên, không dựng lại và không vẽ lại thứ gì",
+       cu == [id(x) for x in het(d.vp_body)] and cfg0 == cfg1 and d.dung == 1 and d.vp_tong == 1894, (d.dung, cfg0, cfg1))
+    nap(d, dict(TAT, nuoc=nuoc_rbx(), **MOI)); d1 = d.dung
+    nap(d, dict(TAT, nuoc=nuoc_rbx(("JP", "BR", "RU")), **MOI))
+    ck("đọc lại cả danh sách y hệt → không dựng lại; thêm 1 nước có ghi chú → dựng lại đúng 1 lần", d1 == 1 and d.dung == 2 and chu(d.vp_lists).count("không vào web Roblox") == 3, (d1, d.dung))
+    nap(d, dict(TAT, nuoc=nuoc_rbx(), chon_nhanh=["XQ", "xa", None, "XA", "XR"], tong="x"))
+    ck("chon_nhanh có mã lạ / mã trùng → bỏ, giữ thứ tự máy chủ; tong hỏng → chỉ còn câu web Roblox",
+       list(d.vp_qtiles) == ["XA", "XR"] and d.vp_sum.kw["text"] == CAU_TONG[0], (list(d.vp_qtiles), d.vp_sum.kw["text"]))
+    nap(d, dict(TAT, nuoc=NUOC_50))
+    ck("máy chủ thôi gửi chon_nhanh / tong / rbx → nút nhanh + dòng tổng biến mất", not d.vp_quick.hien and not d.vp_sum.hien and d.vp_qtiles == {})
+
+    # ---- tìm
+    d = make_page(); nap(d, dict(TAT, nuoc=nuoc_rbx(), **MOI))
+    def tim(q): d.vp_q_ent.kw["go"] = q; return [x["cc"] for x in d._vp_filtered()]
+    ck("gõ « roblox » / « Web Roblox » → chỉ nước rbx = 1 (bỏ nước không vào được + nước chưa biết)",
+       tim("roblox") == tim(" Web Roblox ") == [x["cc"] for x in nuoc_rbx() if x["rbx"] == 1] and len(tim("roblox")) == 49, len(tim("roblox")))
+    ck("gõ « vương quốc », « vuong quoc anh », « anh » đều ra GB", all("GB" in tim(q) for q in ("vương quốc", "vuong quoc anh", "anh")) and tim("vuong quoc anh") == ["GB"], tim("vuong quoc anh"))
+    tim("")
+
+    # ---- bấm nút nhanh
+    for code, nut, dang, ten in (("XR", "🎮 Vào web Roblox", "Đang tìm IP vào được web Roblox…", "IP vào được web Roblox"), ("XA", "🎲 Ngẫu nhiên", "Đang nối một nước ngẫu nhiên…", "nước ngẫu nhiên")):
+        d = make_page(); nap(d, dict(TAT, nuoc=nuoc_rbx(), **MOI)); giua = {}
+        khac = "XA" if code == "XR" else "XR"
+        def gui(body, d=d, giua=giua, code=code, khac=khac):
+            q, k = d.vp_qtiles[code], d.vp_qtiles[khac]
+            k["fr"].ban("<Enter>")
+            giua.update(quay=q["st_l"].kw["text"], khoa=k["fr"].kw["cursor"], nen=k["fr"].kw["bg"]); k["fr"].ban("<Leave>")
+            d._vp_tile_click(khac)                          # bấm nút khác lúc đang đổi → bỏ qua
+            return {"job": "j9"}
+        d.cp.post_resp = gui; d.cp.bao = [dang[:-1] + " (~5–30 giây)…"]
+        d.cp.job_resp = lambda jid: "Đã đổi sang IP Nhật Bản · 45 ms 203.0.113.10"
+        d.cp.get_resp = lambda path, code=code: dict(BAT, chon=code)
+        nhan = [x for x in het(d.vp_quick) if x.kw.get("text") == nut][0]
+        run_sync(lambda: nhan.ban("<Button-1>"))
+        gui_di = [c[2] for c in d.cp.calls if c[0] == "POST"]
+        ck(f"bấm « {nut} » → gửi đúng 1 lệnh dat cc={code}, ngat:False", gui_di == [{"do": "dat", "cc": code, "xoay": "giu", "phut": 15, "ngat": False}], gui_di)
+        ck(f"« {nut} » đang đổi: ô bấm hiện ⏳, nút kia khoá và rê chuột không sáng", giua == {"quay": "⏳", "khoa": "arrow", "nen": B.CARD}, giua)
+        ck(f"« {nut} » câu báo: « {dang[:24]}… » rồi « ✓ Đã đổi IP sang {ten} (203.0.113.10). »",
+           d.noi[0] == dang and d.noi[-1] == f"✓ Đã đổi IP sang {ten} (203.0.113.10).", d.noi)
+        q, k = d.vp_qtiles[code], d.vp_qtiles[khac]; the = chu(d.vp_card)
+        ck(f"« {nut} » xong: nút viền xanh + ✓, nút kia không; thẻ ghi nước thật Nhật Bản + nhãn « {CHU_180[code]['tag'][0]} »",
+           q["st_l"].kw["text"] == "✓" and q["fr"].kw["highlightbackground"] == B.SEL_RING and q["fr"].kw["highlightthickness"] == 2
+           and k["st_l"].kw["text"] == "" and k["fr"].kw["highlightbackground"] == B.LINE and k["fr"].kw["cursor"] == "hand2"
+           and the[:3] == ["JP", "Nhật Bản", CHU_180[code]["tag"][0]] and "Nhanh" in the and d.vp_tiles["JP"]["st_l"].kw["text"] == "✓", the)
+        ck(f"« {nut} » không lộ mã ở thẻ, nút, câu báo", not lo_ma(d), lo_ma(d))
+
+    # ---- rê chuột: sáng lên, rời ra thì về cũ, kể cả nút đang dùng
+    d = make_page(); nap(d, dict(BAT, chon="XR", nuoc=nuoc_rbx(), **MOI)); doi = []
+    for code in ("XR", "XA"):
+        q = d.vp_qtiles[code]; truoc = (q["fr"].kw["bg"], q["fr"].kw["highlightbackground"])
+        for w in (q["fr"],) + q["ws"]:
+            w.ban("<Enter>"); sang = (q["fr"].kw["bg"], q["fr"].kw["highlightbackground"]); cung = all(x.kw["bg"] == sang[0] for x in q["ws"])
+            w.ban("<Leave>"); doi.append(sang[0] != truoc[0] and sang[1] != truoc[1] and cung and (q["fr"].kw["bg"], q["fr"].kw["highlightbackground"]) == truoc)
+    ck("rê chuột vào bất kỳ chỗ nào của 2 nút → cả nút sáng lên, rời ra thì về cũ", len(doi) == 12 and all(doi), doi)
+
+    # ---- thẻ trạng thái: mọi trạng thái × có / chưa có nước thật × VI / EN
+    loi = []
+    for lang, lg in ((None, 0), (EN, 1)):
+        for code, ic in (("XR", "🎮"), ("XA", "🎲")):
+            m = CHU_180[code]; ten_nut = m["t"][lg].split(" ", 1)[1]; nhat = ("Nhật Bản", "Japan")[lg]
+            for st, muon in (
+                (dict(BAT, trang="noi", cc="", ip="", loai="", chon=code), [ic, "⏳ " + m["conn"][lg]]),
+                (dict(BAT, trang="noi", cc=code, ip="", loai=""), [ic, "⏳ " + m["conn"][lg]]),            # máy chủ lỡ trả mã đặc biệt ở cc
+                (dict(BAT, trang="noi", ip="", loai="", chon=code), ["JP", "⏳ " + ("Đang nối ", "Connecting to ")[lg] + nhat + "…", m["tag"][lg]]),
+                (dict(BAT, trang="loi", cc="", ip="", loai="", ma="qua_gio", chon=code), [ic, ten_nut, m["tag"][lg]]),
+                (dict(BAT, trang="loi", ip="", ma="qua_gio", chon=code), ["JP", nhat, ("Nhanh", "Fast")[lg], m["tag"][lg]]),
+                (dict(BAT, chon=code), ["JP", nhat, m["tag"][lg], "203.0.113.10", "45 ms", ("Nhanh", "Fast")[lg]]),
+                (dict(BAT), ["JP", nhat, "203.0.113.10", "45 ms", ("Nhanh", "Fast")[lg]]),                # nước thường: không có nhãn
+            ):
+                d = make_page(lang=lang); nap(d, dict(st, nuoc=nuoc_rbx(), **MOI)); co = chu(d.vp_card)
+                if co[:len(muon)] != muon or lo_ma(d): loi.append((lg, code, st["trang"], co[:6], lo_ma(d)))
+    B.EN_UI = None
+    ck("thẻ trạng thái đúng chữ ở 28 trường hợp (đang nối / lỗi / đã nối, có hay chưa có nước thật, VI + EN), không lộ XR / XA", not loi, loi[:3])
+
+    d = make_page(lang=EN); nap(d, dict(TAT, nuoc=nuoc_rbx(), **MOI)); t = chu(d.pages["vpn"])
+    ck("tiếng Anh: nút, ghi chú, dòng tổng « 1,894 IPs · 52 countries · … »",
+       all(x in t for x in ("🎮 Open Roblox web", "Picks a working, fast IP", "🎲 Random", "A different country each time", "can't open Roblox web",
+                            "1,894 IPs · 52 countries · Type “roblox” to see only countries that can open the Roblox website.")) and not any(EN.has_vi(x) for x in t if x != "Côte d’Ivoire"),
+       [x for x in t if EN.has_vi(x)][:5])
+    B.EN_UI = None
+
+    # ---- lưu « Tự đổi IP » khi đang dùng 🎮
+    d = make_page(); nap(d, dict(BAT, chon="XR", nuoc=nuoc_rbx(), **MOI))
+    d.cp.post_resp = lambda body: {"ok": True, "on": True, "xoay": body["xoay"], "phut": body["phut"], "ngat": False, "bat": True}      # máy thật trả gọn, không có cc / chon
+    run_sync(lambda: d._vp_pick_xoay("phien")); giu = d.vp_st.get("chon")
+    d.cp.post_resp = lambda body: dict(BAT, xoay=body["xoay"])                                                                           # trạng thái đủ, không có chon
+    run_sync(lambda: d._vp_pick_xoay("giu"))
+    ck("lưu cài đặt: trả lời gọn → giữ nhãn 🎮; trạng thái đủ mà không có chon → bỏ nhãn + ✓", giu == "XR" and "chon" not in d.vp_st
+       and d.vp_qtiles["XR"]["st_l"].kw["text"] == "" and CHU_180["XR"]["tag"][0] not in chu(d.vp_card), (giu, d.vp_st))
+    d.vp_reset_phone(pid_b)
+    ck("đổi sang máy khác → quên nút nhanh + tổng số IP của máy cũ", d.vp_chon_nhanh == [] and d.vp_tong == 0)
+finally:
+    B.EN_UI = orig_en
+
+
+# ========================================================================= 7. 02/01r7 · #181: bỏ hẳn công tắc « Rớt VPN thì ngắt mạng »
+print("7. #181: không còn công tắc ngắt mạng, luôn gửi ngat:false, tự gỡ chế độ cũ")
+EN_SRC = open(EN.__file__, encoding="utf-8").read()
+con = [x for x in ("vp_ngat", "_vp_on_ngat", "Rớt VPN thì ngắt mạng", "Block Internet if VPN drops", "không lộ IP thật", "máy tự dùng mạng thường, không mất mạng") if x in SRC or x in EN_SRC]
+ck("mã nguồn + bảng tiếng Anh không còn dấu vết công tắc", not con, con)
+ck("mọi lệnh gửi trong ToolsDlg đều ghi « \"ngat\": False »", len(re.findall(r'"ngat": False', inspect.getsource(B.ToolsDlg))) == 3
+   and set(re.findall(r'"ngat":\s*([^,}]+)', inspect.getsource(B.ToolsDlg))) == {"False"}, re.findall(r'"ngat":\s*([^,}]+)', inspect.getsource(B.ToolsDlg)))
+
+NGAT = dict(BAT, xoay="phut", phut=30, ngat=True, nuoc=NUOC_50)
+d = make_page(); cua, vao = threading.Event(), threading.Event()
+def cham(body): vao.set(); cua.wait(3.0); return {"ok": True}
+d.cp.post_resp = cham
+t0 = time.time(); nap(d, NGAT); mat = time.time() - t0
+ck("máy chủ cũ báo ngat=true → lặng lẽ gửi « cai » ngat:False ở luồng nền, giữ nguyên kiểu tự đổi IP, không chặn giao diện",
+   vao.wait(2.0) and mat < 1.0 and [c for c in d.cp.calls if c[0] == "POST"] == [("POST", "vpn", {"do": "cai", "xoay": "phut", "phut": 30, "ngat": False})]
+   and d.vp_busy is False and not d.noi, (mat, d.cp.calls, d.vp_busy, d.noi))
+cua.set()
+for _ in range(3): run_sync(lambda: nap(d, dict(NGAT), no_list=True))
+ck("các lượt đọc sau vẫn báo ngat=true → không gửi lại (1 lần / máy / lượt mở trang)", len([c for c in d.cp.calls if c[0] == "POST"]) == 1, d.cp.calls)
+d.p["id"] = pid_b; d.vp_reset_phone(pid_b); run_sync(lambda: nap(d, NGAT))
+ck("đổi sang máy khác cũng đang ngat=true → gửi cho máy đó 1 lần", len([c for c in d.cp.calls if c[0] == "POST"]) == 2, d.cp.calls)
+
+d = make_page(); d.vp_busy = True; run_sync(lambda: nap(d, NGAT)); ban = len(d.cp.calls)
+d.vp_busy = False; run_sync(lambda: nap(d, NGAT))
+ck("đang đổi IP thì chưa gửi, xong việc mới gửi", ban == 0 and len([c for c in d.cp.calls if c[0] == "POST"]) == 1, (ban, d.cp.calls))
+d = make_page(); run_sync(lambda: (nap(d, dict(TAT, ngat=True, nuoc=NUOC_50)), nap(d, dict(BAT, nuoc=NUOC_50)), nap(d, dict(BAT, ngat=None)), nap(d, dict(BAT, ngat="true"))))
+ck("VPN đang tắt, hoặc ngat không phải true → không gửi gì", d.cp.calls == [], d.cp.calls)
+d = make_page()
+def hong(body): raise B.ApiError(409, "Đang xử lý đổi IP / proxy cho máy này, đợi vài giây.")
+d.cp.post_resp = hong; run_sync(lambda: nap(d, NGAT))
+ck("gửi hỏng → im lặng, không hiện lỗi, trang vẫn chạy tiếp", not d.noi and d.vp_err is None and d.vp_poll_t is not None, (d.noi, d.vp_err))
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

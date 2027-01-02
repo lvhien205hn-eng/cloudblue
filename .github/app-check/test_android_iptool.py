@@ -1,10 +1,15 @@
 # -*- coding: utf-8 -*-
 """02/01 · #173–#177 — Kiểm tĩnh công cụ 🌍 « THAY ĐỔI IP MÁY » trong app Android
    (IpTool.java · ControlActivity.java · MacroTool.java), đối chiếu nguyên văn với blueroblox-site/play.html.
-   Chạy:  python .github/app-check/test_android_iptool.py [thư mục gốc repo]"""
+   02/01r7 · #180: 2 nút chọn nhanh « Vào web Roblox » / « Ngẫu nhiên », tổng số IP, ghi chú web Roblox từng nước.
+   02/01r7 · #181: không còn công tắc ngắt mạng, mọi yêu cầu luôn gửi "ngat": false.
+   Chạy:  python .github/app-check/test_android_iptool.py [thư mục gốc repo] [play.html muốn đối chiếu]"""
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -13,7 +18,7 @@ except Exception:
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 JAVA = os.path.join(ROOT, "android-app", "app", "src", "main", "java", "shop", "blueroblox", "app")
-PLAY_PATH = os.path.join(ROOT, "blueroblox-site", "play.html")
+PLAY_PATH = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "blueroblox-site", "play.html")
 
 rd = lambda p: open(p, encoding="utf-8").read().replace("\r\n", "\n")
 
@@ -85,6 +90,22 @@ def extract_method(src, sig):
                 return src[pos:i + 1]
         i += 1
     return src[pos:]
+
+
+def code_only(src):
+    """Bỏ ghi chú Java (giữ nguyên chuỗi) để tìm chữ trong MÃ, không vướng lời ghi chú."""
+    return re.sub(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/',
+                  lambda m: m.group(0) if m.group(0)[0] in "\"'" else " ", src, flags=re.S)
+
+
+def in_order(src, *parts):
+    """Các đoạn mã có đủ và xuất hiện đúng thứ tự."""
+    at = -1
+    for p in parts:
+        at = src.find(p, at + 1)
+        if at < 0:
+            return False
+    return True
 
 
 # ---- 1. MacroTool.java ----
@@ -229,10 +250,141 @@ ck("Chịu lỗi mạng tạm thời: có loiN, errTam, loiN < 3, 10000L và pol
 ck("IpTool.java cân bằng ngoặc nhọn { }", brace_balance(IP) == 0, brace_balance(IP))
 
 
-# ---- 4. Đối chiếu lời chữ nguyên văn 2 thứ tiếng với blueroblox-site/play.html ----
-print("\n4. Đối chiếu lời chữ nguyên văn (Việt + Anh) với blueroblox-site/play.html")
+# ---- 4. 02/01r7 · #181 bỏ công tắc ngắt mạng ----
+print("\n4. #181 — không còn công tắc ngắt mạng, luôn gửi \"ngat\": false")
+IPC = code_only(IP)
+ck("Bỏ hẳn công tắc và lời chữ cũ (Switch, ngatSw, « Rớt VPN thì ngắt mạng »)",
+   not re.search(r"\bSwitch\b|\bngatSw\b|\bmuteUi\b", IPC)
+   and not any(x in IPC for x in ("Rớt VPN", "Tắt: VPN rớt", "Block Internet", "if VPN drops, the phone")))
 
-vp_start = PLAY.find("function vpNameLang(")
+cfg = extract_method(IPC, "private static JSONObject withCfg(JSONObject body, String x, int p)")
+ck("Chỉ 1 chỗ ghi « ngat » và luôn là false (withCfg: xoay + phut + ngat)",
+   re.findall(r'put\(\s*"ngat"\s*,\s*([^)]*?)\s*\)', IPC) == ["false"]
+   and 'body.put("xoay", x).put("phut", p).put("ngat", false)' in cfg, cfg)
+
+sv = extract_method(IPC, "private void saveCfg()")
+da = extract_method(IPC, "private void doAction(final String what, final String cc, boolean confirmed)")
+bo = extract_method(IPC, "private void boNgat(String curPid)")
+CAI = 'callApi(true, false, withCfg(new JSONObject().put("do", "cai"), sx, sp_))'
+ck("« dat » và cả 2 chỗ gửi « cai » đều đi qua withCfg",
+   CAI in sv and CAI in bo
+   and 'if ("dat".equals(what)) withCfg(body.put("cc", selCc), sx, sp_);' in da
+   and IPC.count('put("do", "cai")') == 2 and IPC.count("withCfg(") == 4, IPC.count("withCfg("))
+
+op_ip = extract_method(IPC, "void open()")
+ld_ip = extract_method(IPC, "private void load(final boolean noList)")
+ck("Máy chủ cũ còn báo on + ngat = true → lặng lẽ gửi 1 lần « cai » mỗi máy trong 1 lượt mở hộp (không toast)",
+   '!st.optBoolean("on", false)' in bo and '!Boolean.TRUE.equals(st.opt("ngat"))' in bo
+   and in_order(bo, "busy ||", "curPid.equals(boPid)", "return;", "boPid = curPid;", "bg(")
+   and "toast" not in bo and 'boPid = "";' in op_ip and "boNgat(curPid);" in ld_ip, bo)
+
+
+# ---- 5. 02/01r7 · #180 chọn nhanh, tổng số IP, ghi chú web Roblox ----
+print("\n5. #180 — chọn nhanh, tổng số IP, ghi chú web Roblox, không lộ mã XR / XA")
+sm = extract_method(IPC, "private static Spec spec(String code)")
+ck("Mã XR / XA chỉ nằm trong spec(), mỗi mã 1 lần (nơi khác không tự so mã)",
+   all(IPC.count(f'"{c}"') == 1 and f'"{c}".equals(c)' in sm for c in ("XR", "XA")), sm)
+ck("Nước thật (realCc) và lựa chọn nhanh (chonOf) tách riêng: cc đặc biệt không bao giờ được coi là nước",
+   'return spec(c) != null ? "" : c;' in extract_method(IPC, "private static String realCc(JSONObject j)")
+   and 'spec(j.optString("chon", ""))' in extract_method(IPC, "private static Spec chonOf(JSONObject j)")
+   and "if (sp != null) return sp.ic;" in extract_method(IPC, "static String flagEmoji(String cc)")
+   and 'if (c.isEmpty() || spec(c) != null) return "";' in extract_method(IPC, "static String countryNameLang(String cc, boolean en)"))
+
+ck("Thứ tự trong hộp: thẻ trạng thái → 2 nút chọn nhanh → « Tự đổi IP » → ô tìm → dòng tổng → danh sách → lưu ý",
+   in_order(op_ip, "root.addView(cardBox", "bodyBox.addView(quickBox", 'Ui.L("Tự đổi IP", "Auto IP rotation")',
+            "bodyBox.addView(qIn", "bodyBox.addView(sumTv", "bodyBox.addView(listBox", "root.addView(bodyBox", "root.addView(note"))
+
+rq, bq = extract_method(IPC, "private void renderQuick()"), extract_method(IPC, "private View buildQuick(Spec sp)")
+ck("2 nút chia đôi chiều ngang, cao tối thiểu 56dp, chữ tự xuống dòng; không có chon_nhanh thì ẩn cả hàng",
+   "new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)" in rq
+   and "quickBox.setVisibility(quicks.isEmpty() ? View.GONE : View.VISIBLE)" in rq
+   and "quickBox.setVisibility(View.GONE)" in op_ip
+   and "setMinimumHeight(Ui.dp(56))" in bq
+   and not re.search(r"setSingleLine|setMaxLines|setEllipsize", bq)
+   and 'doAction("dat", code, false)' in bq and "if (busy) return;" in bq, bq)
+
+pc_ = extract_method(IPC, "private void paintCard()")
+ck("Thẻ trạng thái: tên + cờ theo nước thật, chưa có nước thì dùng lời của lựa chọn nhanh, có nhãn khi đang dùng chọn nhanh",
+   "chonOf(st)" in pc_ and "realCc(st)" in pc_ and 'optString("cc"' not in pc_
+   and "tim ? sp.ic : flagEmoji(cc)" in pc_ and "tim ? sp.conn" in pc_ and pc_.count("badge(sp.tag, Ui.SKY)") == 3, pc_[:300])
+
+pp, sl = extract_method(IPC, "private void paintPick(Cell c, boolean act)"), extract_method(IPC, "private void syncListState()")
+ck("Nút đang chọn viền xanh + ✓: nút nhanh theo « chon », ô nước theo nước thật, chỉ khi đang bật",
+   "Ui.SKY" in pp and "c.ckTv.setVisibility(" in pp
+   and "on ? chonOf(st) : null" in sl and 'on ? realCc(st) : ""' in sl and "cur.code.equals(c.cc)" in sl, sl)
+
+st_m, rs = extract_method(IPC, "private String sumText()"), extract_method(IPC, "private void renderSum()")
+ck("Dòng tổng « 1.894 IP · 52 nước · … »: chỉ khi có tong; câu web Roblox chỉ khi có nước rbx = 1; rỗng thì ẩn",
+   "if (tong > 0)" in st_m and "fmtNum(tong)" in st_m and "fmtNum(nuoc.size())" in st_m
+   and "return Ui.vi() ? s.replace(',', '.') : s;" in extract_method(IPC, "static String fmtNum(long n)")
+   and 'ip + " IP · " + n + " nước", ip + " IPs · " + n + " countries"' in st_m
+   and 'optInt("rbx", 0) != 1' in st_m
+   and "sumTv.setVisibility(s.isEmpty() ? View.GONE : View.VISIBLE)" in rs, st_m)
+
+rl, bc = extract_method(IPC, "private void renderList()"), extract_method(IPC, "private View buildCell(JSONObject x)")
+ck("rbx có trong chữ ký lastListSig, gõ « roblox » chỉ lọc nước rbx = 1, ô rbx = -1 có dòng ghi chú",
+   in_order(rl, '.append(x.optInt("rbx", 0)).append(\';\')', "newSig.equals(lastListSig)",
+            '"roblox".equals(q) || "web roblox".equals(q)', 'x.optInt("rbx", 0) == 1')
+   and in_order(bc, 'if (x.optInt("rbx", 0) == -1)', 'Ui.L("không vào web Roblox", "can\'t open Roblox web")'), rl[:600])
+
+ag = extract_method(IPC, "private void addGrid(List<JSONObject> items, int cols)")
+ck("Ô cùng hàng cao bằng nhau (MATCH_PARENT cho mọi ô, chỗ trống dùng Space)",
+   "ViewGroup.LayoutParams.MATCH_PARENT, 1f" in ag and "new Space(a)" in ag and "new View(a)" not in ag, ag)
+
+rk, mg = extract_method(IPC, "private void readQuick(JSONObject j, boolean noList)"), extract_method(IPC, "private static JSONObject merge(JSONObject old, JSONObject patch)")
+ck("Đọc chon_nhanh + tong; lần đọc gọn nuoc=0 không có thì giữ nguyên; trạng thái mới không có chon thì bỏ chon cũ",
+   'optJSONArray("chon_nhanh")' in rk and "if (cn != null || !noList)" in rk and "if (t > 0 || !noList) tong = t;" in rk
+   and in_order(mg, 'if (patch.has("on")) out.remove("chon");', "patch.keys()"), rk)
+
+ck("Báo đổi xong: chọn nhanh thì dùng câu của máy chủ (đã ghi nước thật), không dựng câu từ mã",
+   'if ("dat".equals(what) && !(spec(doneCc) != null && Srv.hasVi(jmsg)))' in da
+   and "doneName(realCc(j), doneCc)" in da and 'doneName("", doneCc)' in da
+   and "countryName(doneCc)" not in da and "countryName(pickCc)" not in da)
+
+# Chạy thật các hàm tĩnh của IpTool.java nếu có javac + java trong PATH
+javac, java = shutil.which("javac"), shutil.which("java")
+if javac and java:
+    parts = [extract_method(IP, x) for x in (
+        "private static final class Spec", "private static Spec spec(String code)", "static String fmtNum(long n)",
+        "static String flagEmoji(String cc)", "static String countryNameLang(String cc, boolean en)",
+        "static String countryName(String cc)", "private static String doneName(String real, String picked)")]
+    src = """import java.util.Locale;
+public class IpT {
+    static class Ui { static boolean v = true; static boolean vi() { return v; } static String L(String a, String b) { return v ? a : b; } }
+    private static final Locale VI_LOC = new Locale("vi");
+    %s
+    static String all() {
+        StringBuilder b = new StringBuilder();
+        for (String c : new String[]{"XR", "xa", "JP", "", null, "1A"}) b.append(flagEmoji(c)).append(countryName(c)).append(doneName("", c)).append("|");
+        return b.append(doneName("JP", "XR")).append("|").append(fmtNum(1894)).append("|").append(fmtNum(52)).append("|")
+                .append(fmtNum(1234567)).append("|").append(fmtNum(-3)).toString();
+    }
+    public static void main(String[] z) throws Exception {
+        java.io.PrintStream o = new java.io.PrintStream(System.out, true, "UTF-8");
+        o.println(all()); Ui.v = false; o.println(all());
+    }
+}
+""" % "\n    ".join(parts)
+    tmp = tempfile.mkdtemp()
+    try:
+        open(os.path.join(tmp, "IpT.java"), "w", encoding="utf-8").write(src)
+        run = lambda *c: subprocess.run(c, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        r = run(javac, "-encoding", "UTF-8", "-d", tmp, os.path.join(tmp, "IpT.java"))
+        out = run(java, "-cp", tmp, "IpT") if r.returncode == 0 else r
+        want = ["🎮IP vào được web Roblox|🎲nước ngẫu nhiên|🇯🇵Nhật BảnNhật Bản|🌐|🌐|🌐1A1A|Nhật Bản|1.894|52|1.234.567|0",
+                "🎮a Roblox-ready IP|🎲a random country|🇯🇵JapanJapan|🌐|🌐|🌐1A1A|Japan|1,894|52|1,234,567|0"]
+        ck("Chạy thật Java: cờ / tên nước / câu báo không lộ XR, XA; số có dấu phân nghìn theo tiếng",
+           out.returncode == 0 and out.stdout.splitlines() == want, out.stdout or out.stderr)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+else:
+    print("  (không có javac + java trong PATH → bỏ qua phần chạy thật hàm tĩnh, các mục trên đã kiểm tĩnh)")
+
+
+# ---- 6. Đối chiếu lời chữ nguyên văn 2 thứ tiếng với blueroblox-site/play.html ----
+print("\n6. Đối chiếu lời chữ nguyên văn (Việt + Anh) với blueroblox-site/play.html")
+
+vp_start = PLAY.find("function vpSpecMeta(") if "function vpSpecMeta(" in PLAY else PLAY.find("function vpNameLang(")
 vp_end = PLAY.find("/* ---------- thông số", vp_start)
 VP_JS = PLAY[vp_start:vp_end] if vp_start >= 0 and vp_end > vp_start else ""
 ck("Đọc được khối hàm vp* trong blueroblox-site/play.html", len(VP_JS) > 5000, len(VP_JS))
@@ -249,16 +401,11 @@ PAIRS = [
     ("Mỗi lần mở máy", "Every session"),
     ("Theo phút", "Every N min"),
     ("Đổi sau mỗi (phút)", "Change every (min)"),
-    ("Rớt VPN thì ngắt mạng (không lộ IP thật)", "Block Internet if VPN drops (no real IP leak)"),
-    ("Tắt: VPN rớt thì máy tự dùng mạng thường, không mất mạng",
-     "Off: if VPN drops, the phone falls back to normal network without losing Internet"),
     ("Tìm nước…", "Search country…"),
     ("⚡ Nhanh", "⚡ Fast"),
     ("🌐 Thêm nhiều nước (chậm hơn)", "🌐 More countries (slower)"),
     ("Không tìm thấy nước phù hợp.", "No matching countries found."),
     ("Chưa có danh sách nước.", "No countries available yet."),
-    ("Miễn phí. Máy chủ do tình nguyện viên khắp thế giới góp: đừng đăng nhập ngân hàng, ví tiền khi đang bật. Nhóm chậm hơn có thể bị vài trang web chặn. Game dùng UDP vẫn đi mạng thường để không bị lag. Nguồn: VPN Gate (Đại học Tsukuba, Nhật Bản) và mạng Tor.",
-     "Free. Servers are run by volunteers worldwide: do not sign into banks or wallets while on. The slower group may be blocked by some websites. UDP games still use the normal network to avoid lag. Sources: VPN Gate (University of Tsukuba, Japan) and the Tor network."),
     ("Đang đọc…", "Loading…"),
     ("Công cụ đang tạm tắt", "This tool is temporarily disabled"),
     ("Đang chuẩn bị công cụ lần đầu (~1 phút)…", "Preparing the tool for the first time (~1 minute)…"),
@@ -301,18 +448,41 @@ PAIRS = [
     ("Đã cập nhật IP.", "IP updated."),
 ]
 
-missing_play = []
-missing_java = []
-for vi, en in PAIRS:
-    if f'"{vi}"' not in VP_JS or f'"{en}"' not in VP_JS:
-        missing_play.append((vi, en))
-    if f'"{vi}"' not in IP or f'"{en}"' not in IP:
-        missing_java.append((vi, en))
+# 02/01r7 · #180 / #181: lời chữ mới của web-3.101
+NEW_PAIRS = [
+    ("🎮 Vào web Roblox", "🎮 Open Roblox web"),
+    ("Tự chọn IP vào được, ưu tiên nhanh", "Picks a working, fast IP"),
+    ("🎮 vào được web Roblox", "🎮 opens Roblox web"),
+    ("Đang tìm IP vào được web Roblox…", "Finding an IP that opens Roblox web…"),
+    ("IP vào được web Roblox", "a Roblox-ready IP"),
+    ("🎲 Ngẫu nhiên", "🎲 Random"),
+    ("Mỗi lần một nước khác", "A different country each time"),
+    ("🎲 ngẫu nhiên", "🎲 random"),
+    ("Đang nối một nước ngẫu nhiên…", "Connecting to a random country…"),
+    ("nước ngẫu nhiên", "a random country"),
+    ("Đang nối…", "Connecting…"),
+    ("Gõ “roblox” để chỉ xem nước vào được web Roblox.", "Type “roblox” to see only countries that can open the Roblox website."),
+    ("Chưa tìm được IP vào web Roblox, thử lại sau ít phút.", "Couldn't find an IP that opens Roblox web. Try again in a few minutes."),
+    ("Chưa nối được, thử lại giúp mình.", "Couldn't connect. Please try again."),
+    ("không vào web Roblox", "can't open Roblox web"),
+    ("Web Roblox không mở được bằng mạng Việt Nam nên cần IP nước ngoài. Miễn phí. Máy chủ do tình nguyện viên khắp thế giới góp: đừng đăng nhập ngân hàng, ví tiền khi đang bật. Nhóm chậm hơn có thể bị vài trang web chặn. Game dùng UDP vẫn đi mạng thường để không bị lag. VPN rớt thì máy tự về mạng thường, không mất điều khiển. Nguồn: VPN Gate (Đại học Tsukuba, Nhật Bản) và mạng Tor.",
+     "The Roblox website doesn't open on Vietnamese networks, so it needs a foreign IP. Free. Servers are run by volunteers worldwide: do not sign into banks or wallets while on. The slower group may be blocked by some websites. UDP games still use the normal network to avoid lag. If the VPN drops, the machine goes back to the normal network and you keep control of it. Sources: VPN Gate (University of Tsukuba, Japan) and the Tor network."),
+]
+ALL = PAIRS + NEW_PAIRS
+thieu = lambda ds, src: [(vi, en) for vi, en in ds if f'"{vi}"' not in src or f'"{en}"' not in src]
 
-ck(f"Cả {len(PAIRS)} cặp chuỗi Việt + Anh đều tồn tại nguyên văn trong play.html",
-   not missing_play, missing_play)
-ck(f"Cả {len(PAIRS)} cặp chuỗi Việt + Anh khớp nguyên văn giữa IpTool.java và play.html",
-   not missing_java, missing_java)
+# play.html còn công tắc cũ (id="vp-ngat") = cây này chưa gộp web-3.101 → chuỗi mới chưa có gì để so; gộp xong là tự so đủ.
+WEB_CU = 'id="vp-ngat"' in PLAY
+ss = PAIRS if WEB_CU else ALL
+ck(f"Cả {len(ss)} cặp chuỗi Việt + Anh đều tồn tại nguyên văn trong play.html", not thieu(ss, VP_JS), thieu(ss, VP_JS))
+ck(f"Cả {len(ALL)} cặp chuỗi Việt + Anh có nguyên văn trong IpTool.java", not thieu(ALL, IPC), thieu(ALL, IPC))
+if WEB_CU:
+    print(f"  (!) play.html ở đây còn là bản cũ → {len(NEW_PAIRS)} cặp chuỗi mới CHƯA so được với web, chỉ kiểm trong IpTool.java")
+else:
+    ck("Dòng tổng, dấu phân nghìn và từ khoá tìm « roblox » giống web",
+       "`${vpFmtNum(VP.tong)} IP · ${vpFmtNum(all.length)} nước`, `${vpFmtNum(VP.tong)} IPs · ${vpFmtNum(all.length)} countries`" in VP_JS
+       and 'LANG === "en" ? "," : "."' in VP_JS
+       and 'q === "roblox" || q === "web roblox"' in VP_JS)
 
 # Kiểm câu sao chép bộ nhớ tạm khớp copyOut của play.html
 ck("Câu sao chép IP khớp nguyên văn copyOut() của play.html",

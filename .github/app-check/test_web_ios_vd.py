@@ -171,8 +171,8 @@ ck(
     bool(fn_sa) and "CBiOS" in fn_sa and bool(fn_top) and "!/\\bCBiOS\\//.test(navigator.userAgent)" in fn_top,
 )
 ck(
-    "play.html chỉ nạp /play-ios.js?v=3.96 (async=false) khi UA có CBiOS/ và nâng /play-app.js?v=web-3.101",
-    "/play-ios.js?v=3.96" in play and ".async = false" in play and "/play-app.js?v=web-3.101" in play,
+    "play.html chỉ nạp /play-ios.js?v=3.96 (async=false) khi UA có CBiOS/ và nâng /play-app.js?v=web-3.102",
+    "/play-ios.js?v=3.96" in play and ".async = false" in play and "/play-app.js?v=web-3.102" in play,
 )
 fn_view = extract_fn(play, "function view(")
 ck(

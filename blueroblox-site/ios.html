@@ -196,7 +196,24 @@ const CFG = {
   url: (window.BR_CONFIG && window.BR_CONFIG.supabaseUrl) || "https://nprftgodswlpzomcttal.supabase.co",
   key: (window.BR_CONFIG && window.BR_CONFIG.supabaseAnonKey) || "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze"
 };
-const HINH = (typeof window.HINH === "object" && window.HINH) || {};
+/* 02/01 · #168: hình chụp thật từng bước trên iOS 26, iOS 18, iPad (máy Mac chạy bài thử ios-cai-web); v = khung nút phải bấm, tính theo % của hình */
+const HINH = (typeof window.HINH === "object" && window.HINH) || {
+  "26-1": {"vi":{"w":701,"h":640,"v":[79.6,77.67,11.94,13.07]},"en":{"w":701,"h":640,"v":[79.6,77.67,11.94,13.07]}},
+  "26-2": {"vi":{"w":669,"h":640,"v":[29.35,6.5,62.19,10.93]},"en":{"w":669,"h":640,"v":[29.35,12.75,62.19,10.93]}},
+  "26-3a": {"vi":{"w":701,"h":640,"v":[72.72,53.95,20.4,38.79]},"en":{"w":701,"h":640,"v":[72.72,59.76,20.4,37.69]}},
+  "26-3": {"vi":{"w":669,"h":640,"v":[3.98,63.23,92.04,14.14]},"en":{"w":669,"h":640,"v":[3.98,50.91,92.04,13.09]}},
+  "26-4": {"vi":{"w":736,"h":640,"v":[77.78,13.82,17.25,10.3]},"en":{"w":736,"h":640,"v":[81.09,13.82,13.93,10.3]}},
+  "26-5": {"vi":{"w":736,"h":640,"v":[74.63,38.88,19.73,25.93]},"en":{"w":736,"h":640,"v":[74.63,38.88,19.73,25.93]}},
+  "18-1": {"vi":{"w":702,"h":640,"v":[42.41,78.21,15.27,12.29]},"en":{"w":702,"h":640,"v":[42.41,78.21,15.27,12.29]}},
+  "18-3": {"vi":{"w":671,"h":640,"v":[4.07,62.45,91.86,14.5]},"en":{"w":671,"h":640,"v":[4.07,54.09,91.86,13.43]}},
+  "18-4": {"vi":{"w":738,"h":640,"v":[84.39,9.5,13.57,12.9]},"en":{"w":738,"h":640,"v":[87.79,9.5,10.18,12.9]}},
+  "18-5": {"vi":{"w":738,"h":640,"v":[51.31,39.15,20.19,25.43]},"en":{"w":738,"h":640,"v":[51.31,39.15,20.19,25.43]}},
+  "pad-1": {"vi":{"w":701,"h":640,"v":[68.46,7.76,9.78,10.71]},"en":{"w":701,"h":640,"v":[68.46,7.76,9.78,10.71]}},
+  "pad-3a": {"vi":{"w":596,"h":640,"v":[73.46,57.85,18.2,28.4]},"en":{"w":596,"h":640,"v":[73.46,55.05,18.2,27.57]}},
+  "pad-3": {"vi":{"w":627,"h":640,"v":[16.07,71.92,76.17,11.84]},"en":{"w":627,"h":640,"v":[16.07,61.58,76.17,10.97]}},
+  "pad-4": {"vi":{"w":805,"h":640,"v":[83.23,9.15,11.41,7.45]},"en":{"w":805,"h":640,"v":[85.45,9.15,9.19,7.45]}},
+  "pad-5": {"vi":{"w":711,"h":640,"v":[46.6,44.86,16.43,21.92]},"en":{"w":711,"h":640,"v":[46.6,44.86,16.43,21.92]}}
+};
 const IOS_URL = "https://cloudblue.vn/ios";
 const X_SAFARI_URL = "x-safari-https://cloudblue.vn/ios";
 const LINK_RE = /^https:\/\/(testflight\.apple\.com\/join\/[A-Za-z0-9]+|apps\.apple\.com\/[A-Za-z0-9/._?=&%-]+)$/;
@@ -352,7 +369,7 @@ function renderPics(keys, altText) {
         vong = `<span class="vong" aria-hidden="true" style="left:${x}%;top:${y}%;width:${rw}%;height:${rh}%"></span>`;
       }
     }
-    out.push(`<figure class="pic"><div class="pic-in"><img src="/ios/${esc(k)}-${lg}.webp"${wh} loading="lazy" decoding="async" alt="${esc(altText)}">${vong}</div></figure>`);
+    out.push(`<figure class="pic"><div class="pic-in"><img src="/ios-hinh/${esc(k)}-${lg}.webp"${wh} loading="lazy" decoding="async" alt="${esc(altText)}">${vong}</div></figure>`);
   }
   return out.length ? `<div class="pics">${out.join("")}</div>` : "";
 }
