@@ -54,6 +54,15 @@ jobs:
           tar -xzf t.tgz -C ban/tor
           test -s ban/wintun.dll -a -s ban/tor/tor/tor.exe
           ls -la ban ban/tor ban/tor/*
+      - name: Đổi sang ĐÚNG 3 tệp đang phát hành trong windows/ (khách nhận tệp nào thì thử tệp đó)
+        shell: bash
+        run: |
+          set -e
+          sha256sum ban/${{ matrix.exe }} windows/${{ matrix.exe }} ban/wintun.dll windows/wintun.dll windows/cbtor.zip
+          cmp ban/wintun.dll windows/wintun.dll
+          rm -rf ban/tor/tor && mkdir -p ban/tor/tor && python -m zipfile -e windows/cbtor.zip ban/tor/tor
+          test -s ban/tor/tor/tor.exe -a -s ban/tor/tor/geoip
+          cp -f windows/${{ matrix.exe }} ban/${{ matrix.exe }}
       - name: Thử thật (${{ matrix.exe }})
         shell: bash
         run: PYTHONIOENCODING=utf-8 python -u .github/win-check/tun_that.py --dir ban --exe ${{ matrix.exe }}
