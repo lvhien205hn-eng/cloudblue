@@ -8,6 +8,15 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+    <!-- 02/01 · #169 + #178: mở trình duyệt trên Android 11+ cho nút « Tiếp tục với Google » -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -24,6 +33,20 @@
             android:name=".LoginScreen"
             android:exported="true"
             android:windowSoftInputMode="adjustResize" />
+        <!-- 02/01 · #169 + #178: nhận link trả về blueroblox://google sau khi chọn Gmail trên trình duyệt -->
+        <activity
+            android:name=".GoogleBack"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="blueroblox" android:host="google" />
+            </intent-filter>
+        </activity>
         <!-- 07/12 · 🎄 + 26/12 · 🧧 Biểu tượng ngoài màn hình chính: .LoginActivity = logo thường (bật sẵn, GIỮ ĐÚNG TÊN CŨ để launcher không xoá biểu tượng
              khách đã kéo ra màn hình chính khi cập nhật app), .HomeNoel = logo Noel (tắt sẵn), .HomeTet = logo Tết (tắt sẵn, Tết ưu tiên hơn Noel).
              App tự đổi theo công tắc Noel / Tết trên web (NoelIcon.java).

@@ -636,6 +636,75 @@ public final class Api {
         return access;
     }
 
+    // ---------------- 02/01 · #169 + #178: « Tiếp tục với Google » trên app Android ----------------
+    private static final String GG_PREFS = "cb_gg";
+    private static final long GG_MAX_AGE = 15L * 60_000L;
+
+    /** Tạo cặp khoá PKCE (goc lưu máy, gửi c = sha256(goc)) + state s dùng 1 lần, lưu ở kho riêng cb_gg. Trả về {c, s}. */
+    static String[] ggMoi() {
+        byte[] gb = new byte[48], sb = new byte[16];
+        java.security.SecureRandom sr = new java.security.SecureRandom();
+        sr.nextBytes(gb);
+        sr.nextBytes(sb);
+        int flags = android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING | android.util.Base64.NO_WRAP;
+        String goc = android.util.Base64.encodeToString(gb, flags);
+        String s = android.util.Base64.encodeToString(sb, flags);
+        String c;
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(goc.getBytes(StandardCharsets.UTF_8));
+            c = android.util.Base64.encodeToString(h, flags);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new RuntimeException(e);
+        }
+        app.getSharedPreferences(GG_PREFS, Context.MODE_PRIVATE).edit()
+                .putString("goc", goc).putString("s", s).putLong("t", System.currentTimeMillis()).commit();
+        return new String[]{c, s};
+    }
+
+    /** Kiểm mã code (64 ký tự hex) và state s (so bằng MessageDigest.isEqual) còn trong 15 phút. */
+    static boolean ggHop(String code, String s) {
+        if (app == null || code == null || s == null || !code.matches("^[0-9a-f]{64}$")) return false;
+        SharedPreferences gp = app.getSharedPreferences(GG_PREFS, Context.MODE_PRIVATE);
+        String savedS = gp.getString("s", "");
+        String savedG = gp.getString("goc", "");
+        long age = System.currentTimeMillis() - gp.getLong("t", 0L);
+        if (savedS.isEmpty() || savedG.isEmpty() || age < 0L || age > GG_MAX_AGE) return false;
+        return java.security.MessageDigest.isEqual(
+                s.getBytes(StandardCharsets.UTF_8), savedS.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Đổi mã một lần từ trình duyệt sang phiên đăng nhập (xoá bản lưu trước khi gọi mạng). */
+    static void ggVao(String code) throws Exception {
+        if (app == null) throw new ApiError(400, "APP_MA_SAI");
+        SharedPreferences gp = app.getSharedPreferences(GG_PREFS, Context.MODE_PRIVATE);
+        String goc = gp.getString("goc", "");
+        gp.edit().clear().commit();
+        if (goc.isEmpty() || code == null || !code.matches("^[0-9a-f]{64}$")) throw new ApiError(400, "APP_MA_SAI");
+        Object res = rpcAnon("app_vao_lay", new JSONObject().put("p_ma", code).put("p_goc", goc));
+        String rt = (res instanceof JSONObject && !((JSONObject) res).isNull("rt")) ? ((JSONObject) res).optString("rt", "") : "";
+        if (rt.isEmpty()) throw new ApiError(400, "APP_MA_SAI");
+        Res r = http("POST", SB + "/auth/v1/token?grant_type=refresh_token", "application/json",
+                js(new JSONObject().put("refresh_token", rt)), new String[][]{{"apikey", KEY}});
+        if (r.code != 200) {
+            if (r.code == 400 || r.code == 401) throw new ApiError(400, "APP_MA_SAI");
+            throw new ApiError(r.code, errorText(r));
+        }
+        saveSession(new JSONObject(r.text()));
+    }
+
+    /** Công tắc đăng nhập Google (chưa đăng nhập): bật khi signup_v là số >= 127 và google_login không phải false. */
+    static boolean ggBat() throws Exception {
+        Object o = getPublic("settings?id=eq.1&select=g:data->google_login,v:data->signup_v");
+        JSONObject row = o instanceof JSONArray
+                ? (((JSONArray) o).length() > 0 ? ((JSONArray) o).optJSONObject(0) : null)
+                : (o instanceof JSONObject ? (JSONObject) o : null);
+        if (row == null) return false;
+        Object v = row.opt("v");
+        double vn = v instanceof Number ? ((Number) v).doubleValue() : -1;
+        Object g = row.opt("g");
+        return vn >= 127 && !Boolean.FALSE.equals(g);
+    }
+
     // ---------------- Dữ liệu (REST + RPC) ----------------
     public static Object get(String path) throws Exception {
         Res r = http("GET", SB + "/rest/v1/" + path, null, null,
@@ -1127,6 +1196,8 @@ public final class Api {
                 {"THIS_DEVICE", "Đây là thiết bị bạn đang dùng — bấm Đăng xuất ở cuối trang Tài khoản.", "This is the device you're using — tap Log out at the bottom of the Account page."},
                 {"MFA_BAD_CODE", "Mã không đúng hoặc đã hết hạn — nhập mã mới trong Google Authenticator.", "Wrong or expired code — enter a new code from Google Authenticator."},
                 {"SIGNED_OUT_ELSEWHERE", "Tài khoản vừa đổi mật khẩu hoặc đã đăng xuất khỏi mọi thiết bị — hãy đăng nhập lại.", "This account's password was changed or it was signed out of all devices — please log in again."},
+                // 02/01 · #169 + #178: đăng nhập Google trên app Android
+                {"APP_MA_SAI", "Lượt đăng nhập Google đã hết hạn. Bấm « Tiếp tục với Google » lại giúp mình.", "This Google sign-in has expired. Tap « Continue with Google » again."},
                 {"SESSION_EXPIRED", "Phiên đăng nhập hết hạn, hãy đăng nhập lại.", "Session expired, please log in again."},
                 {"NOT_LOGGED_IN", "Hãy đăng nhập.", "Please log in."},
                 {"INSUFFICIENT_BALANCE", "Số dư không đủ.", "Not enough balance."},

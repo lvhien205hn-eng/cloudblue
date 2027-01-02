@@ -28,27 +28,30 @@ final class QtyDisc {
     static volatile boolean xsNy = false;
     static volatile String xsP = "", xsUntil = "";
     static volatile double xsVer = 0;
+    /** 02/01 · #172: SQL v128 (settings.data.xmas_sale_renew_v >= 128) — đợt giảm giá áp dụng cả gia hạn / nâng cấp / gói test. */
+    static volatile double xsRnVer = 0;
 
     static boolean on() { return ver >= 86; }
 
-    static String sig() { return ver + "|" + String.valueOf(cfg) + "|" + xs("cp") + "|" + (xsNy ? 1 : 0); }
+    static String sig() { return ver + "|" + String.valueOf(cfg) + "|" + xs("cp") + "|" + (xsNy ? 1 : 0) + "|" + rnPct("cp"); }
 
     /** Tải cấu hình giảm giá (nhớ 60 giây). Gọi ở luồng nền. */
     static void fetch(boolean force) {
         if (!force && at > 0 && System.currentTimeMillis() - at < 60_000L) return;
         try {
-            Object r = Api.get("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,xu:data->xmas_sale_until,xv:data->xmas_sale_v,xb:data->xmas_sale_by");
+            Object r = Api.get("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,xu:data->xmas_sale_until,xv:data->xmas_sale_v,xb:data->xmas_sale_by,xr:data->xmas_sale_renew_v");
             JSONObject row = r instanceof JSONArray ? ((JSONArray) r).optJSONObject(0) : null;
             if (row != null) {
                 cfg = row.optJSONObject("q");
                 ver = row.optInt("v", 0);
-                Object xs = row.opt("xs"), xp = row.opt("xp"), xu = row.opt("xu"), xv = row.opt("xv"), xb = row.opt("xb");
+                Object xs = row.opt("xs"), xp = row.opt("xp"), xu = row.opt("xu"), xv = row.opt("xv"), xb = row.opt("xb"), xr = row.opt("xr");
                 xsOn = Boolean.TRUE.equals(xs);
                 xsNy = "tet".equals(xb);
                 xsP = xp == null || xp == JSONObject.NULL || xp instanceof Boolean ? ""
                         : (xp instanceof Number && ((Number) xp).doubleValue() == Math.floor(((Number) xp).doubleValue()) ? String.valueOf(((Number) xp).longValue()) : String.valueOf(xp));
                 xsUntil = xu instanceof String ? (String) xu : "";
                 xsVer = xv instanceof Number ? ((Number) xv).doubleValue() : (xv instanceof String ? parseD((String) xv) : 0);
+                xsRnVer = xr instanceof Number ? ((Number) xr).doubleValue() : (xr instanceof String ? parseD((String) xr) : 0);
             }
             at = System.currentTimeMillis();
         } catch (Exception ignored) { }
@@ -100,6 +103,27 @@ final class QtyDisc {
         long s = Math.max(0L, Math.round(v));
         int p = xs(key);
         return p > 0 ? (double) ((s * (100L - p)) / 100L) : (double) s;
+    }
+
+    /** 02/01 · #172: SQL v128 — đợt giảm giá áp dụng cả gia hạn / nâng cấp / gói test (khớp web xsRnOn / xsRnPct / xsRn / xsRnNote). */
+    static boolean rnOn() { return xsRnVer >= 128; }
+
+    static int rnPct(String key) { return rnOn() ? xs(key) : 0; }
+
+    static double rn(double v, String key) {
+        return rnPct(key) > 0 ? xsApply(v, key) : (double) Math.max(0L, Math.round(v));
+    }
+
+    static String rnNote(String key) {
+        int p = rnPct(key);
+        return p > 0 ? xsEmo() + " " + xsSale(p) + " · " + Ui.L("áp dụng cả gia hạn", "also for renewals") : "";
+    }
+
+    /** Nhãn giảm ngắn 1 dòng cho hộp gia hạn / gói test ("🎉 Năm mới −20%: −x đ"), "" nếu không giảm. */
+    static String rnSave(double raw, double after, String key) {
+        int p = rnPct(key);
+        long sv = Math.max(0L, Math.round(raw) - Math.round(after));
+        return p > 0 && sv > 0 ? xsEmo() + " " + xsShort(p) + ": −" + Ui.vnd(sv) : "";
     }
 
     /** 11/12l · Giá "từ …" sau giảm giá Noel (khớp web xsLow). */

@@ -1242,10 +1242,13 @@ final class PcVps {
             for (int k = 0; k < w.getChildCount(); k++) Ui.setChip((TextView) w.getChildAt(k), (int) w.getChildAt(k).getTag() == days[0]);
             int price = 0;
             for (int[] p : pl) if (p[0] == days[0]) price = p[1];
-            double total = a.ctv(price), bal = a.prof.optDouble("balance", 0);
+            // 02/01 · #172: SQL v128 — gia hạn VPS GPU qua đợt giảm giá (khớp web rnBase / rnPay)
+            double raw0 = a.ctv(price), total = QtyDisc.rn(raw0, xsKey()), bal = a.prof.optDouble("balance", 0);
+            String rnSav = QtyDisc.rnSave(raw0, total, xsKey());
             long base = Math.max(System.currentTimeMillis(), until);
             sum.setText(Ui.L("Hạn mới: ", "New expiry: ") + MainActivity.fdate(base + days[0] * 86400000L) + "\n" + Ui.L("Số dư: ", "Balance: ") + Ui.vnd(bal)
-                    + "\n" + Ui.L("Thanh toán: ", "Total: ") + Ui.vnd(total));
+                    + "\n" + Ui.L("Thanh toán: ", "Total: ") + Ui.vnd(total)
+                    + (rnSav.isEmpty() ? "" : "  ·  " + rnSav));
             ok.setText(bal < total ? Ui.L("Nạp thêm tiền", "Top up") : Ui.L("Gia hạn " + days[0] + " ngày", "Renew " + days[0] + " days"));
         };
         for (int[] p : pl) {
@@ -1264,7 +1267,7 @@ final class PcVps {
         ok.setOnClickListener(v -> {
             int price = 0;
             for (int[] p : pl) if (p[0] == days[0]) price = p[1];
-            double total = a.ctv(price), bal = a.prof.optDouble("balance", 0);
+            double total = QtyDisc.rn(a.ctv(price), xsKey()), bal = a.prof.optDouble("balance", 0);
             if (bal < total) { d.dismiss(); a.openTopup(total - bal); return; }
             ok.setEnabled(false);
             final int dd = days[0];
@@ -1278,6 +1281,7 @@ final class PcVps {
             }, m -> { ok.setEnabled(true); Ui.toast(a, err(m)); });
         });
         d.show();
+        if (System.currentTimeMillis() - QtyDisc.at > 60_000L) QtyDisc.load(() -> { if (!a.isFinishing() && d.isShowing()) draw.run(); });
     }
 
     /** 01/12 · 🤝 Khối "VPS được chia sẻ cho bạn" (SQL v74 pc_share_state) — chỉ hiện gọn khi thực sự có máy được chia sẻ. */

@@ -123,7 +123,7 @@ ck("khách: thẻ + hộp mua của ĐT đám mây, Máy thật, Proxy, sản ph
 
 print("3. app Android — kiểm tĩnh")
 ck("QtyDisc.java tải đúng settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v, nhớ 60 giây, bật khi ver >= 86",
-   'Api.get("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,xu:data->xmas_sale_until,xv:data->xmas_sale_v,xb:data->xmas_sale_by")' in QD_J
+   'Api.get("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,xu:data->xmas_sale_until,xv:data->xmas_sale_v,xb:data->xmas_sale_by,xr:data->xmas_sale_renew_v")' in QD_J
    and "60_000L" in QD_J and "ver >= 86" in QD_J and "(s * (100L - p)) / 100L" in QD_J)
 ck("QtyDisc.java kiểm giới hạn 2–999999999 / 1–90 / tối đa 5 bậc / bỏ chữ / trùng q giữ bậc sau (TreeMap)",
    "q < 2 || q > 999999999 || p < 1 || p > 90" in QD_J and "out.size() >= 5" in QD_J
@@ -176,7 +176,7 @@ ma = MockApp(); ma.auth = MockAuth({"q": {"real": [{"q": 2, "p": 5}]}, "v": 86})
 B._QD.update({"t": 0.0, "q": None, "v": 0})
 B.qd_load(ma, True); B.qd_load(ma, False)
 ck("PC qd_load tải đúng REST settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v và nhớ 60 giây",
-   ma.auth.calls == ["settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,xu:data->xmas_sale_until,xv:data->xmas_sale_v,xb:data->xmas_sale_by"]
+   ma.auth.calls == ["settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,xu:data->xmas_sale_until,xv:data->xmas_sale_v,xb:data->xmas_sale_by,xr:data->xmas_sale_renew_v"]
    and B.qd_pct("real", 2) == 5, (ma.auth.calls, B._QD))
 
 # Kiểm tra RealOrderDlg & OrderDlg tính giá khớp thứ tự CTV -> qty_disc (làm tròn xuống)

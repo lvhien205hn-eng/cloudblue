@@ -115,7 +115,7 @@ ck("thanh công cụ máy thật: đủ Xoay · Thu nhỏ tab · Sắp xếp tab
 ck("không còn chặn xoay / tab cửa sổ trên máy thật", 'if self.real and name in ("rotate", "winmini", "wintile"):' not in SRC)
 ck("biết máy thật bằng cột real_device (web chưa chạy v70 → coi như ĐT đám mây)", 'select=real_device") or [{}])[0] or {}).get("real_device"))' in SRC)
 ck("Công cụ của máy thật có Màn hình (Tab cửa sổ nhỏ · Xoay · DPI) · Cài app · Ứng dụng · Khác",
-   B.ToolsDlg.REAL_TABS == ("screen", "install", "apps", "more") and "tabs = [t for t in self.TABS if t[0] in self.REAL_TABS] if self.real else self.TABS" in SRC)
+   B.ToolsDlg.REAL_TABS == ("screen", "install", "apps", "vpn", "more") and "tabs = [t for t in self.TABS if t[0] in self.REAL_TABS] if self.real else list(self.TABS)" in SRC)
 ck("thẻ Khác của máy thật: không GPS giả / Root / khởi động lại", SRC.index("if self.real:                                    # 28/11: máy thật — chỉ chụp màn")
    < SRC.index('f = self.section("Vị trí GPS giả (máy Android 12 trở lên)", parent=pg)'))
 en = EN.tr("📱 Máy thật: không có vị trí GPS giả, Root hay khởi động lại — máy tự xoay theo app.")

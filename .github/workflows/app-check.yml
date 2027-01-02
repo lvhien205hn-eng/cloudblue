@@ -195,6 +195,18 @@ jobs:
           if (Test-Path ..\.github\app-check\test_pc_fast.py) { python ..\.github\app-check\test_pc_fast.py .; if ($LASTEXITCODE -ne 0) { exit 1 } }
           if (Test-Path ..\.github\app-check\test_pc_offline.py) { python ..\.github\app-check\test_pc_offline.py .; if ($LASTEXITCODE -ne 0) { exit 1 } }
           if (Test-Path ..\.github\app-check\test_web_fast.py) { python ..\.github\app-check\test_web_fast.py ..; if ($LASTEXITCODE -ne 0) { exit 1 } }
+          python ..\.github\app-check\test_pc_google.py .
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_pc_iptool.py .
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_pc_sale_renew.py ..
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_android_google.py ..
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_android_iptool.py ..
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_android_sale_renew.py ..
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           if (Test-Path ..\.github\app-check\test_web_ios_full.py) { python ..\.github\app-check\test_web_ios_full.py ..; if ($LASTEXITCODE -ne 0) { exit 1 } }
           python -m PyInstaller --noconfirm --clean --windowed --name CloudBluePC --collect-submodules av bluepc.py
           if ($LASTEXITCODE -ne 0) { exit 1 }

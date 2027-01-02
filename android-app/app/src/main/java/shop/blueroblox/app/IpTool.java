@@ -1,0 +1,1078 @@
+package shop.blueroblox.app;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.util.DisplayMetrics;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** 02/01 · #173–#177 · 🌍 THAY ĐỔI IP MÁY — giống hệt hộp #vpdlg trên web (blueroblox-site/play.html).
+ *  Điện thoại: GET/POST cpapi <id>/vpn (+ host.job chờ việc). Máy PC: host.pc({"do":"vpn","v":"get|dat|doi|cai|tat",…}, 70). */
+final class IpTool {
+    interface Host {
+        String phoneId();
+        boolean isPc();
+        String base();
+        JSONObject pc(JSONObject body, int giay) throws Exception;
+        String job(String base, String job) throws Exception;
+        boolean alive();
+    }
+
+    private static final String[] XOAY_KEYS = {"giu", "phien", "phut"};
+    private static final int[] PHUT_VALS = {5, 10, 15, 30, 60};
+    private static final Pattern IPV4_RX = Pattern.compile("\\b(\\d{1,3}(?:\\.\\d{1,3}){3})\\b");
+    private static final Locale VI_LOC = new Locale("vi");
+
+    private final Activity a;
+    private final Host host;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final SharedPreferences sp;
+
+    private Dialog dlg;
+    private LinearLayout cardBox, bodyBox, minsBox, listBox;
+    private TextView cdView;
+    private Button[] xoayBtns;
+    private Button[] phutBtns;
+    private Switch ngatSw;
+    private EditText qIn;
+
+    private String pid = "";
+    private JSONObject st = null;
+    private final List<JSONObject> nuoc = new ArrayList<>();
+    private final List<Cell> cells = new ArrayList<>();
+    private String lastListSig = "";
+    private String errMsg = null;
+    private int loiN = 0;
+    private boolean errTam = false;
+    private boolean busy = false;
+    private String pickCc = "";
+    private String xoay = "giu";
+    private int phut = 15;
+    private boolean ngat = false;
+    private boolean touched = false;
+    private boolean muteUi = false;
+    private int gen = 0;
+
+    private static final class Cell {
+        final String cc, loai;
+        final int vpn, tor;
+        final double ms;
+        final LinearLayout root;
+        final TextView subTv, ckTv;
+        final ProgressBar spin;
+        boolean act;
+
+        Cell(String cc, String loai, int vpn, int tor, double ms, LinearLayout root, TextView subTv, TextView ckTv, ProgressBar spin) {
+            this.cc = cc; this.loai = loai; this.vpn = vpn; this.tor = tor; this.ms = ms;
+            this.root = root; this.subTv = subTv; this.ckTv = ckTv; this.spin = spin;
+        }
+    }
+
+    IpTool(Activity a, Host host) {
+        this.a = a;
+        this.host = host;
+        this.sp = a.getSharedPreferences("control", Context.MODE_PRIVATE);
+    }
+
+    /** 02/01 · #173: settings.data.vpn = {on:false, thu:["8 ký tự đầu mã máy"…]} → ẩn với khách, máy thử vẫn hiện. */
+    static boolean tatVoiKhach(String id) {
+        JSONObject sd = Api.siteData;
+        if (sd == null) return false;
+        Object raw = sd.opt("vpn");
+        if (!(raw instanceof JSONObject)) return false;
+        JSONObject s = (JSONObject) raw;
+        if (!Boolean.FALSE.equals(s.opt("on"))) return false;
+        String lowId = id == null ? "" : id.toLowerCase(Locale.ROOT);
+        JSONArray thu = s.optJSONArray("thu");
+        if (thu != null) {
+            for (int i = 0; i < thu.length(); i++) {
+                Object item = thu.opt(i);
+                if (item == null || item == JSONObject.NULL) continue;
+                String x = String.valueOf(item);
+                if (x.length() >= 8 && lowId.startsWith(x.toLowerCase(Locale.ROOT))) return false;
+            }
+        }
+        return true;
+    }
+
+    static String flagEmoji(String cc) {
+        if (cc == null || cc.length() != 2) return "🌐";
+        char c0 = Character.toUpperCase(cc.charAt(0)), c1 = Character.toUpperCase(cc.charAt(1));
+        if (c0 < 'A' || c0 > 'Z' || c1 < 'A' || c1 > 'Z') return "🌐";
+        return new String(Character.toChars(0x1F1E6 + (c0 - 'A')))
+                + new String(Character.toChars(0x1F1E6 + (c1 - 'A')));
+    }
+
+    static String countryNameLang(String cc, boolean en) {
+        String c = cc == null ? "" : cc.trim().toUpperCase(Locale.ROOT);
+        if (c.isEmpty()) return "";
+        try {
+            String n = new Locale("", c).getDisplayCountry(en ? Locale.ENGLISH : VI_LOC);
+            if (n != null && !n.trim().isEmpty() && !n.equalsIgnoreCase(c)) return n;
+        } catch (Exception ignored) { }
+        return c;
+    }
+
+    static String countryName(String cc) {
+        return countryNameLang(cc, !Ui.vi());
+    }
+
+    static String norm(String s) {
+        if (s == null) return "";
+        String n = Normalizer.normalize(s, Normalizer.Form.NFD);
+        StringBuilder b = new StringBuilder(n.length());
+        for (int i = 0; i < n.length(); i++) {
+            char ch = n.charAt(i);
+            if (Character.getType(ch) == Character.NON_SPACING_MARK) continue;
+            if (ch == 'đ' || ch == 'Đ') b.append('d');
+            else b.append(Character.toLowerCase(ch));
+        }
+        return b.toString().trim();
+    }
+
+    static String fmtCd(long sec) {
+        long s = Math.max(0L, sec);
+        long hr = s / 3600L, m = (s % 3600L) / 60L, r = s % 60L;
+        if (hr > 0) return String.format(Locale.ROOT, "%d:%02d:%02d", hr, m, r);
+        return String.format(Locale.ROOT, "%d:%02d", m, r);
+    }
+
+    static String errText(String ma, String raw) {
+        String m = ma == null ? "" : ma.trim().toLowerCase(Locale.ROOT);
+        if ("het_may".equals(m))
+            return Ui.L("Nước này hiện tạm hết máy trống, hãy chọn nước khác hoặc thử lại sau ít phút.",
+                    "No servers are available in this country right now — pick another country or try again in a few minutes.");
+        if ("het_ip_moi".equals(m))
+            return Ui.L("Nước này hiện chưa có IP khác, máy vẫn giữ IP hiện tại.",
+                    "No other IP is available in this country right now — keeping your current IP.");
+        if ("qua_gio".equals(m))
+            return Ui.L("Kết nối quá lâu, hãy thử lại hoặc chọn nước khác.",
+                    "Connection timed out — try again or pick another country.");
+        if ("mang".equals(m))
+            return Ui.L("Lỗi mạng trên máy chủ, thử lại sau vài giây.",
+                    "Server network error — try again in a few seconds.");
+        if ("nuoc_la".equals(m))
+            return Ui.L("Nước này chưa được hỗ trợ.",
+                    "This country isn't supported.");
+        if (raw != null && !raw.trim().isEmpty()) {
+            String t = raw.trim();
+            String lo = t.toLowerCase(Locale.ROOT);
+            if (lo.contains("het_may") || lo.contains("hết máy"))
+                return Ui.L("het_may".equals(lo)
+                        ? "Nước này hiện tạm hết máy trống, hãy chọn nước khác hoặc thử lại sau ít phút." : t,
+                        "No servers are available in this country right now — pick another country or try again in a few minutes.");
+            if (lo.contains("het_ip_moi") || lo.contains("chưa có ip khác"))
+                return Ui.L("Nước này hiện chưa có IP khác, máy vẫn giữ IP hiện tại.",
+                        "No other IP is available in this country right now — keeping your current IP.");
+            if (lo.contains("qua_gio"))
+                return Ui.L("Kết nối quá lâu, hãy thử lại hoặc chọn nước khác.",
+                        "Connection timed out — try again or pick another country.");
+            if ("mang".equals(lo) || lo.contains("\"mang\""))
+                return Ui.L("Lỗi mạng trên máy chủ, thử lại sau vài giây.",
+                        "Server network error — try again in a few seconds.");
+            if (lo.contains("nuoc_la"))
+                return Ui.L("Nước này chưa được hỗ trợ.",
+                        "This country isn't supported.");
+            return Ui.srv(t);
+        }
+        return "";
+    }
+
+    private static boolean isOld409(String msg) {
+        if (msg == null) return false;
+        String lo = msg.toLowerCase(Locale.ROOT);
+        return lo.contains("old") || lo.contains("chưa cập nhật") || lo.contains("thay đổi ip máy");
+    }
+
+    private static String old409Msg() {
+        return Ui.L("Máy chủ này chưa cập nhật, thử lại sau ít phút",
+                "This server hasn't been updated yet, try again in a few minutes");
+    }
+
+    private static String err403Msg() {
+        return Ui.L("Chỉ chủ máy mới xem / đổi được IP của máy này.",
+                "Only the phone's owner can view or change this phone's IP.");
+    }
+
+    private static String cellSub(String loai, int vpn, int tor, double ms, boolean act) {
+        int soIp = vpn + tor;
+        if ("nhanh".equals(loai)) {
+            StringBuilder sb = new StringBuilder();
+            if (vpn > 0) sb.append(vpn).append(" IP");
+            if (ms >= 30 && !act) {                                  // dưới 30 ms là số nguồn tự khai, không đúng với máy ở VN → bỏ
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append("~").append(Math.round(ms)).append(" ms");
+            }
+            return sb.toString();
+        }
+        return soIp > 0 ? (soIp + " IP") : "";
+    }
+
+    private boolean isOpen() {
+        return dlg != null && dlg.isShowing() && host.alive();
+    }
+
+    private final Runnable pollRun = new Runnable() {
+        @Override public void run() {
+            if (!isOpen()) return;
+            if (busy) { pollSched(); return; }
+            boolean prep = st != null && st.optBoolean("dang_bat", false);
+            load(!prep && hasFast());                                // nhóm « Nhanh » về sau vài giây → hỏi lại cả danh sách tới khi có
+        }
+    };
+
+    private final Runnable cdRun = new Runnable() {
+        @Override public void run() {
+            if (!isOpen() || cdView == null || st == null || !st.optBoolean("on", false)) { cdStop(); return; }
+            long ke = st.optLong("ke", 0L);
+            if (ke <= 0L) { cdStop(); return; }
+            long left = Math.max(0L, Math.round(ke - System.currentTimeMillis() / 1000.0));
+            cdView.setText(Ui.tnum(Ui.L("Tự đổi IP sau ", "Auto IP change in ") + fmtCd(left)));
+            h.postDelayed(this, 1000L);
+        }
+    };
+
+    private boolean hasFast() {
+        for (int i = 0; i < nuoc.size(); i++) if ("nhanh".equals(nuoc.get(i).optString("loai"))) return true;
+        return false;
+    }
+
+    private void pollStop() { h.removeCallbacks(pollRun); }
+    private void cdStop() { h.removeCallbacks(cdRun); }
+
+    void stopTimers() {
+        pollStop();
+        cdStop();
+    }
+
+    void resumeIfOpen() {
+        if (isOpen()) {
+            cdStart();
+            pollSched();
+        }
+    }
+
+    void close() {
+        gen++;
+        stopTimers();
+        Dialog d = dlg;
+        dlg = null;
+        if (d != null) {
+            try { d.dismiss(); } catch (Exception ignored) { }
+        }
+    }
+
+    void destroy() {
+        close();
+        h.removeCallbacksAndMessages(null);
+    }
+
+    private void pollSched() {
+        pollStop();
+        if (!isOpen() || (errMsg != null && !errTam) || (st != null && st.has("bat") && !st.optBoolean("bat", true))) return;
+        boolean prep = st != null && st.optBoolean("dang_bat", false);
+        h.postDelayed(pollRun, errMsg != null ? 10000L : prep ? 3000L : 5000L);
+    }
+
+    private void cdStart() {
+        cdStop();
+        if (isOpen() && cdView != null && st != null && st.optBoolean("on", false) && st.optLong("ke", 0L) > 0L) {
+            cdRun.run();
+        }
+    }
+
+    void open() {
+        String curId = host.phoneId();
+        if (curId == null || curId.isEmpty() || tatVoiKhach(curId) || !host.alive()) return;
+        close();
+        if (!curId.equals(pid)) {
+            pid = curId;
+            st = null;
+            nuoc.clear();
+            touched = false;
+            pickCc = "";
+        }
+        errMsg = null;
+        loiN = 0;
+        errTam = false;
+        lastListSig = "";
+        cells.clear();
+
+        LinearLayout root = Ui.col(a, 10);
+        root.setFocusableInTouchMode(true);
+        root.requestFocus();
+        String subTxt = host.isPc()
+                ? Ui.L("Chọn nước, máy đổi IP ngay và không mất kết nối điều khiển",
+                        "Pick a country — the PC switches IP immediately without losing remote control")
+                : Ui.L("Chọn nước, máy đổi IP ngay và không mất kết nối",
+                        "Pick a country — the phone switches IP immediately without disconnecting");
+        root.addView(Ui.muted(a, subTxt), Ui.fill());
+
+        // Thẻ trạng thái
+        cardBox = Ui.col(a, 8);
+        cardBox.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
+        cardBox.setBackground(Ui.round(Ui.CARD2, 14, Ui.LINE));
+        root.addView(cardBox, Ui.fill());
+
+        // Thân tuỳ chọn + danh sách nước (ẩn khi lỗi / tạm tắt / đang chuẩn bị lần đầu)
+        bodyBox = Ui.col(a, 10);
+
+        // Tự đổi IP
+        TextView rotH = Ui.text(a, Ui.L("Tự đổi IP", "Auto IP rotation"), 12.5f, Ui.MUTED, true);
+        bodyBox.addView(rotH, Ui.fill());
+
+        LinearLayout xoayRow = Ui.row(a, 6);
+        String[] xoayLabels = {
+                Ui.L("Giữ nguyên", "Keep same"),
+                Ui.L("Mỗi lần mở máy", "Every session"),
+                Ui.L("Theo phút", "Every N min")
+        };
+        xoayBtns = new Button[3];
+        for (int i = 0; i < 3; i++) {
+            final String key = XOAY_KEYS[i];
+            Button b = Ui.button(a, xoayLabels[i], Ui.GHOST);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, Ui.sp(12.5f));
+            b.setPadding(Ui.dp(6), Ui.dp(6), Ui.dp(6), Ui.dp(6));
+            b.setMinHeight(Ui.dp(44));
+            b.setMinimumHeight(Ui.dp(44));
+            b.setMaxLines(2);
+            b.setOnClickListener(v -> {
+                if (busy || key.equals(xoay)) return;
+                xoay = key;
+                saveCfg();
+            });
+            xoayBtns[i] = b;
+            xoayRow.addView(b, Ui.weight(1));
+        }
+        bodyBox.addView(xoayRow, Ui.fill());
+
+        // Đổi sau mỗi (phút): 5 · 10 · 15 · 30 · 60
+        minsBox = Ui.col(a, 6);
+        minsBox.addView(Ui.text(a, Ui.L("Đổi sau mỗi (phút)", "Change every (min)"), 12f, Ui.MUTED, true), Ui.fill());
+        LinearLayout minsRow = Ui.row(a, 6);
+        phutBtns = new Button[PHUT_VALS.length];
+        for (int i = 0; i < PHUT_VALS.length; i++) {
+            final int pv = PHUT_VALS[i];
+            Button b = Ui.button(a, String.valueOf(pv), Ui.GHOST);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, Ui.sp(13f));
+            b.setPadding(Ui.dp(4), 0, Ui.dp(4), 0);
+            b.setMinHeight(Ui.dp(44));
+            b.setMinimumHeight(Ui.dp(44));
+            b.setOnClickListener(v -> {
+                if (busy || pv == phut) return;
+                phut = pv;
+                saveCfg();
+            });
+            phutBtns[i] = b;
+            minsRow.addView(b, Ui.weight(1));
+        }
+        minsBox.addView(minsRow, Ui.fill());
+        bodyBox.addView(minsBox, Ui.fill());
+
+        // Công tắc ngắt mạng khi rớt VPN
+        LinearLayout swRow = Ui.row(a, 10);
+        swRow.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(12), Ui.dp(10));
+        swRow.setBackground(Ui.round(Ui.CARD2, 14, Ui.LINE));
+        swRow.setMinimumHeight(Ui.dp(52));
+        LinearLayout swCol = Ui.col(a, 2);
+        swCol.addView(Ui.text(a, Ui.L("Rớt VPN thì ngắt mạng (không lộ IP thật)", "Block Internet if VPN drops (no real IP leak)"), 13.5f, Ui.FG, true), Ui.fill());
+        swCol.addView(Ui.text(a, Ui.L("Tắt: VPN rớt thì máy tự dùng mạng thường, không mất mạng", "Off: if VPN drops, the phone falls back to normal network without losing Internet"), 12f, Ui.MUTED, false), Ui.fill());
+        swRow.addView(swCol, Ui.weight(1));
+        ngatSw = new Switch(a);
+        ngatSw.setMinWidth(Ui.dp(48));
+        ngatSw.setMinHeight(Ui.dp(44));
+        ngatSw.setOnCheckedChangeListener((btn, checked) -> {
+            if (muteUi) return;
+            if (busy) { paintControls(); return; }
+            ngat = checked;
+            saveCfg();
+        });
+        swRow.addView(ngatSw, Ui.wrap());
+        swRow.setOnClickListener(v -> {
+            if (!busy && ngatSw.isEnabled()) ngatSw.toggle();
+        });
+        bodyBox.addView(swRow, Ui.fill());
+
+        // Ô tìm nước (không dấu, tên Việt + Anh + mã 2 chữ)
+        qIn = Ui.input(a, Ui.L("Tìm nước…", "Search country…"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        qIn.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        qIn.setMinHeight(Ui.dp(46));
+        qIn.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable s) { renderList(); }
+        });
+        bodyBox.addView(qIn, Ui.fill());
+
+        // Danh sách nước 2 nhóm
+        listBox = Ui.col(a, 8);
+        bodyBox.addView(listBox, Ui.fill());
+        root.addView(bodyBox, Ui.fill());
+
+        // Lưu ý cuối hộp (chép nguyên văn của web)
+        TextView note = Ui.text(a, Ui.L(
+                "Miễn phí. Máy chủ do tình nguyện viên khắp thế giới góp: đừng đăng nhập ngân hàng, ví tiền khi đang bật. Nhóm chậm hơn có thể bị vài trang web chặn. Game dùng UDP vẫn đi mạng thường để không bị lag. Nguồn: VPN Gate (Đại học Tsukuba, Nhật Bản) và mạng Tor.",
+                "Free. Servers are run by volunteers worldwide: do not sign into banks or wallets while on. The slower group may be blocked by some websites. UDP games still use the normal network to avoid lag. Sources: VPN Gate (University of Tsukuba, Japan) and the Tor network."
+        ), 12f, Ui.MUTED, false);
+        root.addView(note, Ui.fill());
+
+        Dialog d = Ui.sheet(a, Ui.L("🌍 THAY ĐỔI IP MÁY", "🌍 CHANGE DEVICE IP"), root);
+        d.setOnDismissListener(di -> {
+            if (dlg == d) {
+                stopTimers();
+                dlg = null;
+            }
+        });
+        dlg = d;
+        d.show();
+
+        paintCard();
+        if (!nuoc.isEmpty()) renderList();
+        load(false);
+    }
+
+    private void paintControls() {
+        if (xoayBtns == null || phutBtns == null || ngatSw == null || minsBox == null) return;
+        boolean dis = busy || errMsg != null || (st != null && ((st.has("bat") && !st.optBoolean("bat", true)) || st.optBoolean("dang_bat", false)));
+        for (int i = 0; i < xoayBtns.length; i++) {
+            boolean on = XOAY_KEYS[i].equals(xoay);
+            xoayBtns[i].setBackground(Ui.round(on ? Ui.BLUE : Ui.CARD2, 12, on ? Ui.BLUE : Ui.LINE));
+            xoayBtns[i].setTextColor(on ? Color.WHITE : Ui.FG);
+            xoayBtns[i].setEnabled(!dis);
+            xoayBtns[i].setAlpha(dis ? 0.5f : 1f);
+        }
+        minsBox.setVisibility("phut".equals(xoay) ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < phutBtns.length; i++) {
+            boolean on = PHUT_VALS[i] == phut;
+            phutBtns[i].setBackground(Ui.round(on ? Ui.BLUE : Ui.CARD2, 10, on ? Ui.BLUE : Ui.LINE));
+            phutBtns[i].setTextColor(on ? Color.WHITE : Ui.FG);
+            phutBtns[i].setEnabled(!dis);
+            phutBtns[i].setAlpha(dis ? 0.5f : 1f);
+        }
+        muteUi = true;
+        ngatSw.setChecked(ngat);
+        ngatSw.setEnabled(!dis);
+        ngatSw.setAlpha(dis ? 0.5f : 1f);
+        muteUi = false;
+    }
+
+    private void paintCard() {
+        if (cardBox == null || bodyBox == null) return;
+        cardBox.removeAllViews();
+        cdView = null;
+        cdStop();
+
+        if (errMsg != null) {
+            bodyBox.setVisibility(View.GONE);
+            cardBox.setBackground(Ui.round(Ui.alpha(Ui.WAIT, Ui.LIGHT ? 24 : 36), 14, Ui.WAIT));
+            cardBox.addView(Ui.text(a, errMsg, 14.5f, Ui.FG, true), Ui.fill());
+            paintControls();
+            return;
+        }
+
+        if (st == null) {
+            bodyBox.setVisibility(View.VISIBLE);
+            cardBox.setBackground(Ui.round(Ui.CARD2, 14, Ui.LINE));
+            LinearLayout r = Ui.row(a, 10);
+            r.addView(miniSpin(), new LinearLayout.LayoutParams(Ui.dp(20), Ui.dp(20)));
+            r.addView(Ui.text(a, Ui.L("Đang đọc…", "Loading…"), 15f, Ui.FG, true), Ui.weight(1));
+            cardBox.addView(r, Ui.fill());
+            paintControls();
+            return;
+        }
+
+        if (st.has("bat") && !st.optBoolean("bat", true)) {
+            bodyBox.setVisibility(View.GONE);
+            cardBox.setBackground(Ui.round(Ui.CARD2, 14, Ui.LINE));
+            cardBox.addView(Ui.text(a, Ui.L("Công cụ đang tạm tắt", "This tool is temporarily disabled"), 15f, Ui.FG, true), Ui.fill());
+            paintControls();
+            return;
+        }
+
+        if (st.optBoolean("dang_bat", false)) {
+            bodyBox.setVisibility(View.GONE);
+            cardBox.setBackground(Ui.round(Ui.CARD2, 14, Ui.LINE));
+            LinearLayout r = Ui.row(a, 10);
+            r.addView(miniSpin(), new LinearLayout.LayoutParams(Ui.dp(20), Ui.dp(20)));
+            r.addView(Ui.text(a, Ui.L("Đang chuẩn bị công cụ lần đầu (~1 phút)…", "Preparing the tool for the first time (~1 minute)…"), 14.5f, Ui.FG, true), Ui.weight(1));
+            cardBox.addView(r, Ui.fill());
+            paintControls();
+            return;
+        }
+
+        bodyBox.setVisibility(View.VISIBLE);
+        boolean on = st.optBoolean("on", false);
+        String trang = st.optString("trang", "");
+        if (!on || "tat".equals(trang)) {
+            cardBox.setBackground(Ui.round(Ui.CARD2, 14, Ui.LINE));
+            cardBox.addView(Ui.text(a, Ui.L("Máy đang dùng IP thường", "Using normal IP"), 15f, Ui.FG, true), Ui.fill());
+            paintControls();
+            return;
+        }
+
+        String cc = st.optString("cc", "").toUpperCase(Locale.ROOT);
+        String nm = countryName(cc);
+        String fl = flagEmoji(cc);
+        String ip = st.optString("ip", "").trim();
+        String loai = st.optString("loai", "");
+        double ms = st.optDouble("ms", 0);
+        long ke = st.optLong("ke", 0L);
+        boolean isFast = "vpn".equals(loai) || "nhanh".equals(loai);
+
+        LinearLayout top = Ui.row(a, 10);
+        LinearLayout info = Ui.col(a, 4);
+
+        if ("noi".equals(trang)) {
+            cardBox.setBackground(Ui.round(Ui.CARD2, 14, Ui.LINE));
+            top.addView(miniSpin(), new LinearLayout.LayoutParams(Ui.dp(20), Ui.dp(20)));
+            top.addView(Ui.text(a, fl, 24f, Ui.FG, false), Ui.wrap());
+            info.addView(Ui.text(a, Ui.L("Đang nối ", "Connecting to ") + nm + "…", 15f, Ui.FG, true), Ui.fill());
+        } else if ("loi".equals(trang)) {
+            cardBox.setBackground(Ui.round(Ui.alpha(Ui.WAIT, Ui.LIGHT ? 24 : 36), 14, Ui.WAIT));
+            top.addView(Ui.text(a, fl, 24f, Ui.FG, false), Ui.wrap());
+            LinearLayout titleRow = Ui.row(a, 6);
+            titleRow.addView(Ui.text(a, nm, 15f, Ui.FG, true), Ui.wrap());
+            if (!loai.isEmpty()) titleRow.addView(tagBadge(isFast), Ui.wrap());
+            info.addView(titleRow, Ui.fill());
+            String et = errText(st.optString("ma", ""), st.optString("loi", ""));
+            if (et.isEmpty()) et = Ui.L("Chưa nối được", "Connection failed");
+            info.addView(Ui.text(a, et + " · " + Ui.L("đang tự thử lại", "retrying automatically"), 13f, Ui.WAIT, false), Ui.fill());
+        } else {
+            cardBox.setBackground(Ui.round(Ui.CARD2, 14, Ui.OK));
+            top.addView(Ui.text(a, fl, 26f, Ui.FG, false), Ui.wrap());
+            info.addView(Ui.text(a, nm, 15.5f, Ui.FG, true), Ui.fill());
+            Ui.Wrap meta = new Ui.Wrap(a, 6);
+            if (!ip.isEmpty()) {
+                TextView ipBtn = Ui.text(a, ip, 13.5f, Ui.FG, true);
+                ipBtn.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                ipBtn.setGravity(Gravity.CENTER_VERTICAL);
+                ipBtn.setPadding(Ui.dp(10), Ui.dp(8), Ui.dp(10), Ui.dp(8));
+                ipBtn.setMinHeight(Ui.dp(44));
+                ipBtn.setContentDescription(Ui.L("Sao chép IP ", "Copy IP ") + ip);
+                Ui.ripple(ipBtn, Ui.PANEL, 10, Ui.LINE2);
+                ipBtn.setClickable(true);
+                ipBtn.setOnClickListener(v -> copyIp(ip));
+                meta.addView(ipBtn, Ui.wrap());
+            }
+            if (ms > 0) {
+                TextView msTv = Ui.text(a, Math.round(ms) + " ms", 13f, Ui.MUTED, false);
+                msTv.setPadding(0, Ui.dp(10), 0, Ui.dp(10));
+                meta.addView(msTv, Ui.wrap());
+            }
+            if (!loai.isEmpty()) meta.addView(tagBadge(isFast), Ui.wrap());
+            info.addView(meta, Ui.fill());
+        }
+
+        if (ke > 0L) {
+            cdView = Ui.text(a, "", 12.5f, Ui.SKY, true);
+            Ui.num(cdView);
+            info.addView(cdView, Ui.fill());
+        }
+        top.addView(info, Ui.weight(1));
+        cardBox.addView(top, Ui.fill());
+
+        LinearLayout acts = Ui.row(a, 8);
+        Button bDoi = Ui.button(a, Ui.L("🔄 Đổi IP ngay", "🔄 Change IP now"), Ui.PRIMARY);
+        Button bTat = Ui.button(a, Ui.L("Tắt, dùng IP thường", "Turn off, use normal IP"), Ui.GHOST);
+        bDoi.setTextSize(TypedValue.COMPLEX_UNIT_SP, Ui.sp(13f));
+        bTat.setTextSize(TypedValue.COMPLEX_UNIT_SP, Ui.sp(13f));
+        bDoi.setPadding(Ui.dp(8), 0, Ui.dp(8), 0);
+        bTat.setPadding(Ui.dp(8), 0, Ui.dp(8), 0);
+        bDoi.setEnabled(!busy); bDoi.setAlpha(busy ? 0.55f : 1f);
+        bTat.setEnabled(!busy); bTat.setAlpha(busy ? 0.55f : 1f);
+        bDoi.setOnClickListener(v -> doAction("doi", null, true));
+        bTat.setOnClickListener(v -> doAction("tat", null, true));
+        acts.addView(bDoi, Ui.weight(1));
+        acts.addView(bTat, Ui.weight(1));
+        cardBox.addView(acts, Ui.fill());
+
+        cdStart();
+        paintControls();
+    }
+
+    private TextView tagBadge(boolean isFast) {
+        int col = isFast ? Ui.OK : Ui.WAIT;
+        TextView t = Ui.text(a, isFast ? Ui.L("Nhanh", "Fast") : Ui.L("Chậm hơn", "Slower"), 11.5f, col, true);
+        t.setPadding(Ui.dp(8), Ui.dp(2), Ui.dp(8), Ui.dp(3));
+        t.setBackground(Ui.round(Ui.alpha(col, 36), 99, 0));
+        return t;
+    }
+
+    private ProgressBar miniSpin() {
+        ProgressBar pb = new ProgressBar(a, null, android.R.attr.progressBarStyleSmall);
+        pb.setIndeterminate(true);
+        return pb;
+    }
+
+    private void copyIp(String ip) {
+        try {
+            ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("IP", ip));
+            Ui.toast(a, Ui.L("Đã chép vào bộ nhớ tạm.", "Copied to clipboard."));
+        } catch (Exception ignored) { }
+    }
+
+    private int gridCols() {
+        DisplayMetrics dm = a.getResources().getDisplayMetrics();
+        float wDp = dm.density > 0 ? dm.widthPixels / dm.density : 360f;
+        return wDp >= 600f ? 3 : 2;
+    }
+
+    private void renderList() {
+        if (listBox == null) return;
+        String q = norm(qIn == null ? "" : qIn.getText().toString());
+        int cols = gridCols();
+        StringBuilder sig = new StringBuilder();
+        sig.append(Ui.vi() ? 'v' : 'e').append('|').append(cols).append('|').append(q).append('|');
+        for (int i = 0; i < nuoc.size(); i++) {
+            JSONObject x = nuoc.get(i);
+            sig.append(x.optString("cc")).append(',').append(x.optString("loai")).append(',')
+                    .append(x.optInt("vpn")).append(',').append(x.optInt("tor")).append(',')
+                    .append(Math.round(x.optDouble("ms", 0))).append(';');
+        }
+        String newSig = sig.toString();
+        if (newSig.equals(lastListSig) && listBox.getChildCount() > 0) {
+            syncListState();
+            return;
+        }
+        lastListSig = newSig;
+        listBox.removeAllViews();
+        cells.clear();
+
+        List<JSONObject> fast = new ArrayList<>(), slow = new ArrayList<>();
+        for (int i = 0; i < nuoc.size(); i++) {
+            JSONObject x = nuoc.get(i);
+            String cc = x.optString("cc", "").toUpperCase(Locale.ROOT);
+            if (cc.isEmpty()) continue;
+            if (!q.isEmpty()) {
+                boolean match = cc.toLowerCase(Locale.ROOT).contains(q)
+                        || norm(countryNameLang(cc, false)).contains(q)
+                        || norm(countryNameLang(cc, true)).contains(q);
+                if (!match) continue;
+            }
+            if ("nhanh".equals(x.optString("loai"))) fast.add(x);
+            else slow.add(x);
+        }
+
+        if (!fast.isEmpty()) {
+            listBox.addView(groupHead(Ui.L("⚡ Nhanh", "⚡ Fast")), Ui.fill());
+            addGrid(fast, cols);
+        }
+        if (!slow.isEmpty()) {
+            listBox.addView(groupHead(Ui.L("🌐 Thêm nhiều nước (chậm hơn)", "🌐 More countries (slower)")), Ui.fill());
+            addGrid(slow, cols);
+        }
+        if (fast.isEmpty() && slow.isEmpty()) {
+            String empty = !nuoc.isEmpty()
+                    ? Ui.L("Không tìm thấy nước phù hợp.", "No matching countries found.")
+                    : Ui.L("Chưa có danh sách nước.", "No countries available yet.");
+            TextView tv = Ui.text(a, empty, 13f, Ui.MUTED, false);
+            tv.setPadding(Ui.dp(4), Ui.dp(8), Ui.dp(4), Ui.dp(8));
+            listBox.addView(tv, Ui.fill());
+        }
+        syncListState();
+    }
+
+    private TextView groupHead(String text) {
+        TextView t = Ui.text(a, text, 12.5f, Ui.MUTED, true);
+        t.setPadding(Ui.dp(2), Ui.dp(4), Ui.dp(2), Ui.dp(2));
+        return t;
+    }
+
+    private void addGrid(List<JSONObject> items, int cols) {
+        for (int i = 0; i < items.size(); i += cols) {
+            LinearLayout r = Ui.row(a, 8);
+            for (int c = 0; c < cols; c++) {
+                int idx = i + c;
+                if (idx < items.size()) {
+                    r.addView(buildCell(items.get(idx)), Ui.weight(1));
+                } else {
+                    r.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
+                }
+            }
+            listBox.addView(r, Ui.fill());
+        }
+    }
+
+    private View buildCell(JSONObject x) {
+        final String cc = x.optString("cc", "").toUpperCase(Locale.ROOT);
+        String loai = x.optString("loai", "");
+        int vpn = x.optInt("vpn", 0), tor = x.optInt("tor", 0);
+        double ms = x.optDouble("ms", 0);
+
+        LinearLayout cell = Ui.row(a, 8);
+        cell.setPadding(Ui.dp(10), Ui.dp(8), Ui.dp(10), Ui.dp(8));
+        cell.setMinimumHeight(Ui.dp(50));
+        cell.setBackground(Ui.round(Ui.CARD2, 12, Ui.LINE));
+        cell.setClickable(true);
+        cell.setFocusable(true);
+
+        TextView fl = Ui.text(a, flagEmoji(cc), 19f, Ui.FG, false);
+        cell.addView(fl, Ui.wrap());
+
+        LinearLayout tx = Ui.col(a, 1);
+        TextView nm = Ui.text(a, countryName(cc), 13.5f, Ui.FG, true);
+        nm.setTypeface(Ui.font(Ui.W600));
+        nm.setSingleLine(true);
+        nm.setEllipsize(TextUtils.TruncateAt.END);
+        tx.addView(nm, Ui.fill());
+
+        TextView sub = Ui.text(a, cellSub(loai, vpn, tor, ms, false), 11.5f, Ui.MUTED, false);
+        sub.setSingleLine(true);
+        sub.setEllipsize(TextUtils.TruncateAt.END);
+        tx.addView(sub, Ui.fill());
+        cell.addView(tx, Ui.weight(1));
+
+        TextView ck = Ui.text(a, "✓", 15f, Ui.OK, true);
+        ck.setVisibility(View.GONE);
+        cell.addView(ck, Ui.wrap());
+
+        ProgressBar spn = miniSpin();
+        spn.setVisibility(View.GONE);
+        cell.addView(spn, new LinearLayout.LayoutParams(Ui.dp(18), Ui.dp(18)));
+
+        cell.setOnClickListener(v -> {
+            if (busy) return;
+            doAction("dat", cc, false);
+        });
+        cells.add(new Cell(cc, loai, vpn, tor, ms, cell, sub, ck, spn));
+        return cell;
+    }
+
+    private void syncListState() {
+        String curCc = (st != null && st.optBoolean("on", false)) ? st.optString("cc", "").toUpperCase(Locale.ROOT) : "";
+        for (int i = 0; i < cells.size(); i++) {
+            Cell c = cells.get(i);
+            boolean act = !curCc.isEmpty() && curCc.equals(c.cc);
+            boolean spin = busy && c.cc.equals(pickCc);
+            if (c.act != act) {
+                c.act = act;
+                c.root.setBackground(act
+                        ? Ui.round(Ui.alpha(Ui.BLUE, Ui.LIGHT ? 24 : 44), 12, Ui.SKY)
+                        : Ui.round(Ui.CARD2, 12, Ui.LINE));
+            }
+            String s = cellSub(c.loai, c.vpn, c.tor, c.ms, act);
+            if (!s.equals(c.subTv.getText().toString())) c.subTv.setText(s);
+            c.root.setEnabled(!busy);
+            c.root.setAlpha(busy ? 0.55f : 1f);
+            c.spin.setVisibility(spin ? View.VISIBLE : View.GONE);
+            c.ckTv.setVisibility(!spin && act ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    // ---------------- Gọi máy chủ (điện thoại: cpapi · máy PC: pcRpc 70s) ----------------
+    private JSONObject callApi(boolean post, boolean noList, JSONObject body) throws Exception {
+        String id = host.phoneId();
+        if (host.isPc()) {
+            JSONObject q = new JSONObject();
+            if (post && body != null) {
+                Iterator<String> it = body.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    q.put(k, body.opt(k));
+                }
+                q.put("v", body.optString("do", "get"));
+                q.put("do", "vpn");
+            } else {
+                q.put("do", "vpn");
+                q.put("v", "get");
+                q.put("nuoc", noList ? 0 : 1);
+            }
+            JSONObject res;
+            try {
+                res = host.pc(q, 70);
+            } catch (Exception e) {
+                String m = e.getMessage() == null ? "" : e.getMessage();
+                if ("OFFLINE".equals(m))
+                    throw new Exception(Ui.L("Máy chưa kết nối, mở lại màn hình rồi thử.",
+                            "The PC isn't connected — reopen the screen and try again."));
+                if ("TIMEOUT".equals(m))
+                    throw new Exception(Ui.L("Máy trả lời chậm, thử lại.",
+                            "The PC responded slowly, please try again."));
+                throw e;
+            }
+            if (res == null)
+                throw new Exception(Ui.L("Máy trả lời chậm, thử lại.",
+                        "The PC responded slowly, please try again."));
+            if (!res.optBoolean("ok", true) && "UNKNOWN".equals(res.optString("err")))
+                throw new Exception(Ui.L("Máy này đang chờ tự cập nhật (trong vài phút tới), hoặc là máy Ubuntu chưa dùng được công cụ này.",
+                        "This PC is waiting to auto-update (within a few minutes), or it's an Ubuntu PC which doesn't support this tool yet."));
+            return res;
+        }
+        String base = host.base();
+        if (post) return Api.cpAt(base, "POST", id + "/vpn", body);
+        return Api.cpAt(base, "GET", id + "/vpn" + (noList ? "?nuoc=0" : ""), null);
+    }
+
+    private interface Task { JSONObject run() throws Exception; }
+    private interface Done { void ok(JSONObject j); void fail(Exception e); }
+
+    private void bg(Task t, Done cb) {
+        Thread th = new Thread(() -> {
+            try {
+                JSONObject r = t.run();
+                h.post(() -> { if (host.alive()) cb.ok(r); });
+            } catch (Exception e) {
+                h.post(() -> { if (host.alive()) cb.fail(e); });
+            }
+        }, "BRS-vpn");
+        th.setDaemon(true);
+        th.start();
+    }
+
+    private static JSONObject merge(JSONObject old, JSONObject patch) {
+        JSONObject out = new JSONObject();
+        try {
+            if (old != null) {
+                Iterator<String> it = old.keys();
+                while (it.hasNext()) { String k = it.next(); out.put(k, old.opt(k)); }
+            }
+            if (patch != null) {
+                Iterator<String> it = patch.keys();
+                while (it.hasNext()) { String k = it.next(); out.put(k, patch.opt(k)); }
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    private void load(final boolean noList) {
+        final int g = ++gen;
+        final String curPid = host.phoneId();
+        if (curPid == null || curPid.isEmpty()) return;
+        bg(() -> callApi(false, noList, null), new Done() {
+            @Override public void ok(JSONObject j) {
+                if (g != gen || !curPid.equals(host.phoneId()) || !isOpen()) return;
+                if (j != null && !j.optBoolean("ok", true)) {
+                    String em = errText(j.optString("ma", ""), j.optString("loi", j.optString("error", "")));
+                    errMsg = em.isEmpty() ? Ui.L("Không đọc được trạng thái đổi IP.", "Couldn't read IP status.") : em;
+                    errTam = false;
+                    paintCard();
+                    return;
+                }
+                pid = curPid;
+                loiN = 0;
+                errMsg = null;
+                errTam = false;
+                st = j != null ? j : new JSONObject();
+                if (st.optBoolean("on", false) || !touched) {
+                    String x = st.optString("xoay", "");
+                    if ("giu".equals(x) || "phien".equals(x) || "phut".equals(x)) xoay = x;
+                    int ph = st.optInt("phut", 0);
+                    if (ph >= 5) phut = ph;
+                    if (st.has("ngat") && st.opt("ngat") instanceof Boolean) ngat = st.optBoolean("ngat");
+                }
+                paintCard();
+                JSONArray arr = !noList ? st.optJSONArray("nuoc") : null;
+                if (arr != null) {
+                    nuoc.clear();
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject item = arr.optJSONObject(i);
+                        if (item != null) nuoc.add(item);
+                    }
+                    renderList();
+                } else {
+                    syncListState();
+                }
+                pollSched();
+            }
+
+            @Override public void fail(Exception e) {
+                if (g != gen || !curPid.equals(host.phoneId()) || !isOpen()) return;
+                int code = (e instanceof Api.ApiError) ? ((Api.ApiError) e).status : 0;
+                boolean tam = code == 0 || code == 408 || code == 429 || code >= 500;
+                loiN++;
+                if (tam && st != null && loiN < 3) {
+                    pollSched();
+                    return;
+                }
+                errMsg = formatLoadErr(e);
+                errTam = tam;
+                paintCard();
+                if (tam) pollSched();
+            }
+        });
+    }
+
+    private String formatLoadErr(Exception e) {
+        if (e instanceof Api.ApiError) {
+            int code = ((Api.ApiError) e).status;
+            String raw = e.getMessage() == null ? "" : e.getMessage();
+            if (code == 403) return err403Msg();
+            if (code == 409 && isOld409(raw)) return old409Msg();
+            String t = errText("", raw);
+            return Ui.L("Không đọc được: ", "Couldn't read it: ") + (t.isEmpty() ? Api.friendly(e) : t);
+        }
+        if (e instanceof java.io.IOException) {
+            return Ui.L("Không đọc được: ", "Couldn't read it: ") + Api.friendly(e);
+        }
+        String raw = e.getMessage() == null ? "" : e.getMessage();
+        return Ui.L("Không đọc được: ", "Couldn't read it: ") + (raw.isEmpty() ? Api.friendly(e) : raw);
+    }
+
+    private String formatActErr(Exception e) {
+        if (e instanceof Api.ApiError) {
+            int code = ((Api.ApiError) e).status;
+            String raw = e.getMessage() == null ? "" : e.getMessage();
+            if (code == 403) return err403Msg();
+            if (code == 409 && isOld409(raw)) return old409Msg();
+            String t = errText("", raw);
+            if (!t.isEmpty()) return t;
+        } else if (e instanceof java.io.IOException) {
+            return Api.friendly(e);
+        } else {
+            String t = errText("", e.getMessage());
+            if (!t.isEmpty()) return t;
+        }
+        return Ui.L("Không đổi được IP.", "Couldn't change IP.");
+    }
+
+    private void saveCfg() {
+        paintControls();
+        if (st == null || !st.optBoolean("on", false)) { touched = true; return; }
+        if (busy) return;
+        busy = true;
+        paintControls();
+        syncListState();
+        final String sx = xoay;
+        final int sp_ = phut;
+        final boolean sn = ngat;
+        bg(() -> {
+            JSONObject body = new JSONObject().put("do", "cai").put("xoay", sx).put("phut", sp_).put("ngat", sn);
+            return callApi(true, false, body);
+        }, new Done() {
+            @Override public void ok(JSONObject j) {
+                busy = false;
+                if (j != null && !j.optBoolean("ok", true)) {
+                    String em = errText(j.optString("ma", ""), j.optString("loi", j.optString("error", "")));
+                    Ui.toast(a, Ui.L("Không lưu được: ", "Couldn't save: ") + em);
+                } else {
+                    st = merge(st, j);
+                    touched = false;
+                    if (isOpen()) paintCard();
+                }
+                if (isOpen()) { paintControls(); syncListState(); }
+            }
+
+            @Override public void fail(Exception e) {
+                busy = false;
+                Ui.toast(a, Ui.L("Không lưu được: ", "Couldn't save: ") + formatActErr(e));
+                if (isOpen()) { paintControls(); syncListState(); }
+            }
+        });
+    }
+
+    private void doAction(final String what, final String cc, boolean confirmed) {
+        final String curPid = host.phoneId();
+        if (busy || curPid == null || curPid.isEmpty()) return;
+        if ("dat".equals(what) && host.isPc() && !(st != null && st.optBoolean("on", false)) && !confirmed) {
+            final String prefKey = "cb_vp_pc_ok_" + curPid;
+            if (!"1".equals(sp.getString(prefKey, ""))) {
+                Ui.confirm(a,
+                        Ui.L("🌍 Đổi IP máy", "🌍 Change PC IP"),
+                        Ui.L("Mọi phần mềm trong máy sẽ ra mạng bằng IP nước ngoài. Kết nối điều khiển vẫn giữ nguyên. Trang đang mở có thể phải tải lại.",
+                                "All apps on this PC will connect through a foreign IP. Remote control stays connected. Open web pages may need to reload."),
+                        Ui.L("Đổi IP", "Change IP"),
+                        () -> {
+                            sp.edit().putString(prefKey, "1").apply();
+                            doAction(what, cc, true);
+                        });
+                return;
+            }
+        }
+
+        busy = true;
+        pickCc = "dat".equals(what) && cc != null ? cc.toUpperCase(Locale.ROOT) : "";
+        paintCard();
+        syncListState();
+
+        final String selCc = pickCc, sx = xoay, base = host.base();
+        final int sp_ = phut;
+        final boolean sn = ngat, pcMode = host.isPc();
+
+        bg(() -> {
+            JSONObject body = new JSONObject().put("do", what);
+            if ("dat".equals(what)) body.put("cc", selCc).put("xoay", sx).put("phut", sp_).put("ngat", sn);
+            JSONObject j = callApi(true, false, body);
+            if (!pcMode && j != null && !j.optString("job").isEmpty()) {
+                String jmsg = host.job(base, j.optString("job"));
+                return new JSONObject().put("_job_done", true).put("_msg", jmsg == null ? "" : jmsg);
+            }
+            return j;
+        }, new Done() {
+            @Override public void ok(JSONObject j) {
+                busy = false;
+                String doneCc = pickCc;
+                pickCc = "";
+                touched = false;
+                if (pcMode) {
+                    if (j != null && !j.optBoolean("ok", true)) {
+                        String em = errText(j.optString("ma", ""), j.optString("loi", j.optString("error", "")));
+                        Ui.toast(a, em.isEmpty() ? Ui.L("Không đổi được IP.", "Couldn't change IP.") : em);
+                    } else if (j != null) {
+                        st = merge(st, j);
+                        String nm = countryName(j.optString("cc", doneCc));
+                        String ip = j.optString("ip", "").trim();
+                        String ipTxt = ip.isEmpty() ? "" : " (" + ip + ")";
+                        if ("dat".equals(what)) Ui.toast(a, Ui.L("Đã đổi IP sang " + nm + ipTxt + ".", "IP changed to " + nm + ipTxt + "."));
+                        else if ("doi".equals(what)) Ui.toast(a, Ui.L("Đã đổi sang IP mới" + (ip.isEmpty() ? "" : " " + ip) + ".", "Changed to new IP" + (ip.isEmpty() ? "" : " " + ip) + "."));
+                        else if ("tat".equals(what)) Ui.toast(a, Ui.L("Đã tắt, máy dùng IP thường.", "Turned off, using normal IP."));
+                    }
+                } else if (j != null && j.optBoolean("_job_done", false)) {
+                    String jmsg = j.optString("_msg", "");
+                    if ("dat".equals(what)) {
+                        String nm = countryName(doneCc);
+                        Matcher m = IPV4_RX.matcher(jmsg);
+                        String ipTxt = m.find() ? " (" + m.group(1) + ")" : "";
+                        Ui.toast(a, Ui.L("Đã đổi IP sang " + nm + ipTxt + ".", "IP changed to " + nm + ipTxt + "."));
+                    } else {
+                        Ui.toast(a, jmsg.isEmpty() ? Ui.L("Đã cập nhật IP.", "IP updated.") : jmsg);
+                    }
+                } else if (j != null && !j.optBoolean("ok", true)) {
+                    String em = errText(j.optString("ma", ""), j.optString("loi", j.optString("error", "")));
+                    Ui.toast(a, em.isEmpty() ? Ui.L("Không đổi được IP.", "Couldn't change IP.") : em);
+                }
+                if (isOpen()) load(!nuoc.isEmpty());
+                else { paintControls(); syncListState(); }
+            }
+
+            @Override public void fail(Exception e) {
+                busy = false;
+                pickCc = "";
+                Ui.toast(a, formatActErr(e));
+                if (isOpen()) load(!nuoc.isEmpty());
+                else { paintControls(); syncListState(); }
+            }
+        });
+    }
+}

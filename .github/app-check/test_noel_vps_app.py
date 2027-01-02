@@ -53,8 +53,9 @@ ck("PcVps.tab(): hộp xác nhận + so số dư áp CTV → Noel → mã khuy�
    "double raw = a.ctv(price), t0 = xsApply(raw), t = tPromo == null ? t0 : tPromo.price(t0)" in pc_tab
    and "if (bal < t) { a.openTopup(t - bal); return; }" in pc_tab)
 pc_renew = slice_between(PC_J, "private static void renew(MainActivity a, JSONObject x)", "private static void cancel(")
-ck("PcVps.renew() KHÔNG trừ Noel",
-   pc_renew != "" and all(k not in pc_renew for k in ("xsApply", "xsLow", "xsPct", "QtyDisc")), pc_renew[:200])
+# 02/01 · #172: đợt giảm giá áp dụng cả gia hạn — CHỈ qua QtyDisc.rn (tự tắt khi máy chủ chưa chạy SQL v128), không gọi thẳng xsApply
+ck("PcVps.renew() giảm giá qua QtyDisc.rn (có chốt xmas_sale_renew_v), không gọi thẳng xsApply / xsLow / xsPct",
+   "QtyDisc.rn(a.ctv(price), xsKey())" in pc_renew and all(k not in pc_renew for k in ("xsApply", "xsLow", "xsPct")), pc_renew[:200])
 
 vm_load = slice_between(VM_J, "static void loadInfo(MainActivity a)", "static int[] lim()")
 ck("VmNvme.loadInfo() gọi QtyDisc.fetch(false) trong luồng nền", "QtyDisc.fetch(false);" in vm_load, vm_load)
@@ -74,9 +75,9 @@ ck("VmNvme.pay(): tải QtyDisc.fetch(false), áp CTV → Noel cho xác nhận +
    and 'QtyDisc.xsApply(raw, "vm")' in vm_pay and "if (code.isEmpty() && bal < t)" in vm_pay)
 vm_renew = slice_between(VM_J, "private static void renew(MainActivity a, JSONObject v)", "private static void upgrade(")
 vm_upg = slice_between(VM_J, "private static void upgrade(MainActivity a, JSONObject v)", "private static void reinstall(")
-ck("VmNvme.renew() và upgrade() KHÔNG trừ Noel",
-   vm_renew != "" and vm_upg != ""
-   and all(k not in vm_renew and k not in vm_upg for k in ("QtyDisc", "xsApply", "xsLow")))
+ck("VmNvme.renew() giảm giá qua QtyDisc.rn; upgrade() dùng giá máy chủ trả về — cả hai không gọi thẳng xsApply / xsLow",
+   'QtyDisc.rn(a.ctv(p), "vm")' in vm_renew and vm_upg != ""
+   and all(k not in vm_renew and k not in vm_upg for k in ("xsApply", "xsLow")))
 
 ck("QtyDisc.java đọc xb:data->xmas_sale_by, sig() đổi theo xsNy, có xsEmo/xsTag/xsShort/xsSale",
    ",xb:data->xmas_sale_by" in QD_J and 'xsNy = "tet".equals(xb);' in QD_J and "xsNy" in slice_between(QD_J, "static String sig()", "static void fetch(")
@@ -111,8 +112,8 @@ ck("VmBuyDlg price_for() / upd() / _confirm() áp CTV → Noel khoá \"vm\"",
 
 vps_ren_cls = slice_between(PC_PY, "class VpsRenewDlg(Dlg):", "def vm_shop(")
 vm_ren_cls = slice_between(PC_PY, "class VmRenewDlg(Dlg):", "class VmUpDlg(Dlg):")
-ck("VpsRenewDlg và VmRenewDlg KHÔNG trừ Noel",
-   vps_ren_cls != "" and vm_ren_cls != ""
+ck("VpsRenewDlg và VmRenewDlg giảm giá qua rn_apply (có chốt xmas_sale_renew_v), không gọi thẳng xs_apply",
+   "rn_apply(" in vps_ren_cls and "rn_apply(" in vm_ren_cls
    and all(k not in vps_ren_cls and k not in vm_ren_cls for k in ("xs_apply", "xs_low", "xs_pct", "qd_badge")))
 ck("G2: ctv() và vm_r1k() dùng math.floor(... + 0.5) (làm tròn nửa lên)",
    'def ctv(prof, v): return int(math.floor(v * (100 - num(prof.get("ctv_discount"))) / 100 + 0.5)) if is_ctv(prof) else v' in PC_PY

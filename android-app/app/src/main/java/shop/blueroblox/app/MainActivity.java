@@ -522,6 +522,7 @@ public class MainActivity extends Activity {
         qdSig = sig;
         if (loaded && tab == 1) renderRent();
         if (loaded && tab == T_REAL) renderReal();               // VTX2: mục Cloud thật (thẻ BlueReal có nhãn giảm giá)
+        if (loaded && tab == T_HOME) { homeSig = null; renderHome(); }   // 02/01 · #172: gia hạn nhanh trên thẻ máy
         hubPaint();
     }
 
@@ -1468,7 +1469,9 @@ public class MainActivity extends Activity {
         final Blue.Pay[] bp = new Blue.Pay[1];
         Runnable draw = () -> {
             for (int i = 0; i < w.getChildCount(); i++) Ui.setChip((TextView) w.getChildAt(i), (int) w.getChildAt(i).getTag() == days[0]);
-            double per = ctv(perDay(p.optInt("ram"), p.optInt("cpu"))), total0 = per * days[0], bal = prof.optDouble("balance", 0);
+            // 02/01 · #172: SQL v128 — gia hạn ĐT đám mây cũng qua đợt giảm giá (trước mã & Blue)
+            double day0 = perDay(p.optInt("ram"), p.optInt("cpu")), per = ctv(day0), raw0 = ctv(day0 * days[0]), total0 = QtyDisc.rn(raw0, "cp"), bal = prof.optDouble("balance", 0);
+            String rnSav = QtyDisc.rnSave(raw0, total0, "cp");
             if (pr[0] != null) pr[0].onOrderChanged();
             double pay = pr[0] == null ? total0 : pr[0].price(total0);
             long bu = bp[0] == null ? 0 : bp[0].use(pay);
@@ -1479,6 +1482,7 @@ public class MainActivity extends Activity {
                     + "\n" + Ui.L("Hạn mới: ", "New expiry: ") + fdate(base + days[0] * 86400000L)
                     + "\n" + Ui.L("Số dư: ", "Balance: ") + Ui.vnd(bal)
                     + "\n" + Ui.L("Thanh toán: ", "Total: ") + Ui.vnd(total)
+                    + (rnSav.isEmpty() ? "" : "  ·  " + rnSav)
                     + (pay < total0 ? "  (🏷️ −" + Ui.vnd(total0 - pay) + ")" : "") + (bu > 0 ? "  (💎 −" + Blue.n(bu) + " Blue)" : ""));
             boolean enough = bal >= total;
             ok.setText(!enough ? Ui.L("Nạp thêm tiền", "Top up") : total <= 0 && bu > 0 ? Ui.L("💎 Gia hạn " + days[0] + " ngày bằng Blue", "💎 Renew " + days[0] + " days with Blue")
@@ -1509,7 +1513,7 @@ public class MainActivity extends Activity {
         Dialog d = Ui.sheet(this, Ui.L("Gia hạn ", "Renew ") + p.optString("name"), c);
         ok.setOnClickListener(v -> {
             Runnable go = () -> {
-                double total0 = ctv(perDay(p.optInt("ram"), p.optInt("cpu"))) * days[0];
+                double total0 = QtyDisc.rn(ctv(perDay(p.optInt("ram"), p.optInt("cpu")) * days[0]), "cp");
                 double pay = pr[0] == null ? total0 : pr[0].price(total0);
                 long bu = bp[0] == null ? 0 : bp[0].use(pay);
                 double total = pay - bu;
@@ -1535,6 +1539,7 @@ public class MainActivity extends Activity {
         });
         draw.run();
         d.show();
+        if (System.currentTimeMillis() - QtyDisc.at > 60_000L) QtyDisc.load(() -> { if (!destroyed && d.isShowing()) draw.run(); });
     }
 
     /** Khách tự nâng RAM / CPU: trả thêm cho phần thời gian còn lại (giá do máy chủ tính, có giảm CTV). */
@@ -1604,6 +1609,7 @@ public class MainActivity extends Activity {
         ok.setOnClickListener(v -> { if (pr[0] == null) upgradeGo(d, ok, p, nr, nc, cost, null); else pr[0].ensure(() -> upgradeGo(d, ok, p, nr, nc, cost, pr[0])); });
         draw[0].run();
         d.show();
+        if (System.currentTimeMillis() - QtyDisc.at > 60_000L) QtyDisc.load(() -> { if (!destroyed && d.isShowing()) { if (nr[0] != R0 || nc[0] != C0) quote.run(); else draw[0].run(); } });
     }
 
     private void upgradeGo(Dialog d, Button ok, JSONObject p, int[] nr, int[] nc, long[] cost, Promo pr) {
@@ -1651,8 +1657,10 @@ public class MainActivity extends Activity {
         if (s.length() == 0) return "";
         double left = Math.max(0, (parseTime(p.optString("expires_at")) - System.currentTimeMillis()) / 86400000.0);
         String d = String.format(java.util.Locale.US, "%.1f", left);
+        int rp = QtyDisc.rnPct("cp");
         return Ui.L("Cách tính: (", "How: (") + s + Ui.L(")/ngày × ", ")/day × ") + Ui.L(d.replace('.', ','), d) + Ui.L(" ngày còn lại", " days left")
-                + (isCtv() ? Ui.L(" · giảm CTV ", " · reseller −") + Math.round(prof.optDouble("ctv_discount", 0)) + "%" : "");
+                + (isCtv() ? Ui.L(" · giảm CTV ", " · reseller −") + Math.round(prof.optDouble("ctv_discount", 0)) + "%" : "")
+                + (rp > 0 ? " · " + (QtyDisc.xsNy ? Ui.L("giảm giá năm mới " + rp + "%", "New Year sale −" + rp + "%") : Ui.L("giảm giá Noel " + rp + "%", "Xmas sale −" + rp + "%")) : "");
     }
 
     /** Giá nâng cấp dự tính giống web (máy chủ tính lại chính xác lúc trừ tiền). */
@@ -1660,7 +1668,8 @@ public class MainActivity extends Activity {
         double left = Math.max(0, (parseTime(p.optString("expires_at")) - System.currentTimeMillis()) / 86400000.0);
         double raw = Math.round(((nr - p.optInt("ram")) * price.optDouble("price_ram_gb_day", 2500) + (nc - p.optInt("cpu")) * price.optDouble("price_cpu_day", 2000)) * left);
         double pct = isCtv() ? prof.optDouble("ctv_discount", 0) : 0;
-        return (long) Math.ceil(raw * (100 - pct) / 100);
+        // 02/01 · #172: SQL v128 — giá tạm tính qua QtyDisc.rn (cloudphone_upgrade_quote từ máy chủ đã giảm sẵn, không giảm lần 2)
+        return Math.round(QtyDisc.rn(Math.ceil(raw * (100 - pct) / 100), "cp"));
     }
 
     /** Huỷ máy: xoá máy + toàn bộ dữ liệu, không hoàn tiền (giống web). */
@@ -2136,15 +2145,18 @@ public class MainActivity extends Activity {
             }
             total.setTextSize(Ui.sp(22));
             calc.setVisibility(View.VISIBLE);
-            if (sTest) {                                         // 11/12d · 🧪 gói test — giá cố định cả gói (không CTV / giảm SL / Noel / mã / Blue)
+            if (sTest) {                                         // 11/12d · 🧪 gói test — 02/01 · #172: qua đợt giảm giá (không CTV / mã / Blue)
                 JSONObject tc = CpTest.cfg(Api.siteData);
-                long tp = CpTest.price(tc);
+                long tp0 = CpTest.price(tc);
+                long tp = Math.round(QtyDisc.rn(tp0, "cp"));
+                String rnSav = QtyDisc.rnSave(tp0, tp, "cp");
                 double bal = prof.optDouble("balance", 0);
                 sumL.setText("🧪 " + CpTest.name(tc) + " · Android " + sAnd + " · " + CpTest.days(tc) + Ui.L(" ngày", "d"));
                 if (prm[0] != null) prm[0].view.setVisibility(View.GONE);
                 if (bp[0] != null) bp[0].paint(0, true);
                 total.setText(Ui.vnd(tp));
-                qdTxt.setVisibility(View.GONE);
+                qdTxt.setText(rnSav);
+                qdTxt.setVisibility(rnSav.isEmpty() ? View.GONE : View.VISIBLE);
                 calc.setText("🧪 " + CpTest.name(tc) + " · " + CpTest.sum(tc) + Ui.L(" · giá cố định cả gói", " · fixed price")
                         + "\n" + Ui.L("Số dư: ", "Balance: ") + Ui.vnd(bal));
                 String bad = check();
@@ -2203,16 +2215,20 @@ public class MainActivity extends Activity {
             body.addView(fc, Ui.fill());
         }
 
-        // 11/12d · 🧪 Gói test Cloud Phone (admin bật + SQL v94)
+        // 11/12d · 🧪 Gói test Cloud Phone (admin bật + SQL v94 · 02/01 #172: qua đợt giảm giá)
         if (CpTest.live(Api.siteData)) {
             JSONObject tc = CpTest.cfg(Api.siteData);
+            long tp0 = CpTest.price(tc);
+            long tp = Math.round(QtyDisc.rn(tp0, "cp"));
+            String rnSav = QtyDisc.rnSave(tp0, tp, "cp");
             LinearLayout tcCard = Ui.card(this);
-            TextView tch = Ui.chip(this, "🧪 " + CpTest.name(tc) + ": " + CpTest.sum(tc) + " — " + Ui.vnd(CpTest.price(tc)), sTest);
+            TextView tch = Ui.chip(this, "🧪 " + CpTest.name(tc) + ": " + CpTest.sum(tc) + " — " + Ui.vnd(tp), sTest);
             tcCard.addView(tch, Ui.fill());
             String tn = CpTest.note(tc);
-            tcCard.addView(Ui.muted(this, !tn.isEmpty() ? tn : Ui.L(
+            tcCard.addView(Ui.muted(this, (!tn.isEmpty() ? tn : Ui.L(
                     "Giá cố định cả gói, trả 1 lần · mỗi lần 1 máy · hết hạn gia hạn theo giá thường.",
-                    "Fixed price for the whole plan · 1 phone per order · renew at the normal price.")));
+                    "Fixed price for the whole plan · 1 phone per order · renew at the normal price."))
+                    + (rnSav.isEmpty() ? "" : "\n" + rnSav)));
             tch.setOnClickListener(v -> { setTest(!sTest); renderRent(); });
             body.addView(tcCard, Ui.fill());
         }
@@ -2378,14 +2394,17 @@ public class MainActivity extends Activity {
                 return;
             }
             Runnable go = () -> {
-                if (sTest) {                             // 11/12d · 🧪 gói test — giá cố định, không mã / Blue / tự gia hạn
+                if (sTest) {                             // 11/12d · 🧪 gói test — 02/01 · #172: qua đợt giảm giá (không CTV / mã / Blue / tự gia hạn)
                     JSONObject tc = CpTest.cfg(Api.siteData);
-                    long tp = CpTest.price(tc);
+                    long tp0 = CpTest.price(tc);
+                    long tp = Math.round(QtyDisc.rn(tp0, "cp"));
+                    String rnSav = QtyDisc.rnSave(tp0, tp, "cp");
                     double bal = prof.optDouble("balance", 0);
                     if (bal < tp) { openTopup(tp - bal); return; }
                     Ui.confirm(this, Ui.L("Xác nhận thuê gói test", "Confirm test plan"),
                             "🧪 " + CpTest.name(tc) + " · Android " + sAnd + " · " + CpTest.ram(tc) + "GB · " + CpTest.cpu(tc) + Ui.L(" nhân · ", " cores · ")
                                     + CpTest.days(tc) + Ui.L(" ngày · ", " day(s) · ") + sRes + " · " + sFps + " FPS\n"
+                                    + (rnSav.isEmpty() ? "" : rnSav + "\n")
                                     + Ui.L("Giá cố định: ", "Fixed price: ") + Ui.vnd(tp),
                             Ui.L("Thuê gói test", "Rent test plan"), () -> order(buy, null, false, null));
                     return;
@@ -4209,7 +4228,8 @@ public class MainActivity extends Activity {
         r.addView(Ui.text(this, "⚡ " + Ui.L("Gia hạn nhanh", "Quick renew"), 12.5f, Ui.MUTED, true), Ui.wrap());
         int n = 0, max = price.optInt("max_days", 365);
         for (final int d : new int[]{7, 30}) {
-            double cost = m.prod == 3 ? RealPhone.renewPrice(this, p, d) : d > max ? -1 : ctv(perDay(p.optInt("ram"), p.optInt("cpu"))) * d;
+            // 02/01 · #172: gia hạn nhanh cũng qua đợt giảm giá (khớp hộp gia hạn)
+            double cost = m.prod == 3 ? RealPhone.renewPrice(this, p, d) : d > max ? -1 : QtyDisc.rn(ctv(perDay(p.optInt("ram"), p.optInt("cpu")) * d), "cp");
             if (cost < 0) continue;
             TextView ch = Ui.chip(this, "+" + d + Ui.L(" ngày · ", " days · ") + Ui.vnd(cost), false);
             ch.setMinWidth(0);

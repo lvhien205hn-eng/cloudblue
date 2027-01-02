@@ -100,6 +100,7 @@ public class ControlActivity extends Activity {
     private StreamClient client;
     private RtcLink rtc;                                     // 06/12a: đường UDP (WebRTC) cho màn điều khiển 1 máy (pc = null)
     private MacroTool macro;
+    private IpTool ipTool;                                   // 02/01 · #173–#177: 🌍 Thay đổi IP máy
     private LinearLayout topBar, navBar, veil, mini;
     private TextView title, info, veilText, stats, ball, kbFab;
     // Ẩn thanh (toàn màn): nút nổi tròn hiện độ trễ mạng (kéo để dời chỗ) · bấm → thanh nút nhỏ ◁ ○ ▢ 🔄 ⋯ ⤢
@@ -571,6 +572,7 @@ public class ControlActivity extends Activity {
         if (swrFirstLoaded) h.postDelayed(swrPoll, 60000L);
         Api.onOutdated = () -> { if (!isFinishing()) Updater.check(this, false); };   // máy chủ báo app cũ → hộp bắt buộc cập nhật
         Updater.check(this, false);
+        if (ipTool != null) ipTool.resumeIfOpen();
     }
 
     @Override protected void onPause() {
@@ -579,6 +581,7 @@ public class ControlActivity extends Activity {
         kbManual = false;
         kbDis = false; kbDisN = 0; kbDisAt = 0; imeSq = ""; kbDisHinted = false;
         if (rtc != null) rtc.onForeground(false);
+        if (ipTool != null) ipTool.stopTimers();             // 02/01 · #173–#177: dừng hỏi lại trạng thái IP khi tạm rời màn
         Reboots.visible = Math.max(0, Reboots.visible - 1);
         h.removeCallbacks(kbPoll);
         h.removeCallbacks(netTick);
@@ -597,6 +600,7 @@ public class ControlActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (ipTool != null) { ipTool.destroy(); ipTool = null; }
         Reboots.unlisten(rbWatch);
         if (Build.VERSION.SDK_INT >= 33 && backCb != null)
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCb);
@@ -611,6 +615,7 @@ public class ControlActivity extends Activity {
 
     // ---------------- Kết nối ----------------
     private void load() {
+        if (ipTool != null) ipTool.close();
         parkStream();                                                // 04/12d · chuyển máy → đậu máy cũ vào StreamPool thay vì đóng
         loaded = false;
         kicked = false;
@@ -1640,6 +1645,7 @@ public class ControlActivity extends Activity {
                 {"clipsync", "🔁", Ui.L("Tự chuyển chữ đã copy: " + (clipSyncOn ? "BẬT" : "TẮT"), "Auto clipboard: " + (clipSyncOn ? "ON" : "OFF")), TX, (Runnable) this::toggleClipSync, clipSyncOn},
                 {"typetx", "📝", Ui.L("Gõ chữ", "Type text"), TX, (Runnable) this::typeText, null},
                 {"quality", "✨", Ui.L("Chất lượng · FPS", "Quality · FPS"), SC, (Runnable) this::pickQuality, null},
+                {"vpn", "🌍", Ui.L("Thay đổi IP máy", "Change device IP"), NE, (Runnable) this::ipTool, null},   // 02/01 · #173–#177
                 {"stats", "📊", Ui.L("Thông số", "Stats"), NE, (Runnable) this::toggleStats, showStats},
                 {"disp", "📺", dispMenuLabel(), SC, (Runnable) this::pickDisplay, null},
                 {"hide", "⛶", Ui.L("Ẩn thanh", "Hide bars"), SC, (Runnable) () -> { autoFull = false; setFull(true); }, null},
@@ -1683,6 +1689,7 @@ public class ControlActivity extends Activity {
                 {"device", "🎲", Ui.L("Đổi thông tin máy", "Change device info"), MA, (Runnable) this::deviceTool, null},
                 {"root", "🔓", "Root", MA, (Runnable) this::root, null},
                 {"rootall", "🔓", Ui.L("Root toàn máy", "Root all apps"), MA, (Runnable) this::rootAll, null},
+                {"vpn", "🌍", Ui.L("Thay đổi IP máy", "Change device IP"), NE, (Runnable) this::ipTool, null},   // 02/01 · #173–#177
                 {"proxy", "🌐", "Proxy", NE, (Runnable) this::proxy, null},
                 {"quality", "✨", Ui.L("Chất lượng", "Quality"), SC, (Runnable) this::pickQuality, null},
                 {"fps", "🎞", Ui.L("Tăng FPS (" + fpsCur() + ")", "Boost FPS (" + fpsCur() + ")"), SC, (Runnable) this::pickFps, null},   // 12/12l · #130
@@ -1722,6 +1729,7 @@ public class ControlActivity extends Activity {
     /** Ẩn / hiện theo KHOÁ ổn định (trước 12/12a so theo chữ nhãn đã dịch) — luật giữ nguyên như bảng cũ. */
     private boolean toolShown(String k) {
         if (Api.PLAY && ("clone".equals(k) || "root".equals(k) || "rootall".equals(k) || "proxy".equals(k))) return false;   // bản CH Play: ẩn Clone + Root + Proxy (đặt proxy trên web)
+        if ("vpn".equals(k) && (Api.PLAY || IpTool.tatVoiKhach(id))) return false;   // 02/01 · #173–#177: ẩn trên CH Play hoặc khi tắt với khách
         if ("device".equals(k) && (real || pc || Api.PLAY)) return false;   // Đổi thông tin máy: chỉ ĐT đám mây ảo (ẩn máy thật / máy PC / bản CH Play)
         if ((!real || pc) && "rootall".equals(k)) return false;         // 05/12 · F: Root toàn máy chỉ có ở máy thật (Magisk)
         if (real && !pc && ("android".equals(k) || "chgsrv".equals(k))) return false;   // 14/12h · 📱 máy thật: chỉ ẩn Đổi Android / máy chủ (bật Dải vuốt + Tab cửa sổ nhỏ như Cloud Phone)
@@ -3841,6 +3849,31 @@ public class ControlActivity extends Activity {
             waitJob(base, rjob, pd);
             return Ui.L("✅ Termux đã có root — mở Termux gõ: su", "✅ Termux has root — open Termux and run: su");
         }, msg -> { pd[0].dismiss(); Ui.toast(this, msg); }, m -> { pd[0].dismiss(); Ui.toast(this, m); });
+    }
+
+    // ---------------- 🌍 THAY ĐỔI IP MÁY (02/01 · #173–#177 · IpTool.java) ----------------
+    private void ipTool() {
+        if (id == null || id.isEmpty() || IpTool.tatVoiKhach(id)) return;
+        if (ipTool == null) ipTool = new IpTool(this, new IpTool.Host() {
+            @Override public String phoneId() { return id; }
+            @Override public boolean isPc() { return pc; }
+            @Override public String base() { return api; }
+            @Override public JSONObject pc(JSONObject body, int giay) throws Exception {
+                if (client == null) throw new Exception("OFFLINE");
+                if (macro == null) macro = new MacroTool(ControlActivity.this, stage, new MacroTool.Host() {
+                    @Override public java.util.List<StreamClient> targets() { return client == null ? java.util.Collections.emptyList() : java.util.Collections.singletonList(client); }
+                    @Override public java.util.List<String> targetIds() { return id == null ? java.util.Collections.emptyList() : java.util.Collections.singletonList(id); }
+                    @Override public String apiBase(String phoneId) { return api; }
+                    @Override public boolean isPc() { return pc; }
+                    @Override public boolean sendPcMacro(JSONObject b) { return client != null && client.sendMacro(b); }
+                    @Override public void toast(String msg) { Ui.toast(ControlActivity.this, msg); }
+                });
+                return macro.pcRpc(body, giay);
+            }
+            @Override public String job(String base, String job) throws Exception { return waitJob(base, job, null); }
+            @Override public boolean alive() { return !isFinishing() && !isDestroyed(); }
+        });
+        ipTool.open();
     }
 
     // ---------------- 🌐 PROXY RIÊNG CỦA MÁY (22/11 · cpapi <máy>/proxy → phonectl proxy → cbproxy trong máy) ----------------

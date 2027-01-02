@@ -70,6 +70,11 @@ final class MacroTool {
     }
 
     private JSONObject pcRpc(JSONObject body) {
+        return pcRpc(body, 8);
+    }
+
+    // 02/01 · #173: gọi lệnh sang máy PC có thời gian chờ dài (VD đổi IP cần 70 giây)
+    JSONObject pcRpc(JSONObject body, int giay) {
         try {
             int rid = pcSeq.getAndIncrement();
             JSONObject q = new JSONObject(body.toString());
@@ -77,7 +82,7 @@ final class MacroTool {
             java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
             pcWait.put(rid, l);
             if (!host.sendPcMacro(q)) { pcWait.remove(rid); return null; }
-            l.await(8, java.util.concurrent.TimeUnit.SECONDS);
+            l.await(giay > 0 ? giay : 8, java.util.concurrent.TimeUnit.SECONDS);
             pcWait.remove(rid);
             return pcRes.remove(rid);
         } catch (Exception e) { return null; }
