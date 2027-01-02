@@ -34,6 +34,7 @@ class May(http.server.SimpleHTTPRequestHandler):
             IDP["goi"].append(q); d = {"state": q.get("state", "")}
             d.update({"error": IDP["loi"]} if IDP["loi"] else {"id_token": jwt(iss="https://accounts.google.com", nonce=q.get("nonce"), email="khach.thu@gmail.com")})
             self.send_response(302); self.send_header("Location", q.get("redirect_uri", "/") + "#" + urllib.parse.urlencode(d)); self.end_headers(); return
+        if u.path == "/config.js": self.send_error(404); return        # trên web thật tệp này không có
         if u.path in ("/google", "/play"): self.path = u.path + ".html" + ("?" + u.query if u.query else "")
         self._gg = u.path == "/google"; super().do_GET()
     def end_headers(self):
