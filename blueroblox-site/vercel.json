@@ -66,6 +66,14 @@
       "destination": "/index.html"
     },
     {
+      "source": "/phan-mem",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/quy-dinh",
+      "destination": "/index.html"
+    },
+    {
       "source": "/ios",
       "destination": "/ios.html"
     },

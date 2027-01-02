@@ -3057,6 +3057,84 @@ html[data-theme] .lwh-chips span.lk{background:linear-gradient(135deg,rgba(0,194
 .ar-sl:before{content:"";position:absolute;height:18px;width:18px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.2s}
 .ar-sw input:checked+.ar-sl{background:#2d7dff;border-color:#7cbcff}
 .ar-sw input:checked+.ar-sl:before{transform:translateX(20px)}
+/* #179: Phần mềm quản lý máy */
+@media (min-width:1280px){
+  html[data-theme] body:not(.admin-page) header.top nav a#nav-sw{white-space:normal;line-height:1.28}
+  html[data-theme] body:not(.admin-page) header.top nav a#nav-sw svg.ic{flex:none}
+  html[data-theme] body:not(.admin-page) header.top nav a#nav-sw span{min-width:0}
+}
+#swbox.modal,#swbox.modal .dlg{animation:none}
+.swm-dlg{display:flex;flex-direction:column;gap:0!important;padding:0!important;max-height:min(90vh,860px);overflow:hidden}
+.swm-top{flex:none;padding:16px 20px 12px;border-bottom:1px solid var(--line2);background:var(--card)}
+.swm-dlg .vmm-hd{flex-wrap:nowrap;align-items:flex-start}
+.swm-dlg .vmm-hd h3{min-width:0;font-size:clamp(17px,4.4vw,21px);line-height:1.25}
+.swm-dlg .vmm-hd .btn{flex:none}
+.swm-tabs{display:flex;gap:6px;margin-top:10px;padding:4px;border-radius:12px;background:var(--sunk,var(--soft));box-shadow:0 0 0 1px var(--line2)}
+.swm-tab{flex:1 1 0;min-width:0;font:inherit;font-size:13.5px;font-weight:700;padding:8px 10px;border:0;border-radius:9px;background:transparent;color:var(--muted);cursor:pointer;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.swm-tab:hover:not([aria-selected="true"]){color:var(--fg);background:var(--soft)}
+.swm-tab[aria-selected="true"]{background:var(--blue);color:#fff}
+.swm-tab:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+.swm-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 20px 20px}
+.swm-lead{margin:0;font-size:14px;line-height:1.5;color:var(--muted)}
+.swm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.swm-card{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:16px;background:var(--card);box-shadow:0 0 0 1px var(--line2);min-width:0}
+.swm-card.rec{box-shadow:0 0 0 2px var(--ring)}
+.swm-rec{display:inline-flex;align-items:center;align-self:flex-start;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:999px;background:rgba(143,208,255,.16);color:var(--sky);box-shadow:inset 0 0 0 1px var(--ring)}
+html[data-theme=light] .swm-rec{background:rgba(43,110,240,.1);color:var(--blue)}
+.swm-ct{font-size:15.5px;font-weight:800;line-height:1.3;color:var(--fg)}
+.swm-cd{margin:0;font-size:13.5px;line-height:1.5;color:var(--muted)}
+.swm-cm{font-size:12px;line-height:1.4;color:var(--muted);margin-top:auto}
+.swm-ca{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:2px}
+.swm-lnk{font-size:12.5px;font-weight:600;color:var(--sky);text-decoration:underline;text-underline-offset:2px}
+html[data-theme=light] .swm-lnk{color:var(--blue)}
+.swm-feats{margin-top:16px;padding:14px;border-radius:16px;background:var(--card);box-shadow:0 0 0 1px var(--line2)}
+.swm-feats h4{margin:0;font-size:14.5px;font-weight:800;color:var(--fg)}
+.swm-flist{margin:10px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;font-size:13.5px;line-height:1.45;color:var(--muted)}
+.swm-flist li{min-width:0}
+.swm-flist b{color:var(--fg)}
+.swm-gd{border-radius:14px;background:var(--card);box-shadow:0 0 0 1px var(--line2);margin-bottom:8px;overflow:hidden}
+.swm-gd summary{padding:12px 14px;font-size:14.5px;font-weight:700;color:var(--fg);cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.swm-gd summary::-webkit-details-marker{display:none}
+.swm-gd summary::after{content:"▾";font-size:13px;color:var(--muted);flex:none}
+.swm-gd[open]>summary::after{content:"▴"}
+.swm-gdb{padding:0 14px 13px;border-top:1px solid var(--line2);font-size:13.5px;line-height:1.55;color:var(--muted)}
+.swm-gdb ol{margin:10px 0 0;padding-left:20px;display:grid;gap:5px}
+.swm-gdb b{color:var(--fg)}
+.swm-gdb .note{margin:10px 0 0}
+.swm-gmore{display:inline-block;margin-top:9px;font-size:13px;font-weight:700;color:var(--sky);text-decoration:underline;text-underline-offset:2px}
+html[data-theme=light] .swm-gmore{color:var(--blue)}
+.swm-gfoot{margin-top:14px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.swm-lgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.swm-lcard{padding:12px 14px;border-radius:14px;background:var(--card);box-shadow:0 0 0 1px var(--line2);display:flex;flex-direction:column;gap:6px;min-width:0}
+.swm-lcard b{font-size:14.5px;color:var(--fg)}
+.swm-lcard p{margin:0;font-size:13.5px;line-height:1.5;color:var(--fg)}
+.swm-lref{font-size:12px;line-height:1.45;color:var(--muted);margin-top:auto}
+.swm-box{margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--card);box-shadow:0 0 0 1px var(--line2);font-size:13.5px;line-height:1.55;color:var(--fg)}
+.swm-box h4{margin:0 0 6px;font-size:14.5px;font-weight:800;color:var(--fg)}
+.swm-box p{margin:0}
+.swm-box ul{margin:6px 0 0;padding-left:18px;display:grid;gap:4px}
+.swm-foot{margin-top:14px;padding-top:12px;border-top:1px solid var(--line2);font-size:12px;line-height:1.6;color:var(--muted)}
+.swm-foot a{color:var(--sky);word-break:break-word}
+html[data-theme=light] .swm-foot a{color:var(--blue)}
+.swm-links{margin:6px 0 0;padding-left:18px;display:grid;gap:3px}
+@media (max-width:640px){
+  #swbox.modal{padding:8px;align-items:center}
+  .swm-dlg{max-height:calc(100dvh - 16px);border-radius:18px}
+  .swm-top{padding:12px 14px 10px}
+  .swm-body{padding:12px 14px 16px}
+  .swm-grid,.swm-flist,.swm-lgrid{grid-template-columns:1fr}
+  .swm-tab{font-size:13px;padding:8px 6px}
+}
+html:is(.tt01,.tt02,.tt03) .swm-dlg{padding-top:46px!important}
+html:is(.tt01,.tt02,.tt03) .swm-top{background:transparent}
+html:is(.tt01,.tt02,.tt03) :is(.swm-card,.swm-feats,.swm-gd,.swm-lcard,.swm-box){background:var(--tm-bx,var(--card))}
+html:is(.tt01,.tt02,.tt03) .swm-card.rec{box-shadow:0 0 0 2px var(--gold)}
+html:is(.tt01,.tt02,.tt03) .swm-rec{background:var(--soft);color:var(--money);box-shadow:inset 0 0 0 1px var(--gold)}
+html:is(.tt01,.tt02,.tt03) :is(.swm-lnk,.swm-gmore,.swm-foot a){color:var(--money)}
+html.tt01 .swm-tab[aria-selected="true"]{background:linear-gradient(165deg,#c81622,#8f0f1e);color:#fff;box-shadow:0 0 0 1px #fde047}
+html.tt02 .swm-tab[aria-selected="true"]{background:linear-gradient(165deg,#5b2fc9,#9d2a8b);color:#fff;box-shadow:0 0 0 1px #fde68a}
+html.tt03 .swm-tab[aria-selected="true"]{background:linear-gradient(165deg,#be123c,#881337);color:#fff;box-shadow:0 0 0 1px #fde68a}
+@media (max-width:640px){html:is(.tt01,.tt02,.tt03) .swm-dlg{padding-top:38px!important}}
 </style>
 </head>
 <body>
@@ -3077,7 +3155,7 @@ html[data-theme] .lwh-chips span.lk{background:linear-gradient(135deg,rgba(0,194
   <div class="wrap">
     <a class="logo" href="/" aria-label="CloudBlue"><span class="mark"></span><span class="wm"><b>Cloud<em>Blue</em></b><small>Cloud Phone &amp; VPS GPU</small></span></a>
     <nav>
-      <a class="on" href="/"><svg class="ic" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg><span data-i18n="nav_home">Trang chủ</span></a><a href="#shop"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3h2l2.6 13h10L21 7H6"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg><span data-i18n="nav_shop">Sản phẩm</span></a><a id="nav-topup"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.4"/></svg><span data-i18n="nav_topup">Nạp tiền</span></a><a id="nav-orders"><svg class="ic" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg><span data-i18n="nav_orders">Đơn hàng</span></a><a id="nav-vps" hidden><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span data-i18n="nav_vps">VPS GPU của tôi</span> <span class="badge" id="vps-nav-badge" hidden></span></a><a id="nav-vm" hidden><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="10" rx="2.5"/><path d="M6 7V4.5M10 7V4.5M6.5 12h4.5M17.5 12h.01"/></svg><span data-i18n="nav_vm">VPS NVMe của tôi</span> <span class="badge" id="vm-nav-badge" hidden></span></a><a id="nav-px" hidden><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><span data-i18n="nav_px">Proxy của tôi</span> <span class="badge" id="px-nav-badge" hidden></span></a><a id="nav-cloud" hidden><svg class="ic" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/></svg><span data-i18n="nav_cloud">ĐT đám mây của tôi</span> <span class="badge" id="cp-nav-badge" hidden></span></a><a href="#policy"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg><span data-i18n="nav_policy">Chính sách</span></a>
+      <a class="on" href="/"><svg class="ic" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg><span data-i18n="nav_home">Trang chủ</span></a><a href="#shop"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3h2l2.6 13h10L21 7H6"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg><span data-i18n="nav_shop">Sản phẩm</span></a><a id="nav-topup"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.4"/></svg><span data-i18n="nav_topup">Nạp tiền</span></a><a id="nav-orders"><svg class="ic" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg><span data-i18n="nav_orders">Đơn hàng</span></a><a id="nav-vps" hidden><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span data-i18n="nav_vps">VPS GPU của tôi</span> <span class="badge" id="vps-nav-badge" hidden></span></a><a id="nav-vm" hidden><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="10" rx="2.5"/><path d="M6 7V4.5M10 7V4.5M6.5 12h4.5M17.5 12h.01"/></svg><span data-i18n="nav_vm">VPS NVMe của tôi</span> <span class="badge" id="vm-nav-badge" hidden></span></a><a id="nav-px" hidden><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><span data-i18n="nav_px">Proxy của tôi</span> <span class="badge" id="px-nav-badge" hidden></span></a><a id="nav-cloud" hidden><svg class="ic" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/></svg><span data-i18n="nav_cloud">ĐT đám mây của tôi</span> <span class="badge" id="cp-nav-badge" hidden></span></a><a id="nav-sw" href="#phan-mem"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h5M8.5 14v4"/><rect x="16" y="8" width="6" height="12" rx="1.3"/></svg><span data-i18n="nav_sw">Phần mềm quản lý máy</span></a><a href="#policy"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg><span data-i18n="nav_policy">Chính sách</span></a>
     </nav>
     <div class="acct">
       <div class="langsw" id="lang-seg" role="group" aria-label="Language / Ngôn ngữ"><button id="lang-vi" class="on" type="button" title="Tiếng Việt"><span class="fl"><svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#da251d"/><path fill="#ff0" d="M15 4l1.76 5.42h5.7l-4.61 3.35 1.76 5.42L15 14.84l-4.61 3.35 1.76-5.42-4.61-3.35h5.7z"/></svg></span><span class="ln">Tiếng Việt</span><span class="ls">VI</span></button><button id="lang-en" type="button" title="English"><span class="fl"><svg viewBox="0 0 60 30" aria-hidden="true"><clipPath id="ukc"><path d="M0 0v30h60V0z"/></clipPath><clipPath id="ukt"><path d="M30 15h30v15zv15H0zH0V0zV0h30z"/></clipPath><g clip-path="url(#ukc)"><path d="M0 0v30h60V0z" fill="#012169"/><path d="M0 0l60 30m0-30L0 30" stroke="#fff" stroke-width="6"/><path d="M0 0l60 30m0-30L0 30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/><path d="M30 0v30M0 15h60" stroke="#C8102E" stroke-width="6"/></g></svg></span><span class="ln">English</span><span class="ls">EN</span></button></div>
@@ -3912,6 +3990,22 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
       <div class="subtabs" role="tablist" aria-label="Mục bảo mật"><button type="button" role="tab" data-sub="alerts" class="on" aria-selected="true">🤖 Bot gác</button><button type="button" role="tab" data-sub="scan" aria-selected="false">🔎 Quét gian lận</button><button type="button" role="tab" data-sub="log" aria-selected="false">📜 Nhật ký tiền</button><button type="button" role="tab" data-sub="bans" aria-selected="false">🚫 Đã khoá</button></div>
       <div class="subpane" data-sub="alerts">
         <div class="note" id="sec-v102-note">🤖 <b>Bot gác v102</b> theo dõi realtime + quét 5 phút / lần: <b>tự khoá</b> khi khách tự cộng số dư ròng dương, cộng cho người khác không khớp hoa hồng giới thiệu, ghi trực tiếp SQL hoặc số dư âm · hoa hồng giới thiệu hợp lệ được tự học vào danh sách cho phép (không khoá oan) · cụm clone cùng thiết bị → <b>tự giữ Blue</b> · Blue phát vượt ngưỡng → <b>tự tắt Tích Blue</b> · lệch chuỗi nhật ký / lệch số dư → báo đỏ.</div>
+        <div class="gpubox" id="sec-su-box" style="margin:10px 0;padding:12px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;min-width:0">
+            <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0">
+              <b>Tài khoản mới (24 giờ qua)</b>
+              <span id="sec-su-st"></span>
+              <span class="pill bad" id="sec-su-off" hidden>Bộ chặn đăng ký ảo đang tắt</span>
+              <button class="btn sm" type="button" id="sec-su-bat" hidden>Bật lại</button>
+            </span>
+            <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button class="btn ghost sm" type="button" id="sec-su-ref" title="Làm mới" aria-label="Làm mới">↻</button>
+              <button class="btn ghost sm" type="button" id="sec-su-tog" hidden></button>
+            </span>
+          </div>
+          <div class="hint" id="sec-su-so" style="margin:0;overflow-wrap:anywhere">Đang tải…</div>
+          <div class="hint" id="sec-su-ly" style="margin:0;font-size:12px;overflow-wrap:anywhere" hidden></div>
+        </div>
         <div class="gpubox" id="sec-v102-box" style="margin:10px 0;padding:12px">
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
             <span id="sec-v102-st" class="hint" style="margin:0">Đang kiểm trạng thái SQL v102…</span>
@@ -5801,7 +5895,7 @@ const EN = {
   buy_now:"Buy now", sold_out:"Sold out", left:"Left", from:"from", plan:"Plan", days:"days",
   login_to_buy:"Log in to buy", topup:"Top up", pay:"Pay", not_logged:"Not logged in",
   pw:"Password", pw8:"Password (at least 8 characters)", pw2:"Repeat password", fg_title:"Reset password", fg_email:"Registered email", fg_send:"Send reset email", fg_sent:"A password reset email was sent to", fg_spam:"Open the email and tap “Reset password” — CloudBlue opens so you can set a new password. No email? Check Spam. If the email has a code, you can enter it below. The link / code works for 1 hour.", fg_code:"Verification code", pw_new8:"New password (at least 8 characters)", fg_ok:"Reset password", fg_back:"Back to log in", np_title:"Set a new password", np_save:"Save password", kv_bank:"Bank", kv_acc:"Account number", kv_name:"Account holder", kv_amt:"Amount", kv_memo:"Transfer note (required)", copy_btn:"Copy", bank_note:"Transfer the <b>exact amount</b> with the <b>exact note</b> to be credited automatically in 1–2 minutes. Wrong note? Contact support with a screenshot.", vps_how:"How to receive your VPS", vps_v5_s:"Enter a PIN so the shop can connect", vps_sync_s:"Message the shop · send UltraViewer", vps_pin:"FarmV5 PIN (required)", vps_pin_ph:"Enter your FarmV5 PIN", ltc_s:"From $1 · automatic", dc_t:"Join the CloudBlue Discord", dc_s:"New stock alerts, giveaways, restocks and fast support", dc_b:"Join now", zg_t:"Join the CloudBlue Zalo group", zg_s:"Quick answers, promo news and support right in the group", zg_b:"Join group",
-  nav_vps:"My GPU VPS", nav_vm:"My NVMe VPS", nav_px:"My proxies", nav_cloud:"My cloud phones", vps_mine:"My GPU VPS machines", vps_note:"The VPS machines you are renting. Near expiry, tap Renew to add time; tap Cancel if you no longer need it.", renew_title:"Renew VPS", new_expiry:"New expiry", renew:"Renew", vps_cancel:"Cancel", vps_expired:"Expired", vps_left:"left", vps_day:"d",
+  nav_vps:"My GPU VPS", nav_vm:"My NVMe VPS", nav_px:"My proxies", nav_cloud:"My cloud phones", nav_sw:"Apps & guide", vps_mine:"My GPU VPS machines", vps_note:"The VPS machines you are renting. Near expiry, tap Renew to add time; tap Cancel if you no longer need it.", renew_title:"Renew VPS", new_expiry:"New expiry", renew:"Renew", vps_cancel:"Cancel", vps_expired:"Expired", vps_left:"left", vps_day:"d",
   promo_ph:"Discount code (optional)", promo_apply:"Apply",
   cat_all:"All", thanks_ok:"Success!", order_ok:"Order placed!", m_bank:"🏦 Bank", m_usdt:"🪙 Crypto", cr_type:"Type", cr_coin:"Coin type", cr_network:"Network", will_credit:"will be credited", cr_send:"USDT to send", cr_addr:"Wallet address", pay_crypto_s:"Auto TRC20", make_usdt:"Create USDT payment", min_amt:"Minimum is ", cr_wait:"Waiting for blockchain confirmation…", received:"Received ", credited:"Balance credited.", topup_ok:"Top-up success +", cr_note:"Send the <b>exact USDT amount</b> on the <b>TRC20 network</b> to the address above. Credited automatically after network confirmation (a few minutes). Wrong network may lose funds."
 };
@@ -17127,6 +17221,90 @@ async function secV102Refresh() {
   if (sel) sel.value = String((SITE && SITE.sec_autolock) || "on").toLowerCase() === "alert" ? "alert" : "on";
   await secViaLoad();
 }
+let SEC_SU = null;
+const SEC_SU_LY = {
+  QUA_NHIEU: "quá nhiều lần từ 1 mạng",
+  TEN_CAM: "tên giống shop",
+  MAIL_RAC: "mail dùng một lần",
+  MAIL_SAI: "gõ sai mail",
+  MAIL_TRUNG: "mail đã có tài khoản",
+  DANG_CHAN: "cả shop đang bị đăng ký dồn dập",
+  TAM_DUNG: "shop đang tạm dừng"
+};
+const secSuMiss = e => /Could not find the function|does not exist/i.test(String((e && e.message) || e || ""));
+function secSuRender(d) {
+  const box = $("sec-su-box"); if (!box) return;
+  SEC_SU = d && typeof d === "object" ? d : {};
+  box.hidden = false;
+  const cfg = (SEC_SU.cfg && typeof SEC_SU.cfg === "object") ? SEC_SU.cfg : {};
+  const paused = !!cfg.tam_dung;
+  const off = cfg.bat === false;
+  const st = $("sec-su-st");
+  if (st) st.innerHTML = paused ? '<span class="pill bad">Đang tạm dừng</span>' : '<span class="pill ok">Đang nhận</span>';
+  const offEl = $("sec-su-off"), batBtn = $("sec-su-bat");
+  if (offEl) offEl.hidden = !off;
+  if (batBtn) batBtn.hidden = !off;
+  const tog = $("sec-su-tog");
+  if (tog) {
+    tog.hidden = false;
+    tog.className = paused ? "btn sm" : "btn ghost sm";
+    tog.textContent = paused ? "Mở lại" : "Tạm dừng nhận tài khoản mới";
+  }
+  const ngay = (SEC_SU.ngay && typeof SEC_SU.ngay === "object") ? SEC_SU.ngay : {};
+  let gg = 0, mk = 0, tong = 0, chan = 0;
+  const ly = {};
+  for (const [k, v] of Object.entries(ngay)) {
+    const n = +v || 0;
+    const i = k.indexOf(":");
+    const cach = i >= 0 ? k.slice(0, i) : "";
+    const kq = i >= 0 ? k.slice(i + 1) : k;
+    if (kq === "ok") {
+      tong += n;
+      if (cach === "gg") gg += n;
+      else if (cach === "mk") mk += n;
+    } else if (n > 0) {
+      chan += n;
+      ly[kq] = (ly[kq] || 0) + n;
+    }
+  }
+  const so = $("sec-su-so");
+  if (so) so.textContent = `${nf(tong)} tài khoản · Google ${nf(gg)} · mật khẩu ${nf(mk)} · chặn ${nf(chan)}`;
+  const lyEl = $("sec-su-ly");
+  if (lyEl) {
+    const parts = Object.entries(ly).map(([code, n]) => `${esc(SEC_SU_LY[code] || code)} ${nf(n)}`);
+    lyEl.hidden = !chan || !parts.length;
+    lyEl.innerHTML = parts.length ? `Lý do chặn: ${parts.join(" · ")}` : "";
+  }
+}
+async function secSuLoad() {
+  const box = $("sec-su-box"); if (!box || !isAdmin()) return;
+  const { data, error } = await sb.rpc("admin_signup_watch");
+  if (error) {
+    if (secSuMiss(error)) { box.hidden = true; return; }
+    box.hidden = false;
+    const so = $("sec-su-so"); if (so) so.innerHTML = esc(errMsg(error));
+    const lyEl = $("sec-su-ly"); if (lyEl) lyEl.hidden = true;
+    return;
+  }
+  secSuRender(data);
+}
+$("sec-su-ref") && ($("sec-su-ref").onclick = () => busy($("sec-su-ref"), secSuLoad));
+$("sec-su-tog") && ($("sec-su-tog").onclick = () => {
+  const paused = !!(SEC_SU && SEC_SU.cfg && SEC_SU.cfg.tam_dung);
+  if (!paused && !confirm("Tạm dừng nhận tài khoản mới? Khách mới không tạo được tài khoản (cả Google lẫn mật khẩu). Khách cũ vẫn đăng nhập bình thường.")) return;
+  return busy($("sec-su-tog"), async () => {
+    const { data, error } = await sb.rpc("admin_signup_guard_set", { p: { tam_dung: !paused } });
+    if (error) return toast(errMsg(error), 1);
+    secSuRender(data);
+    toast(paused ? "Đã mở lại." : "Đã tạm dừng nhận tài khoản mới.");
+  });
+});
+$("sec-su-bat") && ($("sec-su-bat").onclick = () => busy($("sec-su-bat"), async () => {
+  const { data, error } = await sb.rpc("admin_signup_guard_set", { p: { bat: true } });
+  if (error) return toast(errMsg(error), 1);
+  secSuRender(data);
+  toast("Đã bật lại bộ chặn đăng ký ảo.");
+}));
 async function secViaLoad() {
   const tb = $("sec-via-tb"), cnt = $("sec-via-cnt"); if (!tb || !isAdmin()) return;
   const { data, error } = await sb.rpc("admin_money_via_list");
@@ -17143,6 +17321,7 @@ async function secViaLoad() {
 async function secAlertsLoad() {
   const tb = $("sec-al"); if (!tb) return;
   secV102Refresh();
+  secSuLoad();
   const { data, error } = await sb.rpc("admin_sec_alerts", { p_limit: 150, p_unseen: false });
   if (error || !data) { tb.innerHTML = `<tr><td colspan="4" class="hint" style="padding:14px">${V29_MISS(error) ? V29_TXT : esc(errMsg(error))}</td></tr>`; return; }
   secBadge(data.unseen);
@@ -31291,6 +31470,617 @@ window._arGuard = function(cb) {
     syncBar();
     window.CBIAB = { v: 2, iab: true, app: appName };
   } catch (e) {}
+})();
+</script>
+<script id="cb-swm">
+(function () {
+  "use strict";
+  const $i = id => document.getElementById(id);
+  const escH = s => {
+    try { if (typeof esc === "function") return esc(s); } catch (e) {}
+    return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  };
+  const isEnLang = () => {
+    try { if (typeof LANG !== "undefined") return LANG === "en"; } catch (e) {}
+    try { return localStorage.getItem("br_lang") === "en"; } catch (e) {}
+    return false;
+  };
+  const tr = (vi, en) => {
+    try { if (typeof L === "function") return L(vi, en); } catch (e) {}
+    return isEnLang() ? en : vi;
+  };
+
+  const SW = { tab: "apps", gd: "", pc: null, app: null, loaded: false, loading: false, prevOn: null };
+  const TABS = ["apps", "guide", "rules"];
+
+  function fmtMb(bytes) {
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) return "";
+    const mb = n / 1048576;
+    const s = String(mb >= 100 ? Math.round(mb) : Math.round(mb * 10) / 10);
+    return (isEnLang() ? s : s.replace(".", ",")) + " MB";
+  }
+  function fmtDate(iso) {
+    if (!iso || typeof iso !== "string") return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+    const yy = d.getUTCFullYear();
+    return `${dd}/${mm}/${yy}`;
+  }
+  function detectDev() {
+    const ua = navigator.userAgent || "";
+    if (/Android/i.test(ua)) return "android";
+    if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1)) return "ios";
+    return "win";
+  }
+  function safeFile(name) {
+    return typeof name === "string" && /^[A-Za-z0-9._-]+$/.test(name) ? name : "";
+  }
+  function contactHref() {
+    try {
+      if (typeof SITE === "undefined" || !SITE) return "";
+      const z = String(SITE.zalo || "").trim();
+      if (/^https?:\/\/[^\s"'<>]+$/i.test(z)) return z;
+      const dig = z.replace(/[^\d]/g, "");
+      if (dig.length >= 8) return "https://zalo.me/" + dig;
+      const jz = String(SITE.joinZl || "").trim();
+      if (/^https?:\/\/[^\s"'<>]+$/i.test(jz)) return jz;
+      const jd = String(SITE.joinDc || "").trim();
+      if (/^https?:\/\/[^\s"'<>]+$/i.test(jd)) return jd;
+    } catch (e) {}
+    return "";
+  }
+
+  function loadMeta() {
+    if (SW.loaded || SW.loading) return;
+    SW.loading = true;
+    const getJson = url => fetch(url, { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null);
+    Promise.all([getJson("/download/pc.json"), getJson("/download/app.json")]).then(([pc, app]) => {
+      SW.pc = pc && typeof pc === "object" ? pc : null;
+      SW.app = app && typeof app === "object" ? app : null;
+      SW.loaded = true;
+      SW.loading = false;
+      const m = $i("swbox");
+      if (m && !m.hidden && SW.tab === "apps") swRender();
+    });
+  }
+
+  function setNavActive(open) {
+    const nav = document.querySelector("header.top nav");
+    const sw = $i("nav-sw");
+    if (!nav || !sw) return;
+    if (open) {
+      const cur = nav.querySelector("a.on");
+      if (cur && cur !== sw) SW.prevOn = cur;
+      nav.querySelectorAll("a.on").forEach(a => a.classList.remove("on"));
+      sw.classList.add("on");
+    } else {
+      sw.classList.remove("on");
+      const back = SW.prevOn && nav.contains(SW.prevOn) ? SW.prevOn : nav.querySelector('a[href="/"]');
+      if (back) back.classList.add("on");
+      SW.prevOn = null;
+    }
+  }
+
+  function swBox() {
+    let m = $i("swbox");
+    if (m) return m;
+    m = document.createElement("div");
+    m.className = "modal";
+    m.id = "swbox";
+    m.hidden = true;
+    m.innerHTML = `<div class="dlg wide vmm-dlg swm-dlg" role="dialog" aria-modal="true" aria-labelledby="swm-title">
+      <div class="swm-top">
+        <div class="vmm-hd">
+          <h3 id="swm-title"></h3>
+          <button class="btn ghost sm" type="button" data-swx="1" id="swm-close"></button>
+        </div>
+        <div class="swm-tabs" role="tablist" id="swm-tabs"></div>
+      </div>
+      <div class="swm-body" id="swm-body" role="tabpanel"></div>
+    </div>`;
+    document.body.appendChild(m);
+    m.addEventListener("click", e => {
+      if (e.target === m || (e.target.closest && e.target.closest("[data-swx]"))) { swClose(); return; }
+      const tb = e.target.closest && e.target.closest("[data-swtab]");
+      if (tb) { SW.tab = tb.dataset.swtab; SW.gd = ""; swRender(); return; }
+      const goGd = e.target.closest && e.target.closest("[data-swgd]");
+      if (goGd) {
+        SW.tab = "guide";
+        SW.gd = goGd.dataset.swgd || "";
+        swRender();
+        const det = m.querySelector(`details.swm-gd[data-gd="${SW.gd}"]`);
+        if (det) { try { det.scrollIntoView({ block: "nearest" }); } catch (err) {} }
+        return;
+      }
+      const pxLnk = e.target.closest && e.target.closest("[data-swproxy]");
+      if (pxLnk) {
+        e.preventDefault();
+        swClose();
+        if (window.PXSHOP && typeof PXSHOP.check === "function") PXSHOP.check("", false);
+        else location.hash = "#check-proxy";
+        return;
+      }
+      const polLnk = e.target.closest && e.target.closest("[data-swpol]");
+      if (polLnk) {
+        e.preventDefault();
+        swClose();
+        const pol = $i("policy");
+        if (pol) { try { pol.scrollIntoView({ block: "start" }); } catch (err) {} }
+        try { history.replaceState(null, "", "/#policy"); } catch (err) { location.hash = "#policy"; }
+      }
+    });
+    m.addEventListener("toggle", e => {
+      const det = e.target;
+      if (det && det.matches && det.matches("details.swm-gd") && det.open) {
+        SW.gd = det.dataset.gd || "";
+        m.querySelectorAll("details.swm-gd[open]").forEach(other => {
+          if (other !== det) other.open = false;
+        });
+      }
+    }, true);
+    m.addEventListener("keydown", e => {
+      const tb = e.target && e.target.closest && e.target.closest("[role='tab']");
+      if (tb && (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "Home" || e.key === "End")) {
+        e.preventDefault();
+        let idx = TABS.indexOf(SW.tab);
+        if (e.key === "ArrowRight") idx = (idx + 1) % TABS.length;
+        else if (e.key === "ArrowLeft") idx = (idx - 1 + TABS.length) % TABS.length;
+        else if (e.key === "Home") idx = 0;
+        else if (e.key === "End") idx = TABS.length - 1;
+        SW.tab = TABS[idx];
+        SW.gd = "";
+        swRender();
+        const nxt = m.querySelector(`[data-swtab="${SW.tab}"]`);
+        if (nxt) try { nxt.focus(); } catch (err) {}
+      }
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && !m.hidden) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        swClose();
+      }
+    }, true);
+    return m;
+  }
+
+  function renderApps() {
+    const dev = detectDev();
+    const pc = SW.pc || {};
+    const app = SW.app || {};
+    const setupFile = safeFile(pc.setup);
+    const pcHref = setupFile ? "/download/" + setupFile : "/download/CloudBluePC.zip";
+    const pcSetupMb = fmtMb(setupFile ? pc.setup_size : pc.size);
+    const pcZipMb = fmtMb(pc.size);
+    const pcVer = pc.version ? String(pc.version).trim() : "";
+    const pcDate = fmtDate(pc.date);
+    const pcMeta = [
+      pcVer ? tr("Bản " + pcVer, "Version " + pcVer) : "",
+      pcDate,
+      tr("Windows 10 trở lên", "Windows 10 or later")
+    ].filter(Boolean).join(" · ");
+
+    const appVer = app.ver ? String(app.ver).trim() : "";
+    const appDate = fmtDate(app.date);
+    const appMb = fmtMb(app.size);
+    const appMeta = [
+      appVer ? tr("Bản " + appVer, "Version " + appVer) : "",
+      appDate,
+      tr("Android 7 trở lên", "Android 7 or later")
+    ].filter(Boolean).join(" · ");
+
+    const cards = {
+      win: {
+        id: "win",
+        title: tr("💻 App cho máy tính Windows", "💻 Windows PC app"),
+        desc: tr("Quản lý điện thoại đám mây, máy thật, VPS trong một cửa sổ. Mở nhiều máy cùng lúc, bấm một máy các máy khác làm theo, gõ bằng bàn phím thật, kéo thả tệp.",
+          "Manage cloud phones, real phones and VPS in one window. Open several machines at once, click one and the others follow, type with your real keyboard, drag and drop files."),
+        meta: pcMeta,
+        acts: `<a class="btn sm" href="${escH(pcHref)}">${escH(tr("Tải về", "Download") + (pcSetupMb ? " (" + pcSetupMb + ")" : ""))}</a>`
+          + `<button class="btn ghost sm" type="button" data-swgd="pc">${escH(tr("Cách cài", "How to install"))}</button>`,
+        extra: `<a class="swm-lnk" href="/download/CloudBluePC.zip">${escH(tr("Bản không cần cài", "Portable version") + " (.zip" + (pcZipMb ? ", " + pcZipMb : "") + ")")}</a>`
+      },
+      android: {
+        id: "android",
+        title: tr("📱 App cho Android", "📱 Android app"),
+        desc: tr("Mở và điều khiển máy từ điện thoại, máy tính bảng. Báo khi máy sắp hết hạn. Có đủ công cụ như trên máy tính: nhiều máy, đổi IP, gửi tệp, cài APK.",
+          "Open and control your machines from an Android phone or tablet. Get alerts before a machine expires. Same tools as on the PC: several machines, change IP, send files, install APKs."),
+        meta: appMeta,
+        acts: `<a class="btn sm" href="/download/blueroblox-cloud.apk" download="CloudBlue.apk">${escH(tr("Tải về", "Download") + (appMb ? " (" + appMb + ")" : ""))}</a>`
+          + `<button class="btn ghost sm" type="button" data-swgd="android">${escH(tr("Cách cài", "How to install"))}</button>`,
+        extra: ""
+      },
+      ios: {
+        id: "ios",
+        title: "🍎 iPhone, iPad",
+        desc: tr("Cài từ Safari, không cần App Store. Xong có biểu tượng riêng ngoài màn hình chính, chạy toàn màn hình.",
+          "Install from Safari, no App Store needed. Adds its own icon on your Home Screen and runs full screen."),
+        meta: tr("iOS 15 trở lên · Safari", "iOS 15 or later · Safari"),
+        acts: `<a class="btn sm" href="/ios">${escH(tr("Xem cách cài", "See how to install"))}</a>`,
+        extra: ""
+      },
+      web: {
+        id: "web",
+        title: tr("🌐 Mở ngay trên trình duyệt", "🌐 Open right in your browser"),
+        desc: tr("Máy Mac, Linux, Chromebook hoặc máy lạ: không cần cài gì.",
+          "Mac, Linux, Chromebook or any other computer: nothing to install."),
+        meta: "Chrome, Safari, Edge, Firefox",
+        acts: `<a class="btn sm" href="/play.html">${escH(tr("Mở bản web", "Open web app"))}</a>`
+          + `<a class="btn ghost sm" href="/play.html?multi=1">${escH(tr("Nhiều máy cùng lúc", "Multiple machines"))}</a>`,
+        extra: ""
+      }
+    };
+
+    const order = dev === "android" ? ["android", "win", "ios", "web"]
+      : dev === "ios" ? ["ios", "android", "win", "web"]
+      : ["win", "android", "ios", "web"];
+
+    const badge = escH(tr("Hợp với máy bạn", "For this device"));
+    const grid = order.map((k, idx) => {
+      const c = cards[k];
+      return `<article class="swm-card${idx === 0 ? " rec" : ""}" data-swcard="${escH(c.id)}">
+        ${idx === 0 ? `<span class="swm-rec">${badge}</span>` : ""}
+        <div class="swm-ct">${escH(c.title)}</div>
+        <p class="swm-cd">${escH(c.desc)}</p>
+        <div class="swm-cm">${escH(c.meta)}</div>
+        <div class="swm-ca">${c.acts}</div>
+        ${c.extra ? `<div>${c.extra}</div>` : ""}
+      </article>`;
+    }).join("");
+
+    const feats = [
+      [tr("Thay đổi IP máy", "Change device IP"), tr("dùng IP của hơn 40 nước", "use IPs from over 40 countries")],
+      [tr("Nhiều máy, Đồng bộ", "Multi-control, Sync"), tr("điều khiển nhiều máy một lúc", "control several machines at once")],
+      [tr("Gửi tệp, cài file APK", "Send files, install APK"), tr("kéo thả hoặc chọn trực tiếp từ máy bạn", "drag and drop or pick from your device")],
+      [tr("Sao chép, dán 2 chiều", "Two-way copy and paste"), tr("chép chữ giữa máy bạn và máy thuê", "copy text between your device and rented machines")],
+      [tr("Chia sẻ máy", "Share machines"), tr("chia sẻ cho người khác, không cần đưa mật khẩu", "share access with others without giving your password")]
+    ];
+
+    return `<p class="swm-lead">${escH(tr("Một tài khoản dùng cho mọi phần mềm. Đăng nhập là thấy đủ máy đã thuê.", "One account works in every app. Sign in and all your machines are there."))}</p>
+      <div class="swm-grid">${grid}</div>
+      <div class="swm-feats">
+        <h4>${escH(tr("Có sẵn trong mọi phần mềm", "Built into every app"))}</h4>
+        <ul class="swm-flist">
+          ${feats.map(([k, v]) => `<li><b>${escH(k)}:</b> ${escH(v)}</li>`).join("")}
+          <li><b><a class="swm-lnk" href="#check-proxy" data-swproxy="1">${escH(tr("Kiểm tra proxy", "Proxy checker"))}</a>:</b> ${escH(tr("thử danh sách proxy SOCKS5, HTTP ngay trên web", "test SOCKS5 and HTTP proxies right on the site"))}</li>
+        </ul>
+      </div>`;
+  }
+
+  function renderGuide() {
+    const isEn = isEnLang();
+    const items = [
+      {
+        id: "pc",
+        t: tr("1. Cài app trên máy tính", "1. Install the PC app"),
+        steps: isEn ? [
+          "Click <b>Download</b> in the Apps tab.",
+          "Open the downloaded file.",
+          "If Windows shows \"Windows protected your PC\", click <b>More info</b> then <b>Run anyway</b>.",
+          "Sign in with your CloudBlue account."
+        ] : [
+          "Bấm <b>Tải về</b> ở thẻ Phần mềm.",
+          "Mở file vừa tải.",
+          "Nếu máy báo \"Windows đã bảo vệ PC\" thì bấm <b>Thông tin thêm</b> rồi <b>Vẫn chạy</b> (bản tiếng Anh: <b>More info</b> rồi <b>Run anyway</b>).",
+          "Đăng nhập tài khoản CloudBlue."
+        ],
+        viUrl: "/huong-dan/dung-dien-thoai-dam-may-tren-iphone-may-tinh/",
+        enUrl: ""
+      },
+      {
+        id: "android",
+        t: tr("2. Cài app trên Android", "2. Install the Android app"),
+        steps: isEn ? [
+          "Tap <b>Download</b> in the Apps tab.",
+          "Open the downloaded <b>CloudBlue.apk</b> file.",
+          "When asked to allow installing from this source, tap <b>Allow</b>.",
+          "Tap <b>Install</b>, then sign in."
+        ] : [
+          "Bấm <b>Tải về</b> ở thẻ Phần mềm.",
+          "Mở file <b>CloudBlue.apk</b> vừa tải.",
+          "Máy hỏi cho phép cài từ nguồn này thì bấm <b>Cho phép</b>.",
+          "Bấm <b>Cài đặt</b>, xong mở app và đăng nhập."
+        ],
+        viUrl: "/huong-dan/dung-dien-thoai-dam-may-tren-iphone-may-tinh/",
+        enUrl: ""
+      },
+      {
+        id: "ios",
+        t: tr("3. Cài trên iPhone, iPad", "3. Install on iPhone, iPad"),
+        steps: isEn ? [
+          "Open <b>cloudblue.vn/ios</b> in Safari.",
+          "Tap <b>Share</b>.",
+          "Choose <b>Add to Home Screen</b>, then tap <b>Add</b>.",
+          "Open CloudBlue from the new icon on your Home Screen."
+        ] : [
+          "Mở <b>cloudblue.vn/ios</b> bằng Safari.",
+          "Bấm <b>Chia sẻ</b>.",
+          "Chọn <b>Thêm vào Màn hình chính</b> rồi bấm <b>Thêm</b>.",
+          "Mở CloudBlue từ biểu tượng mới ngoài màn hình chính."
+        ],
+        extraLink: { href: "/ios", label: tr("Xem ảnh từng bước", "See step-by-step screenshots") }
+      },
+      {
+        id: "first",
+        t: tr("4. Mở máy đầu tiên", "4. Open your first machine"),
+        steps: isEn ? [
+          "Sign in to your account.",
+          "Open your machine list in the left menu (for example <b>My cloud phones</b>).",
+          "Tap <b>Open</b> and wait a few seconds to start controlling it.",
+          "No machine yet? Go to <b>Products</b> to rent one."
+        ] : [
+          "Đăng nhập tài khoản của bạn.",
+          "Vào mục máy của bạn ở menu bên trái (ví dụ <b>ĐT đám mây của tôi</b>).",
+          "Bấm <b>Mở máy</b>, chờ vài giây là điều khiển được.",
+          "Chưa có máy thì vào <b>Sản phẩm</b> để thuê."
+        ],
+        viUrl: "/huong-dan/cach-thue-dien-thoai-dam-may/",
+        enUrl: "/guide/how-to-rent-a-cloud-phone/"
+      },
+      {
+        id: "multi",
+        t: tr("5. Nhiều máy, đồng bộ", "5. Multiple machines and Sync"),
+        steps: isEn ? [
+          "Open <b>Multi-control</b> to view your machines in a grid.",
+          "Click any tile to control that machine on its own.",
+          "Turn on <b>Sync</b> when you want to repeat the same action across selected machines.",
+          "Click or type on one machine and the selected machines follow automatically."
+        ] : [
+          "Mở <b>Nhiều máy</b> để chia màn hình thành từng ô cho các máy thuê.",
+          "Chạm vào ô nào để điều khiển riêng chiếc máy đó.",
+          "Khi cần làm cùng một việc trên nhiều máy, bật <b>Đồng bộ</b>.",
+          "Thao tác một lần trên máy chính, các máy đã chọn sẽ tự làm theo."
+        ],
+        viUrl: "/huong-dan/quan-ly-nhieu-dien-thoai-tren-mot-man-hinh/",
+        enUrl: "/guide/control-multiple-android-phones-from-one-pc/"
+      },
+      {
+        id: "files",
+        t: tr("6. Gửi tệp, cài APK, sao chép", "6. Send files, install APK, copy and paste"),
+        steps: isEn ? [
+          "To install an APK: open <b>Tools</b>, then tap <b>Install APK</b> and pick the file from your device.",
+          "On a PC, drag and drop files directly onto the machine screen: APK files install automatically, photos and documents go to Downloads.",
+          "Copy and paste works both ways between your device and the rented machine."
+        ] : [
+          "Để cài tệp APK: mở <b>Công cụ</b>, chọn <b>Cài file APK</b> rồi chọn tệp từ máy bạn.",
+          "Trên máy tính, kéo thả tệp trực tiếp vào màn hình máy thuê: tệp APK tự cài, ảnh và tài liệu lưu vào thư mục tải về.",
+          "Sao chép và dán chữ hoạt động hai chiều giữa máy bạn và máy thuê."
+        ],
+        viUrl: "/huong-dan/cai-app-gui-tep-vao-dien-thoai-dam-may/",
+        enUrl: ""
+      },
+      {
+        id: "ip",
+        t: tr("7. Thay đổi IP máy", "7. Change device IP"),
+        steps: isEn ? [
+          "Open your machine, then tap <b>Tools</b> and choose <b>Change device IP</b>.",
+          "Pick a country and wait a few seconds.",
+          "To return to the normal network, tap <b>Turn off, use normal IP</b>."
+        ] : [
+          "Mở máy, vào <b>Công cụ</b> rồi chọn <b>Thay đổi IP máy</b>.",
+          "Chọn nước rồi chờ vài giây.",
+          "Muốn về mạng thường thì bấm <b>Tắt, dùng IP thường</b>."
+        ],
+        note: tr("Đừng đăng nhập ngân hàng, ví tiền khi đang bật.", "Do not log in to banking apps or e-wallets while this is turned on.")
+      },
+      {
+        id: "lag",
+        t: tr("8. Máy lag hoặc mờ", "8. Laggy or blurry screen"),
+        steps: isEn ? [
+          "Open <b>Tools</b> and go to <b>Quality</b> (<b>Video quality</b>): pick <b>Saver</b> or <b>Auto</b> on weak networks, or <b>HD</b> / <b>2K</b> on fast networks.",
+          "Use 30 FPS when idling and 60 FPS when tapping continuously.",
+          "On mobile data, turn on <b>4G/5G anti-lag mode</b>.",
+          "Turn off any VPN on your own device if you have one running."
+        ] : [
+          "Mở <b>Công cụ</b> rồi vào <b>Chất lượng</b> (<b>Chất lượng hình</b>): mạng yếu chọn <b>Tiết kiệm</b> hoặc <b>Tự động</b>, mạng khoẻ chọn <b>Siêu nét</b> hoặc <b>2K</b>.",
+          "Chọn 30 khung hình khi treo máy, 60 khung hình khi bấm thao tác nhiều.",
+          "Khi dùng mạng di động, bật <b>Chế độ 4G/5G (chống lag)</b>.",
+          "Tắt VPN trên máy cá nhân nếu đang bật."
+        ],
+        viUrl: "/huong-dan/dien-thoai-dam-may-bi-giat-lag-cach-chinh/",
+        enUrl: ""
+      },
+      {
+        id: "renew",
+        t: tr("9. Gia hạn", "9. Renew a machine"),
+        steps: isEn ? [
+          "Before your machine expires, open your machine list and tap <b>Renew</b>.",
+          "Turn on <b>Auto-renew</b> so you do not forget (the fee is taken from your balance).",
+          "If a machine stays expired for too long, it is deleted along with its data."
+        ] : [
+          "Trước khi hết hạn, mở danh sách máy rồi bấm <b>Gia hạn</b>.",
+          "Muốn khỏi quên thì bật <b>Tự động gia hạn</b> (tiền trừ từ số dư).",
+          "Quá hạn lâu máy sẽ bị xoá cùng toàn bộ dữ liệu."
+        ]
+      }
+    ];
+
+    const list = items.map(it => {
+      const fullUrl = isEn ? it.enUrl : it.viUrl;
+      const open = SW.gd === it.id ? " open" : "";
+      return `<details class="swm-gd" name="swm-gd" data-gd="${escH(it.id)}"${open}>
+        <summary>${escH(it.t)}</summary>
+        <div class="swm-gdb">
+          <ol>${it.steps.map(s => `<li>${s}</li>`).join("")}</ol>
+          ${it.note ? `<div class="note">${escH(it.note)}</div>` : ""}
+          ${it.extraLink ? `<a class="swm-gmore" href="${escH(it.extraLink.href)}">${escH(it.extraLink.label)}</a>` : ""}
+          ${fullUrl ? `<a class="swm-gmore" href="${escH(fullUrl)}">${escH(tr("Xem bài đầy đủ", "Read full guide"))}</a>` : ""}
+        </div>
+      </details>`;
+    }).join("");
+
+    const ct = contactHref();
+    return `${list}
+      <div class="swm-gfoot">
+        <a class="btn ghost sm" href="${isEn ? "/guide/" : "/huong-dan/"}">${escH(tr("Xem tất cả bài hướng dẫn", "See all guides"))}</a>
+        ${ct ? `<span class="swm-lead">${escH(tr("Cần giúp?", "Need help?"))} <a class="swm-lnk" href="${escH(ct)}" target="_blank" rel="noopener noreferrer">${escH(tr("Nhắn shop", "Message us"))}</a></span>` : ""}
+      </div>`;
+  }
+
+  function renderRules() {
+    const isEn = isEnLang();
+    const blocks = isEn ? [
+      ["💸", "Fraud, money laundering",
+        "Scamming money or accounts; using, buying or selling someone else's bank cards or accounts; top-up with stolen cards or dirty Robux; money laundering.",
+        "Basis: Penal Code Art. 174, 290, 291, 324; Cybersecurity Law Art. 7(2)"],
+      ["🎰", "Gambling, betting",
+        "Playing, running, promoting or running bots for gambling, betting or lottery sites.",
+        "Basis: Penal Code Art. 321, 322; Cybersecurity Law Art. 7(2)"],
+      ["🛡️", "Cyberattacks, malware",
+        "DDoS, botnets, port scanning, password cracking, breaking into other people's machines or accounts, spreading malware.",
+        "Basis: Penal Code Art. 285, 286, 287, 289; Cybersecurity Law Art. 7(3, 4, 5)"],
+      ["🚫", "Prohibited content",
+        "Pornography, child abuse, violence; anti-State content; fake news, defamation, insulting others; using AI to fake faces or voices.",
+        "Basis: Cybersecurity Law Art. 7(1, 2) and Art. 16; Penal Code Art. 326"],
+      ["🔒", "Other people's data",
+        "Stealing, buying or selling personal data; illegal wiretapping or tracking.",
+        "Basis: Personal Data Protection Law Art. 7; Penal Code Art. 288; Cybersecurity Law Art. 7(2)"],
+      ["📮", "Spam, banned goods, copyright",
+        "Sending spam messages, calls or emails; selling banned goods; sharing pirated movies, software or games.",
+        "Basis: Cybersecurity Law Art. 7(2, 4); Penal Code Art. 225, 226"]
+    ] : [
+      ["💸", "Lừa đảo, rửa tiền",
+        "Lừa lấy tiền hoặc tài khoản; dùng, mua bán thẻ hay tài khoản ngân hàng của người khác; nạp thẻ chùa, Robux bẩn; rửa tiền.",
+        "Căn cứ: Bộ luật Hình sự Điều 174, 290, 291, 324; Luật An ninh mạng Điều 7 khoản 2"],
+      ["🎰", "Đánh bạc, cá độ",
+        "Chơi, tổ chức, quảng cáo hoặc chạy bot cho trang cờ bạc, cá độ, lô đề.",
+        "Căn cứ: Bộ luật Hình sự Điều 321, 322; Luật An ninh mạng Điều 7 khoản 2"],
+      ["🛡️", "Tấn công mạng, mã độc",
+        "DDoS, botnet, quét cổng, dò mật khẩu, xâm nhập máy hay tài khoản người khác, phát tán mã độc.",
+        "Căn cứ: Bộ luật Hình sự Điều 285, 286, 287, 289; Luật An ninh mạng Điều 7 khoản 3, 4, 5"],
+      ["🚫", "Nội dung cấm",
+        "Khiêu dâm, xâm hại trẻ em, bạo lực; chống Nhà nước; tin giả, vu khống, xúc phạm người khác; dùng AI giả mặt, giả giọng.",
+        "Căn cứ: Luật An ninh mạng Điều 7 khoản 1, 2 và Điều 16; Bộ luật Hình sự Điều 326"],
+      ["🔒", "Dữ liệu của người khác",
+        "Lấy trộm, mua bán thông tin cá nhân; nghe lén, theo dõi trái phép.",
+        "Căn cứ: Luật Bảo vệ dữ liệu cá nhân Điều 7; Bộ luật Hình sự Điều 288; Luật An ninh mạng Điều 7 khoản 2"],
+      ["📮", "Tin rác, hàng cấm, bản quyền",
+        "Gửi tin nhắn, cuộc gọi, email rác; bán hàng cấm; phát tán phim, phần mềm, game lậu.",
+        "Căn cứ: Luật An ninh mạng Điều 7 khoản 2, 4; Bộ luật Hình sự Điều 225, 226"]
+    ];
+
+    const cons = isEn ? [
+      "The shop locks your machines and account immediately with no refund.",
+      "Administrative fines under Decree 330/2026/ND-CP.",
+      "Serious cases face criminal prosecution, with penalties up to 20 years in prison (Penal Code Art. 290).",
+      "When police submit a lawful request, the shop must provide account details and usage history (Cybersecurity Law Art. 25)."
+    ] : [
+      "Shop khoá máy và tài khoản ngay, không hoàn tiền.",
+      "Bị phạt tiền theo Nghị định 330/2026/NĐ-CP.",
+      "Nặng thì bị xử lý hình sự, có tội tới 20 năm tù (Điều 290 Bộ luật Hình sự).",
+      "Khi công an yêu cầu đúng luật, shop phải cung cấp thông tin tài khoản và lịch sử sử dụng (Luật An ninh mạng Điều 25)."
+    ];
+
+    const notes = isEn ? [
+      "When children use the service, parents or guardians must register the account and supervise usage (Cybersecurity Law Art. 16).",
+      "Changing IP or using a proxy is for lawful purposes only. Changing IP does not hide violations.",
+      "If you see someone breaking the rules, message the shop so we can handle it."
+    ] : [
+      "Trẻ em dùng dịch vụ thì cha mẹ hoặc người giám hộ đứng tên tài khoản và theo dõi việc sử dụng (Luật An ninh mạng Điều 16).",
+      "Đổi IP, dùng proxy chỉ cho việc hợp pháp. Đổi IP không che được hành vi vi phạm.",
+      "Thấy người khác vi phạm, nhắn shop để xử lý."
+    ];
+
+    const laws = [
+      [tr("Luật An ninh mạng 116/2025/QH15", "Cybersecurity Law 116/2025/QH15"), "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/12/201-vbhn-vpqh.signed.pdf"],
+      [tr("Bộ luật Hình sự (bản hợp nhất 135/VBHN-VPQH)", "Penal Code (consolidated 135/VBHN-VPQH)"), "https://legalzone.vn/wp-content/uploads/legal-sources/criminal-procedure/vbhn-135-vbhn-vpqh-bo-luat-hinh-su-phan-4.pdf"],
+      [tr("Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15", "Personal Data Protection Law 91/2025/QH15"), "https://hethongphapluat.com/luat-bao-ve-du-lieu-ca-nhan-2025/dieu-7"],
+      [tr("Nghị định 330/2026/NĐ-CP", "Decree 330/2026/ND-CP"), "https://xaydungchinhsach.chinhphu.vn/nghi-dinh-330-2026-nd-cp-ve-xu-phat-vi-pham-hanh-chinh-trong-linh-vuc-an-ninh-mang-119260824172446407.htm"]
+    ];
+
+    return `<p class="swm-lead">${escH(tr("Bạn được dùng máy thuê cho mọi việc hợp pháp. Những việc dưới đây bị cấm theo luật Việt Nam.", "You may use rented machines for anything lawful. The following is prohibited under Vietnamese law."))}</p>
+      <div class="swm-lgrid">${blocks.map(([ic, title, body, ref]) =>
+        `<section class="swm-lcard"><b>${ic} ${escH(title)}</b><p>${escH(body)}</p><div class="swm-lref">${escH(ref)}</div></section>`
+      ).join("")}</div>
+      <div class="swm-box">
+        <h4>${escH(tr("Quy định riêng của shop", "Shop rules"))}</h4>
+        <p>${escH(tr("Không đào tiền ảo. Không phá máy, không tìm cách gỡ phần quản lý của shop.", "No cryptocurrency mining. Do not tamper with the machine or try to remove the shop's management software."))} <a class="swm-lnk" href="#policy" data-swpol="1">${escH(tr("Xem chính sách đầy đủ", "Read full policy"))}</a></p>
+      </div>
+      <div class="swm-box">
+        <h4>${escH(tr("Vi phạm thì sao?", "What happens if you break the rules?"))}</h4>
+        <ul>${cons.map(x => `<li>${escH(x)}</li>`).join("")}</ul>
+      </div>
+      <div class="swm-box">
+        <h4>${escH(tr("Cần nhớ", "Good to know"))}</h4>
+        <ul>${notes.map(x => `<li>${escH(x)}</li>`).join("")}</ul>
+      </div>
+      <div class="swm-foot">
+        <div>${escH(tr("Cập nhật 02/01/2027. Đây là bản tóm tắt cho dễ đọc, không thay thế văn bản luật. Văn bản gốc:", "Updated 02/01/2027. This is a plain-language summary and does not replace the official law texts. Official texts:"))}</div>
+        <ul class="swm-links">${laws.map(([name, url]) => `<li><a href="${escH(url)}" target="_blank" rel="noopener noreferrer">${escH(name)}</a></li>`).join("")}</ul>
+      </div>`;
+  }
+
+  function swRender() {
+    const m = $i("swbox");
+    if (!m || m.hidden) return;
+    $i("swm-title").textContent = tr("🧰 Phần mềm quản lý máy", "🧰 Apps to manage your machines");
+    $i("swm-close").textContent = tr("Đóng", "Close");
+    const labels = {
+      apps: tr("Phần mềm", "Apps"),
+      guide: tr("Hướng dẫn", "Guide"),
+      rules: tr("Quy định", "Rules")
+    };
+    $i("swm-tabs").innerHTML = TABS.map(k => {
+      const sel = SW.tab === k;
+      return `<button type="button" class="swm-tab" role="tab" id="swtab-${k}" data-swtab="${k}" aria-selected="${sel ? "true" : "false"}" tabindex="${sel ? "0" : "-1"}">${escH(labels[k])}</button>`;
+    }).join("");
+    const body = $i("swm-body");
+    body.setAttribute("aria-labelledby", "swtab-" + SW.tab);
+    body.innerHTML = SW.tab === "guide" ? renderGuide() : SW.tab === "rules" ? renderRules() : renderApps();
+    body.scrollTop = 0;
+  }
+
+  function swOpen(tab) {
+    const m = swBox();
+    SW.tab = TABS.includes(tab) ? tab : "apps";
+    SW.gd = "";
+    const wasHidden = m.hidden;
+    m.hidden = false;
+    if (wasHidden) setNavActive(true);
+    swRender();
+    loadMeta();
+  }
+
+  function swClose() {
+    const m = $i("swbox");
+    if (!m || m.hidden) return;
+    m.hidden = true;
+    setNavActive(false);
+    const p = location.pathname || "/";
+    const nextPath = /^\/(phan-mem|quy-dinh)\/?$/i.test(p) ? "/" : p;
+    const needUrl = nextPath !== p || /^#(phan-mem|huong-dan|quy-dinh)$/i.test(location.hash || "");
+    if (needUrl) {
+      try { history.replaceState(null, "", nextPath + (location.search || "")); } catch (e) {}
+    }
+  }
+
+  function routeFromUrl() {
+    const h = (location.hash || "").toLowerCase();
+    if (h === "#phan-mem") { swOpen("apps"); return; }
+    if (h === "#huong-dan") { swOpen("guide"); return; }
+    if (h === "#quy-dinh") { swOpen("rules"); return; }
+    const p = (location.pathname || "").toLowerCase();
+    if (p === "/phan-mem" || p === "/phan-mem/") { swOpen("apps"); return; }
+    if (p === "/quy-dinh" || p === "/quy-dinh/") { swOpen("rules"); return; }
+  }
+
+  const navSw = $i("nav-sw");
+  if (navSw) {
+    navSw.addEventListener("click", e => {
+      e.preventDefault();
+      swOpen("apps");
+    });
+  }
+  window.addEventListener("hashchange", routeFromUrl);
+  document.addEventListener("br-lang", () => {
+    const m = $i("swbox");
+    if (m && !m.hidden) swRender();
+  });
+  routeFromUrl();
+  window.CBSW = { open: swOpen, close: swClose };
 })();
 </script>
 </body>
