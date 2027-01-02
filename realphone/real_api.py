@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010202 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010206 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -7313,8 +7313,11 @@ class H(BaseHTTPRequestHandler):
                     want_nuoc = (qs.get("nuoc", ["1"])[0] != "0")
                     luu = realtools.real_vpn_get(REAL_VPN_F, sr_v)
                     bat = vpn_cfg_on(pid)
+                    # 02/01r6: hỏi thẳng tiến trình cbvpn — trang() trả « ok » cả khi nó CHƯA chạy, nên trước đây máy thật không tự bật được công cụ (danh sách nước để trống)
+                    tt_v = _vpn.goi(HOME, "GET", "/tt", timeout=2) if hasattr(_vpn, "goi") else {}
+                    chet = isinstance(tt_v, dict) and not tt_v.get("ok") and tt_v.get("ma") == "tat"
                     st = _vpn.trang(HOME, sr_v, luu=luu, nuoc=want_nuoc)
-                    if not isinstance(st, dict) or not st.get("ok") or st.get("ma") == "tat" or st.get("dang_bat"):
+                    if chet or not isinstance(st, dict) or not st.get("ok") or st.get("ma") == "tat" or st.get("dang_bat"):
                         can_boot = bool((bat or luu) and getattr(_vpn, "da_phat_hanh", lambda: True)())
                         if can_boot:
                             def _boot_vpn():
@@ -7333,6 +7336,8 @@ class H(BaseHTTPRequestHandler):
                                     pass
                             threading.Thread(target=_boot_vpn, daemon=True).start()
                         res = {"ok": True, "on": False, "trang": "tat", "nuoc": [], "dang_bat": can_boot, "bat": bat}
+                        if isinstance(st, dict) and st.get("ok") and st.get("on"):      # máy đang bật đổi IP mà cbvpn vừa khởi động lại: vẫn báo đúng nước, trạng thái « đang nối »
+                            res = dict(st, nuoc=[], dang_bat=can_boot, bat=bat)
                         if not want_nuoc:
                             res.pop("nuoc", None)
                         return self.send_json(200, res)

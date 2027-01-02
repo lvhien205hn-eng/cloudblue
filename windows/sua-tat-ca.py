@@ -507,7 +507,9 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "02/01r5"
+#        02/01r6 — 📉 GIẢM 70% BĂNG THÔNG SUPABASE: cloudphoned chỉ hỏi máy của CHÍNH server này (trước đây 15 giây một lần tải về mọi máy của mọi server,
+#                 200 KB × 17 server ≈ 18 GB/ngày → vượt hạn mức, từ 27/01/2027 Supabase sẽ chặn cả web). bluestream chỉ hỏi đúng ô lưu lượng 1.1.1.1.
+VER = "02/01r6"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
