@@ -541,7 +541,7 @@ ck("n4. không app nhưng còn tệp dữ liệu (gone=0) → lượt 2 (10 phú
 print("o. sua-may-that.py & không đụng Cloud Phone")
 sua = load("sua_mt_0201r2", "realphone/sua-may-that.py")
 ck("o1. VER in (02/01r2, 02/01r3) & cb-gen >= 2027010202",
-   sua.VER in ("02/01r2", "02/01r3", "02/01r5", "02/01r6", "02/01r7", "02/01r8", "02/01r9")
+   sua.VER in ("02/01r2", "02/01r3", "02/01r5", "02/01r6", "02/01r7", "02/01r8", "02/01r9", "02/01r10")
    and all(sua.gen_of(open(os.path.join(ROOT, p), "rb").read()) >= 2027010202
            for p in ("realphone/realclone.py", "realphone/real_api.py", "realphone/real_daemon.py", "realphone/sua-may-that.py")),
    sua.VER)

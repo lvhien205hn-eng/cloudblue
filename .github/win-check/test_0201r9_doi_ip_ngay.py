@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""02/01r9 · #185 — Kiểm thử đồng bộ ghim/bản (cbproxy · cbvpn · cbvpnctl · sua-tat-ca · sua-may-that) và gỡ Doze khi đang xem máy thật (real_daemon).
+"""02/01r9 · #185 — Kiểm thử đồng bộ ghim/bản (cbproxy · cbvpn · cbvpnctl · sua-tat-ca · sua-may-that) và _real_undoze (real_daemon).
+(Phần luồng canh gỡ ép ngủ đã chuyển sang test_0201r10_doze.py.)
 Chạy ngoại tuyến (Windows & Linux, không cần mạng, không cần máy thật):
     python -X utf8 .github/win-check/test_0201r9_doi_ip_ngay.py
 """
@@ -10,7 +11,6 @@ import re
 import shutil
 import sys
 import tempfile
-import textwrap
 
 sys.dont_write_bytecode = True
 for _s in (sys.stdout, sys.stderr):
@@ -65,25 +65,6 @@ def cb_gen_of(relpath):
     with open(os.path.join(ROOT, relpath), "rb") as f:
         m = re.search(rb"cb-gen:\s*(\d{8,12})", f.read())
     return int(m.group(1)) if m else 0
-
-
-def build_loop_runner(daemon_src):
-    start_marker = "_viewed = _real_viewed(sr)"
-    end_marker = "# #245: tối đa 1 lần / 6 giờ"
-    i0 = daemon_src.index(start_marker)
-    i1 = daemon_src.index(end_marker, i0)
-    # Lấy trọn từ đầu dòng chứa start_marker tới ngay trước đầu dòng chứa end_marker
-    line_start = daemon_src.rfind("\n", 0, i0) + 1
-    line_end = daemon_src.rfind("\n", 0, i1) + 1
-    snippet = textwrap.dedent(daemon_src[line_start:line_end])
-    wrapped = "def _run_once():\n    for _ in (0,):\n" + textwrap.indent(snippet, "        ") + "\n"
-    code = compile(wrapped, "real_daemon_undoze_loop", "exec")
-
-    def run_once(ns):
-        exec(code, ns)
-        ns["_run_once"]()
-
-    return run_once
 
 
 def main():
@@ -164,9 +145,11 @@ def main():
         # ------------------------------------------------------------------
         print("== B) Đồng bộ bản phát hành và số đời cb-gen ==", flush=True)
 
+        m_cp = re.fullmatch(r"(\d{2}/\d{2})r(\d+)", str(sua_cp.VER or ""))
+        m_mt = re.fullmatch(r"(\d{2}/\d{2})r(\d+)", str(sua_mt.VER or ""))
         ck(
-            "B1. sua-tat-ca.py và sua-may-that.py cùng VER",
-            bool(sua_cp.VER) and sua_cp.VER == sua_mt.VER,
+            "B1. sua-may-that.py cùng ngày và bản r ≥ sua-tat-ca.py",
+            bool(m_cp and m_mt and m_cp.group(1) == m_mt.group(1) and int(m_mt.group(2)) >= int(m_cp.group(2))),
             (sua_cp.VER, sua_mt.VER),
         )
 
@@ -207,7 +190,7 @@ def main():
         try:
             def fake_adb(sr, *args, timeout=20):
                 adb_calls.append((sr, args, timeout))
-                return (0, "", "")
+                return (0, "F=false\n", "")
 
             dm.real_adb = fake_adb
             sr_test = "SER_UNDOZE_01"
@@ -226,87 +209,6 @@ def main():
             and "dumpsys deviceidle disable" in joined
             and "force-idle" not in joined,
             (ret, adb_calls),
-        )
-
-        # ------------------------------------------------------------------
-        # D. Vòng chính trong real_daemon.py (tách đoạn mã thật)
-        # ------------------------------------------------------------------
-        print("== D) Vòng chính undoze / sleep trong real_daemon.py ==", flush=True)
-
-        run_once = build_loop_runner(rd_text("realphone", "real_daemon.py"))
-
-        def make_sim(sr="SER_LOOP_01", st="ready", dev=None, viewed=False, job_ok=True):
-            state = {"viewed": viewed, "job_ok": job_ok, "jobs": []}
-            rl = {"slept": set()}
-
-            def fake_job(s, kind, fn):
-                state["jobs"].append((s, kind))
-                return bool(state["job_ok"])
-
-            ns = {
-                "sr": sr,
-                "st": st,
-                "d": dict(dev) if dev is not None else {},
-                "_rl": rl,
-                "_real_viewed": lambda s: bool(state["viewed"]),
-                "_real_ext_busy": lambda s: "",
-                "real_job": fake_job,
-                "_real_sleep": lambda s: True,
-                "_real_undoze": lambda s: True,
-            }
-            return state, ns
-
-        # D1: máy trống + đang xem → đúng 1 việc "undoze" ở lượt đầu, lượt 2 không lặp lại, không có "sleep"
-        s1, ns1 = make_sim(st="ready", dev={}, viewed=True, job_ok=True)
-        run_once(ns1)
-        jobs_t1 = list(s1["jobs"])
-        run_once(ns1)
-        jobs_t2 = list(s1["jobs"])
-        ck(
-            "D1. Máy trống + đang xem → đúng 1 việc undoze ở lượt đầu, lượt 2 không lặp, không có sleep",
-            jobs_t1 == [("SER_LOOP_01", "undoze")]
-            and jobs_t2 == [("SER_LOOP_01", "undoze")]
-            and all(k != "sleep" for _, k in jobs_t2),
-            (jobs_t1, jobs_t2),
-        )
-
-        # D2: máy đang thuê (d có phone_id) + đang xem → không có việc nào
-        s2, ns2 = make_sim(st="rented", dev={"phone_id": "p-123"}, viewed=True, job_ok=True)
-        run_once(ns2)
-        ck(
-            "D2. Máy đang thuê (d có phone_id) + đang xem → không chạy việc nào",
-            s2["jobs"] == [],
-            s2["jobs"],
-        )
-
-        # D3: máy trống, hết người xem → "sleep"; rồi có người xem lại → "undoze" lần nữa
-        s3, ns3 = make_sim(st="ready", dev={}, viewed=True, job_ok=True)
-        run_once(ns3)  # undoze lần 1
-        s3["jobs"].clear()
-        s3["viewed"] = False
-        run_once(ns3)  # hết người xem → sleep
-        jobs_after_unview = list(s3["jobs"])
-        s3["jobs"].clear()
-        s3["viewed"] = True
-        run_once(ns3)  # có người xem lại → undoze lần nữa
-        jobs_after_review = list(s3["jobs"])
-        ck(
-            "D3. Máy trống hết người xem → sleep; rồi có người xem lại → undoze lần nữa",
-            jobs_after_unview == [("SER_LOOP_01", "sleep")]
-            and jobs_after_review == [("SER_LOOP_01", "undoze")],
-            (jobs_after_unview, jobs_after_review),
-        )
-
-        # D4: real_job trả False (máy đang bận) → lượt sau thử lại "undoze"
-        s4, ns4 = make_sim(st="ready", dev={}, viewed=True, job_ok=False)
-        run_once(ns4)  # bận → real_job trả False → không đánh dấu đã undoze
-        s4["job_ok"] = True
-        run_once(ns4)  # lượt sau thử lại undoze và thành công
-        run_once(ns4)  # lượt 3 đã đánh dấu nên không lặp
-        ck(
-            "D4. real_job trả False (máy đang bận) → lượt sau thử lại undoze rồi mới dừng",
-            s4["jobs"] == [("SER_LOOP_01", "undoze"), ("SER_LOOP_01", "undoze")],
-            s4["jobs"],
         )
 
     finally:
