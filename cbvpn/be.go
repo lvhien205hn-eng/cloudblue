@@ -3,21 +3,24 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
+
+const beToiDaMoiNuoc = 12
 
 // Duong là 1 đường ra trong bể, có đếm số máy khách đang dùng.
 type Duong struct {
 	lr   LoiRa
-	tt   TTLoiRa
 	be   *Be
 	dung int
 	hen  *time.Timer
-	chet bool
+	chet int32
 }
 
 func (d *Duong) Dial(ctx context.Context, host string, port uint16) (net.Conn, error) {
@@ -28,7 +31,7 @@ func (d *Duong) DialUDP(ap netip.AddrPort) (net.Conn, error) {
 	return d.lr.DialUDP(ap)
 }
 
-func (d *Duong) TT() TTLoiRa { return d.tt }
+func (d *Duong) TT() TTLoiRa { return d.lr.TT() }
 
 func (d *Duong) Done() <-chan struct{} { return d.lr.Done() }
 
@@ -37,21 +40,22 @@ func (d *Duong) daChet() bool {
 	case <-d.lr.Done():
 		return true
 	default:
-		return d.chet
+		return atomic.LoadInt32(&d.chet) != 0
 	}
 }
 
-// Be quản lý các đường ra đang mở; nhiều máy cùng nước có thể dùng chung 1 đường VPN.
+// Be quản lý các đường ra đang mở; ưu tiên mở đường riêng khi còn dư sức chứa, bí mới dùng chung.
 type Be struct {
 	nguon    Nguon
 	moiHam   int
 	toiDaHam int
 	nghi     time.Duration // thời gian giữ đường rảnh trước khi đóng (mặc định 120s)
 
-	mu     sync.Mutex
-	ds     []*Duong
-	dangMo int
-	daDong bool
+	mu       sync.Mutex
+	ds       []*Duong
+	dangMo   int
+	dangMoCC map[string]int
+	daDong   bool
 }
 
 func beMoi(ng Nguon, moiHam, toiDaHam int) *Be {
@@ -66,31 +70,75 @@ func beMoi(ng Nguon, moiHam, toiDaHam int) *Be {
 		moiHam:   moiHam,
 		toiDaHam: toiDaHam,
 		nghi:     120 * time.Second,
+		dangMoCC: make(map[string]int),
 	}
 }
 
-// Lay trả về 1 đường ra cho nước cc có IP không nằm trong tranh.
-// Nếu có đường VPN cùng nước đang mở còn chỗ và IP hợp lệ → dùng ngay;
-// ngược lại mở đường mới qua nguon.Mo (không giữ khoá trong lúc chờ mạng).
-func (b *Be) Lay(ctx context.Context, cc string, tranh map[string]bool) (*Duong, error) {
-	cc = strings.ToUpper(strings.TrimSpace(cc))
-
+// chupTT đọc TT() của mọi đường ngoài khoá b.mu để tránh kẹt khoá chéo với LoiRa.
+func (b *Be) chupTT(cu map[*Duong]TTLoiRa) map[*Duong]TTLoiRa {
 	b.mu.Lock()
-	if b.daDong {
-		b.mu.Unlock()
-		return nil, loiMa("mang", "Hệ thống đang tắt.")
+	var can []*Duong
+	for _, d := range b.ds {
+		if d.daChet() {
+			continue
+		}
+		if cu == nil {
+			can = append(can, d)
+		} else if _, ok := cu[d]; !ok {
+			can = append(can, d)
+		}
 	}
+	b.mu.Unlock()
 
-	// Tìm đường VPN đang mở cùng nước còn chỗ và không trùng IP cần tránh.
+	if cu == nil {
+		cu = make(map[*Duong]TTLoiRa, len(can))
+	}
+	for _, d := range can {
+		cu[d] = d.TT()
+	}
+	return cu
+}
+
+func (b *Be) layTTDayDuLocked(ttMap map[*Duong]TTLoiRa) map[*Duong]TTLoiRa {
+	for {
+		var thieu []*Duong
+		for _, d := range b.ds {
+			if d.daChet() {
+				continue
+			}
+			if _, ok := ttMap[d]; !ok {
+				thieu = append(thieu, d)
+			}
+		}
+		if len(thieu) == 0 {
+			return ttMap
+		}
+		b.mu.Unlock()
+		for _, d := range thieu {
+			ttMap[d] = d.TT()
+		}
+		b.mu.Lock()
+	}
+}
+
+func (b *Be) chonDuongChungLocked(cc string, tranh map[string]bool, ttMap map[*Duong]TTLoiRa, chiRanh bool) *Duong {
 	var chon *Duong
 	for _, d := range b.ds {
-		if d.tt.CC != cc || d.tt.Loai == "tor" || d.daChet() {
+		if d.daChet() {
 			continue
 		}
-		if d.dung >= b.moiHam {
+		if chiRanh {
+			if d.dung != 0 {
+				continue
+			}
+		} else if d.dung >= b.moiHam {
 			continue
 		}
-		if tranh != nil && tranh[d.tt.IP] {
+		tt, ok := ttMap[d]
+		if !ok || tt.CC != cc {
+			continue
+		}
+		if tranh != nil && tranh[tt.IP] {
 			continue
 		}
 		if chon == nil || d.dung < chon.dung {
@@ -103,23 +151,130 @@ func (b *Be) Lay(ctx context.Context, cc string, tranh map[string]bool) (*Duong,
 			chon.hen.Stop()
 			chon.hen = nil
 		}
+	}
+	return chon
+}
+
+func loiCoTheGomChung(err error) bool {
+	if err == nil {
+		return false
+	}
+	var lm *LoiMa
+	if errors.As(err, &lm) {
+		switch lm.Ma {
+		case "het_may", "het_ip_moi", "qua_gio", "mang":
+			return true
+		}
+		return false
+	}
+	if errors.Is(err, context.Canceled) {
+		return false
+	}
+	return true
+}
+
+// Lay trả về 1 đường ra cho nước cc có IP không nằm trong tranh.
+// Ưu tiên lấy lại đường rảnh (dung == 0); khi chưa vượt ngưỡng (<75% toiDaHam và <12 đường/nước)
+// thì mở đường mới với IP khác các đường cùng nước đang mở; bí hoặc vượt ngưỡng mới dùng chung.
+func (b *Be) Lay(ctx context.Context, cc string, tranh map[string]bool) (*Duong, error) {
+	cc = strings.ToUpper(strings.TrimSpace(cc))
+
+	ttMap := b.chupTT(nil)
+
+	b.mu.Lock()
+	if b.daDong {
 		b.mu.Unlock()
-		return chon, nil
+		return nil, loiMa("mang", "Hệ thống đang tắt.")
+	}
+	ttMap = b.layTTDayDuLocked(ttMap)
+	if b.daDong {
+		b.mu.Unlock()
+		return nil, loiMa("mang", "Hệ thống đang tắt.")
 	}
 
-	// Không có đường dùng lại → giữ 1 chỗ rồi mở đường mới ngoài khoá.
-	if len(b.ds)+b.dangMo >= b.toiDaHam {
+	// 1) Đường rảnh (dung == 0, đang chờ 120 giây) cùng nước và IP hợp lệ → lấy dùng ngay.
+	if ranh := b.chonDuongChungLocked(cc, tranh, ttMap, true); ranh != nil {
+		b.mu.Unlock()
+		return ranh, nil
+	}
+
+	// Đếm số đường sống toàn bể và số đường của nước cc (kể cả đang mở dở).
+	soSong := 0
+	soCC := b.dangMoCC[cc]
+	for _, d := range b.ds {
+		if d.daChet() {
+			continue
+		}
+		soSong++
+		if ttMap[d].CC == cc {
+			soCC++
+		}
+	}
+	tong := soSong + b.dangMo
+	vuotNguong := tong*4 >= b.toiDaHam*3 || soCC >= beToiDaMoiNuoc
+
+	// 2) Đã vượt ngưỡng → ưu tiên dùng chung đường cùng nước còn chỗ (kể cả Tor).
+	if vuotNguong {
+		if chung := b.chonDuongChungLocked(cc, tranh, ttMap, false); chung != nil {
+			b.mu.Unlock()
+			return chung, nil
+		}
+	}
+
+	// 3) Chưa có đường phù hợp (hoặc chưa vượt ngưỡng để mở IP riêng) → giữ 1 chỗ rồi mở đường mới.
+	if tong >= b.toiDaHam {
+		// Hết hạn mức tổng → thử lần cuối dùng chung đường cùng nước còn chỗ.
+		if chung := b.chonDuongChungLocked(cc, tranh, ttMap, false); chung != nil {
+			b.mu.Unlock()
+			return chung, nil
+		}
 		b.mu.Unlock()
 		return nil, loiMa("het_may", "Đã đạt giới hạn số đường ra đang mở, vui lòng thử lại sau.")
 	}
+
+	// Gom tranh của người gọi + IP của mọi đường cùng nước đang mở để mở ra IP khác nhau.
+	tranhMo := make(map[string]bool, len(tranh)+soCC)
+	for ip, v := range tranh {
+		if v {
+			tranhMo[ip] = true
+		}
+	}
+	for _, d := range b.ds {
+		if d.daChet() {
+			continue
+		}
+		tt := ttMap[d]
+		if tt.CC == cc && tt.IP != "" {
+			tranhMo[tt.IP] = true
+		}
+	}
+
 	b.dangMo++
+	b.dangMoCC[cc]++
 	b.mu.Unlock()
 
-	lr, err := b.nguon.Mo(ctx, cc, tranh)
+	lr, err := b.nguon.Mo(ctx, cc, tranhMo)
 
 	b.mu.Lock()
 	b.dangMo--
+	if b.dangMoCC[cc] > 1 {
+		b.dangMoCC[cc]--
+	} else {
+		delete(b.dangMoCC, cc)
+	}
 	if err != nil {
+		if b.daDong || !loiCoTheGomChung(err) {
+			b.mu.Unlock()
+			return nil, err
+		}
+		// Mở mới không được vì het_may / het_ip_moi / qua_gio / mang → thử dùng chung đường cùng nước còn chỗ.
+		ttMap = b.layTTDayDuLocked(ttMap)
+		if !b.daDong {
+			if chung := b.chonDuongChungLocked(cc, tranh, ttMap, false); chung != nil {
+				b.mu.Unlock()
+				return chung, nil
+			}
+		}
 		b.mu.Unlock()
 		return nil, err
 	}
@@ -130,7 +285,6 @@ func (b *Be) Lay(ctx context.Context, cc string, tranh map[string]bool) (*Duong,
 	}
 	d := &Duong{
 		lr:   lr,
-		tt:   lr.TT(),
 		be:   b,
 		dung: 1,
 	}
@@ -140,8 +294,8 @@ func (b *Be) Lay(ctx context.Context, cc string, tranh map[string]bool) (*Duong,
 	// Theo dõi khi đường tự chết để dọn khỏi bể ngay.
 	go func(duong *Duong) {
 		<-duong.lr.Done()
+		atomic.StoreInt32(&duong.chet, 1)
 		b.mu.Lock()
-		duong.chet = true
 		if duong.hen != nil {
 			duong.hen.Stop()
 			duong.hen = nil

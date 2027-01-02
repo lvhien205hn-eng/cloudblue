@@ -38,7 +38,9 @@ type SocksServer struct {
 	log          func(string, ...any)
 	hanBatTay    time.Duration
 	hanKhongHoat time.Duration
+	hanNuaDong   time.Duration
 	hanGoi       time.Duration
+	treBiKhoa    time.Duration
 
 	tong    int64
 	muMay   sync.Mutex
@@ -60,24 +62,48 @@ func socksMoi(ql *QuanLy, logFn func(string, ...any)) *SocksServer {
 		ql:           ql,
 		log:          logFn,
 		hanBatTay:    10 * time.Second,
-		hanKhongHoat: 15 * time.Minute,
+		hanKhongHoat: 40 * time.Minute,
+		hanNuaDong:   90 * time.Second,
 		hanGoi:       20 * time.Second,
+		treBiKhoa:    2 * time.Second,
 		theoMay:      make(map[string]int),
 		saiMK:        make(map[string]*thongKeSai),
 	}
 }
 
-// PhucVu nhận kết nối từ listener ln cho tới khi ln đóng.
-func (s *SocksServer) PhucVu(ln net.Listener) {
+func (s *SocksServer) dangKyLn(ln net.Listener) bool {
 	s.muLn.Lock()
 	if s.dong {
 		s.muLn.Unlock()
 		_ = ln.Close()
-		return
+		return false
 	}
 	s.lns = append(s.lns, ln)
 	s.muLn.Unlock()
+	return true
+}
 
+func (s *SocksServer) huyDangKyLn(ln net.Listener) {
+	s.muLn.Lock()
+	for i, x := range s.lns {
+		if x == ln {
+			s.lns = append(s.lns[:i], s.lns[i+1:]...)
+			break
+		}
+	}
+	s.muLn.Unlock()
+}
+
+// PhucVu nhận kết nối từ listener ln cho tới khi ln đóng.
+func (s *SocksServer) PhucVu(ln net.Listener) {
+	if !s.dangKyLn(ln) {
+		return
+	}
+	s.phucVuLn(ln)
+}
+
+func (s *SocksServer) phucVuLn(ln net.Listener) {
+	defer s.huyDangKyLn(ln)
 	for {
 		c, err := ln.Accept()
 		if err != nil {
@@ -92,6 +118,17 @@ func (s *SocksServer) PhucVu(ln net.Listener) {
 		}
 		go s.xuLy(c)
 	}
+}
+
+// Nghe trả về danh sách các địa chỉ SOCKS5 đang nghe thật.
+func (s *SocksServer) Nghe() []string {
+	s.muLn.Lock()
+	defer s.muLn.Unlock()
+	out := make([]string, 0, len(s.lns))
+	for _, ln := range s.lns {
+		out = append(out, ln.Addr().String())
+	}
+	return out
 }
 
 // Close đóng mọi listener SOCKS5.
@@ -110,21 +147,21 @@ func (s *SocksServer) Close() {
 	}
 }
 
-func (s *SocksServer) biCamThu(ten string) bool {
+func (s *SocksServer) biCamThu(ip string) bool {
 	s.muSai.Lock()
 	defer s.muSai.Unlock()
-	tk, ok := s.saiMK[ten]
+	tk, ok := s.saiMK[ip]
 	if !ok {
 		return false
 	}
 	return time.Now().Before(tk.camDen)
 }
 
-func (s *SocksServer) ghiSaiMK(ten string) {
+func (s *SocksServer) ghiSaiMK(ip string) {
 	now := time.Now()
 	s.muSai.Lock()
 	defer s.muSai.Unlock()
-	tk, ok := s.saiMK[ten]
+	tk, ok := s.saiMK[ip]
 	if !ok {
 		if len(s.saiMK) > 4096 {
 			for k, v := range s.saiMK {
@@ -134,7 +171,7 @@ func (s *SocksServer) ghiSaiMK(ten string) {
 			}
 		}
 		tk = &thongKeSai{batDau: now}
-		s.saiMK[ten] = tk
+		s.saiMK[ip] = tk
 	}
 	if now.Sub(tk.batDau) > time.Minute {
 		tk.batDau = now
@@ -142,7 +179,7 @@ func (s *SocksServer) ghiSaiMK(ten string) {
 		return
 	}
 	tk.dem++
-	if tk.dem > 30 {
+	if tk.dem >= 30 {
 		tk.camDen = now.Add(time.Minute)
 	}
 }
@@ -178,10 +215,19 @@ func cauHinhTCP(c net.Conn) {
 func (s *SocksServer) xuLy(c net.Conn) {
 	defer c.Close()
 
-	// Chỉ nhận người gọi từ loopback / mạng nội bộ.
+	// Chỉ nhận người gọi từ loopback / mạng nội bộ và lấy IP người gọi để đếm sai mật khẩu.
+	ipKhach := ""
 	if ta, ok := c.RemoteAddr().(*net.TCPAddr); ok {
-		if a, ok := netip.AddrFromSlice(ta.IP); !ok || !diaChiNoiBo(a) {
+		a, ok := netip.AddrFromSlice(ta.IP)
+		if !ok || !diaChiNoiBo(a) {
 			return
+		}
+		ipKhach = a.Unmap().String()
+	} else if c.RemoteAddr() != nil {
+		if h, _, err := net.SplitHostPort(c.RemoteAddr().String()); err == nil {
+			ipKhach = h
+		} else {
+			ipKhach = c.RemoteAddr().String()
 		}
 	}
 
@@ -242,12 +288,20 @@ func (s *SocksServer) xuLy(c net.Conn) {
 	}
 	pass := string(pbuf)
 
-	if user == "" || s.biCamThu(user) {
-		_, _ = c.Write([]byte{0x01, 0x01})
-		return
-	}
-	if !s.ql.XacThuc(user, pass) {
-		s.ghiSaiMK(user)
+	// Kiểm mật khẩu TRƯỚC: đúng luôn cho vào; sai mới đếm theo IP người gọi.
+	if user == "" || !s.ql.XacThuc(user, pass) {
+		biKhoa := s.biCamThu(ipKhach)
+		s.ghiSaiMK(ipKhach)
+		if biKhoa && s.treBiKhoa > 0 {
+			_ = c.SetDeadline(time.Now().Add(s.treBiKhoa + 5*time.Second))
+			t := time.NewTimer(s.treBiKhoa)
+			select {
+			case <-t.C:
+			case <-s.ql.ctx.Done():
+				t.Stop()
+				return
+			}
+		}
 		_, _ = c.Write([]byte{0x01, 0x01})
 		return
 	}
@@ -344,8 +398,8 @@ func (s *SocksServer) xuLy(c net.Conn) {
 		return
 	}
 
-	// 4) Chuyển dữ liệu 2 chiều với bộ đệm sync.Pool, CloseWrite và hết hạn không hoạt động 15 phút.
-	chuyenHaiChieu(c, dich, s.hanKhongHoat)
+	// 4) Chuyển dữ liệu 2 chiều với bộ đệm sync.Pool, CloseWrite, hết hạn im lặng 40 phút và nửa đóng 90 giây.
+	chuyenHaiChieuNua(c, dich, s.hanKhongHoat, s.hanNuaDong)
 }
 
 func maLoiSocks(err error) byte {
@@ -378,37 +432,100 @@ func closeWrite(c net.Conn) {
 }
 
 func chuyenHaiChieu(a, b net.Conn, han time.Duration) {
+	chuyenHaiChieuNua(a, b, han, 90*time.Second)
+}
+
+func chuyenHaiChieuNua(khach, dich net.Conn, han, hanNuaDong time.Duration) {
+	var (
+		mu      sync.Mutex
+		nuaDong bool
+		daDong  bool
+	)
+
+	hanHienTaiLocked := func() time.Duration {
+		d := han
+		if nuaDong && hanNuaDong > 0 && (d <= 0 || hanNuaDong < d) {
+			d = hanNuaDong
+		}
+		return d
+	}
+
+	datHanDoc := func(c net.Conn) {
+		mu.Lock()
+		if !daDong {
+			if d := hanHienTaiLocked(); d > 0 {
+				_ = c.SetReadDeadline(time.Now().Add(d))
+			}
+		}
+		mu.Unlock()
+	}
+
+	datHanGhi := func(c net.Conn) {
+		mu.Lock()
+		if !daDong {
+			if d := hanHienTaiLocked(); d > 0 {
+				_ = c.SetWriteDeadline(time.Now().Add(d))
+			}
+		}
+		mu.Unlock()
+	}
+
+	dongCaHai := func() {
+		mu.Lock()
+		already := daDong
+		daDong = true
+		mu.Unlock()
+		if !already {
+			_ = khach.Close()
+			_ = dich.Close()
+		}
+	}
+
+	baoNuaDong := func(conLai net.Conn) {
+		mu.Lock()
+		was := nuaDong
+		nuaDong = true
+		if !daDong && !was && hanNuaDong > 0 && (han <= 0 || hanNuaDong < han) {
+			_ = conLai.SetReadDeadline(time.Now().Add(hanNuaDong))
+		}
+		mu.Unlock()
+	}
+
 	var wg sync.WaitGroup
 	wg.Add(2)
 
-	chep := func(dst, src net.Conn) {
+	chep := func(dst, src net.Conn, ghiVaoKhach bool) {
 		defer wg.Done()
 		bp := socksBufPool.Get().(*[]byte)
 		buf := *bp
 		defer socksBufPool.Put(bp)
 
 		for {
-			if han > 0 {
-				_ = src.SetReadDeadline(time.Now().Add(han))
-			}
+			datHanDoc(src)
 			n, rerr := src.Read(buf)
 			if n > 0 {
-				if han > 0 {
-					_ = dst.SetWriteDeadline(time.Now().Add(han))
-				}
+				datHanGhi(dst)
 				if _, werr := dst.Write(buf[:n]); werr != nil {
+					if ghiVaoKhach {
+						// Kết nối khách bị lỗi ghi → đóng hẳn 2 đầu ngay.
+						dongCaHai()
+						return
+					}
 					closeWrite(dst)
+					baoNuaDong(dst)
 					return
 				}
 			}
 			if rerr != nil {
 				closeWrite(dst)
+				baoNuaDong(dst)
 				return
 			}
 		}
 	}
 
-	go chep(b, a)
-	go chep(a, b)
+	go chep(dich, khach, false)
+	go chep(khach, dich, true)
 	wg.Wait()
+	dongCaHai()
 }

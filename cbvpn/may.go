@@ -20,20 +20,21 @@ import (
 
 // TTMay là trạng thái 1 máy khách trả qua API.
 type TTMay struct {
-	Ten   string `json:"ten,omitempty"`
-	On    bool   `json:"on"`
-	CC    string `json:"cc,omitempty"`
-	IP    string `json:"ip,omitempty"`
-	Loai  string `json:"loai,omitempty"`
-	Ms    int    `json:"ms,omitempty"`
-	Tu    int64  `json:"tu,omitempty"`
-	Trang string `json:"trang"`
-	Loi   string `json:"loi,omitempty"`
-	Xoay  string `json:"xoay,omitempty"`
-	Phut  int    `json:"phut,omitempty"`
-	Ngat  bool   `json:"ngat"`
-	Ke    int64  `json:"ke"`
-	Dem   int    `json:"dem,omitempty"`
+	Ten   string  `json:"ten,omitempty"`
+	On    bool    `json:"on"`
+	CC    string  `json:"cc,omitempty"`
+	IP    string  `json:"ip,omitempty"`
+	Loai  string  `json:"loai,omitempty"`
+	Ms    int     `json:"ms,omitempty"`
+	Mbps  float64 `json:"mbps,omitempty"`
+	Tu    int64   `json:"tu,omitempty"`
+	Trang string  `json:"trang"`
+	Loi   string  `json:"loi,omitempty"`
+	Xoay  string  `json:"xoay,omitempty"`
+	Phut  int     `json:"phut,omitempty"`
+	Ngat  bool    `json:"ngat"`
+	Ke    int64   `json:"ke"`
+	Dem   int     `json:"dem,omitempty"`
 }
 
 // DatReq là tham số của POST /dat.
@@ -274,6 +275,7 @@ type May struct {
 	nhom       *nhomKetNoi
 	dungXem    chan struct{}
 	tu         time.Time
+	matTu      time.Time
 	ke         int64
 	dem        int
 	ipCu       []string
@@ -327,6 +329,7 @@ func (m *May) ttLocked() TTMay {
 		t.IP = dtt.IP
 		t.Loai = dtt.Loai
 		t.Ms = dtt.Ms
+		t.Mbps = dtt.Mbps
 	}
 	if !m.tu.IsZero() {
 		t.Tu = m.tu.Unix()
@@ -464,6 +467,7 @@ func (q *QuanLy) Dat(ctx context.Context, req DatReq) (TTMay, error) {
 			phut:    phut,
 			ngat:    req.Ngat,
 			trang:   "noi",
+			matTu:   time.Now(),
 			coDuong: make(chan struct{}),
 		}
 		q.mays[ten] = m
@@ -492,6 +496,7 @@ func (q *QuanLy) Dat(ctx context.Context, req DatReq) (TTMay, error) {
 			phut:    phut,
 			ngat:    req.Ngat,
 			trang:   "noi",
+			matTu:   time.Now(),
 			coDuong: make(chan struct{}),
 		}
 		q.mays[ten] = mMoi
@@ -833,27 +838,36 @@ func (q *QuanLy) Noi(ctx context.Context, ten, host string, port uint16) (net.Co
 		return nil, errKhongDuong
 	}
 
-	d, nhom, ngat := q.layDuongHoacCho(ctx, m)
-	if d == nil {
-		if ngat {
-			return nil, errKhongDuong
+	for lan := 0; lan < 2; lan++ {
+		d, nhom, ngat := q.layDuongHoacCho(ctx, m)
+		if d == nil {
+			if ngat {
+				return nil, errKhongDuong
+			}
+			return noiThang(ctx, host, port)
 		}
-		return noiThang(ctx, host, port)
-	}
 
-	conn, err := d.Dial(ctx, host, port)
-	if err != nil {
+		conn, err := d.Dial(ctx, host, port)
+		if err == nil {
+			if err := kiemRemoteAddr(conn.RemoteAddr()); err != nil {
+				_ = conn.Close()
+				return nil, err
+			}
+			tc := &theoDoiConn{Conn: conn, nhom: nhom}
+			if nhom != nil {
+				nhom.them(tc)
+			}
+			return tc, nil
+		}
+
+		// Nếu lỗi do đường vừa chết và ctx còn hạn → dọn đường chết rồi thử lại ĐÚNG 1 lần.
+		if lan == 0 && ctx.Err() == nil && (d.daChet() || errors.Is(err, errKhongDuong)) {
+			q.xuLyDuongChet(m, d)
+			continue
+		}
 		return nil, err
 	}
-	if err := kiemRemoteAddr(conn.RemoteAddr()); err != nil {
-		_ = conn.Close()
-		return nil, err
-	}
-	tc := &theoDoiConn{Conn: conn, nhom: nhom}
-	if nhom != nil {
-		nhom.them(tc)
-	}
-	return tc, nil
+	return nil, errKhongDuong
 }
 
 // NoiUDP mở kết nối UDP cho máy khách qua đường ra của nó.
@@ -890,16 +904,32 @@ func (q *QuanLy) layDuongHoacCho(ctx context.Context, m *May) (*Duong, *nhomKetN
 		m.mu.Unlock()
 		return nil, nil, ngat
 	}
-	if m.duong != nil {
+	if m.duong != nil && !m.duong.daChet() {
 		d, nhom, ngat := m.duong, m.nhom, m.ngat
 		m.mu.Unlock()
 		return d, nhom, ngat
 	}
 	ch := m.coDuong
 	ngat := m.ngat
+	trang := m.trang
+	matTu := m.matTu
 	m.mu.Unlock()
 
-	hetGio := time.NewTimer(q.choNoiLai)
+	cho := q.choNoiLai
+	if !ngat {
+		if trang == "loi" {
+			return nil, nil, false
+		}
+		if !matTu.IsZero() {
+			con := q.choNoiLai - time.Since(matTu)
+			if con <= 0 {
+				return nil, nil, false
+			}
+			cho = con
+		}
+	}
+
+	hetGio := time.NewTimer(cho)
 	defer hetGio.Stop()
 
 	for {
@@ -911,18 +941,26 @@ func (q *QuanLy) layDuongHoacCho(ctx context.Context, m *May) (*Duong, *nhomKetN
 				m.mu.Unlock()
 				return nil, nil, ngat
 			}
-			if m.duong != nil {
+			if m.duong != nil && !m.duong.daChet() {
 				d, nhom := m.duong, m.nhom
 				ngat = m.ngat
 				m.mu.Unlock()
 				return d, nhom, ngat
 			}
-			ch = m.coDuong
 			ngat = m.ngat
+			if !ngat && m.trang == "loi" {
+				m.mu.Unlock()
+				return nil, nil, false
+			}
+			ch = m.coDuong
 			m.mu.Unlock()
 		case <-hetGio.C:
 			m.mu.Lock()
 			d, nhom, ngat := m.duong, m.nhom, m.ngat
+			if d != nil && d.daChet() {
+				d = nil
+				nhom = nil
+			}
 			m.mu.Unlock()
 			return d, nhom, ngat
 		case <-ctx.Done():
@@ -984,6 +1022,7 @@ func (q *QuanLy) thayDuongLocked(m *May, dMoi *Duong) (*Duong, *nhomKetNoi) {
 	m.dungXem = dungXem
 	m.duong = dMoi
 	m.nhom = nhomMoi()
+	m.matTu = time.Time{}
 	m.baoCoDuongLocked()
 
 	// Theo dõi nếu đường mới chết bất ngờ.
@@ -1015,16 +1054,23 @@ func (q *QuanLy) theoDoiChet(m *May, d *Duong, dungXem chan struct{}) {
 		return
 	case <-d.Done():
 	}
+	q.xuLyDuongChet(m, d)
+}
 
+func (q *QuanLy) xuLyDuongChet(m *May, d *Duong) {
 	m.mu.Lock()
 	if m.daBo || m.duong != d {
 		m.mu.Unlock()
 		return
 	}
 	nhomCu := m.nhom
+	if m.dungXem != nil {
+		close(m.dungXem)
+		m.dungXem = nil
+	}
 	m.duong = nil
 	m.nhom = nil
-	m.dungXem = nil
+	m.matTu = time.Now()
 	m.trang = "noi"
 	m.loi = "Đang nối lại đường ra..."
 	if m.noiLaiHuy != nil {
@@ -1085,6 +1131,7 @@ func (q *QuanLy) vongNoiLai(ctx context.Context, m *May) {
 				if lanHong >= 2 {
 					m.trang = "loi"
 					m.loi = "Chưa nối lại được, đang tự thử lại."
+					m.baoCoDuongLocked()
 				} else {
 					m.trang = "noi"
 					m.loi = "Đang nối lại đường ra..."
@@ -1186,6 +1233,10 @@ func (q *QuanLy) luu() {
 	defer q.luuMu.Unlock()
 
 	q.mu.RLock()
+	if q.daDong {
+		q.mu.RUnlock()
+		return
+	}
 	ds := make([]mayLuu, 0, len(q.mays))
 	for _, m := range q.mays {
 		m.mu.Lock()
@@ -1266,6 +1317,7 @@ func (q *QuanLy) KhoiPhuc() error {
 			phut:    item.Phut,
 			ngat:    item.Ngat,
 			trang:   "noi",
+			matTu:   time.Now(),
 			ipCu:    append([]string(nil), item.IPCu...),
 			coDuong: make(chan struct{}),
 		}
@@ -1319,6 +1371,10 @@ func (q *QuanLy) Close() {
 		mays = append(mays, m)
 	}
 	q.mu.Unlock()
+
+	// Chờ lượt luu() đang chạy dở (nếu có) ghi xong trước khi trả về.
+	q.luuMu.Lock()
+	q.luuMu.Unlock()
 
 	q.cancel()
 

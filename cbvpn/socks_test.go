@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"sync"
@@ -103,7 +104,11 @@ func TestSocksDatNuocVaTaiVaSaiMatKhau(t *testing.T) {
 	if _, err := ql.Dat(context.Background(), DatReq{May: "m1", MK: "matkhau_dung", CC: "JP"}); err != nil {
 		t.Fatal(err)
 	}
-	saddr, _ := startTestSocks(t, ql)
+	saddr, sv := startTestSocks(t, ql)
+	if sv.treBiKhoa != 2*time.Second {
+		t.Fatalf("treBiKhoa mặc định phải là 2s, nhận %v", sv.treBiKhoa)
+	}
+	sv.treBiKhoa = 200 * time.Millisecond
 
 	// 1) Đúng mật khẩu → tải qua SOCKS5 thành công.
 	c, rep, err := socksDial(saddr, "m1", "matkhau_dung", 0x01, []byte{198, 51, 100, 10}, 80)
@@ -123,17 +128,40 @@ func TestSocksDatNuocVaTaiVaSaiMatKhau(t *testing.T) {
 		t.Fatalf("dữ liệu tải sai: %q", string(buf))
 	}
 
-	// 2) Sai mật khẩu → từ chối; sai quá 30 lần/phút → từ chối nhanh.
-	for i := 0; i < 32; i++ {
+	// 2) Sai mật khẩu 30 lần từ 127.0.0.1 → khoá IP 127.0.0.1 (không khoá theo tên máy).
+	for i := 0; i < 30; i++ {
 		_, rep, err := socksDial(saddr, "m1", "sai_roi_123", 0x01, []byte{198, 51, 100, 10}, 80)
 		if err != nil || rep != 0xFE {
 			t.Fatalf("lần %d sai mật khẩu phải trả 0xFE, nhận rep=%#x err=%v", i, rep, err)
 		}
 	}
-	// Ngay sau khi bị cấm 1 phút, kể cả mật khẩu đúng cũng bị từ chối nhanh.
-	_, rep, err = socksDial(saddr, "m1", "matkhau_dung", 0x01, []byte{198, 51, 100, 10}, 80)
+	if !sv.biCamThu("127.0.0.1") {
+		t.Fatal("IP 127.0.0.1 phải bị đánh dấu khoá sau 30 lần sai")
+	}
+	if sv.biCamThu("127.0.0.2") {
+		t.Fatal("IP khác không được bị khoá")
+	}
+
+	// Đúng mật khẩu vẫn LUÔN vào được ngay cả khi IP đang bị khoá.
+	tDung := time.Now()
+	cOk, rep, err := socksDial(saddr, "m1", "matkhau_dung", 0x01, []byte{198, 51, 100, 10}, 80)
+	if err != nil || rep != 0x00 {
+		t.Fatalf("đúng mật khẩu phải luôn cho vào kể cả khi IP bị khoá, nhận rep=%#x err=%v", rep, err)
+	}
+	cOk.Close()
+	if time.Since(tDung) > 150*time.Millisecond {
+		t.Fatalf("đúng mật khẩu không được bị trễ: %v", time.Since(tDung))
+	}
+
+	// IP đang bị khoá mà gửi sai mật khẩu tiếp → phải chờ treBiKhoa (2s mặc định, 200ms trong test) rồi mới trả lời.
+	tSai := time.Now()
+	_, rep, err = socksDial(saddr, "m1", "sai_tiep_456", 0x01, []byte{198, 51, 100, 10}, 80)
+	dtSai := time.Since(tSai)
 	if err != nil || rep != 0xFE {
-		t.Fatalf("sau >30 lần sai phải từ chối nhanh, nhận rep=%#x err=%v", rep, err)
+		t.Fatalf("sai mật khẩu khi bị khoá phải trả 0xFE, nhận rep=%#x err=%v", rep, err)
+	}
+	if dtSai < 170*time.Millisecond {
+		t.Fatalf("IP bị khoá đoán sai tiếp phải chờ treBiKhoa (200ms), nhưng chỉ chờ %v", dtSai)
 	}
 }
 
@@ -303,5 +331,108 @@ func TestSocks200KetNoiSongSong(t *testing.T) {
 	close(errCh)
 	for err := range errCh {
 		t.Fatalf("kết nối song song lỗi: %v", err)
+	}
+}
+
+func taoCapTCP(t *testing.T) (net.Conn, net.Conn) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var srv net.Conn
+	var aerr error
+	done := make(chan struct{})
+	go func() {
+		srv, aerr = ln.Accept()
+		close(done)
+	}()
+	cli, err := net.DialTimeout("tcp", ln.Addr().String(), 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if aerr != nil {
+		cli.Close()
+		t.Fatal(aerr)
+	}
+	return cli, srv
+}
+
+type connLoiGhi struct {
+	net.Conn
+}
+
+func (c *connLoiGhi) Write(p []byte) (int, error) {
+	return 0, errors.New("lỗi ghi phía khách")
+}
+
+func TestSocksImLang40PhutNuaDong90GiayVaLoiGhiKhach(t *testing.T) {
+	sv := socksMoi(nil, nil)
+	if sv.hanKhongHoat != 40*time.Minute {
+		t.Fatalf("hanKhongHoat mặc định phải là 40 phút, nhận %v", sv.hanKhongHoat)
+	}
+	if sv.hanNuaDong != 90*time.Second {
+		t.Fatalf("hanNuaDong mặc định phải là 90 giây, nhận %v", sv.hanNuaDong)
+	}
+
+	// 1) Một chiều EOF → chiều còn lại chỉ được im lặng tối đa hanNuaDong (150ms trong test) rồi đóng cả hai.
+	khachCli, khachSrv := taoCapTCP(t)
+	defer khachCli.Close()
+	dichCli, dichSrv := taoCapTCP(t)
+	defer dichCli.Close()
+
+	xong1 := make(chan time.Duration, 1)
+	go func() {
+		t0 := time.Now()
+		chuyenHaiChieuNua(khachSrv, dichSrv, 10*time.Second, 150*time.Millisecond)
+		xong1 <- time.Since(t0)
+	}()
+
+	if _, err := khachCli.Write([]byte("ping")); err != nil {
+		t.Fatal(err)
+	}
+	var got [4]byte
+	if _, err := io.ReadFull(dichCli, got[:]); err != nil || string(got[:]) != "ping" {
+		t.Fatalf("không nhận được ping: %v %q", err, string(got[:]))
+	}
+	// Khách đóng chiều ghi (gửi FIN -> EOF chiều khách->đích), đích im lặng hoàn toàn.
+	if err := khachCli.(*net.TCPConn).CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case dt := <-xong1:
+		if dt > 700*time.Millisecond {
+			t.Fatalf("nửa đóng quá chậm (không cắt theo 90s/150ms): %v", dt)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("chuyenHaiChieuNua không đóng sau hạn nửa đóng")
+	}
+
+	// 2) Kết nối khách bị lỗi ghi → đóng hẳn 2 đầu ngay lập tức.
+	kCli2, kSrv2 := taoCapTCP(t)
+	defer kCli2.Close()
+	dCli2, dSrv2 := taoCapTCP(t)
+	defer dCli2.Close()
+
+	xong2 := make(chan time.Duration, 1)
+	go func() {
+		t0 := time.Now()
+		chuyenHaiChieuNua(&connLoiGhi{Conn: kSrv2}, dSrv2, 10*time.Second, 5*time.Second)
+		xong2 <- time.Since(t0)
+	}()
+
+	// Đích gửi dữ liệu → ghi vào khách bị lỗi → phải đóng cả hai đầu ngay.
+	if _, err := dCli2.Write([]byte("data")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case dt := <-xong2:
+		if dt > 300*time.Millisecond {
+			t.Fatalf("lỗi ghi kết nối khách phải đóng cả 2 đầu ngay, nhưng mất %v", dt)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("lỗi ghi kết nối khách không đóng cả 2 đầu ngay")
 	}
 }
