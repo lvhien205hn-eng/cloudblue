@@ -166,6 +166,8 @@ final class CaiWebTests: XCTestCase {
         saveTree("4")
         saveShot("4")
 
+        // Từ đây lỗi nào cũng ghi lại nhưng vẫn đi tiếp, để lấy đủ ảnh các bước sau (bước thiếu hẳn nút thì có « return » riêng).
+        continueAfterFailure = true
         XCTAssertEqual(titleText, "CloudBlue", "Bước 4: Ô tên phải là CloudBlue (nhận: '\(titleText)')")
         addConfirmBtn.tap()
 
@@ -655,20 +657,30 @@ final class CaiWebTests: XCTestCase {
     }
 
     private func readAddToHomeTitle() -> String {
-        for host in searchAppsShareSheet() {
-            let fields = host.textFields.allElementsBoundByIndex
-            for tf in fields where tf.exists && !isInsideWebView(tf, in: host) {
-                // ô địa chỉ của Safari (nằm phía sau hộp) cũng là TextField → bỏ qua
-                if tf.identifier.hasPrefix("TabBarItem") || tf.label == "Address" || tf.label == "Địa chỉ" { continue }
-                if let val = tf.value as? String {
-                    let trimmed = val.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty {
-                        return trimmed
-                    }
-                }
+        // Đọc trên 1 ảnh chụp cây giao diện: hỏi từng ô theo số thứ tự thì ô thứ hai lúc có lúc không (máy Mac của GitHub chậm).
+        for _ in 0..<5 {
+            for host in searchAppsShareSheet() {
+                if let snap = try? host.snapshot(), let ten = firstNameField(in: snap) { return ten }
             }
+            pause(0.6)
         }
         return ""
+    }
+
+    private func firstNameField(in node: XCUIElementSnapshot) -> String? {
+        if node.elementType == .webView { return nil }
+        if node.elementType == .textField {
+            // ô địa chỉ của Safari (nằm phía sau hộp) cũng là TextField → bỏ qua
+            let laDiaChi = node.identifier.hasPrefix("TabBarItem") || node.label == "Address" || node.label == "Địa chỉ"
+            if !laDiaChi, let val = node.value as? String {
+                let trimmed = val.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+        }
+        for con in node.children {
+            if let ten = firstNameField(in: con) { return ten }
+        }
+        return nil
     }
 
     private func readWebAppSwitchInfo() -> (exists: Bool, isOn: Bool) {
