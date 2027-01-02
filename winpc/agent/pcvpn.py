@@ -28,8 +28,8 @@ VPN_VER = "03.01a"
 GOC = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/windows/"
 # Chuỗi rỗng = CHƯA PHÁT HÀNH -> không bao giờ tải / chạy tệp không có mã sha256 ghim
 FILES = {
-    "cbvpn.exe": "f615d72790207eb7b0150b6933c9cb3fca0326166d382c56fbf2acbef45d7b20",
-    "cbvpn-2012.exe": "fffbaa970808beff84e77d759c1e3894f0571a9fc4971d7a58c011dc4e539025",
+    "cbvpn.exe": "36c5df4a4aada88fef9c3d53682140c0303734bbad962317e003d150e0756f5d",
+    "cbvpn-2012.exe": "ce996cfe15cbdebe55fd1ed3d4ce92af2443b57842506e6f601c80fafbc1c51a",
     "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
     "cbtor.zip": "bb0d5b70b77b644dcced04f5d6541bb7baf30380dfafa09aa72ef846e71bbb55",
 }

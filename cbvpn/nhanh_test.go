@@ -34,6 +34,7 @@ func nhanhLuuBien() func() {
 	cuTach := ngTachDua
 	cuChoDP := ngChoDuPhong
 	cuHanTorDP := ngHanTorDuPhong
+	cuTamDuoc := ngMbpsTamDuoc
 	cuGianKiem := ngGianKiemNgam
 	cuGianLuu := vgGianLuu
 	return func() {
@@ -47,6 +48,7 @@ func nhanhLuuBien() func() {
 		ngTachDua = cuTach
 		ngChoDuPhong = cuChoDP
 		ngHanTorDuPhong = cuHanTorDP
+		ngMbpsTamDuoc = cuTamDuoc
 		ngGianKiemNgam = cuGianKiem
 		vgGianLuu = cuGianLuu
 	}
@@ -504,15 +506,15 @@ func TestNhanh7ChiNhanhKhongGoiTor(t *testing.T) {
 	}
 }
 
-// 8. Dự phòng VPN chậm + Tor: Tor nhanh hơn lấy Tor (đóng dự phòng), Tor chậm hơn lấy dự phòng (đóng Tor).
+// 8. Dự phòng VPN + Tor (03.01a: Tor không có Mbps; dự phòng < ngMbpsTamDuoc thì lấy Tor, >= ngMbpsTamDuoc thì giữ VPN và đóng Tor).
 func TestNhanh8DuPhongVPNVaTor(t *testing.T) {
 	for _, tc := range []struct {
 		ten      string
-		torMbps  float64
+		dpMbps   float64
 		muonLoai string
 	}{
-		{"TorNhanhHon", 1.8, "tor"},
-		{"TorChamHon", 0.3, "vpn"},
+		{"DuPhongRatCham_LayTor", 0.3, "tor"},
+		{"DuPhongTamDuoc_GiuVPN", 0.7, "vpn"},
 	} {
 		tc := tc
 		t.Run(tc.ten, func(t *testing.T) {
@@ -522,7 +524,7 @@ func TestNhanh8DuPhongVPNVaTor(t *testing.T) {
 			ngHanNghiChet = 600 * time.Millisecond
 			ngTachDua = 25 * time.Millisecond
 
-			// 2 máy VPN: máy 1 trả dự phòng chậm 0.7 Mbps, máy 2 treo để cuộc đua tiếp tục tới lúc Tor về.
+			// 2 máy VPN: máy 1 trả dự phòng chậm, máy 2 treo để cuộc đua tiếp tục tới lúc Tor về.
 			ng := nhanhTaoNguon(t,
 				ngTaoMay("198.51.108.1", "DE", 20, 40),
 				ngTaoMay("203.0.113.108", "DE", 25, 40),
@@ -532,8 +534,8 @@ func TestNhanh8DuPhongVPNVaTor(t *testing.T) {
 			ng.ds.may["198.51.108.1"].ThanhCong = time.Now().Unix() // ép máy 1 chạy trước
 			ng.ds.mu.Unlock()
 
-			dpVPN := ngLoiRaGiaMbps("DE", "198.51.108.1", 40, 0.7)
-			lrTor := nhanhLoiRaTor("DE", "185.220.101.8", tc.torMbps)
+			dpVPN := ngLoiRaGiaMbps("DE", "198.51.108.1", 40, tc.dpMbps)
+			lrTor := nhanhLoiRaTor("DE", "185.220.101.8", 0)
 
 			torCoNuoc = func(_ *torQuanLy, cc string) bool { return cc == "DE" }
 			torMo = func(_ *torQuanLy, ctx context.Context, cc string, _ map[string]bool) (LoiRa, error) {
@@ -570,7 +572,7 @@ func TestNhanh8DuPhongVPNVaTor(t *testing.T) {
 				}
 			} else {
 				if !lrTor.daBiDong() {
-					t.Fatal("khi giữ dự phòng VPN phải Close đường Tor chậm hơn")
+					t.Fatal("khi giữ dự phòng VPN >= ngMbpsTamDuoc phải Close đường Tor")
 				}
 				if dpVPN.daBiDong() {
 					t.Fatal("đường dự phòng VPN được chọn không được bị Close")
@@ -578,6 +580,66 @@ func TestNhanh8DuPhongVPNVaTor(t *testing.T) {
 			}
 		})
 	}
+
+	// Dự phòng >= ngMbpsTamDuoc hết ngChoDuPhong trước khi Tor xong → trả ngay dự phòng, huỷ Tor, không mở thêm Tor trong Mo.
+	t.Run("DuPhongTamDuoc_HetHanChoTraNgayHuyTor", func(t *testing.T) {
+		defer nhanhLuuBien()()
+		ngTreTorDua = 30 * time.Millisecond
+		ngChoDuPhong = 120 * time.Millisecond
+		ngHanNghiChet = 600 * time.Millisecond
+		ngTachDua = 20 * time.Millisecond
+
+		ng := nhanhTaoNguon(t,
+			ngTaoMay("198.51.108.2", "DE", 20, 40),
+			ngTaoMay("203.0.113.109", "DE", 25, 40),
+		)
+		defer ng.Close()
+		ng.ds.mu.Lock()
+		ng.ds.may["198.51.108.2"].ThanhCong = time.Now().Unix()
+		ng.ds.mu.Unlock()
+
+		var demTor int32
+		torBiHuy := make(chan struct{}, 1)
+		torCoNuoc = func(_ *torQuanLy, cc string) bool { return cc == "DE" }
+		torMo = func(_ *torQuanLy, ctx context.Context, cc string, _ map[string]bool) (LoiRa, error) {
+			atomic.AddInt32(&demTor, 1)
+			<-ctx.Done()
+			select {
+			case torBiHuy <- struct{}{}:
+			default:
+			}
+			return nil, ctx.Err()
+		}
+		vgMo = func(ctx context.Context, m *vgMuc) (LoiRa, error) {
+			if m.IP == "198.51.108.2" {
+				return ngLoiRaGiaMbps("DE", "198.51.108.2", 40, 0.6), nil
+			}
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+
+		t0 := time.Now()
+		lr, err := ng.Mo(context.Background(), "DE", nil)
+		dur := time.Since(t0)
+		if err != nil {
+			t.Fatalf("Mo lỗi: %v", err)
+		}
+		defer lr.Close()
+		if lr.TT().Loai != "vpn" || lr.TT().IP != "198.51.108.2" {
+			t.Fatalf("phải trả dự phòng VPN 0.6 Mbps, nhận %+v", lr.TT())
+		}
+		if dur > 800*time.Millisecond {
+			t.Fatalf("phải trả ngay khi hết ngChoDuPhong (~120ms), thực tế %v", dur)
+		}
+		select {
+		case <-torBiHuy:
+		case <-time.After(1 * time.Second):
+			t.Fatal("Tor đang chạy phải bị huỷ khi trả dự phòng >= ngMbpsTamDuoc")
+		}
+		if atomic.LoadInt32(&demTor) != 1 {
+			t.Fatalf("không được mở Tor thêm trong Mo, thực tế gọi %d lần", demTor)
+		}
+	})
 }
 
 // 9. ctx khách bị huỷ sớm → trả lỗi ngay, máy không bị phạt, đóng mọi đường về muộn (không rò).

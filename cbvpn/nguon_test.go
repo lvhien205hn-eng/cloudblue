@@ -612,7 +612,7 @@ func TestDuaVPNDuPhongVaTorVaCtxHetHan(t *testing.T) {
 	}
 	lrDP.Close()
 
-	// C. Chỉ có dự phòng chậm 0.6 Mbps nhưng nước có Tor nhanh hơn → lấy Tor, đóng dự phòng VPN.
+	// C. Chỉ có dự phòng rất chậm 0.3 Mbps (< ngMbpsTamDuoc = 0.5) mà nước có Tor → lấy Tor, đóng dự phòng VPN (03.01a: bỏ so Mbps với Tor).
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -632,7 +632,7 @@ func TestDuaVPNDuPhongVaTorVaCtxHetHan(t *testing.T) {
 	}, now)
 	var dpVPN *ngLoiRaGia
 	vgMo = func(ctx context.Context, m *vgMuc) (LoiRa, error) {
-		dpVPN = ngLoiRaGiaMbps("DE", "198.51.60.1", 40, 0.6)
+		dpVPN = ngLoiRaGiaMbps("DE", "198.51.60.1", 40, 0.3)
 		return dpVPN, nil
 	}
 	lrTor, err := ngTor.Mo(context.Background(), "DE", nil)
@@ -641,7 +641,7 @@ func TestDuaVPNDuPhongVaTorVaCtxHetHan(t *testing.T) {
 	}
 	defer lrTor.Close()
 	if lrTor.TT().Loai != "tor" {
-		t.Fatalf("Tor nhanh hơn dự phòng 0.6 Mbps nên phải chọn Tor, nhận %+v", lrTor.TT())
+		t.Fatalf("dự phòng 0.3 Mbps (< ngMbpsTamDuoc) mà Tor mở được phải chọn Tor, nhận %+v", lrTor.TT())
 	}
 	if !dpVPN.daBiDong() {
 		t.Fatal("dự phòng VPN phải được đóng khi chọn Tor")

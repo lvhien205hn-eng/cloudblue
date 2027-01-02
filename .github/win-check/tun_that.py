@@ -212,7 +212,15 @@ if ck("chọn « Vào web Roblox »", r.get("ok") and m.get("chon") == "XR" and 
 r = goi("POST", "/dat", {"may": "vps", "mk": MK, "cc": "JP", "xoay": "giu", "phut": 30, "ngat": True}); m = r.get("may") or {}
 ck("app cũ gửi « ngắt mạng » → nhận mà bỏ qua", r.get("ok") and m.get("ngat") is False, r.get("loi") or m.get("ngat"))
 trace_cho(lambda i, l: l == "JP", 15)
-vip = [x[0] for x in (goi("GET", "/ds").get("may") or []) if re.fullmatch(r"[\d.]+", str(x[0]))]
+vip_set = {str(x[0]) for x in (goi("GET", "/ds").get("may") or []) if re.fullmatch(r"[\d.]+", str(x[0]))}
+try:
+    for m_ in (json.load(open(os.path.join(VPN, "vpngate.json"), encoding="utf-8")).get("may") or []):
+        ip_ = str((m_ or {}).get("ip") or "")
+        if re.fullmatch(r"[\d.]+", ip_): vip_set.add(ip_)
+except Exception: pass
+ip_hien = str((goi("GET", "/may?ten=vps").get("may") or {}).get("ip") or "")
+if re.fullmatch(r"[\d.]+", ip_hien): vip_set.add(ip_hien)
+vip = sorted(vip_set)
 lt = {"chay": True, "cuoi": time.time(), "lau": 0.0, "ok": 0, "hong": 0, "ip": ""}
 def lien_tuc():
     while lt["chay"]:
