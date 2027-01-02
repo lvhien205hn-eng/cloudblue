@@ -656,7 +656,7 @@ func TestMayXoayPhutVaXoayPhien(t *testing.T) {
 	defer be.Close()
 	ql := quanLyMoi(ng, be, t.TempDir(), nil)
 	ql.donViPhut = 20 * time.Millisecond
-	ql.gianPhien = 80 * time.Millisecond
+	ql.gianPhien = 600 * time.Millisecond // rộng tay: máy CI chậm + -race làm Dat tốn > 80 ms
 	defer ql.Close()
 
 	ctx := context.Background()
@@ -691,7 +691,7 @@ func TestMayXoayPhutVaXoayPhien(t *testing.T) {
 	if err != nil || xoay {
 		t.Fatalf("gọi Mo quá sớm không được xoay: xoay=%v err=%v", xoay, err)
 	}
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(650 * time.Millisecond)
 	xoay, err = ql.Mo("p2")
 	if err != nil || !xoay {
 		t.Fatalf("gọi Mo sau gianPhien phải xoay: xoay=%v err=%v", xoay, err)
