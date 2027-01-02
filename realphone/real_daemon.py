@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010209 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010210 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -5478,14 +5478,57 @@ def _real_viewed(sr, grace=300, path=None):
 def _real_sleep(sr, dev=None):
     """Cho máy rảnh ngủ — có người đang xem thì thôi, vòng sau hết người xem mới ngủ."""
     if _real_viewed(sr): _rl["slept"].discard(sr); return False
-    (dev or real_devobj(sr)).sleep(); _rl["slept"].add(sr)
+    (dev or real_devobj(sr)).sleep(); _rl["slept"].add(sr); _rl.setdefault("undoze", set()).discard(sr)
     return True
 
 def _real_undoze(sr):
-    """02/01r9 · #185: gỡ ép ngủ sâu (force-idle của Dev.sleep) cho máy trống đang có người mở xem — không gỡ thì đồng hồ trên thanh trạng thái, báo thức,
-       mạng nền đứng yên suốt lúc xem. Hết người xem 5 phút vòng chính cho ngủ lại."""
-    real_adb(sr, "shell", "cmd deviceidle unforce >/dev/null 2>&1; dumpsys deviceidle disable >/dev/null 2>&1; true", timeout=12)
-    return True
+    """02/01r10 · #185: gỡ ép ngủ sâu (force-idle của Dev.sleep) cho máy trống đang có người mở xem — không gỡ thì đồng hồ trên thanh trạng thái, báo thức,
+       mạng nền đứng yên suốt lúc xem. Trả True khi máy báo đã hết ép ngủ."""
+    o = real_adb(sr, "shell", "cmd deviceidle unforce >/dev/null 2>&1; dumpsys deviceidle disable >/dev/null 2>&1; echo F=$(cmd deviceidle get force 2>/dev/null)", timeout=12)
+    txt = (o[1] if isinstance(o, (tuple, list)) and len(o) > 1 else o) or ""
+    return "F=false" in str(txt)
+
+def real_undoze_tick(now_t=None, view_f=None, spawn=None):
+    """02/01r10 · #185 · 1 nhịp của luồng canh 3 giây: máy TRỐNG (chưa giao khách) đang có người xem mà chưa gỡ ép ngủ → gỡ ngay, không chờ vòng chính 30 giây.
+       Chỉ đọc 1 tệp nhỏ (viewers.json); mỗi lượt xem gỡ 1 lần, hỏng thì thử lại sau 15 giây. Trả danh sách máy vừa giao gỡ."""
+    if now_t is None: now_t = time.time()
+    path = REAL_VIEW_F if view_f is None else view_f
+    if spawn is None: spawn = lambda fn: threading.Thread(target=fn, daemon=True).start()
+    try:
+        with open(path, encoding="utf-8") as f: j = json.load(f)
+        rm = j.get("real") if isinstance(j, dict) else None
+        if not isinstance(rm, dict): return []
+    except Exception:
+        return []
+    udz = _rl.setdefault("undoze", set())
+    udz_t = _rl.setdefault("undoze_t", {})
+    slept = _rl.setdefault("slept", set())
+    sent = []
+    for sr in list(_rl.get("rong") or ()):
+        try: ts = float(rm.get(sr) or 0)
+        except Exception: ts = 0.0
+        if ts <= 0 or now_t - ts >= 45: continue
+        if sr in udz: continue
+        if sr in udz_t and now_t - udz_t[sr] < 15: continue
+        if _real_ext_busy(sr): continue
+        udz_t[sr] = now_t
+        slept.discard(sr)
+        def _run(s=sr):
+            try:
+                if _real_undoze(s): udz.add(s)
+            except Exception:
+                pass
+        spawn(_run)
+        sent.append(sr)
+    return sent
+
+def _real_undoze_loop():
+    """02/01r10 · #185: luồng nhẹ 3 giây gọi real_undoze_tick — không đụng máy khách thuê, không chiếm vòng chính."""
+    while True:
+        time.sleep(3)
+        if _ng["park"]: continue
+        try: real_undoze_tick()
+        except Exception as e: print("   máy thật: lỗi canh gỡ ép ngủ:", e)
 
 def _romtool_ok():
     return bool(ROMTOOL_DIR) and os.path.isfile(os.path.join(ROMTOOL_DIR, "romtool.py"))
@@ -7792,6 +7835,7 @@ def real_auto_tick(seen, devs):
     try: _real_perf_sync()
     except Exception as e: print("   máy thật: lỗi đọc % hiệu năng trên web:", e)
     by_sr = {d.get("serial"): d for d in devs.values() if d.get("serial")}
+    _rl["rong"] = {sr for sr, d in by_sr.items() if not d.get("phone_id") and d.get("status") in ("new", "ready", "maint", "off")}   # 02/01r10: máy trống, cho luồng canh gỡ ép ngủ
     try: _real_take_reqs(devs)
     except Exception as e: print("   máy thật: lỗi đọc yêu cầu từ web:", e)
     # a) cắm máy mới chưa có trong kho → tự thêm ở trạng thái 🆕 Mới (chưa bán)
@@ -8146,13 +8190,7 @@ def real_auto_tick(seen, devs):
                 _real_run_sec(d, sr, sh_s, rbc, rented=_rented)
             real_job(sr, "rsec", _do_rsec); continue
         _viewed = _real_viewed(sr)                             # 19/12 #386: đang có người xem → không ngủ; xem xong 5 phút mới ngủ lại
-        _udz = _rl.setdefault("undoze", set())
-        if _viewed:
-            _rl["slept"].discard(sr)
-            if not d.get("phone_id") and sr not in _udz and not _real_ext_busy(sr):      # 02/01r9 · #185: 1 lần mỗi lượt xem (máy khách thuê đã gỡ lúc giao máy)
-                if real_job(sr, "undoze", lambda sr=sr: _real_undoze(sr)): _udz.add(sr)
-                continue
-        else: _udz.discard(sr)
+        if _viewed: _rl["slept"].discard(sr)
         if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"] and not _viewed and not _real_ext_busy(sr):
             _rl["slept"].add(sr)
             real_job(sr, "sleep", lambda sr=sr: _real_sleep(sr)); continue
@@ -8799,6 +8837,7 @@ if __name__ == "__main__":
         threading.Thread(target=_real_loop, daemon=True).start()   # 28/11e: 📱 máy thật cắm USB — báo máy đang cắm, pin, lần thấy
         if REAL_LAN:
             threading.Thread(target=_box_fast_loop, daemon=True).start()   # 17/12r11: ⚡ quét USB nhanh 2s cho Box P30 — mở LAN 5555 + báo ✅ tức thì
+        threading.Thread(target=_real_undoze_loop, daemon=True).start()   # 02/01r10: mở xem máy trống là gỡ ép ngủ ngay
         print("📱 Máy thật (BlueReal, SQL v70): BẬT — điện thoại cắm USB (bật Gỡ lỗi USB) tự hiện ở admin › 📱 Máy thật"
               + ("" if REAL_WIPE else " · TỰ DỌN MÁY: TẮT (REAL_WIPE=0)")
               + (" · tự động: thêm kho / chuẩn bị / ngủ đông / xoá sạch mềm + tự kiểm" if REAL_AUTO else " · tự động: TẮT")
