@@ -581,11 +581,11 @@ rp_files_entry = next((x for x in sua.FILES if x[0] == "windows/realphone.py"), 
 
 ck(
     "5a. sua-may-that.py: VER == '01/01r3', cb-gen ≥ 2027010103, FILES có 'GUARD_VER = \"01.01r3\"', MUST có ram_on_mode / restore_lite / real_ram_plan",
-    sua.VER in ("01/01r3", "01/01r4", "01/01r6", "01/01r7", "01/01r8", "02/01r1", "02/01r2")
+    sua.VER in ("01/01r3", "01/01r4", "01/01r6", "01/01r7", "01/01r8", "02/01r1", "02/01r2", "02/01r3")
     and sua_gen >= 2027010103
     and rp_gen >= 2027010103
     and rp_files_entry is not None
-    and rp_files_entry[2] in ('GUARD_VER = "01.01r3"', 'GUARD_VER = "01.01r4"')
+    and rp_files_entry[2] in ('GUARD_VER = "01.01r3"', 'GUARD_VER = "01.01r4"', 'GUARD_VER = "02.01r1"')
     and "ram_ao() {" in sua.MUST["realphone.py"]
     and "def ram_on_mode(" in sua.MUST["realphone.py"]
     and "def restore_lite(" in sua.MUST["realphone.py"]

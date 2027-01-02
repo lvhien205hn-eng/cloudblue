@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010202 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010203 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3638,12 +3638,47 @@ def real_adb_off_for(d):
     return real_adb_off_plan(s.get("real_adb_off"), did, REAL_ADB_OFF, REAL_ADB_OFF_PKGS)
 
 
+def real_adb_sach_plan(raw, dev_id=""):
+    """02/01r3 · #170/#171 · Hàm thuần: settings.data.real_adb_off.sach → 0/1 (tắt sạch sâu dấu ADB trong bộ nhớ).
+    Thiếu / None / sai kiểu → 1; bool → 0/1; số → > 0; list/tuple → 1 nếu str(dev_id) có trong danh sách, không thì 0."""
+    if not isinstance(raw, dict):
+        return 1
+    v = raw.get("sach")
+    if v is None:
+        return 1
+    if isinstance(v, bool):
+        return 1 if v else 0
+    if isinstance(v, (int, float)):
+        return (1 if v > 0 else 0) if v == v else 1
+    if isinstance(v, (list, tuple)):
+        did = "" if dev_id is None else str(dev_id)
+        return 1 if (did and any(x is not None and str(x) == did for x in v)) else 0
+    return 1
+
+
+def real_adb_sach_for(d):
+    """02/01r3 · #170/#171: chế độ tắt sạch sâu dấu ADB của máy d lúc này; None = chưa đọc được cấu hình web."""
+    s = _real_settings_data()
+    if not isinstance(s, dict) or not s:
+        return None
+    did = "" if not isinstance(d, dict) or d.get("id") is None else str(d.get("id"))
+    return real_adb_sach_plan(s.get("real_adb_off"), did)
+
+
 def real_adb_off_changed(d, sr):
-    """#151: cấu hình web vừa đổi so với lần kiểm trước của máy này → kiểm cbguard ngay (60 giây thay vì 10 phút)."""
+    """#151 · #170: cấu hình web vừa đổi so với lần kiểm trước của máy này → kiểm cbguard ngay (60 giây thay vì 10 phút)."""
     try:
         old = (_rl.get("ao_done") or {}).get(sr)
         new = real_adb_off_for(d)
-        return old is not None and new is not None and old != new
+        if old is not None and new is not None and old != new:
+            return True
+        _fs = globals().get("real_adb_sach_for")
+        if callable(_fs):
+            old_s = (_rl.get("ao_sach_done") or {}).get(sr)
+            new_s = _fs(d)
+            if old_s is not None and new_s is not None and old_s != new_s:
+                return True
+        return False
     except Exception:
         return False
 
@@ -5438,6 +5473,11 @@ def real_guard_job(d, sr):
         try: ao = _fa(d)
         except Exception: ao = None
     if ao is not None: dv.adb_off, dv.adb_off_pkgs = ao                # 01/01r1 · #151
+    _fs = globals().get("real_adb_sach_for"); aod = None
+    if callable(_fs):
+        try: aod = _fs(d)
+        except Exception: aod = None
+    if aod is not None: dv.adb_sach = aod                              # 02/01r3 · #170/#171
     _fr = globals().get("real_ram_for"); rm = None
     if callable(_fr):
         try: rm = _fr(d)
@@ -5445,9 +5485,11 @@ def real_guard_job(d, sr):
     if rm is not None: dv.ram_on, dv.ram_keep, dv.ram_gb = rm          # 01/01r3 · #152 · 01/01r4 · #161
     ok = dv.install_guard()
     if ok and ao is not None: _rl.setdefault("ao_done", {})[sr] = ao
+    if ok and aod is not None: _rl.setdefault("ao_sach_done", {})[sr] = aod
     if ok and rm is not None: _rl.setdefault("ram_done", {})[sr] = rm
     _lg = getattr(dv, "last_guard", None)
     if isinstance(_lg, dict) and "ao_on" in _lg: _rl.setdefault("ao_on", {})[sr] = bool(_lg.get("ao_on"))
+    if isinstance(_lg, dict) and isinstance(_lg.get("ao_ro"), list): _rl.setdefault("ao_ro", {})[sr] = list(_lg.get("ao_ro"))
     fn = getattr(dv, "power_state", None)
     if callable(fn):
         try:
@@ -5968,6 +6010,12 @@ def _real_publish_check(d, sr):
             info["adb_persist_why"] = _adb_persist_why
     if (_rl.get("ao_on") or {}).get(sr):
         info["adb_off"] = True
+        _aoro_map = _rl.get("ao_ro") or {}
+        if sr in _aoro_map and isinstance(_aoro_map[sr], list):
+            _aoro = _aoro_map[sr]
+            info["adb_sach"] = not _aoro
+            if _aoro:
+                info["adb_ro"] = ", ".join(str(x) for x in _aoro)[:160]
     if _prev_info_obj.get("need_replug"):
         info["need_replug"] = True
         if _prev_info_obj.get("need_replug_at"):
