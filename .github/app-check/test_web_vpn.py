@@ -51,7 +51,7 @@ ck("Tồn tại blueroblox-site/GIAY-PHEP-CO.txt có giấy phép MIT",
    and "MIT" in open(os.path.join(SITE_DIR, "GIAY-PHEP-CO.txt"), encoding="utf-8").read())
 
 play_src = open(PLAY_PATH, encoding="utf-8").read()
-scripts = [c for c in re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", play_src, re.S) if c.strip()]
+scripts = [c for c in re.findall(r"<script(?![^>]*\bsrc\b)(?:\s[^>]*)?>(.*?)</script>", play_src, re.S) if c.strip()]
 node = shutil.which("node")
 if node:
     bad_js = []
@@ -73,20 +73,20 @@ if node:
 
 # ---- Máy chủ tĩnh + cpapi giả ----
 COUNTRIES = [
-    {"cc": "JP", "loai": "nhanh", "vpn": 23, "tor": 0, "ms": 85, "mbps": 42},
-    {"cc": "KR", "loai": "nhanh", "vpn": 15, "tor": 0, "ms": 92, "mbps": 35},
-    {"cc": "TH", "loai": "nhanh", "vpn": 6, "tor": 0, "ms": 64, "mbps": 28},
-    {"cc": "US", "loai": "cham", "vpn": 0, "tor": 300, "ms": 0, "mbps": 0},
-    {"cc": "DE", "loai": "cham", "vpn": 0, "tor": 180, "ms": 0, "mbps": 0},
-    {"cc": "GB", "loai": "cham", "vpn": 0, "tor": 110, "ms": 0, "mbps": 0},
-    {"cc": "FR", "loai": "cham", "vpn": 0, "tor": 95, "ms": 0, "mbps": 0},
-    {"cc": "NL", "loai": "cham", "vpn": 0, "tor": 140, "ms": 0, "mbps": 0},
-    {"cc": "SG", "loai": "cham", "vpn": 0, "tor": 45, "ms": 0, "mbps": 0},
-    {"cc": "CA", "loai": "cham", "vpn": 0, "tor": 80, "ms": 0, "mbps": 0},
-    {"cc": "AU", "loai": "cham", "vpn": 0, "tor": 52, "ms": 0, "mbps": 0},
-    {"cc": "CH", "loai": "cham", "vpn": 0, "tor": 61, "ms": 0, "mbps": 0},
-    {"cc": "SE", "loai": "cham", "vpn": 0, "tor": 54, "ms": 0, "mbps": 0},
-    {"cc": "ZZ", "loai": "cham", "vpn": 0, "tor": 12, "ms": 0, "mbps": 0},  # mã không có cờ -> kiểm ô tròn dự phòng
+    {"cc": "JP", "loai": "nhanh", "vpn": 23, "tor": 0, "ms": 85, "mbps": 42, "rbx": 1},
+    {"cc": "KR", "loai": "nhanh", "vpn": 15, "tor": 0, "ms": 92, "mbps": 35, "rbx": 1},
+    {"cc": "TH", "loai": "nhanh", "vpn": 6, "tor": 0, "ms": 64, "mbps": 28, "rbx": 1},
+    {"cc": "US", "loai": "cham", "vpn": 0, "tor": 300, "ms": 0, "mbps": 0, "rbx": 1},
+    {"cc": "DE", "loai": "cham", "vpn": 0, "tor": 180, "ms": 0, "mbps": 0, "rbx": 1},
+    {"cc": "GB", "loai": "cham", "vpn": 0, "tor": 110, "ms": 0, "mbps": 0, "rbx": 1},
+    {"cc": "FR", "loai": "cham", "vpn": 0, "tor": 95, "ms": 0, "mbps": 0, "rbx": 0},
+    {"cc": "NL", "loai": "cham", "vpn": 0, "tor": 140, "ms": 0, "mbps": 0, "rbx": 0},
+    {"cc": "SG", "loai": "cham", "vpn": 0, "tor": 45, "ms": 0, "mbps": 0, "rbx": 1},
+    {"cc": "CA", "loai": "cham", "vpn": 0, "tor": 80, "ms": 0, "mbps": 0, "rbx": 0},
+    {"cc": "AU", "loai": "cham", "vpn": 0, "tor": 52, "ms": 0, "mbps": 0, "rbx": 0},
+    {"cc": "CH", "loai": "cham", "vpn": 0, "tor": 61, "ms": 0, "mbps": 0, "rbx": 0},
+    {"cc": "SE", "loai": "cham", "vpn": 0, "tor": 54, "ms": 0, "mbps": 0, "rbx": 0},
+    {"cc": "ZZ", "loai": "cham", "vpn": 0, "tor": 12, "ms": 0, "mbps": 0, "rbx": -1},  # mã không có cờ + rbx -1
 ]
 
 
@@ -97,6 +97,7 @@ class MockState:
     def reset(self):
         self.on = False
         self.cc = ""
+        self.chon = ""
         self.ip = ""
         self.loai = ""
         self.ms = 0
@@ -109,6 +110,9 @@ class MockState:
         self.ke = 0
         self.bat = True
         self.dang_bat = False
+        self.chon_nhanh = ["XR", "XA"]
+        self.tong = 1894
+        self.nuoc_override = None
         self.mode_409_old = False
         self.mode_403 = False
         self.fail_status = 0
@@ -140,8 +144,14 @@ class MockState:
             "bat": self.bat,
             "dang_bat": self.dang_bat,
         }
+        if self.chon:
+            d["chon"] = self.chon
         if include_nuoc:
-            d["nuoc"] = COUNTRIES
+            d["nuoc"] = self.nuoc_override if self.nuoc_override is not None else COUNTRIES
+            if self.chon_nhanh is not None:
+                d["chon_nhanh"] = self.chon_nhanh
+            if self.tong:
+                d["tong"] = self.tong
         return d
 
 
@@ -248,9 +258,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     STATE.jobs[jid] = {"state": "error", "ma": "het_may", "msg": "Nước này hiện tạm hết máy trống."}
                 else:
                     cc = str(body.get("cc") or "JP").upper()
-                    cinfo = next((x for x in COUNTRIES if x["cc"] == cc), {"loai": "cham", "ms": 0})
+                    if cc in ("XR", "XA"):
+                        STATE.chon = cc
+                        real_cc = "JP" if cc == "XR" else "KR"
+                    else:
+                        STATE.chon = ""
+                        real_cc = cc
+                    cinfo = next((x for x in COUNTRIES if x["cc"] == real_cc), {"loai": "cham", "ms": 0})
                     STATE.on = True
-                    STATE.cc = cc
+                    STATE.cc = real_cc
                     STATE.ip_seq += 1
                     STATE.ip = f"203.0.113.{STATE.ip_seq}"
                     STATE.loai = "vpn" if cinfo["loai"] == "nhanh" else "tor"
@@ -261,7 +277,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     STATE.phut = int(body.get("phut", STATE.phut) or 15)
                     STATE.ngat = bool(body.get("ngat", STATE.ngat))
                     STATE.ke = int(time.time()) + STATE.phut * 60 if STATE.xoay == "phut" else 0
-                    STATE.jobs[jid] = {"state": "done", "msg": f"Đã đổi IP sang {cc} ({STATE.ip})."}
+                    STATE.jobs[jid] = {"state": "done", "cc": real_cc, "msg": f"Đã đổi IP sang {real_cc} ({STATE.ip})."}
                 return self._send_json(200, {"job": jid})
             if act == "doi":
                 STATE.ip_seq += 1
@@ -271,6 +287,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if act == "tat":
                 STATE.on = False
                 STATE.cc = ""
+                STATE.chon = ""
                 STATE.ip = ""
                 STATE.trang = "tat"
                 STATE.ke = 0
@@ -383,9 +400,9 @@ def shot(page, name):
 with sync_playwright() as p:
     browser = p.chromium.launch()
 
-    def new_ctx(w=390, h=844, lang="vi"):
+    def new_ctx(w=390, h=844, lang="vi", theme="dark"):
         ctx = browser.new_context(viewport={"width": w, "height": h}, locale="vi-VN" if lang == "vi" else "en-US")
-        ctx.add_init_script(f"localStorage.setItem('br_lang', '{lang}'); localStorage.setItem('br_theme', 'dark');")
+        ctx.add_init_script(f"localStorage.setItem('br_lang', '{lang}'); localStorage.setItem('br_theme', '{theme}');")
         ctx.add_init_script(INIT_JS)
         return ctx
 
@@ -498,15 +515,29 @@ with sync_playwright() as p:
        any(x.get("do") == "doi" for x in STATE.posts) and STATE.ip != old_ip and STATE.ip in page.locator("#vp-card").inner_text(),
        (old_ip, STATE.ip))
 
-    # Đổi sang Mỗi lần mở máy & bật công tắc ngắt mạng (đang bật -> gửi do:'cai' ngay)
+    # Đổi sang Mỗi lần mở máy (đang bật -> gửi do:'cai' ngay, luôn kèm ngat:false)
     page.click('#vp-xoay [data-xoay="phien"]')
-    page.wait_for_timeout(200)
-    page.click('label[for="vp-ngat"]')
-    page.wait_for_timeout(200)
+    page.wait_for_timeout(300)
     cai_posts = [x for x in STATE.posts if x.get("do") == "cai"]
-    ck("Đổi « Mỗi lần mở máy » và công tắc ngắt mạng lưu ngay bằng do:'cai'",
-       any(x.get("xoay") == "phien" for x in cai_posts) and any(x.get("ngat") is True for x in cai_posts),
-       cai_posts)
+    ck("Đổi « Mỗi lần mở máy » lưu ngay bằng do:'cai', luôn kèm ngat:false",
+       any(x.get("xoay") == "phien" for x in cai_posts) and all(x.get("ngat") is False for x in cai_posts), cai_posts)
+
+    # 02/01r7 · #181: bỏ hẳn công tắc « Rớt VPN thì ngắt mạng »
+    txt_all = page.evaluate("document.getElementById('vpdlg').textContent")
+    ck("Không còn công tắc « Rớt VPN thì ngắt mạng » trong khung",
+       page.locator("#vp-ngat").count() == 0 and "ngắt mạng" not in txt_all.lower() and "lộ IP" not in txt_all, txt_all[:200])
+    ck("Ghi chú nói rõ VPN rớt thì máy về mạng thường, không mất điều khiển",
+       "VPN rớt thì máy tự về mạng thường, không mất điều khiển." in page.locator("#vp-note").inner_text())
+    n_cai = len([x for x in STATE.posts if x.get("do") == "cai"])
+    STATE.ngat = True                                   # máy còn giữ cài đặt cũ (bật từ app bản cũ)
+    page.evaluate("vpLoad(true)")
+    page.wait_for_timeout(500)
+    page.evaluate("vpLoad(true)")
+    page.wait_for_timeout(500)
+    cai2 = [x for x in STATE.posts if x.get("do") == "cai"][n_cai:]
+    ck("Máy còn giữ chế độ ngắt mạng của bản cũ → web tự tắt đúng 1 lần, không khoá khung",
+       len(cai2) == 1 and cai2[0].get("ngat") is False and not page.evaluate("VP.busy"), cai2)
+    STATE.ngat = False
 
     # Kiểm chấm xanh + cờ nhỏ trên nút menu khi VPN đang bật (không gọi thêm GET vpn)
     page.click("#vp-close")
@@ -746,6 +777,196 @@ with sync_playwright() as p:
         if vw == 1280 and vh == 800:
             shot(pg, "vpn-mt.png")
         c.close()
+
+    # --- F) Kiểm #180: chọn nhanh XR/XA, trạng thái nối/đã nối/lỗi, không lộ mã, tổng số, rbx, tìm roblox, tiếng Anh, 360/390/768/1366, sáng+tối ---
+    # 1) Ẩn/hiện theo chon_nhanh
+    STATE.reset()
+    STATE.chon_nhanh = None
+    c1 = new_ctx(390, 844, "vi", "light")
+    p1 = c1.new_page()
+    p1.goto(f"{BASE}/play.html?test=1&id={UID}&api={BASE}&ws=ws://127.0.0.1:1/v2/stream&tool=vpn", wait_until="domcontentloaded")
+    p1.wait_for_selector("#vpdlg:not([hidden])")
+    p1.wait_for_selector("#vp-lists .vp-ct")
+    ck("Máy chủ cũ không trả chon_nhanh → ẩn cả hàng chọn nhanh", p1.locator("#vp-quick").is_hidden())
+
+    STATE.chon_nhanh = ["XR"]
+    p1.evaluate("vpLoad(false)")
+    p1.wait_for_timeout(200)
+    ck("chon_nhanh chỉ có XR → chỉ hiện nút Vào web Roblox",
+       not p1.locator("#vp-quick").is_hidden()
+       and p1.locator('#vp-quick .vp-qb[data-cc="XR"]').count() == 1
+       and p1.locator('#vp-quick .vp-qb[data-cc="XA"]').count() == 0)
+
+    STATE.chon_nhanh = ["XR", "XA"]
+    p1.evaluate("vpLoad(false)")
+    p1.wait_for_timeout(200)
+    thu_tu = p1.evaluate("""() => ["vp-card","vp-quick","vp-xoay","vp-q","vp-sum","vp-lists","vp-note"].map(i => Math.round(document.getElementById(i).getBoundingClientRect().top))""")
+    ck("Thứ tự khung: thẻ trạng thái → 2 nút nhanh → Tự đổi IP → ô tìm → tổng → danh sách → ghi chú", thu_tu == sorted(thu_tu) and len(set(thu_tu)) == 7, thu_tu)
+    ck("chon_nhanh đủ XR/XA → hiện cả 2 nút chọn nhanh",
+       p1.locator('#vp-quick .vp-qb[data-cc="XR"]').count() == 1
+       and p1.locator('#vp-quick .vp-qb[data-cc="XA"]').count() == 1)
+
+    # 2) Tổng số + ghi chú rbx === 1 + ghi chú rbx === -1 + ghi chú cuối khung
+    sum_txt = p1.locator("#vp-sum").inner_text()
+    ck("Dòng tổng hiện đúng « 1.894 IP · 14 nước » và câu ghi chú web Roblox",
+       "1.894 IP · 14 nước" in sum_txt and "Nước nào không ghi chú thì vào được web Roblox." in sum_txt, sum_txt)
+    zz_small = p1.locator('#vp-lists .vp-ct[data-cc="ZZ"] small').inner_text()
+    ck("Ô nước rbx === -1 có ghi chú « không vào web Roblox »", "không vào web Roblox" in zz_small, zz_small)
+    note_txt = p1.locator("#vp-note").inner_text()
+    ck("Ghi chú cuối khung có câu về mạng Việt Nam và không khoe « vượt chặn »",
+       "Web Roblox không mở được bằng mạng Việt Nam nên cần IP nước ngoài." in note_txt
+       and "vượt chặn" not in note_txt.lower(), note_txt)
+
+    # Không có nước rbx === 1 thì ẩn câu ghi chú Roblox ở dòng tổng
+    STATE.nuoc_override = [dict(x, rbx=0) for x in COUNTRIES]
+    p1.evaluate("vpLoad(false)")
+    p1.wait_for_timeout(200)
+    sum_no_rbx = p1.locator("#vp-sum").inner_text()
+    ck("Không có nước rbx === 1 → dòng tổng không hiện câu ghi chú web Roblox",
+       "1.894 IP · 14 nước" in sum_no_rbx and "web Roblox" not in sum_no_rbx, sum_no_rbx)
+    STATE.nuoc_override = None
+    p1.evaluate("vpLoad(false)")
+    p1.wait_for_timeout(200)
+
+    # 3) Tìm « roblox » lọc đúng các nước rbx === 1
+    p1.fill("#vp-q", "roblox")
+    rbx_ccs = p1.eval_on_selector_all("#vp-lists .vp-ct", "els => els.map(e => e.dataset.cc)")
+    exp_rbx = [x["cc"] for x in COUNTRIES if x.get("rbx") == 1]
+    ck("Tìm « roblox » lọc ra đúng các nước rbx === 1", set(rbx_ccs) == set(exp_rbx) and "ZZ" not in rbx_ccs and "FR" not in rbx_ccs, (rbx_ccs, exp_rbx))
+    p1.fill("#vp-q", "")
+
+    # 4) Bấm XR bằng bàn phím (Enter) gửi đúng thân & hiện thẻ trạng thái + nút chọn nhanh đang bật + không lộ mã XR/XA
+    p1.locator('#vp-quick .vp-qb[data-cc="XR"]').focus()
+    p1.keyboard.press("Enter")
+    p1.wait_for_timeout(2500)
+    xr_posts = [x for x in STATE.posts if x.get("do") == "dat" and x.get("cc") == "XR"]
+    ck("Bấm nút Vào web Roblox (bằng bàn phím) gửi đúng do:'dat', cc:'XR'",
+       len(xr_posts) == 1 and xr_posts[0].get("xoay") == "giu", xr_posts)
+    dlg_xr = p1.locator("#vpdlg").inner_text()
+    toast_xr = p1.locator("#toast-t").inner_text()
+    ck("Đang dùng XR: thẻ có nhãn « 🎮 vào được web Roblox », nút XR có .on + ✓ + aria-pressed=true, không lộ chữ XR/XA",
+       "🎮 vào được web Roblox" in p1.locator("#vp-card").inner_text()
+       and p1.locator('#vp-quick .vp-qb[data-cc="XR"].on .vp-ck').inner_text().strip() == "✓"
+       and p1.locator('#vp-quick .vp-qb[data-cc="XR"]').get_attribute("aria-pressed") == "true"
+       and not re.search(r"\bX[RA]\b", dlg_xr + " " + toast_xr),
+       (dlg_xr[:200], toast_xr))
+
+    # 5) Bấm XA gửi đúng thân & hiện nhãn ngẫu nhiên + không lộ mã
+    p1.click('#vp-quick .vp-qb[data-cc="XA"]')
+    p1.wait_for_timeout(2500)
+    xa_posts = [x for x in STATE.posts if x.get("do") == "dat" and x.get("cc") == "XA"]
+    ck("Bấm nút Ngẫu nhiên gửi đúng do:'dat', cc:'XA'", len(xa_posts) == 1, xa_posts)
+    dlg_xa = p1.locator("#vpdlg").inner_text()
+    ck("Đang dùng XA: thẻ có nhãn « 🎲 ngẫu nhiên », nút XA có .on + ✓ + aria-pressed=true, không lộ chữ XR/XA",
+       "🎲 ngẫu nhiên" in p1.locator("#vp-card").inner_text()
+       and p1.locator('#vp-quick .vp-qb[data-cc="XA"].on .vp-ck').inner_text().strip() == "✓"
+       and p1.locator('#vp-quick .vp-qb[data-cc="XA"]').get_attribute("aria-pressed") == "true"
+       and not re.search(r"\bX[RA]\b", dlg_xa),
+       dlg_xa[:200])
+
+    # 6) Trạng thái đang nối khi cc rỗng (XR & XA) và trạng thái lỗi
+    STATE.on = True; STATE.cc = ""; STATE.chon = "XR"; STATE.trang = "noi"; STATE.ip = ""
+    p1.evaluate("vpLoad(true)")
+    p1.wait_for_timeout(200)
+    c_noi_xr = p1.locator("#vp-card").inner_text()
+    ck("Đang nối XR (cc rỗng): hiện « Đang tìm IP vào được web Roblox… » + biểu tượng 🎮, không lộ XR",
+       "Đang tìm IP vào được web Roblox…" in c_noi_xr
+       and p1.locator("#vp-card .vp-fl.vp-ic").inner_text().strip() == "🎮"
+       and not re.search(r"\bX[RA]\b", c_noi_xr), c_noi_xr)
+
+    STATE.chon = "XA"
+    p1.evaluate("vpLoad(true)")
+    p1.wait_for_timeout(200)
+    c_noi_xa = p1.locator("#vp-card").inner_text()
+    ck("Đang nối XA (cc rỗng): hiện « Đang nối một nước ngẫu nhiên… » + biểu tượng 🎲, không lộ XA",
+       "Đang nối một nước ngẫu nhiên…" in c_noi_xa
+       and p1.locator("#vp-card .vp-fl.vp-ic").inner_text().strip() == "🎲"
+       and not re.search(r"\bX[RA]\b", c_noi_xa), c_noi_xa)
+
+    STATE.trang = "loi"; STATE.ma = "het_may"; STATE.chon = "XR"
+    p1.evaluate("vpLoad(true)")
+    p1.wait_for_timeout(200)
+    c_loi_xr = p1.locator("#vp-card").inner_text()
+    ck("Lỗi khi nối XR (cc rỗng): thẻ có lớp .err, không lộ chữ XR",
+       p1.locator("#vp-card.err").count() == 1 and "hết máy" in c_loi_xr.lower() and not re.search(r"\bX[RA]\b", c_loi_xr), c_loi_xr)
+    c1.close()
+
+    # 7) Kiểm tiếng Anh cho toàn bộ #180 (chọn nhanh, tổng số phẩy, rbx, trạng thái nối/đã nối, ghi chú)
+    STATE.reset()
+    STATE.on = True; STATE.cc = "JP"; STATE.chon = "XR"; STATE.ip = "203.0.113.55"; STATE.loai = "vpn"; STATE.ms = 85; STATE.trang = "dang"
+    c_en2 = new_ctx(390, 844, "en", "dark")
+    p_en2 = c_en2.new_page()
+    p_en2.goto(f"{BASE}/play.html?test=1&id={UID}&api={BASE}&ws=ws://127.0.0.1:1/v2/stream&tool=vpn", wait_until="domcontentloaded")
+    p_en2.wait_for_selector("#vpdlg:not([hidden])")
+    p_en2.wait_for_selector("#vp-quick .vp-qb")
+    p_en2.wait_for_timeout(200)
+    en2_txt = p_en2.locator("#vpdlg").inner_text()
+    vn2 = re.search(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", en2_txt, re.I)
+    ck("Tiếng Anh #180: 2 nút chọn nhanh, nhãn 🎮 opens Roblox web, tổng « 1,894 IPs · 14 countries », ghi chú rbx & cuối khung, không lộ XR/XA",
+       "🎮 Open Roblox web" in en2_txt
+       and "Picks a working, fast IP" in en2_txt
+       and "🎲 Random" in en2_txt
+       and "A different country each time" in en2_txt
+       and "🎮 opens Roblox web" in en2_txt
+       and "1,894 IPs · 14 countries" in en2_txt
+       and "Countries without a note can open the Roblox website." in en2_txt
+       and "can't open Roblox web" in en2_txt
+       and "The Roblox website doesn't open on Vietnamese networks, so it needs a foreign IP." in en2_txt
+       and vn2 is None
+       and not re.search(r"\bX[RA]\b", en2_txt),
+       en2_txt[:400])
+    STATE.cc = ""; STATE.trang = "noi"; STATE.chon = "XA"
+    p_en2.evaluate("vpLoad(true)")
+    p_en2.wait_for_timeout(200)
+    ck("Tiếng Anh đang nối XA (cc rỗng): « Connecting to a random country… »",
+       "Connecting to a random country…" in p_en2.locator("#vp-card").inner_text(),
+       p_en2.locator("#vp-card").inner_text())
+    c_en2.close()
+
+    # 8) Chế độ xem thử TEST (không truyền ?api=) có dữ liệu giả chon_nhanh, tong, rbx
+    c_t = new_ctx(390, 844, "vi", "light")
+    p_t = c_t.new_page()
+    p_t.goto(f"{BASE}/play.html?test=1&id={UID}&ws=ws://127.0.0.1:1/v2/stream&tool=vpn", wait_until="domcontentloaded")
+    p_t.wait_for_selector("#vpdlg:not([hidden])")
+    p_t.wait_for_selector("#vp-quick .vp-qb")
+    p_t.wait_for_timeout(200)
+    ck("Chế độ xem thử TEST (không ?api=) hiện chọn nhanh, tổng số và rbx -1",
+       p_t.locator("#vp-quick .vp-qb").count() == 2
+       and "1.894 IP" in p_t.locator("#vp-sum").inner_text()
+       and "không vào web Roblox" in p_t.locator("#vp-lists").inner_text())
+    c_t.close()
+
+    # 9) Kiểm 360 / 390 / 768 / 1366 px không tràn, 2 cột chọn nhanh cùng hàng, nút cao ≥ 48px + chụp ảnh sáng & tối
+    STATE.reset()
+    STATE.on = True; STATE.cc = "JP"; STATE.chon = "XR"; STATE.ip = "203.0.113.88"; STATE.loai = "vpn"; STATE.ms = 85; STATE.trang = "dang"
+    for vw, vh in [(360, 640), (390, 844), (768, 1024), (1366, 768)]:
+        for th in ("light", "dark"):
+            c_sz = new_ctx(vw, vh, "vi", th)
+            pg = c_sz.new_page()
+            pg.goto(f"{BASE}/play.html?test=1&id={UID}&api={BASE}&ws=ws://127.0.0.1:1/v2/stream&tool=vpn", wait_until="domcontentloaded")
+            pg.wait_for_selector("#vpdlg:not([hidden])")
+            pg.wait_for_selector("#vp-quick .vp-qb")
+            pg.wait_for_timeout(200)
+            ov = pg.evaluate("(() => { const el = document.querySelector('#vpdlg .in'); return { sw: el.scrollWidth, cw: el.clientWidth, docSw: document.documentElement.scrollWidth, docCw: document.documentElement.clientWidth }; })()")
+            ck(f"Không tràn ngang ở {vw}×{vh} ({th})", ov["sw"] <= ov["cw"] + 1 and ov["docSw"] <= ov["docCw"] + 1, ov)
+            qrects = pg.eval_on_selector_all("#vp-quick .vp-qb", "bs => bs.map(b => { const r = b.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), sw: b.scrollWidth, cw: b.clientWidth }; })")
+            cat = pg.evaluate("""() => [...document.querySelectorAll("#vp-lists .vp-cn b")].filter(b => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 2).map(b => b.textContent)""")
+            ck(f"Tên nước không bị cắt ở {vw}×{vh} ({th})", not cat, cat)
+            ck(f"2 nút chọn nhanh cùng 1 hàng, cao ≥ 48px, chữ không tràn ở {vw}×{vh} ({th})",
+               len(qrects) == 2 and abs(qrects[0]["y"] - qrects[1]["y"]) <= 2
+               and qrects[0]["h"] >= 48 and qrects[1]["h"] >= 48
+               and qrects[0]["sw"] <= qrects[0]["cw"] + 1 and qrects[1]["sw"] <= qrects[1]["cw"] + 1,
+               qrects)
+            if vw in (360, 1366):
+                shot(pg, f"vpn-180-{th}-{vw}.png")
+                if vw == 360:
+                    pg.evaluate("document.querySelector('#vpdlg .in').scrollTop = 360")
+                    pg.wait_for_timeout(100)
+                    shot(pg, f"vpn-180-{th}-360-mid.png")
+                    pg.evaluate("const el = document.querySelector('#vpdlg .in'); el.scrollTop = el.scrollHeight")
+                    pg.wait_for_timeout(100)
+                    shot(pg, f"vpn-180-{th}-360-bot.png")
+            c_sz.close()
 
     browser.close()
 

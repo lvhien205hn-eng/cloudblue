@@ -3618,7 +3618,7 @@ body.cba-lock{overflow:hidden!important}
       <a class="cba-mbtn" href="/privacy.html"><span>🔒 ${esc(L("Chính sách bảo mật", "Privacy Policy"))}</span><span class="cba-arr">›</span></a>
       <a class="cba-mbtn bad" href="/xoa-tai-khoan.html"><span>🗑 ${esc(L("Xoá tài khoản", "Delete account"))}</span><span class="cba-arr">›</span></a>
       <button type="button" class="cba-mbtn" data-aact="logout"><span>🚪 ${esc(L("Đăng xuất", "Sign out"))}</span><span class="cba-arr">›</span></button>
-      <div class="cba-muted" style="text-align:center;margin:14px 0 6px">CloudBlue · ${esc(typeof VER !== "undefined" ? VER : "web-3.100")}</div>`;
+      <div class="cba-muted" style="text-align:center;margin:14px 0 6px">CloudBlue · ${esc(typeof VER !== "undefined" ? VER : "web-3.101")}</div>`;
 
     box.innerHTML = html;
     if (window.CBN && typeof CBN.account === "function") { try { CBN.account(box); } catch (e) {} }
