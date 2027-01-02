@@ -29,6 +29,7 @@ type TTLoiRa struct {
 	CC   string    `json:"cc"`   // nước thật của IP ra (chữ HOA)
 	IP   string    `json:"ip"`   // IP ra thật
 	Ms   int       `json:"ms"`   // thời gian 1 lượt hỏi trang kiểm IP trên kết nối đã mở
+	Mbps float64   `json:"mbps,omitempty"`
 	Tu   time.Time `json:"tu"`
 }
 

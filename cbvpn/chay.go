@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -35,6 +36,28 @@ type Conf struct {
 	ToiDaTor int      `json:"toi_da_tor"`
 	NghiPhut int      `json:"nghi_phut"`
 	MoLan    bool     `json:"mo_lan"`
+	Tun      bool     `json:"tun"`
+}
+
+// sauKhiChay dành cho chế độ card mạng (tun): khác nil thì gọi 1 lần sau khi API + KhoiPhuc đã chạy;
+// hàm dung trả về (nếu khác nil) được gọi khi tắt, TRƯỚC ql.Close().
+var sauKhiChay func(ctx context.Context, c Conf, ql *QuanLy, log func(string, ...any)) (dung func())
+
+var chuKyThuLaiSocks = 15 * time.Second
+
+func laLoopbackAddr(addr string) bool {
+	h, _, err := net.SplitHostPort(strings.TrimSpace(addr))
+	if err != nil {
+		return false
+	}
+	h = strings.TrimSpace(h)
+	if strings.EqualFold(h, "localhost") {
+		return true
+	}
+	if a, err := netip.ParseAddr(h); err == nil {
+		return a.Unmap().IsLoopback()
+	}
+	return false
 }
 
 func kiemDiaChiCong(addr string) (string, int, error) {
@@ -56,7 +79,7 @@ func kiemConf(c *Conf) error {
 	if _, _, err := kiemDiaChiCong(c.API); err != nil {
 		return fmt.Errorf("cổng api: %v", err)
 	}
-	if len(c.Socks) == 0 {
+	if !c.Tun && len(c.Socks) == 0 {
 		return errors.New("thiếu địa chỉ cổng socks")
 	}
 	for _, s := range c.Socks {
@@ -187,8 +210,15 @@ func moCong(ctx context.Context, addr string) (net.Listener, error) {
 	return nil, last
 }
 
-// chayVoi chạy toàn bộ cbvpn (API + SOCKS5 + QuanLy + Be) với nguồn cho sẵn; dùng được cả trong test.
+// chayVoi chạy toàn bộ cbvpn (API + SOCKS5 + QuanLy + Be) với nguồn cho sẵn; giữ chữ ký cũ cho test.
 func chayVoi(ctx context.Context, c Conf, ng Nguon) error {
+	nk := nhatKyMoi(c.Dir)
+	defer nk.Close()
+	return chayVoiNK(ctx, c, ng, nk)
+}
+
+// chayVoiNK chạy toàn bộ cbvpn dùng chung 1 đối tượng nhatKy (tránh 2 tay cầm file trên Windows).
+func chayVoiNK(ctx context.Context, c Conf, ng Nguon, nk *nhatKy) error {
 	if err := kiemConf(&c); err != nil {
 		return err
 	}
@@ -199,8 +229,10 @@ func chayVoi(ctx context.Context, c Conf, ng Nguon) error {
 	debug.SetMemoryLimit(600 << 20)
 	debug.SetGCPercent(60)
 
-	nk := nhatKyMoi(c.Dir)
-	defer nk.Close()
+	if nk == nil {
+		nk = nhatKyMoi(c.Dir)
+		defer nk.Close()
+	}
 
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -211,6 +243,8 @@ func chayVoi(ctx context.Context, c Conf, ng Nguon) error {
 
 	var lucTai int64
 	var dangTai int32
+	taiDauXong := make(chan struct{})
+	var taiDauOnce sync.Once
 	lamMoiNgam := func(ep bool) {
 		if !atomic.CompareAndSwapInt32(&dangTai, 0, 1) {
 			return
@@ -221,10 +255,11 @@ func chayVoi(ctx context.Context, c Conf, ng Nguon) error {
 			ng.LamMoi(tctx, ep)
 			tcancel()
 			atomic.StoreInt64(&lucTai, time.Now().Unix())
+			taiDauOnce.Do(func() { close(taiDauXong) })
 		}()
 	}
 
-	// Mở cổng API và các cổng SOCKS5 (thử lại 10 lần × 1s nếu bận).
+	// Mở cổng API (thử lại 10 lần × 1s nếu bận).
 	apiLn, err := moCong(runCtx, c.API)
 	if err != nil {
 		ql.Close()
@@ -232,17 +267,29 @@ func chayVoi(ctx context.Context, c Conf, ng Nguon) error {
 		return fmt.Errorf("không mở được cổng API %s: %v", c.API, err)
 	}
 
+	// Mở các cổng SOCKS5: loopback không mở được → dừng hẳn; không phải loopback → ghi nhật ký và thử lại mỗi 15 giây.
 	var socksLns []net.Listener
+	var socksThuLai []string
 	for _, addr := range c.Socks {
-		ln, err := moCong(runCtx, addr)
-		if err != nil {
-			_ = apiLn.Close()
-			for _, sl := range socksLns {
-				_ = sl.Close()
+		if laLoopbackAddr(addr) {
+			ln, err := moCong(runCtx, addr)
+			if err != nil {
+				_ = apiLn.Close()
+				for _, sl := range socksLns {
+					_ = sl.Close()
+				}
+				ql.Close()
+				be.Close()
+				return fmt.Errorf("không mở được cổng SOCKS %s: %v", addr, err)
 			}
-			ql.Close()
-			be.Close()
-			return fmt.Errorf("không mở được cổng SOCKS %s: %v", addr, err)
+			socksLns = append(socksLns, ln)
+			continue
+		}
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			nk.Log("chưa mở được cổng SOCKS %s (%v), sẽ thử lại định kỳ", addr, err)
+			socksThuLai = append(socksThuLai, addr)
+			continue
 		}
 		socksLns = append(socksLns, ln)
 	}
@@ -256,6 +303,8 @@ func chayVoi(ctx context.Context, c Conf, ng Nguon) error {
 		func() { lamMoiNgam(false) },
 		func() int64 { return atomic.LoadInt64(&lucTai) },
 	)
+	api.layNghe = socks.Nghe
+	api.taiDauXong = taiDauXong
 	srv := api.httpServer()
 
 	// Khôi phục danh sách máy từ may.json và làm mới danh sách nước lúc bật.
@@ -266,7 +315,36 @@ func chayVoi(ctx context.Context, c Conf, ng Nguon) error {
 
 	for _, ln := range socksLns {
 		l := ln
-		go socks.PhucVu(l)
+		if socks.dangKyLn(l) {
+			go socks.phucVuLn(l)
+		}
+	}
+
+	// Thử lại mở các cổng SOCKS không phải loopback mỗi 15 giây tới khi được.
+	for _, addr := range socksThuLai {
+		a := addr
+		go func() {
+			buoc := chuKyThuLaiSocks
+			if buoc <= 0 {
+				buoc = 15 * time.Second
+			}
+			tk := time.NewTicker(buoc)
+			defer tk.Stop()
+			for {
+				select {
+				case <-runCtx.Done():
+					return
+				case <-tk.C:
+					ln, err := net.Listen("tcp", a)
+					if err != nil {
+						continue
+					}
+					nk.Log("đã mở được cổng SOCKS %s", a)
+					go socks.PhucVu(ln)
+					return
+				}
+			}
+		}()
 	}
 
 	apiErr := make(chan error, 1)
@@ -278,6 +356,11 @@ func chayVoi(ctx context.Context, c Conf, ng Nguon) error {
 		}
 		apiErr <- nil
 	}()
+
+	var dungSau func()
+	if hook := sauKhiChay; hook != nil {
+		dungSau = hook(runCtx, c, ql, nk.Log)
+	}
 
 	// Vòng làm mới định kỳ 30 phút khi có máy đang bật.
 	go func() {
@@ -335,11 +418,14 @@ func chayVoi(ctx context.Context, c Conf, ng Nguon) error {
 		cancel()
 	}
 
-	// Đóng êm: tắt API, tắt SOCKS5, lưu và đóng QuanLy, đóng bể đường.
+	// Đóng êm: tắt API, tắt SOCKS5, gọi hàm dung của sauKhiChay (trước ql.Close), lưu và đóng QuanLy, đóng bể đường.
 	shCtx, shCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	_ = srv.Shutdown(shCtx)
 	shCancel()
 	socks.Close()
+	if dungSau != nil {
+		dungSau()
+	}
 	ql.Close()
 	be.Close()
 	nk.Log("cbvpn đã tắt êm")
@@ -358,6 +444,7 @@ func lenhChay(args []string) {
 	}
 
 	nk := nhatKyMoi(c.Dir)
+	defer nk.Close()
 	ng := nguonMoi(NguonConf{
 		Dir:      c.Dir,
 		Tor:      c.Tor,
@@ -365,13 +452,12 @@ func lenhChay(args []string) {
 		TorOn:    c.TorOn,
 		ToiDaTor: c.ToiDaTor,
 	}, nk.Log)
-	nk.Close()
 	defer ng.Close()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := chayVoi(ctx, c, ng); err != nil {
+	if err := chayVoiNK(ctx, c, ng, nk); err != nil {
 		fmt.Fprintln(os.Stderr, "lỗi chạy cbvpn:", err)
 		os.Exit(1)
 	}
