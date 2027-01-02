@@ -87,6 +87,38 @@ class Echo(socketserver.BaseRequestHandler):
 e9 = Web((WEB, 9000), Echo); threading.Thread(target=e9.serve_forever, daemon=True).start()
 
 
+class KeepH(socketserver.BaseRequestHandler):
+    """Máy chủ giữ kết nối lâu (cổng 8899) để thử đóng kết nối cũ: PING → PONG <ip>, DRIP N ms → nhỏ giọt đều."""
+    def handle(self):
+        s = self.request; s.settimeout(60)
+        ip = self.client_address[0]
+        buf = b""
+        try:
+            while True:
+                while b"\n" not in buf:
+                    x = s.recv(4096)
+                    if not x: return
+                    buf += x
+                line, buf = buf.split(b"\n", 1)
+                parts = line.decode("latin1").strip().split()
+                if not parts: continue
+                if parts[0] == "PING":
+                    time.sleep(0.02)
+                    s.sendall(("PONG %s\n" % ip).encode())
+                elif parts[0] == "DRIP":
+                    n = int(parts[1]); ms = int(parts[2])
+                    s.sendall(("START %s\n" % ip).encode())
+                    for i in range(n):
+                        time.sleep(ms / 1000.0)
+                        s.sendall(("D %d\n" % i).encode())
+                    s.sendall(b"DONE\n")
+        except OSError:
+            pass
+
+
+k8899 = Web((WEB, 8899), KeepH); threading.Thread(target=k8899.serve_forever, daemon=True).start()
+
+
 # ---------------------------------------------------------------- proxy thử: SOCKS5 (user/pass) + HTTP CONNECT (Basic), đi ra bằng 198.51.100.8 + mang dấu
 def out_conn(host, port):
     c = socket.socket(); c.setsockopt(socket.SOL_SOCKET, socket.SO_MARK, MARK); c.bind((PX_OUT, 0)); c.settimeout(5)
@@ -547,6 +579,263 @@ v6out = sh("ip6tables-save").stdout
 ck("(i2) down → không còn chuỗi nào tên CBPX* (IPv4 + IPv6)",
    j.get("ok") and not j.get("rules") and "CBPX" not in sh("iptables-save").stdout and "CBPX" not in v6out,
    (j, sh("iptables-save").stdout[:300], v6out[:300]))
+
+print("10. Kết nối cũ (02.01b)")
+# Android theo dõi mọi kết nối (conntrack) từ lúc khởi động. Mạng giả này chỉ theo dõi khi đang có luật nat thật (REDIRECT / MASQUERADE) → tắt cbproxy là thôi theo dõi,
+# bật lại thì kết nối có sẵn bị coi như kết nối MỚI, bị kéo vào cbproxy rồi đứt oan. Giữ 1 luật vô hại để giống Android.
+sh("iptables", "-t", "nat", "-A", "POSTROUTING", "-s", "192.0.2.77/32", "-j", "MASQUERADE", check=True)
+KEEP_CLI_CODE = r"""
+import os, socket, sys, time
+uid, host, port = int(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+if uid > 0:
+    os.setuid(uid)
+s = socket.create_connection((host, port), timeout=8)
+s.settimeout(None)
+print("CONNECTED", flush=True)
+buf = b""
+def readline(to=10.0):
+    global buf
+    s.settimeout(to)
+    while b"\n" not in buf:
+        x = s.recv(4096)
+        if not x:
+            return None
+        buf += x
+    line, buf = buf.split(b"\n", 1)
+    return line.decode("latin1").strip()
+for raw in sys.stdin:
+    parts = raw.strip().split()
+    if not parts:
+        continue
+    cmd = parts[0]
+    if cmd == "PING":
+        try:
+            s.settimeout(8.0)
+            s.sendall(b"PING\n")
+            ln = readline(8.0)
+            print(("OK " + ln) if ln is not None else "ERR EOF", flush=True)
+        except OSError as e:
+            print("ERR " + str(e), flush=True)
+    elif cmd == "WAIT_CLOSE":
+        sec = float(parts[1])
+        s.settimeout(sec)
+        try:
+            x = s.recv(1024)
+            if not x:
+                print("CLOSED %.3f EOF" % time.time(), flush=True)
+            else:
+                print("DATA " + repr(x), flush=True)
+        except (socket.timeout, TimeoutError):
+            print("ALIVE", flush=True)
+        except OSError as e:
+            print("CLOSED %.3f %s" % (time.time(), e), flush=True)
+    elif cmd == "DRIP":
+        n, ms = int(parts[1]), int(parts[2])
+        got = 0
+        try:
+            s.settimeout(8.0)
+            s.sendall(("DRIP %d %d\n" % (n, ms)).encode())
+            first = readline(8.0)
+            print("DRIP_START " + str(first), flush=True)
+            while True:
+                ln = readline(5.0)
+                if ln is None:
+                    print("DRIP_ERR %d EOF" % got, flush=True)
+                    break
+                if ln == "DONE":
+                    print("DRIP_OK %d" % got, flush=True)
+                    break
+                if ln.startswith("D "):
+                    got += 1
+        except OSError as e:
+            print("DRIP_ERR %d %s" % (got, e), flush=True)
+    elif cmd == "QUIT":
+        break
+s.close()
+"""
+
+
+class KeepClient:
+    def __init__(self, uid, host=WEB, port=8899):
+        self.p = subprocess.Popen(
+            [sys.executable, "-u", "-c", KEEP_CLI_CODE, str(uid), host, str(port)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        ln = self.readline(10.0)
+        if ln != "CONNECTED":
+            err = self.p.stderr.read() if self.p.stderr else ""
+            raise RuntimeError("KeepClient lỗi: %r %s" % (ln, err))
+
+    def send(self, line):
+        self.p.stdin.write(line + "\n")
+        self.p.stdin.flush()
+
+    def readline(self, timeout=10.0):
+        r, _, _ = select.select([self.p.stdout], [], [], timeout)
+        if not r:
+            return "TIMEOUT"
+        return self.p.stdout.readline().strip()
+
+    def cmd(self, line, timeout=10.0):
+        self.send(line)
+        return self.readline(timeout)
+
+    def close(self):
+        try:
+            self.send("QUIT")
+        except Exception:
+            pass
+        try:
+            self.p.wait(timeout=3)
+        except Exception:
+            self.p.kill()
+
+
+# (1) uid 10123 mở kết nối cũ trước khi bật → bật dns=true → đóng trong ≤ 3 giây; kết nối mới qua proxy
+c1 = KeepClient(10123)
+p1 = c1.cmd("PING")
+c1.send("WAIT_CLOSE 10")
+j, r = cb("up", "-c", conf(D + "/cu1.json", "socks5", 1080, dns=True), "-d", D)
+t_up = time.time()
+w1 = c1.readline(12.0)
+c1.close()
+closed_ok = w1.startswith("CLOSED ") and (float(w1.split()[1]) - t_up <= 3.0)
+c1b = KeepClient(10123)
+p1b = c1b.cmd("PING")
+c1b.close()
+ck("(1) uid 10123 kết nối cũ rảnh bị đóng ≤ 3 giây sau khi bật dns=true; kết nối mới qua proxy",
+   j.get("ok") and p1 == "OK PONG " + WEB and closed_ok and p1b == "OK PONG " + PX_OUT,
+   (p1, w1, round(float(w1.split()[1]) - t_up, 2) if w1.startswith("CLOSED ") else w1, p1b, st()))
+
+# (2) kết nối cũ đang nhận dữ liệu nhỏ giọt mỗi 200 ms trong > 4 giây KHÔNG bị cắt giữa chừng
+cb("down", "-d", D)
+c2 = KeepClient(10123)
+c2.send("DRIP 25 200")
+st2 = c2.readline(5.0)
+j, _ = cb("up", "-c", conf(D + "/cu2.json", "socks5", 1080, dns=True), "-d", D)
+d2 = c2.readline(12.0)
+c2.close()
+ck("(2) kết nối cũ đang nhận dữ liệu đều (200 ms × 25 lần) KHÔNG bị cắt giữa chừng",
+   j.get("ok") and st2 == "DRIP_START START " + WEB and d2 == "DRIP_OK 25", (st2, d2))
+
+# (3) uid 0 (root) không bị đụng
+cb("down", "-d", D)
+c3 = KeepClient(0)
+p3a = c3.cmd("PING")
+j, _ = cb("up", "-c", conf(D + "/cu3.json", "socks5", 1080, dns=True), "-d", D)
+w3 = c3.cmd("WAIT_CLOSE 4.2", timeout=8.0)
+p3b = c3.cmd("PING")
+c3.close()
+ck("(3) uid 0 (root) không bị đóng kết nối cũ",
+   j.get("ok") and p3a == "OK PONG " + WEB and w3 == "ALIVE" and p3b == "OK PONG " + WEB, (p3a, w3, p3b))
+
+# (4) conf dns=false (proxy riêng của khách) → kết nối cũ KHÔNG bị đóng trong 4 giây
+cb("down", "-d", D)
+c4 = KeepClient(10123)
+p4a = c4.cmd("PING")
+j, _ = cb("up", "-c", conf(D + "/cu4.json", "socks5", 1080, dns=False), "-d", D)
+w4 = c4.cmd("WAIT_CLOSE 4.2", timeout=8.0)
+p4b = c4.cmd("PING")
+c4.close()
+ck("(4) conf dns=false: kết nối cũ KHÔNG bị đóng trong 4 giây",
+   j.get("ok") and p4a == "OK PONG " + WEB and w4 == "ALIVE" and p4b == "OK PONG " + WEB, (p4a, w4, p4b))
+
+# (5) kết nối mới mở ngay sau khi bật (qua cbproxy) sống > 5 giây dù rảnh — không bị đóng nhầm
+cb("down", "-d", D)
+j, _ = cb("up", "-c", conf(D + "/cu5.json", "socks5", 1080, dns=True), "-d", D)
+c5 = KeepClient(10123)
+p5a = c5.cmd("PING")
+w5 = c5.cmd("WAIT_CLOSE 5.5", timeout=10.0)
+p5b = c5.cmd("PING")
+c5.close()
+ck("(5) kết nối mới mở ngay sau khi bật sống > 5 giây dù rảnh, không bị đóng nhầm",
+   j.get("ok") and p5a == "OK PONG " + PX_OUT and w5 == "ALIVE" and p5b == "OK PONG " + PX_OUT, (p5a, w5, p5b))
+
+# (6) proxy chết → app mở kết nối đi thẳng → proxy sống lại → kết nối thẳng rảnh bị đóng, kết nối mới qua proxy
+stop_proxy("socks")
+_ = [app_ip() for _ in range(4)]
+in_dir = wait(lambda: st().get("mode") == "direct", 10, 0.2)
+c6 = KeepClient(10123)
+p6a = c6.cmd("PING")
+c6.send("WAIT_CLOSE 35")
+start_proxy("socks")
+in_px = wait(lambda: st().get("mode") == "proxy", 30, 0.5)
+t_rec = time.time()
+w6 = c6.readline(10.0)
+c6.close()
+c6b = KeepClient(10123)
+p6b = c6b.cmd("PING")
+c6b.close()
+c6_closed = w6.startswith("CLOSED ") and (float(w6.split()[1]) - t_rec <= 5.0)
+ck("(6) proxy chết → đi thẳng → proxy sống lại → kết nối thẳng rảnh bị đóng, kết nối mới qua proxy",
+   in_dir and in_px and p6a == "OK PONG " + WEB and c6_closed and p6b == "OK PONG " + PX_OUT,
+   (in_dir, in_px, p6a, w6, p6b))
+cb("down", "-d", D)
+
+# (7) CBPX_CU=ipt: kết nối cũ rảnh bị chặn bằng luật CBPXF; kết nối mới qua proxy; down gỡ sạch
+c7 = KeepClient(10123)
+p7a = c7.cmd("PING")
+ENV["CBPX_CU"] = "ipt"
+try:
+    j, r = cb("up", "-c", conf(D + "/cu7.json", "socks5", 1080, dns=True), "-d", D)
+finally:
+    ENV.pop("CBPX_CU", None)
+ready7 = wait(lambda: st().get("cu_cach") == "ipt" and "--sport" in sh("iptables", "-S", "CBPXF").stdout, 4.0, 0.2)
+p7b = c7.cmd("PING")
+c7.close()
+c7b = KeepClient(10123)
+p7new = c7b.cmd("PING")
+c7b.close()
+st7 = st()
+cbpxf7 = sh("iptables", "-S", "CBPXF").stdout
+sport7 = sum(1 for l in cbpxf7.splitlines() if "--sport" in l)
+jd7, _ = cb("down", "-d", D)
+no_cbpx7 = "CBPX" not in sh("iptables-save").stdout and "CBPX" not in sh("ip6tables-save").stdout
+ck("(7) CBPX_CU=ipt: kết nối cũ rảnh bị reset, kết nối mới qua proxy, cu_cach='ipt', có luật --sport, down gỡ sạch",
+   j.get("ok") and p7a == "OK PONG " + WEB and ready7 and p7b.startswith("ERR ") and "PONG" not in p7b
+   and p7new == "OK PONG " + PX_OUT and st7.get("cu_cach") == "ipt" and sport7 >= 1
+   and jd7.get("ok") and no_cbpx7,
+   (p7a, ready7, p7b, p7new, st7, cbpxf7, jd7, no_cbpx7))
+
+# (8) CBPX_CU=ipt: kết nối cũ đang nhận nhỏ giọt 200 ms × 25 KHÔNG bị cắt giữa chừng
+c8 = KeepClient(10123)
+c8.send("DRIP 25 200")
+st8 = c8.readline(5.0)
+ENV["CBPX_CU"] = "ipt"
+try:
+    j, _ = cb("up", "-c", conf(D + "/cu8.json", "socks5", 1080, dns=True), "-d", D)
+finally:
+    ENV.pop("CBPX_CU", None)
+d8 = c8.readline(12.0)
+c8.close()
+ck("(8) CBPX_CU=ipt: kết nối cũ đang nhận nhỏ giọt (200 ms × 25) KHÔNG bị cắt giữa chừng",
+   j.get("ok") and st8 == "DRIP_START START " + WEB and d8 == "DRIP_OK 25", (st8, d8, st()))
+cb("down", "-d", D)
+
+# (9) CBPX_CU=proc: kết nối cũ rảnh bị chặn như (7)
+c9 = KeepClient(10123)
+p9a = c9.cmd("PING")
+ENV["CBPX_CU"] = "proc"
+try:
+    j, r = cb("up", "-c", conf(D + "/cu9.json", "socks5", 1080, dns=True), "-d", D)
+finally:
+    ENV.pop("CBPX_CU", None)
+ready9 = wait(lambda: st().get("cu_cach") == "ipt" and "--sport" in sh("iptables", "-S", "CBPXF").stdout, 4.0, 0.2)
+p9b = c9.cmd("PING")
+c9.close()
+c9b = KeepClient(10123)
+p9new = c9b.cmd("PING")
+c9b.close()
+st9 = st()
+cbpxf9 = sh("iptables", "-S", "CBPXF").stdout
+sport9 = sum(1 for l in cbpxf9.splitlines() if "--sport" in l)
+jd9, _ = cb("down", "-d", D)
+no_cbpx9 = "CBPX" not in sh("iptables-save").stdout and "CBPX" not in sh("ip6tables-save").stdout
+ck("(9) CBPX_CU=proc: kết nối cũ rảnh bị reset, kết nối mới qua proxy, cu_cach='ipt', có luật --sport, down gỡ sạch",
+   j.get("ok") and p9a == "OK PONG " + WEB and ready9 and p9b.startswith("ERR ") and "PONG" not in p9b
+   and p9new == "OK PONG " + PX_OUT and st9.get("cu_cach") == "ipt" and sport9 >= 1
+   and jd9.get("ok") and no_cbpx9,
+   (p9a, ready9, p9b, p9new, st9, cbpxf9, jd9, no_cbpx9))
 
 print(f"\ncbproxy: {OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010208
+# cb-gen: 2027010209
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -49,9 +49,9 @@ _ROOTALL_SKIP = {"com.topjohnwu.magisk", "vn.cloudblue.launcher"}
 _ROOT_LIST_HIDE = {"vn.cloudblue.gsfid", "com.aefyr.sai", "com.google.android.safetycore", "com.google.android.verifier", "com.google.android.contactkeys"}
 
 # cbproxy (dựng từ cbproxy/main.go bằng Go 1.24.7)
-CBPX_FILE_X86_64 = ("cbproxy-x86_64", "35bf9af64cb528cccb5152908a1f9059")
-CBPX_FILE_ARM64 = ("cbproxy-arm64", "8997884b919aaeef43b8b20d5601fa3a")
-CBPX_VER = "02.01a"                       # 02/01r8 · #186 hỏi tên miền cũng đi qua IP mới
+CBPX_FILE_X86_64 = ("cbproxy-x86_64", "37ea56176ecac275a2037cfd35f07ff8")
+CBPX_FILE_ARM64 = ("cbproxy-arm64", "7d40905f9f33c0c9848dd8f7be75e5bd")
+CBPX_VER = "02.01b"                       # 02/01r9 · #185 đổi IP là đóng kết nối cũ đang rảnh (trang mở lại ra IP mới ngay); 02/01r8 · #186 hỏi tên miền cũng đi qua IP mới
 CBPX_DEV = "/data/adb/cbproxy"
 CBPX_PUB = "/data/local/tmp/cbproxy.json"
 

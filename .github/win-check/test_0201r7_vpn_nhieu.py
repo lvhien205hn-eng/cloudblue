@@ -54,7 +54,7 @@ def load_mod(name, relpath):
 class FakeCbvpn:
     def __init__(self, khoa, old_mode=False):
         self.khoa = khoa
-        self.ver = "02.01b"
+        self.ver = "02.01c"
         self.alive = True
         self.old_mode = old_mode
         self.mays = {}

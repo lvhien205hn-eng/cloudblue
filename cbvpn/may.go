@@ -191,10 +191,16 @@ func nhomMoi() *nhomKetNoi {
 	}
 }
 
-func (n *nhomKetNoi) them(c net.Conn) {
+// them thêm c vào nhóm; trả false nếu nhóm đã bắt đầu xả (02/01r9 · #186).
+func (n *nhomKetNoi) them(c net.Conn) bool {
 	n.mu.Lock()
+	if n.dang {
+		n.mu.Unlock()
+		return false
+	}
 	n.conns[c] = struct{}{}
 	n.mu.Unlock()
+	return true
 }
 
 func (n *nhomKetNoi) xoa(c net.Conn) {
@@ -237,10 +243,83 @@ func (n *nhomKetNoi) dongHet() {
 	}
 }
 
+const (
+	chieuNhan int32 = 1 // 02/01r9 · #186: vừa NHẬN dữ liệu từ đích về
+	chieuGui  int32 = 2 // 02/01r9 · #186: vừa GỬI đi (hoặc mới mở)
+)
+
+// nenDongRanh quyết định có đóng kết nối cũ đang rảnh hay không (02/01r9 · #186).
+func nenDongRanh(chieu int32, imLang, ranhNhan, ranhGui time.Duration) bool {
+	if chieu == chieuNhan && imLang >= ranhNhan {
+		return true
+	}
+	return imLang >= ranhGui
+}
+
+// dongRanh đóng mọi kết nối đang rảnh theo luật nenDongRanh; chép danh sách dưới khoá, đóng ngoài khoá (02/01r9 · #186).
+func (n *nhomKetNoi) dongRanh(ranhNhan, ranhGui time.Duration) (daDong, conLai int) {
+	now := time.Now().UnixNano()
+	var canDong []net.Conn
+
+	n.mu.Lock()
+	for c := range n.conns {
+		tc, ok := c.(*theoDoiConn)
+		if !ok {
+			continue
+		}
+		// Đọc chieu trước rồi mới đọc cuoi (ngược thứ tự ghi trong Read/Write) để không ghép chieu mới với cuoi cũ.
+		ch := tc.chieu.Load()
+		cuoi := tc.cuoi.Load()
+		if nenDongRanh(ch, time.Duration(now-cuoi), ranhNhan, ranhGui) {
+			canDong = append(canDong, c)
+		}
+	}
+	n.mu.Unlock()
+
+	for _, c := range canDong {
+		_ = c.Close()
+	}
+
+	n.mu.Lock()
+	conLai = len(n.conns)
+	n.mu.Unlock()
+	return len(canDong), conLai
+}
+
 type theoDoiConn struct {
 	net.Conn
-	nhom *nhomKetNoi
-	once sync.Once
+	nhom  *nhomKetNoi
+	once  sync.Once
+	cuoi  atomic.Int64 // 02/01r9 · #186: UnixNano lần cuối có dữ liệu
+	chieu atomic.Int32 // 02/01r9 · #186: 1 = vừa nhận từ đích về, 2 = vừa gửi đi
+}
+
+func theoDoiConnMoi(conn net.Conn, nhom *nhomKetNoi) *theoDoiConn {
+	tc := &theoDoiConn{
+		Conn: conn,
+		nhom: nhom,
+	}
+	tc.cuoi.Store(time.Now().UnixNano())
+	tc.chieu.Store(chieuGui)
+	return tc
+}
+
+func (c *theoDoiConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if n > 0 {
+		c.cuoi.Store(time.Now().UnixNano())
+		c.chieu.Store(chieuNhan)
+	}
+	return n, err
+}
+
+func (c *theoDoiConn) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	if n > 0 {
+		c.cuoi.Store(time.Now().UnixNano())
+		c.chieu.Store(chieuGui)
+	}
+	return n, err
 }
 
 func (c *theoDoiConn) Close() error {
@@ -274,6 +353,7 @@ type May struct {
 	loi        string
 	duong      *Duong
 	nhom       *nhomKetNoi
+	nhomThang  *nhomKetNoi // 02/01r9 · #186: các kết nối đi mạng thường mở trong lúc VPN rớt
 	dungXem    chan struct{}
 	tu         time.Time
 	matTu      time.Time
@@ -363,6 +443,9 @@ type QuanLy struct {
 	// Các mốc thời gian có thể thu nhỏ khi chạy test.
 	choNoiLai     time.Duration
 	thoiGianGiuCu time.Duration
+	ranhNhan      time.Duration // 02/01r9 · #186: im sau khi nhận từ đích về → đóng
+	ranhGui       time.Duration // 02/01r9 · #186: im sau khi gửi / mới mở → đóng
+	nhipXa        time.Duration // 02/01r9 · #186: nhịp quét đóng kết nối rảnh
 	donViPhut     time.Duration
 	gianPhien     time.Duration
 	gianKhoiPhuc  time.Duration
@@ -389,6 +472,9 @@ func quanLyMoi(ng Nguon, be *Be, dir string, logFn func(string, ...any)) *QuanLy
 		log:           logFn,
 		choNoiLai:     6 * time.Second,
 		thoiGianGiuCu: 30 * time.Second,
+		ranhNhan:      1 * time.Second,
+		ranhGui:       3 * time.Second,
+		nhipXa:        200 * time.Millisecond,
 		donViPhut:     time.Minute,
 		gianPhien:     20 * time.Second,
 		gianKhoiPhuc:  300 * time.Millisecond,
@@ -775,18 +861,23 @@ func (q *QuanLy) Bo(ten string) error {
 	m.mu.Lock()
 	dCu := m.duong
 	nhomCu := m.nhom
+	nhomThangCu := m.nhomThang // 02/01r9 · #186
 	if m.dungXem != nil {
 		close(m.dungXem)
 		m.dungXem = nil
 	}
 	m.duong = nil
 	m.nhom = nil
+	m.nhomThang = nil
 	m.mu.Unlock()
 	m.opMu.Unlock()
 
 	q.xoaMayNeuTrung(m)
 	if nhomCu != nil {
 		nhomCu.dongHet()
+	}
+	if nhomThangCu != nil {
+		nhomThangCu.dongHet()
 	}
 	if dCu != nil {
 		q.be.Tra(dCu)
@@ -871,7 +962,7 @@ func (q *QuanLy) Noi(ctx context.Context, ten, host string, port uint16) (net.Co
 	for lan := 0; lan < 2; lan++ {
 		d, nhom := q.layDuongHoacCho(ctx, m)
 		if d == nil {
-			return noiThang(ctx, host, port)
+			return q.noiThangTheoDoi(ctx, m, host, port)
 		}
 
 		conn, err := d.Dial(ctx, host, port)
@@ -880,9 +971,13 @@ func (q *QuanLy) Noi(ctx context.Context, ten, host string, port uint16) (net.Co
 				_ = conn.Close()
 				return nil, err
 			}
-			tc := &theoDoiConn{Conn: conn, nhom: nhom}
-			if nhom != nil {
-				nhom.them(tc)
+			tc := theoDoiConnMoi(conn, nhom)
+			if nhom != nil && !nhom.them(tc) {
+				// 02/01r9 · #186: nhóm cũ đã bắt đầu xả đúng lúc Dial xong → xả riêng theo luật rảnh.
+				nhomRieng := nhomMoi()
+				tc.nhom = nhomRieng
+				nhomRieng.them(tc)
+				go q.xaNhom(nhomRieng)
 			}
 			return tc, nil
 		}
@@ -893,11 +988,43 @@ func (q *QuanLy) Noi(ctx context.Context, ten, host string, port uint16) (net.Co
 			if lan == 0 {
 				continue
 			}
-			return noiThang(ctx, host, port) // cả đường thử lại cũng vừa chết → mạng thường, không để máy mất mạng
+			return q.noiThangTheoDoi(ctx, m, host, port) // cả đường thử lại cũng vừa chết → mạng thường, không để máy mất mạng
 		}
 		return nil, err
 	}
 	return nil, errKhongDuong
+}
+
+// noiThangTheoDoi mở kết nối mạng thường và ghi vào m.nhomThang để đóng êm khi VPN nối lại (02/01r9 · #186).
+func (q *QuanLy) noiThangTheoDoi(ctx context.Context, m *May, host string, port uint16) (net.Conn, error) {
+	conn, err := noiThang(ctx, host, port)
+	if err != nil {
+		return nil, err
+	}
+
+	m.mu.Lock()
+	if m.daBo || q.daDong.Load() {
+		m.mu.Unlock()
+		_ = conn.Close()
+		return nil, errKhongDuong
+	}
+	if m.duong != nil && !m.duong.daChet() {
+		// Chạy đua: đường mới vừa được gắn đúng lúc kết nối đi thẳng mở xong → ghi vào nhóm riêng và xả ngay.
+		m.mu.Unlock()
+		nhom := nhomMoi()
+		tc := theoDoiConnMoi(conn, nhom)
+		nhom.them(tc)
+		go q.xaNhom(nhom)
+		return tc, nil
+	}
+	if m.nhomThang == nil {
+		m.nhomThang = nhomMoi()
+	}
+	nhom := m.nhomThang
+	tc := theoDoiConnMoi(conn, nhom)
+	nhom.them(tc)
+	m.mu.Unlock()
+	return tc, nil
 }
 
 // NoiUDP mở kết nối UDP cho máy khách qua đường ra của nó.
@@ -920,9 +1047,12 @@ func (q *QuanLy) NoiUDP(ten string, ap netip.AddrPort) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	tc := &theoDoiConn{Conn: conn, nhom: nhom}
-	if nhom != nil {
-		nhom.them(tc)
+	tc := theoDoiConnMoi(conn, nhom)
+	if nhom != nil && !nhom.them(tc) {
+		nhomRieng := nhomMoi()
+		tc.nhom = nhomRieng
+		nhomRieng.them(tc)
+		go q.xaNhom(nhomRieng)
 	}
 	return tc, nil
 }
@@ -1038,6 +1168,7 @@ func noiThang(ctx context.Context, host string, port uint16) (net.Conn, error) {
 func (q *QuanLy) thayDuongLocked(m *May, dMoi *Duong) (*Duong, *nhomKetNoi) {
 	dCu := m.duong
 	nhomCu := m.nhom
+	var nhomThangCu *nhomKetNoi
 	if m.dungXem != nil {
 		close(m.dungXem)
 	}
@@ -1048,6 +1179,9 @@ func (q *QuanLy) thayDuongLocked(m *May, dMoi *Duong) (*Duong, *nhomKetNoi) {
 		if ccThat := strings.ToUpper(strings.TrimSpace(dMoi.TT().CC)); ccThat != "" {
 			m.ccThat = ccThat
 		}
+		// 02/01r9 · #186: đường VPN đã lên → lấy nhomThang ra để xả nền, không khoá lại m.mu.
+		nhomThangCu = m.nhomThang
+		m.nhomThang = nil
 	}
 	m.nhom = nhomMoi()
 	m.matTu = time.Time{}
@@ -1055,22 +1189,61 @@ func (q *QuanLy) thayDuongLocked(m *May, dMoi *Duong) (*Duong, *nhomKetNoi) {
 
 	// Theo dõi nếu đường mới chết bất ngờ.
 	go q.theoDoiChet(m, dMoi, dungXem)
+	if nhomThangCu != nil {
+		go q.xaNhom(nhomThangCu)
+	}
 	return dCu, nhomCu
 }
 
-func (q *QuanLy) xaDuongCu(dCu *Duong, nhomCu *nhomKetNoi) {
-	if nhomCu != nil && nhomCu.batDauXa() > 0 {
-		t := time.NewTimer(q.thoiGianGiuCu)
+// xaNhom xả dần các kết nối trong nhom: quét đóng ngay kết nối rảnh theo nhịp nhipXa,
+// vẫn cho kết nối đang tải dở chạy tiếp tới tối đa thoiGianGiuCu (02/01r9 · #186).
+func (q *QuanLy) xaNhom(nhom *nhomKetNoi) {
+	if nhom == nil {
+		return
+	}
+	if q.ctx.Err() != nil {
+		nhom.dongHet()
+		return
+	}
+	if nhom.batDauXa() == 0 {
+		return
+	}
+	// Lượt dongRanh đầu tiên chạy NGAY, không chờ nhịp đầu.
+	_, conLai := nhom.dongRanh(q.ranhNhan, q.ranhGui)
+	if conLai == 0 {
+		return
+	}
+
+	nhip := q.nhipXa
+	if nhip <= 0 {
+		nhip = 200 * time.Millisecond
+	}
+	han := time.NewTimer(q.thoiGianGiuCu)
+	defer han.Stop()
+	tk := time.NewTicker(nhip)
+	defer tk.Stop()
+
+	for {
 		select {
-		case <-nhomCu.het:
-			t.Stop()
-		case <-t.C:
-			nhomCu.dongHet()
+		case <-nhom.het:
+			return
 		case <-q.ctx.Done():
-			t.Stop()
-			nhomCu.dongHet()
+			nhom.dongHet()
+			return
+		case <-han.C:
+			nhom.dongHet()
+			return
+		case <-tk.C:
+			_, conLai = nhom.dongRanh(q.ranhNhan, q.ranhGui)
+			if conLai == 0 {
+				return
+			}
 		}
 	}
+}
+
+func (q *QuanLy) xaDuongCu(dCu *Duong, nhomCu *nhomKetNoi) {
+	q.xaNhom(nhomCu)
 	q.be.Tra(dCu)
 }
 
@@ -1428,13 +1601,18 @@ func (q *QuanLy) Close() {
 		}
 		d := m.duong
 		nhom := m.nhom
+		nhomThang := m.nhomThang // 02/01r9 · #186
 		m.duong = nil
 		m.nhom = nil
+		m.nhomThang = nil
 		m.baoCoDuongLocked()
 		m.mu.Unlock()
 
 		if nhom != nil {
 			nhom.dongHet()
+		}
+		if nhomThang != nil {
+			nhomThang.dongHet()
 		}
 		if d != nil {
 			q.be.Tra(d)

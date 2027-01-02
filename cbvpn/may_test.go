@@ -1124,5 +1124,719 @@ func TestMayNoiThuLai1LanKhiDuongVuaChet(t *testing.T) {
 	}
 }
 
+// 02/01r9 · #186: bảng ca cho hàm thuần nenDongRanh.
+func TestNenDongRanh(t *testing.T) {
+	const (
+		rNhan = 600 * time.Millisecond
+		rGui  = 8 * time.Second
+	)
+	ca := []struct {
+		ten      string
+		chieu    int32
+		imLang   time.Duration
+		ranhNhan time.Duration
+		ranhGui  time.Duration
+		muon     bool
+	}{
+		{"nhan_moi_xong", chieuNhan, 0, rNhan, rGui, false},
+		{"nhan_chua_du", chieuNhan, rNhan - time.Millisecond, rNhan, rGui, false},
+		{"nhan_dung_moc", chieuNhan, rNhan, rNhan, rGui, true},
+		{"nhan_qua_moc", chieuNhan, 2 * time.Second, rNhan, rGui, true},
+		{"gui_moi_xong", chieuGui, 0, rNhan, rGui, false},
+		{"gui_qua_ranhNhan_van_giu", chieuGui, rNhan + time.Second, rNhan, rGui, false},
+		{"gui_chua_du_ranhGui", chieuGui, rGui - time.Millisecond, rNhan, rGui, false},
+		{"gui_dung_moc_ranhGui", chieuGui, rGui, rNhan, rGui, true},
+		{"gui_qua_ranhGui", chieuGui, 10 * time.Second, rNhan, rGui, true},
+		{"chieu_khac_chua_du", 0, time.Second, rNhan, rGui, false},
+		{"chieu_khac_du_ranhGui", 0, rGui, rNhan, rGui, true},
+		{"dong_ho_lui_am", chieuNhan, -100 * time.Millisecond, rNhan, rGui, false},
+		{"nhan_nhung_qua_ranhGui_nho_hon", chieuNhan, 500 * time.Millisecond, time.Second, 400 * time.Millisecond, true},
+	}
+	for _, tc := range ca {
+		got := nenDongRanh(tc.chieu, tc.imLang, tc.ranhNhan, tc.ranhGui)
+		if got != tc.muon {
+			t.Fatalf("ca %s: nenDongRanh(%d, %v, %v, %v) = %v, muốn %v",
+				tc.ten, tc.chieu, tc.imLang, tc.ranhNhan, tc.ranhGui, got, tc.muon)
+		}
+	}
+}
+
+// 02/01r9 · #186: kết nối rảnh (đã nhận xong trả lời) bị đóng < 1,5 giây sau Dat() đổi nước và sau Doi(); kết nối mới ra đường mới.
+func TestMayDongKetNoiRanhKhiDoiNuocVaDoiIP(t *testing.T) {
+	echoAddr, stopEcho := startEchoServer(t)
+	defer stopEcho()
+
+	ng := nguonGiaMoi(echoAddr)
+	defer ng.Close()
+	var dialIPMu sync.Mutex
+	var dialIPCuoi string
+	ng.dialHook = func(l *loiRaGia, ctx context.Context, host string, port uint16) (net.Conn, error) {
+		select {
+		case <-l.done:
+			return nil, errors.New("đường ra đã đóng")
+		default:
+		}
+		d := net.Dialer{Timeout: 5 * time.Second}
+		c, err := d.DialContext(ctx, "tcp", l.targetAddr)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", errDich, err)
+		}
+		dialIPMu.Lock()
+		dialIPCuoi = l.TT().IP
+		dialIPMu.Unlock()
+		return &fakeRemoteConn{
+			Conn:   c,
+			remote: &net.TCPAddr{IP: net.ParseIP("198.51.100.99"), Port: int(port)},
+		}, nil
+	}
+	layDialIP := func() string {
+		dialIPMu.Lock()
+		defer dialIPMu.Unlock()
+		return dialIPCuoi
+	}
+
+	be := beMoi(ng, 3, 10)
+	defer be.Close()
+	ql := quanLyMoi(ng, be, t.TempDir(), nil)
+	ql.ranhNhan = 150 * time.Millisecond
+	ql.ranhGui = 1500 * time.Millisecond
+	ql.nhipXa = 40 * time.Millisecond
+	ql.thoiGianGiuCu = 5 * time.Second
+	defer ql.Close()
+
+	ctx := context.Background()
+	ttJP, err := ql.Dat(ctx, DatReq{May: "p1", MK: "matkhau1234", CC: "JP"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1) Mở kết nối trên đường JP, gửi nhận xong rồi để rảnh.
+	cJP, err := ql.Noi(ctx, "p1", "198.51.100.50", 80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cJP.Close()
+	if _, ok := cJP.(interface{ CloseWrite() error }); !ok {
+		t.Fatal("theoDoiConn không được làm mất CloseWrite")
+	}
+	if _, err := cJP.Write([]byte("PING")); err != nil {
+		t.Fatal(err)
+	}
+	var buf [4]byte
+	if _, err := io.ReadFull(cJP, buf[:]); err != nil || string(buf[:]) != "PING" {
+		t.Fatalf("đọc trả lời JP lỗi: %v %q", err, string(buf[:]))
+	}
+	if layDialIP() != ttJP.IP {
+		t.Fatalf("kết nối JP phải đi qua %s, nhận %s", ttJP.IP, layDialIP())
+	}
+
+	// Đổi nước JP → US bằng Dat(): cJP đang rảnh phải bị đóng trong < 1,5 giây.
+	docLoiJP := make(chan error, 1)
+	go func() {
+		var b [1]byte
+		_, rerr := cJP.Read(b[:])
+		docLoiJP <- rerr
+	}()
+
+	t0 := time.Now()
+	ttUS1, err := ql.Dat(ctx, DatReq{May: "p1", MK: "matkhau1234", CC: "US"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ttUS1.IP == ttJP.IP {
+		t.Fatalf("đổi nước phải ra IP mới: %s", ttUS1.IP)
+	}
+	select {
+	case rerr := <-docLoiJP:
+		if rerr == nil {
+			t.Fatal("kỳ vọng cJP bị đóng sau Dat() sang nước khác")
+		}
+		if dt := time.Since(t0); dt >= 1500*time.Millisecond {
+			t.Fatalf("cJP đóng quá chậm sau Dat(): %v", dt)
+		}
+	case <-time.After(1500 * time.Millisecond):
+		t.Fatal("cJP rảnh không bị đóng trong 1,5 giây sau Dat() sang nước khác")
+	}
+
+	// Kết nối mới đi qua đường US mới.
+	cUS1, err := ql.Noi(ctx, "p1", "198.51.100.50", 80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cUS1.Close()
+	if _, err := cUS1.Write([]byte("US01")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(cUS1, buf[:]); err != nil || string(buf[:]) != "US01" {
+		t.Fatalf("đọc trả lời US1 lỗi: %v %q", err, string(buf[:]))
+	}
+	if layDialIP() != ttUS1.IP {
+		t.Fatalf("kết nối mới phải ra đường US1 %s, nhận %s", ttUS1.IP, layDialIP())
+	}
+
+	// 2) Chờ quá ranhNhan trước khi Doi() để kiểm lượt dongRanh đầu tiên chạy NGAY.
+	time.Sleep(200 * time.Millisecond)
+	docLoiUS1 := make(chan error, 1)
+	go func() {
+		var b [1]byte
+		_, rerr := cUS1.Read(b[:])
+		docLoiUS1 <- rerr
+	}()
+
+	t1 := time.Now()
+	ttUS2, err := ql.Doi(ctx, "p1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ttUS2.IP == ttUS1.IP {
+		t.Fatalf("Doi() phải ra IP khác: %s", ttUS2.IP)
+	}
+	select {
+	case rerr := <-docLoiUS1:
+		if rerr == nil {
+			t.Fatal("kỳ vọng cUS1 bị đóng sau Doi()")
+		}
+		if dt := time.Since(t1); dt >= 1500*time.Millisecond {
+			t.Fatalf("cUS1 đóng quá chậm sau Doi(): %v", dt)
+		}
+	case <-time.After(1500 * time.Millisecond):
+		t.Fatal("cUS1 rảnh không bị đóng trong 1,5 giây sau Doi()")
+	}
+
+	// Kết nối mới đi qua đường US2.
+	cUS2, err := ql.Noi(ctx, "p1", "198.51.100.50", 80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cUS2.Close()
+	if _, err := cUS2.Write([]byte("US02")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(cUS2, buf[:]); err != nil || string(buf[:]) != "US02" {
+		t.Fatalf("đọc trả lời US2 lỗi: %v %q", err, string(buf[:]))
+	}
+	if layDialIP() != ttUS2.IP {
+		t.Fatalf("kết nối mới phải ra đường US2 %s, nhận %s", ttUS2.IP, layDialIP())
+	}
+}
+
+// 02/01r9 · #186: vừa gửi câu hỏi mà đích trả lời chậm (< ranhGui) KHÔNG bị cắt;
+// im quá ranhGui hoặc chạy quá thoiGianGiuCu thì bị cắt.
+func TestMayKetNoiChoTraLoiChamVaQuaThoiGianGiuCu(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				var cmd [4]byte
+				if _, err := io.ReadFull(conn, cmd[:]); err != nil {
+					return
+				}
+				switch string(cmd[:]) {
+				case "SLOW":
+					// Trả lời chậm (> ranhNhan, < ranhGui), sau đó giữ kết nối mở (rảnh).
+					time.Sleep(300 * time.Millisecond)
+					_, _ = conn.Write([]byte("DONE"))
+					var tmp [16]byte
+					for {
+						if _, err := conn.Read(tmp[:]); err != nil {
+							return
+						}
+					}
+				case "HANG":
+					// Im bặt mãi không trả lời.
+					var tmp [16]byte
+					for {
+						if _, err := conn.Read(tmp[:]); err != nil {
+							return
+						}
+					}
+				case "LIVE":
+					// Luôn gửi dữ liệu đều để không bao giờ rảnh.
+					for {
+						if _, err := conn.Write([]byte("x")); err != nil {
+							return
+						}
+						time.Sleep(30 * time.Millisecond)
+					}
+				}
+			}(c)
+		}
+	}()
+
+	ctx := context.Background()
+
+	// Phần 1: vừa gửi câu hỏi, đích trả lời chậm 300ms (> ranhNhan 80ms, < ranhGui 900ms) → KHÔNG bị cắt.
+	ng1 := nguonGiaMoi(ln.Addr().String())
+	defer ng1.Close()
+	be1 := beMoi(ng1, 3, 10)
+	defer be1.Close()
+	ql1 := quanLyMoi(ng1, be1, t.TempDir(), nil)
+	ql1.ranhNhan = 80 * time.Millisecond
+	ql1.ranhGui = 900 * time.Millisecond
+	ql1.nhipXa = 30 * time.Millisecond
+	ql1.thoiGianGiuCu = 4 * time.Second
+	defer ql1.Close()
+
+	if _, err := ql1.Dat(ctx, DatReq{May: "p1", MK: "matkhau1234", CC: "JP"}); err != nil {
+		t.Fatal(err)
+	}
+	cSlow, err := ql1.Noi(ctx, "p1", "198.51.100.50", 80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cSlow.Close()
+	if _, err := cSlow.Write([]byte("SLOW")); err != nil {
+		t.Fatal(err)
+	}
+	// Đổi IP ngay khi vừa gửi câu hỏi (chieu = 2).
+	if _, err := ql1.Doi(ctx, "p1"); err != nil {
+		t.Fatal(err)
+	}
+	var resp [4]byte
+	if _, err := io.ReadFull(cSlow, resp[:]); err != nil {
+		t.Fatalf("đích trả lời chậm (< ranhGui) không được bị cắt: %v", err)
+	}
+	if string(resp[:]) != "DONE" {
+		t.Fatalf("trả lời sai: %q", string(resp[:]))
+	}
+	// Nhận xong rồi im lặng (chieu = 1) → phải bị đóng sớm theo ranhNhan.
+	docLoi := make(chan error, 1)
+	go func() {
+		var b [1]byte
+		_, rerr := cSlow.Read(b[:])
+		docLoi <- rerr
+	}()
+	select {
+	case rerr := <-docLoi:
+		if rerr == nil {
+			t.Fatal("kỳ vọng cSlow bị đóng sau khi nhận xong và rảnh")
+		}
+	case <-time.After(1500 * time.Millisecond):
+		t.Fatal("cSlow sau khi nhận xong và rảnh không bị đóng")
+	}
+
+	// Phần 2: gửi câu hỏi rồi đích im bặt quá ranhGui → bị cắt trước thoiGianGiuCu.
+	ng2 := nguonGiaMoi(ln.Addr().String())
+	defer ng2.Close()
+	be2 := beMoi(ng2, 3, 10)
+	defer be2.Close()
+	ql2 := quanLyMoi(ng2, be2, t.TempDir(), nil)
+	ql2.ranhNhan = 60 * time.Millisecond
+	ql2.ranhGui = 250 * time.Millisecond
+	ql2.nhipXa = 30 * time.Millisecond
+	ql2.thoiGianGiuCu = 4 * time.Second
+	defer ql2.Close()
+
+	if _, err := ql2.Dat(ctx, DatReq{May: "p2", MK: "matkhau1234", CC: "JP"}); err != nil {
+		t.Fatal(err)
+	}
+	cHang, err := ql2.Noi(ctx, "p2", "198.51.100.50", 80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cHang.Close()
+	if _, err := cHang.Write([]byte("HANG")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ql2.Doi(ctx, "p2"); err != nil {
+		t.Fatal(err)
+	}
+	hangErr := make(chan error, 1)
+	go func() {
+		var b [1]byte
+		_, rerr := cHang.Read(b[:])
+		hangErr <- rerr
+	}()
+	select {
+	case rerr := <-hangErr:
+		if rerr == nil {
+			t.Fatal("cHang phải bị cắt khi im quá ranhGui")
+		}
+	case <-time.After(1500 * time.Millisecond):
+		t.Fatal("cHang không bị cắt sau ranhGui")
+	}
+
+	// Phần 3: kết nối luôn có dữ liệu (không bao giờ rảnh) → quá thoiGianGiuCu vẫn phải bị cắt.
+	ng3 := nguonGiaMoi(ln.Addr().String())
+	defer ng3.Close()
+	be3 := beMoi(ng3, 3, 10)
+	defer be3.Close()
+	ql3 := quanLyMoi(ng3, be3, t.TempDir(), nil)
+	ql3.ranhNhan = 120 * time.Millisecond
+	ql3.ranhGui = 2 * time.Second
+	ql3.nhipXa = 30 * time.Millisecond
+	ql3.thoiGianGiuCu = 350 * time.Millisecond
+	defer ql3.Close()
+
+	if _, err := ql3.Dat(ctx, DatReq{May: "p3", MK: "matkhau1234", CC: "JP"}); err != nil {
+		t.Fatal(err)
+	}
+	cLive, err := ql3.Noi(ctx, "p3", "198.51.100.50", 80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cLive.Close()
+	if _, err := cLive.Write([]byte("LIVE")); err != nil {
+		t.Fatal(err)
+	}
+	var one [1]byte
+	if _, err := io.ReadFull(cLive, one[:]); err != nil {
+		t.Fatal(err)
+	}
+	tStart := time.Now()
+	if _, err := ql3.Doi(ctx, "p3"); err != nil {
+		t.Fatal(err)
+	}
+	liveDone := make(chan int, 1)
+	go func() {
+		dem := 0
+		var b [16]byte
+		for {
+			n, rerr := cLive.Read(b[:])
+			dem += n
+			if rerr != nil {
+				liveDone <- dem
+				return
+			}
+		}
+	}()
+	select {
+	case dem := <-liveDone:
+		dt := time.Since(tStart)
+		if dem == 0 {
+			t.Fatal("cLive bị cắt quá sớm trước khi nhận thêm dữ liệu")
+		}
+		if dt < 250*time.Millisecond {
+			t.Fatalf("cLive bị cắt quá sớm trước thoiGianGiuCu: %v", dt)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("cLive không bị cắt sau khi quá thoiGianGiuCu")
+	}
+}
+
+// startTagServer mở máy chủ TCP: đọc 4 byte rồi trả tag 4 byte và giữ kết nối mở tới khi đối phương đóng.
+func startTagServer(t *testing.T, tag string) (string, func()) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				var req [4]byte
+				if _, err := io.ReadFull(conn, req[:]); err != nil {
+					return
+				}
+				if _, err := conn.Write([]byte(tag)); err != nil {
+					return
+				}
+				var tmp [16]byte
+				for {
+					if _, err := conn.Read(tmp[:]); err != nil {
+						return
+					}
+				}
+			}(c)
+		}
+	}()
+	return ln.Addr().String(), func() { _ = ln.Close() }
+}
+
+// 02/01r9 · #186: VPN rớt → Noi() đi thẳng → VPN nối lại → kết nối đi thẳng rảnh bị đóng (kể cả khi chạy đua); kết nối mới qua VPN.
+func TestMayRotVPNDiThangRoiNoiLaiDongKetNoiThang(t *testing.T) {
+	directAddr, stopDirect := startTagServer(t, "DIR!")
+	defer stopDirect()
+	vpnAddr, stopVPN := startTagServer(t, "VPN!")
+	defer stopVPN()
+
+	var gateMu sync.Mutex
+	var trongGate chan struct{}
+	var moGate chan struct{}
+
+	origGoiNgoai := goiNgoai
+	goiNgoai = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		gateMu.Lock()
+		tg := trongGate
+		mg := moGate
+		gateMu.Unlock()
+		if tg != nil && mg != nil {
+			close(tg)
+			select {
+			case <-mg:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp", directAddr)
+	}
+	defer func() { goiNgoai = origGoiNgoai }()
+
+	ng := nguonGiaMoi(vpnAddr)
+	defer ng.Close()
+	be := beMoi(ng, 3, 10)
+	defer be.Close()
+	ql := quanLyMoi(ng, be, t.TempDir(), nil)
+	ql.choNoiLai = 60 * time.Millisecond
+	ql.ranhNhan = 100 * time.Millisecond
+	ql.ranhGui = 1 * time.Second
+	ql.nhipXa = 30 * time.Millisecond
+	ql.thoiGianGiuCu = 3 * time.Second
+	ql.buocThuLai = []time.Duration{40 * time.Millisecond, 40 * time.Millisecond}
+	defer ql.Close()
+
+	ctx := context.Background()
+	if _, err := ql.Dat(ctx, DatReq{May: "m1", MK: "matkhau1234", CC: "JP"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1) Làm VPN rớt và chặn nối lại tạm thời.
+	ng.mu.Lock()
+	ng.chanMo = true
+	lr1 := ng.daMo[len(ng.daMo)-1]
+	ng.mu.Unlock()
+	lr1.Close()
+
+	// Chờ quá choNoiLai để Noi() đi thẳng.
+	time.Sleep(120 * time.Millisecond)
+
+	cThang, err := ql.Noi(ctx, "m1", "198.51.100.10", 80)
+	if err != nil {
+		t.Fatalf("khi VPN rớt, Noi() phải đi thẳng được: %v", err)
+	}
+	defer cThang.Close()
+	if _, err := cThang.Write([]byte("PING")); err != nil {
+		t.Fatal(err)
+	}
+	var tag [4]byte
+	if _, err := io.ReadFull(cThang, tag[:]); err != nil || string(tag[:]) != "DIR!" {
+		t.Fatalf("kết nối lúc rớt VPN phải đi thẳng (DIR!), nhận %v %q", err, string(tag[:]))
+	}
+
+	// 2) Cho VPN nối lại → cThang đang rảnh phải bị đóng; kết nối mới qua VPN.
+	docLoiThang := make(chan error, 1)
+	go func() {
+		var b [1]byte
+		_, rerr := cThang.Read(b[:])
+		docLoiThang <- rerr
+	}()
+
+	ng.mu.Lock()
+	ng.chanMo = false
+	ng.mu.Unlock()
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if ql.TTMay("m1").Trang == "dang" {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if ql.TTMay("m1").Trang != "dang" {
+		t.Fatalf("VPN không nối lại được: %+v", ql.TTMay("m1"))
+	}
+
+	select {
+	case rerr := <-docLoiThang:
+		if rerr == nil {
+			t.Fatal("cThang phải bị đóng sau khi VPN nối lại")
+		}
+	case <-time.After(1500 * time.Millisecond):
+		t.Fatal("cThang rảnh không bị đóng sau khi VPN nối lại")
+	}
+
+	cVPN, err := ql.Noi(ctx, "m1", "198.51.100.10", 80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cVPN.Close()
+	if _, err := cVPN.Write([]byte("PING")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(cVPN, tag[:]); err != nil || string(tag[:]) != "VPN!" {
+		t.Fatalf("kết nối mới sau khi nối lại phải qua VPN (VPN!), nhận %v %q", err, string(tag[:]))
+	}
+
+	// 3) Chạy đua: noiThang mở xong ĐÚNG lúc đường VPN mới vừa được gắn → vẫn phải bị xả, không sót mãi.
+	ng.mu.Lock()
+	ng.chanMo = true
+	lr2 := ng.daMo[len(ng.daMo)-1]
+	ng.mu.Unlock()
+	lr2.Close()
+	time.Sleep(120 * time.Millisecond)
+
+	tg := make(chan struct{})
+	mg := make(chan struct{})
+	gateMu.Lock()
+	trongGate = tg
+	moGate = mg
+	gateMu.Unlock()
+
+	type kqNoi struct {
+		c   net.Conn
+		err error
+	}
+	raceCh := make(chan kqNoi, 1)
+	go func() {
+		c, nerr := ql.Noi(ctx, "m1", "198.51.100.10", 80)
+		raceCh <- kqNoi{c, nerr}
+	}()
+
+	select {
+	case <-tg:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Noi() không đi vào noiThang trong ca chạy đua")
+	}
+
+	// Trong lúc noiThang đang dừng giữa chừng, cho VPN nối lại xong hoàn toàn.
+	ng.mu.Lock()
+	ng.chanMo = false
+	ng.mu.Unlock()
+	deadline = time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if ql.TTMay("m1").Trang == "dang" {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if ql.TTMay("m1").Trang != "dang" {
+		t.Fatalf("VPN không nối lại trong ca chạy đua: %+v", ql.TTMay("m1"))
+	}
+
+	// Nhả noiThang để nó hoàn tất khi m.duong đã sống.
+	gateMu.Lock()
+	trongGate = nil
+	moGate = nil
+	gateMu.Unlock()
+	close(mg)
+
+	kq := <-raceCh
+	if kq.err != nil {
+		t.Fatalf("Noi() ca chạy đua lỗi: %v", kq.err)
+	}
+	defer kq.c.Close()
+	if _, err := kq.c.Write([]byte("PING")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(kq.c, tag[:]); err != nil || string(tag[:]) != "DIR!" {
+		t.Fatalf("kết nối ca chạy đua sai: %v %q", err, string(tag[:]))
+	}
+	raceLoi := make(chan error, 1)
+	go func() {
+		var b [1]byte
+		_, rerr := kq.c.Read(b[:])
+		raceLoi <- rerr
+	}()
+	select {
+	case rerr := <-raceLoi:
+		if rerr == nil {
+			t.Fatal("kết nối đi thẳng ca chạy đua phải bị đóng khi rảnh")
+		}
+	case <-time.After(1500 * time.Millisecond):
+		t.Fatal("kết nối đi thẳng mở đúng lúc đường mới gắn bị sót, không được xả")
+	}
+}
+
+// 02/01r9 · #186: Bo() và Close() đều đóng hết kết nối đi thẳng.
+func TestMayBoVaCloseDongKetNoiDiThang(t *testing.T) {
+	directAddr, stopDirect := startTagServer(t, "DIR!")
+	defer stopDirect()
+
+	origGoiNgoai := goiNgoai
+	goiNgoai = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp", directAddr)
+	}
+	defer func() { goiNgoai = origGoiNgoai }()
+
+	ng := nguonGiaMoi(directAddr)
+	defer ng.Close()
+	be := beMoi(ng, 3, 10)
+	defer be.Close()
+	ql := quanLyMoi(ng, be, t.TempDir(), nil)
+	ql.choNoiLai = 50 * time.Millisecond
+	ql.buocThuLai = []time.Duration{5 * time.Second}
+	defer ql.Close()
+
+	ctx := context.Background()
+	if _, err := ql.Dat(ctx, DatReq{May: "mBo", MK: "matkhau1234", CC: "JP"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ql.Dat(ctx, DatReq{May: "mDong", MK: "matkhau1234", CC: "US"}); err != nil {
+		t.Fatal(err)
+	}
+
+	ng.mu.Lock()
+	ng.chanMo = true
+	ds := append([]*loiRaGia(nil), ng.daMo...)
+	ng.mu.Unlock()
+	for _, lr := range ds {
+		lr.Close()
+	}
+	time.Sleep(120 * time.Millisecond)
+
+	// 1) Bo() đóng kết nối đi thẳng ngay (kể cả khi chưa rảnh).
+	cBo, err := ql.Noi(ctx, "mBo", "198.51.100.10", 80)
+	if err != nil {
+		t.Fatalf("mBo Noi() đi thẳng lỗi: %v", err)
+	}
+	defer cBo.Close()
+	boErr := make(chan error, 1)
+	go func() {
+		var b [1]byte
+		_, rerr := cBo.Read(b[:])
+		boErr <- rerr
+	}()
+	if err := ql.Bo("mBo"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case rerr := <-boErr:
+		if rerr == nil {
+			t.Fatal("Bo() phải đóng kết nối đi thẳng")
+		}
+	case <-time.After(1 * time.Second):
+		t.Fatal("Bo() không đóng kết nối đi thẳng")
+	}
+
+	// 2) Close() (đóng hệ thống) cũng đóng kết nối đi thẳng.
+	cDong, err := ql.Noi(ctx, "mDong", "198.51.100.10", 80)
+	if err != nil {
+		t.Fatalf("mDong Noi() đi thẳng lỗi: %v", err)
+	}
+	defer cDong.Close()
+	dongErr := make(chan error, 1)
+	go func() {
+		var b [1]byte
+		_, rerr := cDong.Read(b[:])
+		dongErr <- rerr
+	}()
+	ql.Close()
+	select {
+	case rerr := <-dongErr:
+		if rerr == nil {
+			t.Fatal("Close() phải đóng kết nối đi thẳng")
+		}
+	case <-time.After(1 * time.Second):
+		t.Fatal("Close() không đóng kết nối đi thẳng")
+	}
+}
+
 func (n *nguonGia) ThuTu(ma, boNuoc string) []string           { return nil }
 func (n *nguonGia) GhiTrang(tt TTLoiRa, trang string, ok bool) {}

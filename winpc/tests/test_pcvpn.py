@@ -161,8 +161,8 @@ try:
         with open(os.path.join(win_dir, ten), "rb") as fh:
             if hashlib.sha256(fh.read()).hexdigest() != ghim:
                 sai.append(ten)
-    ck("VPN_VER = 02.01b và sha256 ghim của cả 4 tệp khớp tệp trong kho windows/",
-       pcvpn.VPN_VER == "02.01b" and sorted(pcvpn.FILES) == ["cbtor.zip", "cbvpn-2012.exe", "cbvpn.exe", "wintun.dll"] and not sai, sai)
+    ck("VPN_VER = 02.01c và sha256 ghim của cả 4 tệp khớp tệp trong kho windows/",
+       pcvpn.VPN_VER == "02.01c" and sorted(pcvpn.FILES) == ["cbtor.zip", "cbvpn-2012.exe", "cbvpn.exe", "wintun.dll"] and not sai, sai)
     pcvpn.FILES.update({"cbvpn.exe": "", "cbvpn-2012.exe": "", "cbtor.zip": ""})   # từ đây thử cảnh chưa phát hành
     logs = []
     v0 = pcvpn.PcVpn(os.path.join(tmp, "unrel"), logs.append)

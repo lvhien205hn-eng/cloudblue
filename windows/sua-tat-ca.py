@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010208 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010209 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        01/01r8 — 📶 #162 tiếp: bộ điều nấc lớn nhớ SỨC ĐƯỜNG đo được lúc nghẽn (kbps app thật nhận): hạ 1 lần còn 60 %, yên 2 giây về 90 %, dò vượt thưa dần; đường rộng lại là về mức cũ nhanh.
@@ -515,7 +515,9 @@ _ssl_ca_extra()
 #        02/01r8 — 🌐 THAY ĐỔI IP MÁY mở là dùng được ngay: bản mới tải về TRƯỚC rồi mới thay (bản cũ vẫn chạy), file đang bị giữ thì đổi tên để thay, tải hỏng thử lại sau 10 giây
 #                 (trước nghỉ cứng 10 phút), công cụ đang khởi động lại vẫn có danh sách nước đã nhớ, tên lựa chọn trung tính « IP tốt nhất » (mã XT), tình trạng công cụ báo lên admin (sw.vpn).
 #                 #186: nhà mạng trả sai địa chỉ vài tên miền (127.0.0.1) nên đã đổi IP mà trang web vẫn thiếu phần — nay hỏi tên miền cũng đi qua IP mới (cbproxy 02.01a).
-VER = "02/01r8"
+#        02/01r9 — 🌐 THAY ĐỔI IP MÁY đổi xong là ra IP mới NGAY: trước đây trang đang mở bấm tải lại vẫn hiện IP cũ vì trình duyệt dùng lại kết nối cũ. Nay kết nối cũ đang rảnh bị đóng
+#                 liền (cbproxy 02.01b trong máy, cbvpn 02.01c trên máy chủ); trang đang tải dở được tải nốt, không cắt ngang. #185
+VER = "02/01r9"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -543,7 +545,7 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12z", "cloud
          ("cpapi.py", "cpapi.py", "cpapi bản 10/12j", "cpapi"),
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),
-         ("windows/cbvpnctl.py", "cbvpnctl.py", 'VPN_CTL = "02/01r8"', None)]              # 02/01r5 · #173: THAY ĐỔI IP MÁY (cbvpn) — cài kèm cpapi, xem NEW_WITH
+         ("windows/cbvpnctl.py", "cbvpnctl.py", 'VPN_CTL = "02/01r9"', None)]              # 02/01r5 · #173: THAY ĐỔI IP MÁY (cbvpn) — cài kèm cpapi, xem NEW_WITH
 #              # 03/12k · file MỚI (thay VPS trung chuyển bằng SSH) — cài kèm cpapi, xem NEW_WITH
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.

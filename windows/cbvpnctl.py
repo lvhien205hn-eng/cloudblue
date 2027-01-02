@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010208
+# cb-gen: 2027010209
 # windows/cbvpnctl.py — 02/01r5 · #173: điều khiển cbvpn.exe (Thay đổi IP máy) cho điện thoại đám mây & máy thật.
 # Chỉ dùng thư viện chuẩn Python 3.8+. Cài cạnh phonectl.py ở thư mục HOME của máy chủ.
 
@@ -25,9 +25,9 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VPN_CTL = "02/01r8"
-VPN_VER = "02.01b"
-CBVPN_FILE = ("cbvpn.exe", "075b8e22e94debb3d9ae76e520954863cd8a4f5e74582bb1b87999e8adac9749")  # (tên file, SHA-256 hex) — rỗng = chưa phát hành
+VPN_CTL = "02/01r9"
+VPN_VER = "02.01c"
+CBVPN_FILE = ("cbvpn.exe", "6984c22a44afbb013648fa448803a9a1b6415bb4e8cdf3842655894d1da06686")  # (tên file, SHA-256 hex) — rỗng = chưa phát hành
 CBTOR_FILE = ("cbtor.zip", "bb0d5b70b77b644dcced04f5d6541bb7baf30380dfafa09aa72ef846e71bbb55")  # (tên file, SHA-256 hex) — rỗng = chưa phát hành
 CONG_SOCKS = 12099
 CONG_API = 12098

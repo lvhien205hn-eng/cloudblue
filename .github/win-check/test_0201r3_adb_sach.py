@@ -979,7 +979,7 @@ dash_syn = True if not DASH else all(
 )
 rp_src = open(os.path.join(R, "windows", "realphone.py"), encoding="utf-8").read()
 ck("16. VER=02/01r3, GUARD_VER=02.01r1, cb-gen>=2027010203, FILES/MUST, CRLF/không BOM, sh -n & dash -n",
-   sua.VER in ("02/01r3", "02/01r5", "02/01r6", "02/01r7", "02/01r8")
+   sua.VER in ("02/01r3", "02/01r5", "02/01r6", "02/01r7", "02/01r8", "02/01r9")
    and rp.GUARD_VER == "02.01r1"
    and ("windows/realphone.py", "realphone.py", 'GUARD_VER = "02.01r1"', "cloudphoned") in sua.FILES
    and "ao_hide() {" in sua.MUST["realphone.py"]

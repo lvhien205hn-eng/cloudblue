@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010208 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010209 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -5481,6 +5481,12 @@ def _real_sleep(sr, dev=None):
     (dev or real_devobj(sr)).sleep(); _rl["slept"].add(sr)
     return True
 
+def _real_undoze(sr):
+    """02/01r9 · #185: gỡ ép ngủ sâu (force-idle của Dev.sleep) cho máy trống đang có người mở xem — không gỡ thì đồng hồ trên thanh trạng thái, báo thức,
+       mạng nền đứng yên suốt lúc xem. Hết người xem 5 phút vòng chính cho ngủ lại."""
+    real_adb(sr, "shell", "cmd deviceidle unforce >/dev/null 2>&1; dumpsys deviceidle disable >/dev/null 2>&1; true", timeout=12)
+    return True
+
 def _romtool_ok():
     return bool(ROMTOOL_DIR) and os.path.isfile(os.path.join(ROMTOOL_DIR, "romtool.py"))
 
@@ -8140,7 +8146,13 @@ def real_auto_tick(seen, devs):
                 _real_run_sec(d, sr, sh_s, rbc, rented=_rented)
             real_job(sr, "rsec", _do_rsec); continue
         _viewed = _real_viewed(sr)                             # 19/12 #386: đang có người xem → không ngủ; xem xong 5 phút mới ngủ lại
-        if _viewed: _rl["slept"].discard(sr)
+        _udz = _rl.setdefault("undoze", set())
+        if _viewed:
+            _rl["slept"].discard(sr)
+            if not d.get("phone_id") and sr not in _udz and not _real_ext_busy(sr):      # 02/01r9 · #185: 1 lần mỗi lượt xem (máy khách thuê đã gỡ lúc giao máy)
+                if real_job(sr, "undoze", lambda sr=sr: _real_undoze(sr)): _udz.add(sr)
+                continue
+        else: _udz.discard(sr)
         if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"] and not _viewed and not _real_ext_busy(sr):
             _rl["slept"].add(sr)
             real_job(sr, "sleep", lambda sr=sr: _real_sleep(sr)); continue
