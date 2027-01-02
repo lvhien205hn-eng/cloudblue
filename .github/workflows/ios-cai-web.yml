@@ -16,7 +16,7 @@ concurrency:
 jobs:
   cai:
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -36,6 +36,11 @@ jobs:
             ten: ipad
             doi: moi
             nn: vi
+          - runner: macos-26
+            uu_tien: "iPad Pro 11|iPad Air 11|iPad Pro 13"
+            ten: ipad
+            doi: moi
+            nn: en
           - runner: macos-15
             uu_tien: "iPhone 16$|iPhone 16e|iPhone 15"
             ten: iphone-cu

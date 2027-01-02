@@ -1209,17 +1209,68 @@ window.CBTestState = function () {
 </script>
 `
 
+func staticContentType(ext string) string {
+	switch strings.ToLower(ext) {
+	case ".html", ".htm":
+		return "text/html; charset=utf-8"
+	case ".png":
+		return "image/png"
+	case ".webp":
+		return "image/webp"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".svg":
+		return "image/svg+xml"
+	case ".ico":
+		return "image/x-icon"
+	case ".webmanifest":
+		return "application/manifest+json; charset=utf-8"
+	case ".json":
+		return "application/json; charset=utf-8"
+	case ".js", ".mjs":
+		return "application/javascript; charset=utf-8"
+	case ".css":
+		return "text/css; charset=utf-8"
+	case ".woff2":
+		return "font/woff2"
+	case ".wasm":
+		return "application/wasm"
+	default:
+		return mime.TypeByExtension(strings.ToLower(ext))
+	}
+}
+
 func (m *mockServer) handleStatic(w http.ResponseWriter, r *http.Request) {
 	reqPath := r.URL.Path
+	rawLower := strings.ToLower(r.URL.RawPath)
+	if strings.Contains(reqPath, "..") || strings.Contains(reqPath, "\\") ||
+		strings.Contains(rawLower, "..") || strings.Contains(rawLower, "%2e%2e") {
+		http.NotFound(w, r)
+		return
+	}
 	if reqPath == "/" || reqPath == "" {
 		reqPath = "/play.html"
 	}
 	clean := filepath.Clean(strings.TrimPrefix(reqPath, "/"))
-	if strings.HasPrefix(clean, "..") || filepath.IsAbs(clean) {
+	if clean == "." || strings.HasPrefix(clean, "..") || filepath.IsAbs(clean) {
 		http.NotFound(w, r)
 		return
 	}
-	full := filepath.Join(m.siteDir, clean)
+	absSite, err := filepath.Abs(m.siteDir)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	full, err := filepath.Abs(filepath.Join(absSite, clean))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	rel, err := filepath.Rel(absSite, full)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		http.NotFound(w, r)
+		return
+	}
 	st, err := os.Stat(full)
 	if err != nil || st.IsDir() {
 		http.NotFound(w, r)
@@ -1243,7 +1294,7 @@ func (m *mockServer) handleStatic(w http.ResponseWriter, r *http.Request) {
 				txt += cbTestStateScript
 			}
 		}
-		ct := mime.TypeByExtension(filepath.Ext(base))
+		ct := staticContentType(filepath.Ext(base))
 		if ct == "" {
 			if strings.HasSuffix(base, ".html") {
 				ct = "text/html; charset=utf-8"
@@ -1260,6 +1311,9 @@ func (m *mockServer) handleStatic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if ct := staticContentType(filepath.Ext(full)); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	http.ServeFile(w, r, full)
 }

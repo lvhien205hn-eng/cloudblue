@@ -58,7 +58,7 @@ final class CaiWebTests: XCTestCase {
             return
         }
 
-        // MARK: Bước 0 — Mở Safari, mở trang hướng dẫn, đóng màn chào
+        // MARK: Bước 0 — Mở Safari, mở trang hướng dẫn, đóng màn chào (chờ tối đa 120s, mở lại mỗi 40s)
         XCUIDevice.shared.orientation = .portrait
         safari.launch()
         pause(1.0)
@@ -66,25 +66,33 @@ final class CaiWebTests: XCTestCase {
         dismissSystemDialogsIfNeeded()
         _ = currentScreenSize()
 
-        if #available(iOS 16.4, *) {
-            XCUIDevice.shared.system.open(installURL)
-        } else {
-            openURLInAddressBar(urlString)
-        }
-
-        let pageLoaded = waitUntil(timeout: 20, interval: 0.4) {
-            self.dismissSafariWelcomeIfNeeded()
-            self.dismissSystemDialogsIfNeeded()
-            return self.isInstallPageVisible()
+        openInstallURL(installURL, urlString: urlString)
+        let loadDeadline = Date().addingTimeInterval(120)
+        var lastOpenAt = Date()
+        var pageLoaded = false
+        while Date() < loadDeadline {
+            dismissSafariWelcomeIfNeeded()
+            dismissSystemDialogsIfNeeded()
+            if isInstallPageVisible() {
+                pageLoaded = true
+                break
+            }
+            if Date().timeIntervalSince(lastOpenAt) >= 40 {
+                openInstallURL(installURL, urlString: urlString)
+                lastOpenAt = Date()
+                pause(1.0)
+                continue
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         }
         if !pageLoaded {
             saveTree("0")
             saveShot("0-loi")
-            XCTFail("Bước 0: Không thấy trang CloudBlue (#cai) trong Safari sau 20 giây (\(urlString))")
+            XCTFail("Bước 0: Không thấy trang CloudBlue (#cai) trong Safari sau 120 giây (\(urlString))")
             return
         }
 
-        pause(0.6)
+        pause(0.8)
         saveTree("0")
         saveShot("0")
 
@@ -196,8 +204,12 @@ final class CaiWebTests: XCTestCase {
         let screenSz = currentScreenSize()
         let webHeightRatio = screenSz.height > 0 ? (activeWeb.frame.height / screenSz.height) : 0
         let hasAddressBar = hasSafariAddressField(in: activeApp)
-        let isFullscreen = (webHeightRatio >= 0.92) || (!hasAddressBar && webapp.state == .runningForeground)
+        let isFullscreen = !hasAddressBar && ((webHeightRatio >= 0.90) || (webapp.state == .runningForeground))
 
+        XCTAssertFalse(
+            hasAddressBar,
+            "Bước 6: Ứng dụng mở từ biểu tượng vẫn còn thanh địa chỉ Safari"
+        )
         XCTAssertTrue(
             isFullscreen,
             "Bước 6: App web không mở toàn màn hình (heightRatio=\(round2(webHeightRatio)), hasAddressBar=\(hasAddressBar), webappState=\(webapp.state.rawValue))"
@@ -257,12 +269,22 @@ final class CaiWebTests: XCTestCase {
 
     // MARK: - Bước 0: Trang cài đặt & màn chào Safari
 
+    private func openInstallURL(_ installURL: URL, urlString: String) {
+        if #available(iOS 16.4, *) {
+            XCUIDevice.shared.system.open(installURL)
+        } else {
+            openURLInAddressBar(urlString)
+        }
+    }
+
     private func isInstallPageVisible() -> Bool {
         let web = safari.webViews.firstMatch
         guard web.exists else { return false }
 
         let brandPred = NSPredicate(format: "label CONTAINS[c] %@", "CloudBlue")
-        guard web.staticTexts.matching(brandPred).firstMatch.exists else {
+        let hasBrand = web.staticTexts.matching(brandPred).firstMatch.exists
+            || web.links.matching(brandPred).firstMatch.exists
+        guard hasBrand else {
             return false
         }
 
@@ -270,8 +292,8 @@ final class CaiWebTests: XCTestCase {
             return true
         }
         let stepPred = NSPredicate(
-            format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@",
-            "Bước", "Step", "Chia sẻ", "Share", "Thêm vào", "Add to Home"
+            format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@",
+            "Bước", "Step", "Chia sẻ", "Share", "Thêm vào", "Add to Home", "4 bước", "4 steps"
         )
         return web.staticTexts.matching(stepPred).firstMatch.exists
     }
@@ -297,12 +319,36 @@ final class CaiWebTests: XCTestCase {
         }
     }
 
+    /// Chỉ đóng bóng mẹo Safari (TipView) bằng dấu X nằm chắc chắn bên trong TipView.
+    private func dismissSafariTipIfNeeded() {
+        let tipView = safari.otherElements["TipView"]
+        guard tipView.exists else { return }
+
+        let xBtn = tipView.buttons["xmark.circle.fill"]
+        if xBtn.exists && xBtn.isHittable {
+            xBtn.tap()
+            pause(0.4)
+            return
+        }
+        let closePred = NSPredicate(format: "label ==[c] %@ OR label ==[c] %@", "Close", "Đóng")
+        let closeBtn = tipView.buttons.matching(closePred).firstMatch
+        if closeBtn.exists && closeBtn.isHittable {
+            closeBtn.tap()
+            pause(0.4)
+        }
+    }
+
+    /// KHÔNG bao giờ bấm « Đóng / Close » ngoài bóng mẹo TipView để tránh bấm nhầm StopButton hoặc đóng tab.
     private func dismissSafariWelcomeIfNeeded() {
-        let labels = ["Continue", "Tiếp tục", "Not Now", "Để sau", "Close", "Đóng"]
+        dismissSafariTipIfNeeded()
+
+        let labels = ["Continue", "Tiếp tục", "Not Now", "Để sau"]
         for app in [safari, springboard] {
             for lbl in labels {
                 let btn = app.buttons[lbl]
-                if btn.exists && btn.isHittable && !isInsideWebView(btn, in: app) {
+                if btn.exists && btn.isHittable
+                    && btn.identifier != "StopButton"
+                    && !isInsideWebView(btn, in: app) {
                     btn.tap()
                     pause(0.4)
                     return
@@ -347,45 +393,40 @@ final class CaiWebTests: XCTestCase {
         let shareIds = ["ShareButton"]
         let shareLabels = ["Share", "Chia sẻ"]
 
-        // Ưu tiên thanh công cụ gốc của Safari để tránh bấm nhầm chữ trong trang web
-        for container in [safari.toolbars.firstMatch, safari.navigationBars.firstMatch] where container.exists {
-            if let el = findElement(in: container, identifiers: shareIds, exactLabels: shareLabels, containsLabels: [], requireHittable: true) {
+        // Ưu tiên thanh công cụ / điều hướng gốc của Safari (iOS 18 / iPad)
+        let containers: [XCUIElement] = [
+            safari.toolbars["BottomBrowserToolbar"],
+            safari.toolbars.firstMatch,
+            safari.navigationBars.firstMatch
+        ]
+        for container in containers where container.exists {
+            if let el = findButton(in: container, identifiers: shareIds, exactLabels: shareLabels, requireEnabled: true, webHost: safari) {
                 return el
             }
         }
-        return findAcrossApps(
-            apps: searchAppsDefault(),
-            identifiers: shareIds,
-            exactLabels: shareLabels,
-            containsLabels: [],
-            requireHittable: true,
-            excludeWebViews: true
-        )
+        return findButton(in: safari, identifiers: shareIds, exactLabels: [], requireEnabled: true, webHost: safari)
     }
 
     private func findMoreButton() -> XCUIElement? {
+        // Trên iOS 26.5: nút ••• có identifier 'MoreMenuButton' (tiếng Việt có nhãn 'Thêm', KHÔNG dùng PageFormatMenuButton)
         let moreIds = [
             "MoreMenuButton",
             "MoreButton",
-            "PageFormatMenuButton",
-            "PageMenuButton",
             "TabOverviewMoreButton"
         ]
-        let moreLabels = ["More", "Xem thêm", "Khác", "Page Menu", "Menu trang"]
+        let moreLabels = ["More", "Khác"]
 
-        for container in [safari.toolbars.firstMatch, safari.navigationBars.firstMatch] where container.exists {
-            if let el = findElement(in: container, identifiers: moreIds, exactLabels: moreLabels, containsLabels: [], requireHittable: true) {
+        let containers: [XCUIElement] = [
+            safari.otherElements["CapsuleViewController"],
+            safari.toolbars.firstMatch,
+            safari.navigationBars.firstMatch
+        ]
+        for container in containers where container.exists {
+            if let el = findButton(in: container, identifiers: moreIds, exactLabels: moreLabels, requireEnabled: true, webHost: safari) {
                 return el
             }
         }
-        return findAcrossApps(
-            apps: searchAppsDefault(),
-            identifiers: moreIds,
-            exactLabels: moreLabels,
-            containsLabels: [],
-            requireHittable: true,
-            excludeWebViews: true
-        )
+        return findButton(in: safari, identifiers: moreIds, exactLabels: [], requireEnabled: true, webHost: safari)
     }
 
     private func waitForMenuShare(timeout: TimeInterval) -> XCUIElement? {
@@ -394,26 +435,135 @@ final class CaiWebTests: XCTestCase {
         var found: XCUIElement?
         _ = waitUntil(timeout: timeout, interval: 0.35) {
             self.dismissSystemDialogsIfNeeded()
-            if let el = self.findAcrossApps(
-                apps: self.searchAppsDefault(),
-                identifiers: shareIds,
-                exactLabels: shareLabels,
-                containsLabels: [],
-                requireHittable: true,
-                excludeWebViews: true
-            ) {
+            let moreMenu = self.safari.otherElements["TabBarMoreMenu"]
+            if moreMenu.exists,
+               let el = self.findButton(in: moreMenu, identifiers: shareIds, exactLabels: shareLabels, requireEnabled: true, webHost: self.safari) {
                 found = el
                 return true
+            }
+            for container in [self.safari.collectionViews.firstMatch, self.safari.popovers.firstMatch] where container.exists {
+                if let el = self.findButton(in: container, identifiers: shareIds, exactLabels: shareLabels, requireEnabled: true, webHost: self.safari) {
+                    found = el
+                    return true
+                }
             }
             return false
         }
         return found
     }
 
-    // MARK: - Bước 3: Bảng chia sẻ -> Thêm vào MH chính
+    private func findButton(
+        in root: XCUIElement,
+        identifiers: [String],
+        exactLabels: [String],
+        requireEnabled: Bool,
+        webHost: XCUIApplication?
+    ) -> XCUIElement? {
+        for aid in identifiers where !aid.isEmpty {
+            let pred = NSPredicate(format: "identifier == %@", aid)
+            let els = root.buttons.matching(pred).allElementsBoundByIndex
+            for el in els.prefix(8) {
+                guard el.exists && el.isHittable else { continue }
+                if requireEnabled && !el.isEnabled { continue }
+                if let host = webHost, isInsideWebView(el, in: host) { continue }
+                return el
+            }
+        }
+        for lbl in exactLabels where !lbl.isEmpty {
+            let pred = NSPredicate(format: "label ==[c] %@", lbl)
+            let els = root.buttons.matching(pred).allElementsBoundByIndex
+            for el in els.prefix(8) {
+                guard el.exists && el.isHittable else { continue }
+                if requireEnabled && !el.isEnabled { continue }
+                if let host = webHost, isInsideWebView(el, in: host) { continue }
+                return el
+            }
+        }
+        return nil
+    }
+
+    // MARK: - Bước 3: Bảng chia sẻ -> Thêm vào MH chính (chỉ tìm trong tấm chia sẻ)
+
+    private func shareSheetContainers() -> [XCUIElement] {
+        var list: [XCUIElement] = []
+        if sharingUI.state != .notRunning {
+            let sCol = sharingUI.collectionViews["activityCollectionView"]
+            if sCol.exists { list.append(sCol) }
+            let sColAny = sharingUI.collectionViews.firstMatch
+            if sColAny.exists { list.append(sColAny) }
+            let sTbl = sharingUI.tables.firstMatch
+            if sTbl.exists { list.append(sTbl) }
+        }
+        let sfCol = safari.collectionViews["activityCollectionView"]
+        if sfCol.exists { list.append(sfCol) }
+        let sfAct = safari.otherElements["ActivityListView"]
+        if sfAct.exists { list.append(sfAct) }
+        let sfContent = safari.otherElements["shareSheet.activity.contentView"]
+        if sfContent.exists { list.append(sfContent) }
+
+        let sbCol = springboard.collectionViews["activityCollectionView"]
+        if sbCol.exists { list.append(sbCol) }
+        let sbAct = springboard.otherElements["ActivityListView"]
+        if sbAct.exists { list.append(sbAct) }
+        return list
+    }
+
+    private func findCellInShareSheet(exactLabels: [String], containsLabels: [String]) -> XCUIElement? {
+        let containers = shareSheetContainers()
+        guard !containers.isEmpty else { return nil }
+
+        // 1. Ưu tiên cell có identifier == "actionGroupCell" khớp chính xác nhãn
+        for container in containers {
+            for lbl in exactLabels {
+                let pred = NSPredicate(format: "identifier == %@ AND label ==[c] %@", "actionGroupCell", lbl)
+                if let hit = firstVisibleHittable(in: container.cells.matching(pred), limit: 12) {
+                    return hit
+                }
+            }
+        }
+        // 2. Cell bất kỳ trong tấm chia sẻ khớp chính xác nhãn
+        for container in containers {
+            for lbl in exactLabels {
+                let pred = NSPredicate(format: "label ==[c] %@", lbl)
+                if let hit = firstVisibleHittable(in: container.cells.matching(pred), limit: 12) {
+                    return hit
+                }
+            }
+        }
+        // 3. Cell trong tấm chia sẻ chứa nhãn (phòng trường hợp nhãn dài/xuống dòng)
+        for container in containers {
+            for lbl in containsLabels {
+                let pred = NSPredicate(format: "label CONTAINS[c] %@", lbl)
+                if let hit = firstVisibleHittable(in: container.cells.matching(pred), limit: 12) {
+                    return hit
+                }
+            }
+        }
+        // 4. Nút nằm trực tiếp trong tấm chia sẻ (iOS 18 một số hành động hiển thị dạng Button trong ActivityListView)
+        for container in containers {
+            for lbl in exactLabels {
+                let pred = NSPredicate(format: "label ==[c] %@", lbl)
+                if let hit = firstVisibleHittable(in: container.buttons.matching(pred), limit: 12) {
+                    return hit
+                }
+            }
+        }
+        return nil
+    }
+
+    private func firstVisibleHittable(in query: XCUIElementQuery, limit: Int) -> XCUIElement? {
+        let els = query.allElementsBoundByIndex
+        let count = min(els.count, limit)
+        for i in 0..<count {
+            let el = els[i]
+            if el.exists && el.isHittable && isFrameVisibleOnScreen(el.frame) {
+                return el
+            }
+        }
+        return nil
+    }
 
     private func findAddToHomeScreenInShareSheet(timeout: TimeInterval) -> XCUIElement? {
-        let addHomeIds = ["Add to Home Screen", "com.apple.UIKit.activity.AddToHomeScreen"]
         let addHomeLabels = [
             "Add to Home Screen",
             "Thêm vào MH chính",
@@ -431,32 +581,22 @@ final class CaiWebTests: XCTestCase {
         while Date() < deadline {
             dismissSystemDialogsIfNeeded()
 
-            if let el = findAcrossApps(
-                apps: searchAppsShareSheet(),
-                identifiers: addHomeIds,
-                exactLabels: addHomeLabels,
-                containsLabels: addHomeLabels,
-                requireHittable: true,
-                excludeWebViews: true
-            ), isFrameVisibleOnScreen(el.frame) {
+            if let el = findCellInShareSheet(exactLabels: addHomeLabels, containsLabels: addHomeLabels) {
                 return el
             }
 
-            if !tappedViewMore, let vm = findAcrossApps(
-                apps: searchAppsShareSheet(),
-                identifiers: [],
-                exactLabels: viewMoreLabels,
-                containsLabels: viewMoreLabels,
-                requireHittable: true,
-                excludeWebViews: true
-            ) {
+            if !tappedViewMore,
+               let vm = findCellInShareSheet(exactLabels: viewMoreLabels, containsLabels: viewMoreLabels) {
+                recordStep("3-xemthem", shotName: "3-xemthem", element: vm)
+                saveTree("3-xemthem")
+                saveShot("3-xemthem")
                 vm.tap()
                 tappedViewMore = true
-                pause(0.8)
+                pause(0.9)
                 continue
             }
 
-            if swipes < 8 {
+            if !shareSheetContainers().isEmpty && swipes < 10 {
                 swipeUpInShareSheet()
                 swipes += 1
                 pause(0.55)
@@ -465,39 +605,16 @@ final class CaiWebTests: XCTestCase {
             }
         }
 
-        if let el = findAcrossApps(
-            apps: searchAppsShareSheet(),
-            identifiers: addHomeIds,
-            exactLabels: addHomeLabels,
-            containsLabels: addHomeLabels,
-            requireHittable: true,
-            excludeWebViews: true
-        ) {
-            return el
-        }
-        return nil
+        return findCellInShareSheet(exactLabels: addHomeLabels, containsLabels: addHomeLabels)
     }
 
     private func swipeUpInShareSheet() {
-        for host in searchAppsShareSheet() {
-            let containers: [XCUIElement] = [
-                host.collectionViews.firstMatch,
-                host.tables.firstMatch,
-                host.scrollViews.firstMatch,
-                host.popovers.firstMatch,
-                host.sheets.firstMatch
-            ]
-            for c in containers where c.exists && c.frame.height > 140 && c.frame.width > 140 {
-                let start = c.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
-                let end = c.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-                start.press(forDuration: 0.05, thenDragTo: end)
-                return
-            }
+        for c in shareSheetContainers() where c.exists && c.frame.height > 140 && c.frame.width > 140 {
+            let start = c.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+            let end = c.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28))
+            start.press(forDuration: 0.05, thenDragTo: end)
+            return
         }
-
-        let start = safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
-        let end = safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.48))
-        start.press(forDuration: 0.05, thenDragTo: end)
     }
 
     // MARK: - Bước 4: Hộp xác nhận Thêm vào MH chính
@@ -509,7 +626,8 @@ final class CaiWebTests: XCTestCase {
 
         _ = waitUntil(timeout: timeout, interval: 0.35) {
             self.dismissSystemDialogsIfNeeded()
-            // Ưu tiên nút ở góc trên phải trong thanh điều hướng
+            // Ưu tiên nút ở góc trên phải trong thanh điều hướng của hộp Thêm vào MH chính
+            // (tránh nhầm MoreMenuButton ở thanh dưới Safari vì trên iOS 26 tiếng Việt cũng có nhãn 'Thêm')
             for host in self.searchAppsShareSheet() {
                 for lbl in labels {
                     let navBtn = host.navigationBars.buttons[lbl]
@@ -521,23 +639,15 @@ final class CaiWebTests: XCTestCase {
                 let pred = NSPredicate(format: "label ==[c] %@ OR label ==[c] %@", "Add", "Thêm")
                 let btns = host.buttons.matching(pred).allElementsBoundByIndex
                 if let topRight = btns.first(where: {
-                    $0.exists && $0.isHittable && !self.isInsideWebView($0, in: host)
-                        && $0.frame.midX > screenSz.width * 0.45 && $0.frame.midY < screenSz.height * 0.45
+                    $0.exists && $0.isHittable
+                        && $0.identifier != "MoreMenuButton"
+                        && !self.isInsideWebView($0, in: host)
+                        && $0.frame.midX > screenSz.width * 0.45
+                        && $0.frame.midY < screenSz.height * 0.45
                 }) {
                     found = topRight
                     return true
                 }
-            }
-            if let el = self.findAcrossApps(
-                apps: self.searchAppsShareSheet(),
-                identifiers: ["Add"],
-                exactLabels: labels,
-                containsLabels: [],
-                requireHittable: true,
-                excludeWebViews: true
-            ) {
-                found = el
-                return true
             }
             return false
         }
@@ -1006,9 +1116,17 @@ final class CaiWebTests: XCTestCase {
 
     private func recordStep(_ stepKey: String, shotName: String, element: XCUIElement, extra: [String: Any] = [:]) {
         let f = element.frame
+        let sz = currentScreenSize()
+        let sw = sz.width > 0 ? sz.width : 1
+        let sh = sz.height > 0 ? sz.height : 1
         let labelText = element.label.isEmpty ? element.identifier : element.label
         var entry: [String: Any] = [
+            "buoc": stepKey,
             "anh": "\(shotName).png",
+            "x": round2((f.origin.x / sw) * 100.0),
+            "y": round2((f.origin.y / sh) * 100.0),
+            "w": round2((f.size.width / sw) * 100.0),
+            "h": round2((f.size.height / sh) * 100.0),
             "khung": [round1(f.origin.x), round1(f.origin.y), round1(f.size.width), round1(f.size.height)],
             "nhan": labelText,
             "loai": elementTypeName(element.elementType)
@@ -1035,7 +1153,9 @@ final class CaiWebTests: XCTestCase {
 
         if let dir = shotsDir() {
             let out = dir.appendingPathComponent("vi-tri.json")
-            try? data.write(to: out, options: .atomic)
+            if !recordedSteps.isEmpty || !FileManager.default.fileExists(atPath: out.path) {
+                try? data.write(to: out, options: .atomic)
+            }
         }
         if attach {
             let att = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")

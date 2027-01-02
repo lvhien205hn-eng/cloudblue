@@ -689,3 +689,60 @@ func TestHelloDecSWUsesBaselineClip(t *testing.T) {
 		t.Fatalf("HELLO thường: kỳ vọng SPS profile_idc=%d, nhận %d", portProf, profDef)
 	}
 }
+
+func TestStaticFilesAndTraversal(t *testing.T) {
+	siteDir := filepath.Join("..", "..", "..", "blueroblox-site")
+	ms, err := newMockServer("127.0.0.1:0", siteDir, nil, nil, nil, nil, "")
+	if err != nil {
+		t.Fatalf("newMockServer: %v", err)
+	}
+	ts := httptest.NewServer(ms)
+	defer ts.Close()
+
+	wantOK := []struct {
+		path string
+		ct   string
+	}{
+		{"/icon-192.png", "image/png"},
+		{"/apple-touch-icon.png", "image/png"},
+		{"/og.jpg", "image/jpeg"},
+		{"/chu-CLOUD-BLUE.svg", "image/svg+xml"},
+		{"/play.webmanifest", "application/manifest+json"},
+		{"/styles.css", "text/css"},
+		{"/ios.html", "text/html"},
+	}
+	for _, tc := range wantOK {
+		resp, err := http.Get(ts.URL + tc.path)
+		if err != nil {
+			t.Fatalf("GET %s lỗi: %v", tc.path, err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s: kỳ vọng 200, nhận %d", tc.path, resp.StatusCode)
+		}
+		if len(body) == 0 {
+			t.Fatalf("GET %s: nội dung rỗng", tc.path)
+		}
+		ct := resp.Header.Get("Content-Type")
+		if !strings.HasPrefix(ct, tc.ct) {
+			t.Fatalf("GET %s: kỳ vọng Content-Type bắt đầu bằng %q, nhận %q", tc.path, tc.ct, ct)
+		}
+	}
+
+	// Chặn đường dẫn leo thư mục (..)
+	for _, bad := range []string{"/../ios-app/ci/mock/main.go", "/sub/../../go.mod", "/%2e%2e/ios-app/ci/mock/main.go"} {
+		req, err := http.NewRequest(http.MethodGet, ts.URL+bad, nil)
+		if err != nil {
+			t.Fatalf("NewRequest %s: %v", bad, err)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("Do %s: %v", bad, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("GET %s phải trả 404, nhận %d", bad, resp.StatusCode)
+		}
+	}
+}
