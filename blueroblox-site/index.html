@@ -228,6 +228,13 @@ footer ul a{text-decoration:none}footer ul a:hover{color:var(--fg)}
 .atabs{display:flex;background:rgba(6,10,28,.5);border:1px solid var(--line);border-radius:14px;padding:4px}
 .atabs button{flex:1;background:transparent;border:0;color:var(--muted);padding:9px;font-weight:700;border-radius:10px}
 .atabs button.on{color:#fff;background:linear-gradient(180deg,#4f8dff,var(--blue2))}
+/* 02/01 · #169/#178: nút « Tiếp tục với Google » (màu + logo theo đúng quy định của Google, không theo giao diện lễ hội) */
+.gg-box{display:grid;gap:8px;margin:14px 0 2px}
+.gg-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;padding:10px 16px;border:1px solid #747775;border-radius:12px;background:#fff;color:#1f1f1f;font:inherit;font-weight:700;cursor:pointer}
+.gg-btn:hover{background:#f2f6fd}.gg-btn:disabled{opacity:.7;cursor:default}.gg-btn:focus-visible{outline:3px solid #8ab8ff;outline-offset:2px}
+.gg-box small{text-align:center;color:var(--muted);line-height:1.4}
+.gg-or{display:flex;align-items:center;gap:12px;margin:6px 0 2px;color:var(--muted);font-size:13px}
+.gg-or::before,.gg-or::after{content:"";flex:1;height:1px;background:var(--line)}
 .err{color:var(--bad);font-size:13px;min-height:1em}
 .note{font-size:12.5px;color:#b9c5e8;background:rgba(143,208,255,.05);border:1px solid var(--line);padding:11px 13px;border-radius:12px;line-height:1.55}
 .hint{font-size:12.5px;color:var(--muted)}
@@ -3413,6 +3420,11 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
 <div class="modal" id="auth" hidden>
   <div class="dlg" role="dialog" aria-modal="true" aria-label="Tài khoản">
     <div class="atabs" id="atabs"><button id="at-login" class="on" data-i18n="login">Đăng nhập</button><button id="at-reg" data-i18n="signup">Đăng ký</button></div>
+    <div class="gg-box" id="gg-box" hidden>
+      <button type="button" class="gg-btn" id="gg-btn"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span data-i18n="gg_go">Tiếp tục với Google</span></button>
+      <small data-i18n="gg_note">Chưa có tài khoản thì tạo luôn, không cần mật khẩu.</small>
+      <div class="gg-or"><span data-i18n="gg_or">hoặc dùng email</span></div>
+    </div>
     <form id="f-login" style="display:grid;gap:12px">
       <label>Email<input class="in" id="li-e" type="email" autocomplete="email" required></label>
       <label><span data-i18n="pw">Mật khẩu</span><input class="in" id="li-p" type="password" autocomplete="current-password" required></label>
@@ -5788,6 +5800,7 @@ const EN = {
   pay_bank:"Bank transfer", pay_bank_s:"Scan QR, auto credit", pay_card:"Phone card", soon:"Coming soon",
   policy:"Policy", f_links:"Links", f_contact:"Contact",
   buy_title:"Buy product", rent_period:"Choose rental period", quantity:"Quantity", total:"Total", cur_bal:"Current balance", cancel:"Cancel",
+  gg_go:"Continue with Google", gg_note:"New here? This creates your account, no password needed.", gg_or:"or use email",
   username:"Username", forgot_q:"Forgot password?", create_acc:"Create account", close:"Close",
   topup_title:"Top up by bank transfer", or_amount:"Or enter amount", make_qr:"Create QR code", change_amount:"Change amount",
   view_orders:"View orders", orders_title:"Your orders & transactions",
@@ -6602,10 +6615,34 @@ async function doBuy() {
 function authTab(t) {
   $("at-login").classList.toggle("on", t === "login"); $("at-reg").classList.toggle("on", t === "reg");
   show("f-login", t === "login"); show("f-reg", t === "reg"); show("f-forgot", t === "forgot"); show("f-newpw", t === "newpw");
-  show("atabs", t === "login" || t === "reg");
+  show("atabs", t === "login" || t === "reg"); show("gg-box", (t === "login" || t === "reg") && ggOn());
   ["li-err", "rg-err", "fg-err", "np-err"].forEach(i => $(i).textContent = "");
 }
-function openAuth(t) { authTab(t); show("auth"); setTimeout(() => { const f = { reg: "rg-u", login: "li-e", forgot: "fg-e", newpw: "np-p" }[t]; if (f) $(f).focus(); }, 30); }
+function openAuth(t) { authTab(t); show("auth"); setTimeout(() => { const f = { reg: "rg-u", login: "li-e", forgot: "fg-e", newpw: "np-p" }[t]; if (f && (t === "forgot" || t === "newpw" || !ggOn() || matchMedia("(pointer:fine)").matches)) $(f).focus(); }, 30); }   // điện thoại: không bật bàn phím che mất nút Google
+/* 02/01 · #169/#178: « Tiếp tục với Google » — bấm Gmail là vào, chưa có tài khoản thì tạo luôn (trang /google lo phần còn lại) */
+const ggOn = () => SITE.signup_v >= 127 && SITE.google_login !== false && !/\bCBiOS\b|BlueRobloxApp|BlueRobloxPC/.test(navigator.userAgent);
+const ggGo = more => { location.href = "/google?ve=" + encodeURIComponent(location.pathname + location.search + location.hash) + (more || ""); };
+$("gg-btn").onclick = () => { $("gg-btn").disabled = true; ggGo(); setTimeout(() => { $("gg-btn").disabled = false; }, 4000); };
+window.addEventListener("pageshow", () => { $("gg-btn").disabled = false; });
+window.addEventListener("storage", e => { if (e.key === "sb-nprftgodswlpzomcttal-auth-token" && e.newValue && !session) location.reload(); });   // vừa đăng nhập ở thẻ khác
+function ggHello() {                                                  // vừa từ trang /google về
+  let g = null; try { g = JSON.parse(sessionStorage.getItem("cb_gg") || "null"); sessionStorage.removeItem("cb_gg"); } catch (e) {}
+  if (!g || !profile || Date.now() - g.t > 120000) return;
+  show("auth", false);
+  toast(g.k === "moi" ? L("Tạo tài khoản thành công. Chào ", "Account created. Welcome ") + profile.username + "!" : g.k === "noi" ? L("Đã liên kết Google. Lần sau bấm Tiếp tục với Google là vào.", "Google linked. Next time just tap Continue with Google.") : L("Đăng nhập thành công.", "Logged in."));
+}
+/* máy chủ từ chối tạo tài khoản: « … [MÃ] » hoặc « … [MÃ:gợi ý] » */
+function suErr(m) {
+  const k = /\[([A-Z_]+)(?::([^\]]*))?\]/.exec(String(m || "")); if (!k) return "";
+  const g = ggOn();
+  return ({ MAIL_RAC: L("Mail dùng một lần không đăng ký được. Hãy dùng Gmail hoặc mail thật của bạn.", "Disposable addresses can't be used. Please use Gmail or your real email."),
+    MAIL_SAI: L("Mail bị gõ nhầm. Ý bạn là " + (k[2] || "") + "?", "That address looks mistyped. Did you mean " + (k[2] || "") + "?"),
+    MAIL_TRUNG: L("Hộp thư này đã có tài khoản. Hãy đăng nhập hoặc bấm Quên mật khẩu.", "This mailbox already has an account. Log in or use Forgot password."),
+    QUA_NHIEU: g ? L("Mạng của bạn vừa tạo nhiều tài khoản. Bấm Tiếp tục với Google để vào ngay, hoặc thử lại sau 1 giờ.", "Several accounts were just created from your network. Use Continue with Google, or try again in an hour.") : L("Mạng của bạn vừa tạo nhiều tài khoản. Thử lại sau 1 giờ.", "Several accounts were just created from your network. Try again in an hour."),
+    DANG_CHAN: g ? L("Shop đang chặn tạo tài khoản hàng loạt. Bấm Tiếp tục với Google để vào ngay, hoặc thử lại sau ít phút.", "We are blocking mass sign-ups right now. Use Continue with Google, or try again in a few minutes.") : L("Shop đang chặn tạo tài khoản hàng loạt. Thử lại sau ít phút.", "We are blocking mass sign-ups right now. Try again in a few minutes."),
+    TAM_DUNG: L("Shop đang tạm dừng nhận tài khoản mới. Thử lại sau nhé.", "New sign-ups are paused. Please try again later."),
+    TEN_CAM: L("Tên hoặc mail này giống tên của shop nên không dùng được.", "This name or email looks like the shop's name and can't be used.") })[k[1]] || "";
+}
 $("f-reg").onsubmit = e => { e.preventDefault(); busy($("rg-btn"), async () => {
   const u = $("rg-u").value.trim(), em = $("rg-e").value.trim(), pw = $("rg-p").value;
   if (pw !== $("rg-p2").value) { $("rg-err").textContent = L("Hai mật khẩu không khớp.", "Passwords do not match."); return; }
@@ -6615,14 +6652,16 @@ $("f-reg").onsubmit = e => { e.preventDefault(); busy($("rg-btn"), async () => {
   if (why === "reserved_name") { $("rg-err").textContent = L("Tên đăng nhập này trùng hoặc giống tên của shop nên không dùng được. Hãy chọn tên khác.", "This username looks like the shop's name and can't be used. Please pick another one."); return; }
   if (why === "reserved_email") { $("rg-err").textContent = L("Email này trùng hoặc giống tên của shop nên không dùng được. Hãy dùng email khác.", "This email looks like the shop's name and can't be used. Please use another email."); return; }
   if (why === "taken") { $("rg-err").textContent = L("Tên đăng nhập đã có người dùng.", "This username is taken."); return; }
+  if (why === "mail_rac") { $("rg-err").textContent = suErr("[MAIL_RAC]"); return; }
+  if (why && why.startsWith("mail_sai:")) { $("rg-err").textContent = suErr("[MAIL_SAI:" + why.slice(9) + "]"); $("rg-e").focus(); return; }
   if (why === null) {
     const { data: ok } = await sb.rpc("username_available", { p_username: u });
     if (ok === false) { $("rg-err").textContent = L("Tên đăng nhập đã có người dùng.", "This username is taken."); return; }
   }
   const { data, error } = await sb.auth.signUp({ email: em, password: pw, options: { data: { username: u }, emailRedirectTo: location.origin } });
-  if (error) { $("rg-err").textContent = /registered/i.test(error.message) ? L("Email này đã đăng ký. Dùng Quên mật khẩu nếu bạn không nhớ.", "This email is already registered. Use Forgot password if needed.")
+  if (error) { $("rg-err").textContent = suErr(error.message) || (/registered/i.test(error.message) ? L("Email này đã đăng ký. Dùng Quên mật khẩu nếu bạn không nhớ.", "This email is already registered. Use Forgot password if needed.")
     : /NAME_RESERVED|Database error saving new user/i.test(error.message) ? L("Không tạo được tài khoản với tên đăng nhập / email này (không dùng tên của shop; tên chỉ gồm chữ, số, gạch dưới, 3–24 ký tự). Hãy chọn tên khác.", "Couldn't create an account with this username / email (the shop's name is not allowed; use 3–24 letters, digits or underscores). Please pick another one.")
-    : errMsg(error); return; }
+    : errMsg(error)); return; }
   $("f-reg").reset();
   if (!data.session) { authTab("login"); $("li-e").value = em; $("li-err").textContent = ""; toast(L("Đã tạo tài khoản. Mở email để xác nhận rồi đăng nhập.", "Account created. Confirm your email, then log in.")); }
   else { show("auth", false); toast(L("Tạo tài khoản thành công. Chào ", "Account created. Welcome ") + u + "!"); }
@@ -6632,7 +6671,7 @@ $("f-login").onsubmit = e => { e.preventDefault(); busy($("li-btn"), async () =>
     new Promise(r => setTimeout(() => r({ error: { message: L("Mạng chậm hoặc trang bị kẹt. Đóng các tab CloudBlue khác rồi tải lại trang (Ctrl+F5).", "Slow network or stuck page. Close other CloudBlue tabs and reload (Ctrl+F5).") } }), 20000))]);
   if (error) { if (isBanErr(error)) { $("li-p").value = ""; $("li-err").textContent = ""; show("auth", false); banNotice($("li-e").value.trim()); return; }
     $("li-err").textContent = /confirm/i.test(error.message) ? L("Email chưa được xác nhận. Kiểm tra hộp thư của bạn.", "Email not confirmed yet. Check your inbox.")
-      : /invalid login|invalid_credentials|invalid_grant/i.test(error.message + " " + (error.code || "")) ? L("Sai email hoặc mật khẩu.", "Wrong email or password.") : errMsg(error); return; }
+      : /invalid login|invalid_credentials|invalid_grant/i.test(error.message + " " + (error.code || "")) ? L("Sai email hoặc mật khẩu.", "Wrong email or password.") + (ggOn() ? L(" Tài khoản tạo bằng Google thì bấm Tiếp tục với Google.", " If you signed up with Google, use Continue with Google.") : "") : errMsg(error); return; }
   await loadProfile();
   if (profile && profile.locked) { const who = profile.username || $("li-e").value.trim(); SEC.userOut = true; await sb.auth.signOut(); $("li-p").value = ""; $("li-err").textContent = ""; show("auth", false); banNotice(who); return; }
   $("f-login").reset(); show("auth", false); renderUser();
@@ -6866,6 +6905,7 @@ function acctSec() {
       <div class="sec-foot"><button class="btn" type="button" id="sec-pw">${esc(L("Đổi mật khẩu", "Change password"))}</button></div>
       <div class="sec-note">${esc(L("Đổi xong, mọi thiết bị khác (web, app điện thoại, app máy tính) bị đăng xuất ngay — máy đang mở ở đó cũng bị ngắt. Thiết bị này vẫn đăng nhập.", "Once changed, all other devices (web, phone app, PC app) are signed out right away — phones open there are disconnected. This device stays signed in."))}</div>
     </div>
+    <div class="sec-box" id="sec-gg" hidden></div>
     <div class="sec-box">
       <h4>📋 ${esc(L("Thiết bị đang đăng nhập", "Signed-in devices"))}</h4>
       <div class="sec-list" id="sec-list"></div>
@@ -6874,17 +6914,19 @@ function acctSec() {
   </div>`;
   m.hidden = false;
   $("sec-x").onclick = () => { m.hidden = true; };
-  secList(false);
+  secList(false); secGg();
   $("sec-pw").onclick = () => busy($("sec-pw"), async () => {
     const er = $("sec-err"); er.textContent = "";
     const cur = $("sec-cur").value, n1 = $("sec-n1").value, n2 = $("sec-n2").value;
-    if (!cur) { er.textContent = L("Nhập mật khẩu hiện tại.", "Enter your current password."); return; }
+    const chua = $("sec-cur").dataset.chua === "1";                  // tài khoản tạo bằng Google, chưa có mật khẩu → đặt luôn
+    if (!cur && !chua) { er.textContent = L("Nhập mật khẩu hiện tại.", "Enter your current password."); return; }
     if (n1.length < 8) { er.textContent = L("Mật khẩu mới cần ít nhất 8 ký tự.", "The new password needs at least 8 characters."); return; }
     if (n1 !== n2) { er.textContent = L("Hai mật khẩu mới không khớp.", "The new passwords do not match."); return; }
     if (n1 === cur) { er.textContent = L("Mật khẩu mới phải khác mật khẩu hiện tại.", "The new password must be different from the current one."); return; }
     const em = (session && session.user && session.user.email) || (profile && profile.email) || "";
     if (!em) { er.textContent = L("Không đọc được email tài khoản — đăng xuất rồi đăng nhập lại.", "Couldn't read the account email — log out and back in."); return; }
     let vr;
+    if (!chua) {
     try {
       vr = await fetch(CFG.supabaseUrl + "/auth/v1/token?grant_type=password", {
         method: "POST", headers: { apikey: CFG.supabaseAnonKey, "Content-Type": "application/json" },
@@ -6896,6 +6938,7 @@ function acctSec() {
     if (!vr.ok) { const j = await vr.json().catch(() => ({})); er.textContent = errMsg(j && (j.msg || j.error_description || j.message) ? j : { message: "HTTP " + vr.status }); return; }
     const vd = await vr.json().catch(() => ({}));
     if (vd && vd.access_token) fetch(CFG.supabaseUrl + "/auth/v1/logout?scope=local", { method: "POST", headers: { apikey: CFG.supabaseAnonKey, Authorization: "Bearer " + vd.access_token } }).catch(() => {});
+    }
     const { error } = await sb.auth.updateUser({ password: n1 });
     if (error) {
       const ec = String(error.code || ""), emsg = String(error.message || "");
@@ -6909,6 +6952,7 @@ function acctSec() {
     pwChangedQuiet();
     $("sec-cur").value = ""; $("sec-n1").value = ""; $("sec-n2").value = "";
     toast(L("✅ Đã đổi mật khẩu. Mọi thiết bị khác đã bị đăng xuất.", "✅ Password changed. All other devices have been signed out."));
+    if (chua) { acctSec(); return; }
     await secList(false);
   });
   $("sec-others").onclick = () => {
@@ -6921,6 +6965,30 @@ function acctSec() {
       await secList(false);
     });
   };
+}
+/* 02/01 · #169: mục Google trong Bảo mật (máy chủ chưa có SQL v127 → không hiện) */
+async function secGg() {
+  const r = await sb.rpc("google_after").then(x => x, e => ({ error: e })), d = r && r.data, o = $("sec-gg");
+  if (!o || r.error || !d) return;
+  if (!d.co_mk) {
+    const c = $("sec-cur"), box = c.closest(".sec-box"); c.dataset.chua = "1"; c.closest("label").hidden = true; const pp = box.parentElement.querySelector(":scope > p"); if (pp) pp.hidden = true;
+    box.querySelector("h4").textContent = "🔑 " + L("Đặt mật khẩu", "Set a password"); $("sec-pw").textContent = L("Đặt mật khẩu", "Set a password");
+    box.querySelector(".sec-note").textContent = L("Tài khoản này đang vào bằng Google. Có thêm mật khẩu thì đăng nhập được cả trên app Android và app máy tính.", "You sign in with Google. Add a password to also log in on the Android and PC apps.");
+  }
+  if (!d.gg && !ggOn()) return;
+  o.hidden = false;
+  if (d.gg) { o.innerHTML = `<h4>Google</h4><div class="sec-note">${esc(L("Đã liên kết ", "Linked to "))}<b>${esc(d.gg_mail || d.email || "")}</b>. ${esc(L("Bấm Tiếp tục với Google là vào.", "Use Continue with Google to log in."))}</div>`; return; }
+  o.innerHTML = `<h4>Google</h4><div class="sec-note">${esc(L("Liên kết Gmail để lần sau bấm là vào, không cần gõ mật khẩu.", "Link your Gmail to log in with one tap, no password."))}</div>
+    <label><span>${esc(L("Mật khẩu hiện tại", "Current password"))}</span><input class="in" id="sec-gp" type="password" autocomplete="current-password"></label>
+    <div class="err" id="sec-gerr"></div><div class="sec-foot"><button class="btn" type="button" id="sec-gbtn">${esc(L("Liên kết Google", "Link Google"))}</button></div>`;
+  $("sec-gbtn").onclick = () => busy($("sec-gbtn"), async () => {
+    const er = $("sec-gerr"); er.textContent = ""; const pw = $("sec-gp").value;
+    if (!pw) { er.textContent = L("Nhập mật khẩu hiện tại.", "Enter your current password."); return; }
+    const { error } = await sb.auth.signInWithPassword({ email: d.email, password: pw });
+    if (error) { er.textContent = /invalid login|invalid_credentials/i.test(error.message + " " + (error.code || "")) ? L("Mật khẩu hiện tại không đúng.", "The current password is incorrect.") : errMsg(error); return; }
+    const k = await sb.rpc("google_lienket"); if (k.error) { er.textContent = errMsg(k.error); return; }
+    location.href = "/google?noi=1&ve=" + encodeURIComponent("/?sec=1");
+  });
 }
 function secAutoOpen() {
   if (SEC.auto || !session || !profile) return;
@@ -9937,7 +10005,7 @@ sb.auth.onAuthStateChange((ev, s) => {
   if (ev === "SIGNED_OUT") { try { localStorage.removeItem("cb_list_v1"); } catch (e) {} let selfOut = false; try { selfOut = Date.now() - (+localStorage.getItem("cb_out_t") || 0) < 15000; } catch (e) {} if (!SEC.userOut && !selfOut && hadSess && !wasAdmin) toast(SEC_GONE()); SEC.userOut = false; }   // cb_out_t: tab khác vừa tự bấm Đăng xuất → không báo nhầm "đổi mật khẩu"
   setTimeout(async () => { await loadProfile();
     if (profile && profile.locked) { const who = profile.username; profile = null; renderUser(); SEC.userOut = true; try { await sb.auth.signOut(); } catch (e) {} banNotice(who); return; }   // đang đăng nhập mà bị ban → đăng xuất + báo
-    renderUser(); if (ev === "PASSWORD_RECOVERY") openAuth("newpw"); else pwForce(); if (profile) { minePending = null; watchMine(); pollPending(); secAutoOpen(); }
+    renderUser(); if (ev === "PASSWORD_RECOVERY") openAuth("newpw"); else pwForce(); ggHello(); if (profile) { minePending = null; watchMine(); pollPending(); secAutoOpen(); }
     if (MFA.need) mfaAsk(); else if ($("mfa") && !$("mfa").hidden && !$("mfa-ask").hidden) show("mfa", false);
     try { lwLoad(); } catch (e) {} try { promoLoad(); } catch (e) {} }, 0);
 });
