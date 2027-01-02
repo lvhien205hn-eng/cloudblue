@@ -38,7 +38,7 @@
     } catch (e) { return { ok: false, ma: 0, j: null }; } finally { clearTimeout(t); }
   }
   const rpc = (ten, than, the) => goi("/rest/v1/rpc/" + ten, than || {}, the);
-  const ra = (the, pham) => goi("/auth/v1/logout?scope=" + (pham || "local"), {}, the);
+  const ra = the => { try { fetch(SB + "/auth/v1/logout?scope=local", { method: "POST", keepalive: true, headers: { apikey: KEY, Authorization: "Bearer " + the } }).catch(() => {}); } catch (e) {} };   // keepalive: rời trang rồi vẫn gửi xong
   const loiChu = r => String((r.j && (r.j.msg || r.j.message || r.j.error_description)) || "");
 
   /* ---------- lỗi → câu dễ hiểu ---------- */
