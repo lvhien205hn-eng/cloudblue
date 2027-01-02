@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<title>Đăng nhập bằng Google — CloudBlue</title>
+<link rel="icon" href="/icon-192.png">
+<style>
+  :root { --bg:#070f20; --card:#0e1b33; --line:#22385f; --fg:#eaf1fd; --mut:#a9bad6; --blue:#2f7cf6; --bad:#ffb4bd; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 -apple-system,"Segoe UI",Roboto,"Noto Sans","Helvetica Neue",Arial,sans-serif; display:flex; align-items:center; justify-content:center;
+    padding:max(20px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom)); }
+  main { width:100%; max-width:420px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:24px 22px; }
+  .br { display:flex; align-items:center; gap:10px; margin-bottom:18px; font-weight:700; font-size:18px; }
+  .br img { width:36px; height:36px; border-radius:10px; }
+  h1 { font-size:20px; line-height:1.35; margin:0 0 8px; text-wrap:balance; }
+  p { margin:0 0 16px; color:var(--mut); overflow-wrap:anywhere; }
+  label { display:block; margin:0 0 12px; font-size:14px; color:var(--mut); }
+  input { display:block; width:100%; height:48px; margin-top:6px; padding:0 14px; border-radius:10px; border:1px solid var(--line); background:#081328; color:var(--fg); font:inherit; }
+  button, a.nut { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:48px; margin-top:10px; padding:10px 16px; border-radius:10px; border:1px solid var(--line);
+    background:transparent; color:var(--fg); font:inherit; font-weight:600; text-decoration:none; cursor:pointer; }
+  .chinh { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .gg { background:#fff; border-color:#747775; color:#1f1f1f; }
+  button:disabled { opacity:.6; cursor:default; }
+  :focus-visible { outline:3px solid #8ab8ff; outline-offset:2px; }
+  .loi { min-height:0; color:var(--bad); font-size:14px; margin:2px 0 0; }
+  .loi:empty { display:none; }
+  .cho { display:flex; align-items:center; gap:12px; color:var(--mut); }
+  .cho i { flex:none; width:22px; height:22px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--blue); animation:q .9s linear infinite; }
+  @keyframes q { to { transform:rotate(1turn); } }
+  @media (prefers-reduced-motion:reduce) { .cho i { animation-duration:2.4s; } }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="br"><img src="/icon-192.png" alt="">CloudBlue</div>
+  <div id="cho" class="cho" role="status"><i></i><span id="cho-t"></span></div>
+  <div id="tin" hidden>
+    <h1 id="tin-h"></h1><p id="tin-p"></p>
+    <form id="f-mk" hidden>
+      <input type="email" id="f-mail" autocomplete="username" hidden>
+      <label id="f-l1"><span></span><input type="password" id="f-p1" required></label>
+      <label id="f-l2" hidden><span></span><input type="password" id="f-p2" autocomplete="new-password"></label>
+      <div class="loi" id="f-loi" role="alert"></div>
+      <button class="chinh" id="f-ok" type="submit"></button>
+      <button id="f-doi" type="button"></button>
+    </form>
+    <div id="nut"></div>
+  </div>
+  <noscript>Trang này cần JavaScript để đăng nhập. / JavaScript is required to sign in.</noscript>
+</main>
+<script src="/google.js?v=3"></script>
+</body>
+</html>
