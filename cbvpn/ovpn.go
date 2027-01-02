@@ -52,6 +52,57 @@ var ovPing = []byte{0x2a, 0x18, 0x7b, 0xf3, 0x64, 0x1e, 0xb4, 0xcb, 0x07, 0xed, 
 
 var errClosed = errors.New("đường VPN đã đóng")
 
+func ovMin(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func ovMax(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// ovSauHuy thay context.AfterFunc để biên dịch được với Go 1.20.
+func ovSauHuy(ctx context.Context, fn func()) func() bool {
+	if ctx.Done() == nil {
+		return func() bool { return true }
+	}
+	done := make(chan struct{})
+	var mu sync.Mutex
+	daChay := false
+	daDung := false
+	go func() {
+		select {
+		case <-ctx.Done():
+			mu.Lock()
+			if daDung {
+				mu.Unlock()
+				return
+			}
+			daChay = true
+			mu.Unlock()
+			fn()
+		case <-done:
+		}
+	}()
+	return func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if daChay {
+			return false
+		}
+		if !daDung {
+			daDung = true
+			close(done)
+		}
+		return true
+	}
+}
+
 // ---------------------------------------------------------------- cấu hình
 
 type OvConf struct {
@@ -230,7 +281,7 @@ func prf1(secret []byte, label string, seeds ...[]byte) func(n int) []byte {
 			m.Write(a)
 			m.Write(seed)
 			b := m.Sum(nil)
-			n := min(len(b), len(out))
+			n := ovMin(len(b), len(out))
 			for i := 0; i < n; i++ {
 				out[i] ^= b[i]
 			}
@@ -522,7 +573,7 @@ func (c *ctlChan) tick(now time.Time) bool {
 	var re []*ctlPkt
 	ok := true
 	for _, p := range c.sent {
-		wait := time.Second << min(p.n-1, 3)
+		wait := time.Second << ovMin(p.n-1, 3)
 		if now.Sub(p.at) >= wait {
 			if p.n >= 8 {
 				ok = false
@@ -558,7 +609,7 @@ func (c *ctlChan) Read(b []byte) (int, error) {
 func (c *ctlChan) Write(b []byte) (int, error) {
 	n := 0
 	for len(b) > 0 {
-		k := min(len(b), ctlChunk)
+		k := ovMin(len(b), ctlChunk)
 		if err := c.send(opControl, b[:k]); err != nil {
 			return n, err
 		}
@@ -1060,8 +1111,8 @@ func parsePush(s string) (Push, error) {
 	if !p.IP.IsValid() {
 		return p, errors.New("máy VPN không cấp địa chỉ")
 	}
-	p.Ping = min(p.Ping, 10)
-	p.Restart = max(20, min(p.Restart, 45)) // chết thì đổi máy sớm, nhưng không giật vì mạng chậm vài giây
+	p.Ping = ovMin(p.Ping, 10)
+	p.Restart = ovMax(20, ovMin(p.Restart, 45)) // chết thì đổi máy sớm, nhưng không giật vì mạng chậm vài giây
 	return p, nil
 }
 
@@ -1073,7 +1124,7 @@ type pendKey struct {
 // dialOvpn nối xong hẳn (đã có địa chỉ trong đường hầm). dial = cách mở đường ra ngoài (để bài thử thay được).
 func dialOvpn(ctx context.Context, conf *OvConf, dial func(ctx context.Context, network, addr string) (net.Conn, error)) (*ovConn, error) {
 	if dial == nil {
-		dial = (&net.Dialer{}).DialContext
+		dial = goiNgoai
 	}
 	nw := "udp4"
 	if conf.Proto == "tcp" {
@@ -1096,7 +1147,7 @@ func dialOvpn(ctx context.Context, conf *OvConf, dial func(ctx context.Context, 
 		raw.Close()
 		return nil, err
 	}
-	stop := context.AfterFunc(ctx, func() { o.fail(ctx.Err()) })
+	stop := ovSauHuy(ctx, func() { o.fail(ctx.Err()) })
 	c := newCtl(o, 0)
 	o.chans[0] = c
 	go o.reader()
