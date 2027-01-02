@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010208 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -1920,13 +1920,20 @@ def peer_keys_sync(every=600):
             os.replace(PEER_KEYS_F + ".tmp", PEER_KEYS_F)
     except Exception as e: print("lỗi lấy khoá ADB máy chủ khác:", repr(e)[:120])
 
+def vpn_info():
+    """02/01r8 · #185: tình trạng công cụ « Thay đổi IP máy » của máy chủ này (metrics.sw.vpn) → admin xem được mọi máy chủ một lượt."""
+    try:
+        v = _get_cbvpnctl()
+        return _small(v.kham(HOME), 600) if v is not None and hasattr(v, "kham") else None
+    except Exception: return None
+
 def sw_info():
     """Phần báo lên web (metrics.sw): bản đang chạy, lúc cài, cập nhật sạch không, đang cập nhật không (+ 27/11k: tối ưu như ISO, phần mềm trên máy)."""
     st = sw_state(); last = st.get("last") if isinstance(st.get("last"), dict) else None
     tu, iv = sw_tune(st)
     return {"adb_pub": adb_pubs(), "ver": st.get("ver"), "at": st.get("at"), "upd": bool(st.get("upd")), "ok": bool(st.get("ok")), "auto": bool(st.get("auto")),
             "run": sw_running(st), "last": last, "cpd": CPD_VER, "channel": "real", "follow": FOLLOW_ON, "first": False, "real_first": True, "win": WIN, "tune": tu, "inv": iv,
-            "home": home_info(), "brand": brand_info(), "feat": (_small(st.get("feat"), 700) if isinstance(st.get("feat"), dict) else None)}   # 03/12h: công tắc chức năng (sua-tat-ca tự bật lại)
+            "home": home_info(), "brand": brand_info(), "vpn": vpn_info(), "feat": (_small(st.get("feat"), 700) if isinstance(st.get("feat"), dict) else None)}   # 03/12h: công tắc chức năng (sua-tat-ca tự bật lại)
 
 # 03/12b · 🏠 CLOUDBLUE HOME (màn hình chính riêng trong máy khách) + 🔒 tách ổ chung của giả lập + 🔎 quét nhãn giả lập:
 #   công tắc web admin settings.data.launcher_on:
@@ -5103,10 +5110,11 @@ def real_vpn_watch_tick(seen=None, now=None):
             ip_changed = bool(lan_now and px_saved and px_saved.get("host") != lan_now)
             stt = _rt.real_px_state(sh_d)
             not_alive = not (isinstance(stt, dict) and stt.get("alive"))
+            ver_old = bool(isinstance(stt, dict) and stt.get("alive") and stt.get("ver") != _rt.CBPX_VER)
             crashed_long = bool(isinstance(stt, dict) and stt.get("mode") == "crashed"
                                 and float(stt.get("since") or 0) > 0
                                 and (t_now - float(stt.get("since") or 0) > 1800))
-            if not (not_alive or crashed_long or ip_changed):
+            if not (not_alive or ver_old or crashed_long or ip_changed):
                 continue
             re_t[sr] = t_now
             if (ip_changed or not px_saved) and vpn is not None:

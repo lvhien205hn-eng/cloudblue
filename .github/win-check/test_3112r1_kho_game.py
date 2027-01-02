@@ -163,7 +163,7 @@ ck("missing vi/en",
    and RT.play_msg(APP_G, "missing", "", True) == (False, "Liên Quân Mobile: Google Play has no page for this game."))
 
 print("3. KHO_GAMES & KHO_GROUPS")
-WANT_IDS = ["g-kgvn", "g-ff", "g-ffmax", "g-pubgvn", "g-roblox", "g-wildrift", "g-tft", "g-fcm", "g-genshin", "g-zzz", "g-playtogether", "g-vltkm", "g-petit"]
+WANT_IDS = ["g-kgvn", "g-ff", "g-ffmax", "g-pubgvn", "g-wildrift", "g-tft", "g-fcm", "g-genshin", "g-zzz", "g-playtogether", "g-vltkm", "g-petit"]
 g_ids = [g["id"] for g in RT.KHO_GAMES]
 g_pkgs = [g["pkg"] for g in RT.KHO_GAMES]
 a_ids = {a["id"] for a in RA.KHO_APPS}

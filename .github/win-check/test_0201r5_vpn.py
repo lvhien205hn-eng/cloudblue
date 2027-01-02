@@ -310,7 +310,7 @@ def main():
         try:
             cbvpnctl.CBVPN_FILE = ("cbvpn.exe", "a" * 64)
             cbvpnctl.CBTOR_FILE = ("cbtor.zip", "b" * 64)
-            cbvpnctl._dam_bao_file = lambda h: (True, "")
+            cbvpnctl._dam_bao_file = lambda h, **k: (True, "")
 
             # Bản cũ không trả 'nghe' -> bỏ qua, không khởi động lại
             restarts = []
@@ -348,7 +348,10 @@ def main():
             killed_pids = []
             cbvpnctl.goi = lambda h, m, p, b=None, timeout=50: {"ok": True, "ver": cbvpnctl.VPN_VER, "pid": 9876} if p == "/tt" else {"ok": True}
             cbvpnctl._kiem_va_tat_pid = lambda pid: (killed_pids.append(pid), True)[1]
+            _orig_ct = cbvpnctl._cho_thoat
+            cbvpnctl._cho_thoat = lambda pid, giay: False            # 02/01r8: giả tiến trình 9876 còn sống mãi
             cbvpnctl._dung_tien_trinh(ss_home, {"pid": 9876}, timeout=0.2)
+            cbvpnctl._cho_thoat = _orig_ct
             ck("_dung_tien_trinh quá hạn gọi _kiem_va_tat_pid đúng pid", killed_pids == [9876], killed_pids)
 
             # Khoá file: 2 luồng cùng gọi san_sang -> chỉ bật cbvpn 1 lần
@@ -675,8 +678,12 @@ def main():
         cp._vpn_boot_t[0] = 0.0
         st_c, body_c = api_req("GET", f"/cpapi/{CLOUD_ID}/vpn")
         time.sleep(0.05)
-        ck("GET khi tiến trình chưa chạy -> on=False, trang=tat, nuoc=[], dang_bat=True",
-           st_c == 200 and body_c.get("on") is False and body_c.get("trang") == "tat" and body_c.get("nuoc") == [] and body_c.get("dang_bat") is True, body_c)
+        ck("GET khi tiến trình chưa chạy -> on=False, trang=tat, có ngay danh sách đã nhớ, không báo « đang chuẩn bị » (02/01r8 · #184)",
+           st_c == 200 and body_c.get("on") is False and body_c.get("trang") == "tat" and len(body_c.get("nuoc") or []) >= 1 and "dang_bat" not in body_c, body_c)
+        os.remove(os.path.join(home, "vpn", "nuoc_nho.json")); cp._vpn_boot_t[0] = time.time()
+        st_c, body_c = api_req("GET", f"/cpapi/{CLOUD_ID}/vpn")
+        ck("… máy chủ chưa từng có danh sách -> nuoc=[], dang_bat=True",
+           st_c == 200 and body_c.get("nuoc") == [] and body_c.get("dang_bat") is True, body_c)
         ck("GET khi tiến trình chưa chạy gọi bật ngầm", len(boot_called) == 1, boot_called)
 
         cbvpnctl.san_sang = orig_san_sang
@@ -686,7 +693,7 @@ def main():
         sua_txt = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read()
         setup_txt = open(os.path.join(ROOT, "windows", "setup.ps1"), encoding="utf-8").read()
         ctl_txt = open(os.path.join(ROOT, "windows", "cbvpnctl.py"), encoding="utf-8").read()
-        ck("cbvpnctl.py có VPN_CTL và cb-gen", 'VPN_CTL = "02/01r7"' in ctl_txt and "cb-gen: 2027010207" in ctl_txt)
+        ck("cbvpnctl.py có VPN_CTL và cb-gen", 'VPN_CTL = "02/01r8"' in ctl_txt and "cb-gen: 2027010208" in ctl_txt)
         ck("sua-tat-ca.py có cbvpnctl.py trong FILES + NEW_WITH", '"windows/cbvpnctl.py"' in sua_txt and '"cbvpnctl.py": "cpapi.py"' in sua_txt)
         ck("setup.ps1 có cbvpnctl.py", '"cbvpnctl.py"' in setup_txt)
 

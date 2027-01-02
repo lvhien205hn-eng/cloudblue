@@ -12,7 +12,7 @@ if "--inner" not in sys.argv:
     sys.exit(r.returncode)
 
 MARK = 0x40000000
-WEB, TRACE, PX, PX_OUT = "203.0.113.5", "1.1.1.1", "198.51.100.7", "198.51.100.8"
+WEB, TRACE, PX, PX_OUT, ISP_DNS, DNS2 = "203.0.113.5", "1.1.1.1", "198.51.100.7", "198.51.100.8", "192.168.1.1", "8.8.8.8"
 USER, PASS = "khach", "mk:2@x"
 OK = [0, 0]
 
@@ -50,7 +50,7 @@ def ifaddr(name, ip):
 
 
 ifaddr("lo", None)
-for i, a in enumerate((WEB, TRACE, PX, PX_OUT)): ifaddr("lo:%d" % (i + 1), a)
+for i, a in enumerate((WEB, TRACE, PX, PX_OUT, ISP_DNS, DNS2)): ifaddr("lo:%d" % (i + 1), a)
 
 
 # ---------------------------------------------------------------- "web": trả IP người hỏi
@@ -114,7 +114,7 @@ def pipe(a, b):
             except OSError: pass
 
 
-PSTATE = {"socks": None, "http": None, "conns": 0, "last": None}
+PSTATE = {"socks": None, "http": None, "conns": 0, "last": None, "dns_delay": 0.0}
 
 
 class Socks(socketserver.BaseRequestHandler):
@@ -133,7 +133,7 @@ class Socks(socketserver.BaseRequestHandler):
             else: s.sendall(b"\x05\x08\x00\x01" + b"\0" * 6); return
             port = struct.unpack(">H", s.recv(2))[0]
             PSTATE["last"] = host
-            if host in ("api.ipify.org", "web.test", "tls.test"): host = WEB
+            if host in ("api.ipify.org", "web.test", "tls.test", "css.thu.vn"): host = WEB
             try: o = out_conn(host, port)
             except OSError: s.sendall(b"\x05\x05\x00\x01" + b"\0" * 6); return
             s.sendall(b"\x05\x00\x00\x01" + socket.inet_aton(PX) + b"\x04\x38")
@@ -157,7 +157,7 @@ class Http(socketserver.BaseRequestHandler):
                 s.sendall(b"HTTP/1.1 407 Auth\r\nProxy-Authenticate: Basic\r\n\r\n"); return
             host, _, port = f[1].decode().rpartition(":")
             PSTATE["last"] = host
-            if host in ("api.ipify.org", "web.test", "tls.test"): host = WEB
+            if host in ("api.ipify.org", "web.test", "tls.test", "css.thu.vn"): host = WEB
             try: o = out_conn(host, int(port))
             except OSError: s.sendall(b"HTTP/1.1 502 Bad Gateway\r\n\r\n"); return
             s.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
@@ -177,13 +177,158 @@ def stop_proxy(kind):
 
 start_proxy("socks"); start_proxy("http")
 
+# ---------------------------------------------------------------- máy DNS giả: nhà mạng 192.168.1.1 (UDP → 127.0.0.1), thật 1.1.1.1 + 8.8.8.8 (UDP+TCP → 203.0.113.5)
+DNS_HITS = {"isp": 0, "tcp": 0, "udp": 0}
+
+
+def dns_encode_name(name):
+    return b"".join(bytes([len(p)]) + p.encode() for p in name.strip(".").split(".") if p) + b"\x00"
+
+
+def dns_read_name(pkt, off):
+    labels, end = [], None
+    for _ in range(32):
+        n = pkt[off]
+        if n == 0:
+            return ".".join(labels), (end if end is not None else off + 1)
+        if (n & 0xC0) == 0xC0:
+            if end is None: end = off + 2
+            off = ((n & 0x3F) << 8) | pkt[off + 1]
+        else:
+            labels.append(pkt[off + 1:off + 1 + n].decode("latin1"))
+            off += 1 + n
+    return "", off
+
+
+def dns_make_query(name, qtype=1, qid=0x1234):
+    return struct.pack(">HHHHHH", qid, 0x0100, 1, 0, 0, 0) + dns_encode_name(name) + struct.pack(">HH", qtype, 1)
+
+
+def dns_make_a_resp(req, ip, ttl=300):
+    qid = struct.unpack(">H", req[:2])[0]
+    _, off = dns_read_name(req, 12)
+    qsec = req[12:off + 4]
+    ans = b"\xc0\x0c" + struct.pack(">HHIH", 1, 1, ttl, 4) + socket.inet_aton(ip)
+    return struct.pack(">HHHHHH", qid, 0x8180, 1, 1, 0, 0) + qsec + ans
+
+
+def dns_parse_resp(resp):
+    qid, flags, qd, an, _, _ = struct.unpack(">HHHHHH", resp[:12])
+    rcode = flags & 0x0F
+    off = 12
+    for _ in range(qd):
+        _, off = dns_read_name(resp, off)
+        off += 4
+    ips = []
+    for _ in range(an):
+        _, off = dns_read_name(resp, off)
+        typ, cls, _, rdlen = struct.unpack(">HHIH", resp[off:off + 10])
+        off += 10
+        if typ == 1 and cls == 1 and rdlen == 4:
+            ips.append(socket.inet_ntoa(resp[off:off + 4]))
+        off += rdlen
+    return qid, rcode, an, ips
+
+
+class UdpSrv(socketserver.ThreadingMixIn, socketserver.UDPServer):
+    allow_reuse_address = True; daemon_threads = True
+
+
+def start_dns_udp(ip, ans_ip, key):
+    class H(socketserver.BaseRequestHandler):
+        def handle(self):
+            data, sock = self.request
+            if len(data) < 12: return
+            DNS_HITS[key] += 1
+            sock.sendto(dns_make_a_resp(data, ans_ip, ttl=3000 if key == "isp" else 300), self.client_address)
+    srv = UdpSrv((ip, 53), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def start_dns_tcp(ip, ans_ip):
+    class H(socketserver.BaseRequestHandler):
+        def handle(self):
+            s = self.request; s.settimeout(20)
+            try:
+                while True:
+                    lb = b""
+                    while len(lb) < 2:
+                        x = s.recv(2 - len(lb))
+                        if not x: return
+                        lb += x
+                    n = struct.unpack(">H", lb)[0]
+                    req = b""
+                    while len(req) < n:
+                        x = s.recv(n - len(req))
+                        if not x: return
+                        req += x
+                    if PSTATE["dns_delay"] > 0:
+                        time.sleep(PSTATE["dns_delay"])
+                    DNS_HITS["tcp"] += 1
+                    resp = dns_make_a_resp(req, ans_ip, ttl=300)
+                    s.sendall(struct.pack(">H", len(resp)) + resp)
+            except OSError:
+                pass
+    srv = Web((ip, 53), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+start_dns_udp(ISP_DNS, "127.0.0.1", "isp")
+for dip in (TRACE, DNS2):
+    start_dns_udp(dip, WEB, "udp")
+    start_dns_tcp(dip, WEB)
+
+
+def dns_udp(server_ip, name, qtype=1, timeout=5.0):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(timeout)
+    try:
+        qid = int(time.time() * 1000) & 0xFFFF
+        s.sendto(dns_make_query(name, qtype, qid), (server_ip, 53))
+        data, addr = s.recvfrom(4096)
+        _, rcode, an, ips = dns_parse_resp(data)
+        return rcode, an, ips, addr
+    except OSError as e:
+        return -1, 0, ["ERR " + str(e)], None
+    finally:
+        s.close()
+
+
+def dns_tcp(server_ip, name, qtype=1, timeout=5.0):
+    s = None
+    try:
+        s = socket.create_connection((server_ip, 53), timeout=timeout)
+        q = dns_make_query(name, qtype, 0x4567)
+        s.sendall(struct.pack(">H", len(q)) + q)
+        lb = b""
+        while len(lb) < 2:
+            x = s.recv(2 - len(lb))
+            if not x: return -1, 0, ["EOF"]
+            lb += x
+        n = struct.unpack(">H", lb)[0]
+        data = b""
+        while len(data) < n:
+            x = s.recv(n - len(data))
+            if not x: break
+            data += x
+        _, rcode, an, ips = dns_parse_resp(data)
+        return rcode, an, ips
+    except OSError as e:
+        return -1, 0, ["ERR " + str(e)]
+    finally:
+        if s: s.close()
+
 D = "/tmp/cbpx-test"; PUBF = D + "/pub.json"
 sh("rm", "-rf", D); os.makedirs(D)
 ENV = dict(os.environ, CBPX_PUB=PUBF)
 
 
-def conf(path, kind, port, pw=PASS, ips=(PX,)):
-    json.dump({"kind": kind, "host": "proxy.test", "ips": list(ips), "port": port, "user": USER, "pass": pw}, open(path, "w"))
+def conf(path, kind, port, pw=PASS, ips=(PX,), dns=None):
+    c = {"kind": kind, "host": "proxy.test", "ips": list(ips), "port": port, "user": USER, "pass": pw}
+    if dns is not None: c["dns"] = dns
+    json.dump(c, open(path, "w"))
     return path
 
 
@@ -319,6 +464,89 @@ j, _ = cb("down", "-d", D)
 ck("down → gỡ sạch iptables, tiến trình dừng", j.get("ok") and not j.get("rules") and not st().get("running") and "CBPX" not in sh("iptables-save").stdout, (j, st()))
 ck("app đi thẳng như chưa từng bật", app_ip() == WEB, app_ip())
 ck("không còn file trạng thái công khai", not os.path.exists(PUBF))
+
+print("9. DNS qua proxy (02.01a)")
+# (g) conf KHÔNG có dns → hỏi 192.168.1.1 vẫn ra 127.0.0.1, không có chuỗi CBPXD
+j, _ = cb("up", "-c", conf(D + "/nodns.json", "socks5", 1080), "-d", D)
+rc, an, ips, addr = dns_udp(ISP_DNS, "css.thu.vn")
+ck("(g) conf không có dns → hỏi 192.168.1.1 vẫn ra 127.0.0.1, không có chuỗi CBPXD",
+   j.get("ok") and ips == ["127.0.0.1"] and "CBPXD" not in sh("iptables", "-t", "nat", "-S").stdout, (ips, sh("iptables", "-t", "nat", "-S").stdout))
+
+# (j) chuẩn bị script CBPX_PING gửi câu hỏi UDP tới 192.168.1.1
+PING_SH = D + "/fake_ping.sh"
+with open(PING_SH, "w") as f:
+    f.write("#!/bin/sh\nexec %s -c 'import socket,sys\n"
+            "try:\n"
+            " n=sys.argv[-1]\n"
+            " q=b\"\\x12\\x34\\x01\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\"+b\"\".join(bytes([len(p)])+p.encode() for p in n.split(\".\") if p)+b\"\\x00\\x00\\x01\\x00\\x01\"\n"
+            " s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.settimeout(1.5)\n"
+            " s.sendto(q,(\"%s\",53)); s.recvfrom(512)\n"
+            "except Exception: pass\n' \"$@\"\n" % (sys.executable, ISP_DNS))
+os.chmod(PING_SH, 0o755)
+ENV["CBPX_PING"] = PING_SH
+
+j, r = cb("up", "-c", conf(D + "/dns.json", "socks5", 1080, dns=True), "-d", D)
+ck("up với dns=true → ok, chế độ proxy", j.get("ok") and j["state"]["mode"] == "proxy", (j, r.stderr[-300:]))
+ck("(j) tự kiểm DNS → trạng thái dns='qua' và có đếm dns_q", wait(lambda: st().get("dns") == "qua" and st().get("dns_q", 0) > 0, 10, 0.2), st())
+
+# (a) app hỏi 192.168.1.1 → nhận 203.0.113.5 và gói trả lời mang đúng nguồn 192.168.1.1:53
+rc, an, ips, addr = dns_udp(ISP_DNS, "css.thu.vn")
+ck("(a) hỏi 192.168.1.1 → nhận 203.0.113.5, nguồn trả lời đúng 192.168.1.1:53",
+   rc == 0 and ips == [WEB] and addr == (ISP_DNS, 53), (rc, ips, addr))
+
+# (b) AAAA (28) và HTTPS (65) → NOERROR rỗng
+rc28, an28, ips28, _ = dns_udp(ISP_DNS, "css.thu.vn", qtype=28)
+rc65, an65, ips65, _ = dns_udp(ISP_DNS, "css.thu.vn", qtype=65)
+ck("(b) AAAA và loại 65 → trả NOERROR rỗng", rc28 == 0 and an28 == 0 and rc65 == 0 and an65 == 0, ((rc28, an28), (rc65, an65)))
+
+# (c) hỏi lần 2 lấy từ đệm (không tăng lượt hỏi ra máy DNS thật)
+tcp_before, udp_before = DNS_HITS["tcp"], DNS_HITS["udp"]
+rc, an, ips, addr = dns_udp(ISP_DNS, "css.thu.vn")
+ck("(c) hỏi lần 2 lấy từ đệm", rc == 0 and ips == [WEB] and DNS_HITS["tcp"] == tcp_before and DNS_HITS["udp"] == udp_before,
+   (ips, tcp_before, DNS_HITS["tcp"], udp_before, DNS_HITS["udp"]))
+
+# (d) đường proxy chậm 2 giây → đường phụ trả trong < 1,5 giây
+PSTATE["dns_delay"] = 2.0
+t0 = time.time()
+rc, an, ips, addr = dns_udp(ISP_DNS, "cham.thu.vn")
+dt = time.time() - t0
+PSTATE["dns_delay"] = 0.0
+ck("(d) đường proxy chậm 2 giây → trả 203.0.113.5 trong < 1,5 giây", rc == 0 and ips == [WEB] and dt < 1.5, (rc, ips, round(dt, 3)))
+
+# (e) hỏi bằng TCP 53
+rc, an, ips = dns_tcp(ISP_DNS, "tcp.thu.vn")
+ck("(e) hỏi DNS qua TCP 53 → nhận 203.0.113.5", rc == 0 and ips == [WEB], (rc, ips))
+
+# (f) app nối 127.0.0.1:80 có Host: css.thu.vn → web thấy IP proxy; không có Host hợp lệ → không treo, không lặp
+d1 = raw_req("127.0.0.1", 80, b"GET / HTTP/1.1\r\nHost: css.thu.vn\r\n\r\n")
+t0 = time.time()
+d2 = raw_req("127.0.0.1", 80, b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+dt2 = time.time() - t0
+ck("(f) nối 127.0.0.1:80 với Host: css.thu.vn → qua proxy; không Host hợp lệ → không treo, không lặp",
+   d1.endswith(PX_OUT.encode()) and PX_OUT.encode() not in d2 and dt2 < 2.0, (d1[-40:], d2[:40], round(dt2, 3)))
+
+# (h) tắt proxy giả → về đi thẳng và DNS trở lại hỏi 192.168.1.1; bật lại → qua cbproxy
+stop_proxy("socks")
+_ = [app_ip() for _ in range(4)]
+ck("(h1) tắt proxy → chuyển direct và DNS quay lại hỏi 192.168.1.1 (ra 127.0.0.1)",
+   wait(lambda: st().get("mode") == "direct" and dns_udp(ISP_DNS, "css.thu.vn")[2] == ["127.0.0.1"], 12, 0.3),
+   (st().get("mode"), dns_udp(ISP_DNS, "css.thu.vn")))
+start_proxy("socks")
+ck("(h2) bật lại proxy → về chế độ proxy và DNS đi qua cbproxy (ra 203.0.113.5)",
+   wait(lambda: st().get("mode") == "proxy" and dns_udp(ISP_DNS, "phuchoi.thu.vn")[2] == [WEB], 30, 0.5),
+   (st().get("mode"), dns_udp(ISP_DNS, "phuchoi.thu.vn")))
+
+# (i) kill -9 worker → super gỡ sạch rồi bật lại; down → không còn chuỗi nào tên CBPX*
+wp = int(open(D + "/worker.pid").read())
+os.kill(wp, 9)
+ck("(i1) kill -9 worker → super gỡ sạch rồi bật lại + DNS chạy lại",
+   wait(lambda: st().get("running") and st().get("rules") and int(open(D + "/worker.pid").read()) != wp and dns_udp(ISP_DNS, "saukill.thu.vn")[2] == [WEB], 15, 0.3),
+   st())
+j, _ = cb("down", "-d", D)
+v6out = sh("ip6tables-save").stdout
+ck("(i2) down → không còn chuỗi nào tên CBPX* (IPv4 + IPv6)",
+   j.get("ok") and not j.get("rules") and "CBPX" not in sh("iptables-save").stdout and "CBPX" not in v6out,
+   (j, sh("iptables-save").stdout[:300], v6out[:300]))
 
 print(f"\ncbproxy: {OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

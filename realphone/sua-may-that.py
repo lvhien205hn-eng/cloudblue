@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010208 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        02/01r3 — 🧹 #170/#171 máy có game cấm ADB: xoá sạch dấu ADB còn lại trong bộ nhớ (persist.adb.tcp.port, persist.sys.usb.config, development_settings_enabled) bằng resetprop -n, giữ nguyên trên đĩa để khởi động lại vẫn nối được cổng 5555 (cbguard 02.01r1); tắt phần giấu sâu qua settings.data.real_adb_off.sach = 0.
@@ -521,7 +521,10 @@ _ssl_ca_extra()
 #        02/01r7 — 🌐 THAY ĐỔI IP MÁY nhiều IP hơn hẳn: cbvpn 02.01b chạy sẵn trên máy chủ (VPN_LUON=0 = tắt), gom ~500 máy VPN nhanh + ~1.300 IP Tor,
 #                 nút « Vào web Roblox » (XR) + « Ngẫu nhiên » (XA), các máy chủ chia sẻ danh sách cho nhau (GET /cpapi/vpnds, ký HMAC). #180
 #                 Bỏ hẳn « rớt VPN thì ngắt mạng »: VPN rớt → tự về mạng thường, không bao giờ mất điều khiển. #181
-VER = "02/01r7"
+#        02/01r8 — 🌐 THAY ĐỔI IP MÁY mở là dùng được ngay: bản mới tải về TRƯỚC rồi mới thay (bản cũ vẫn chạy), file đang bị giữ thì đổi tên để thay, tải hỏng thử lại sau 10 giây
+#                 (trước nghỉ cứng 10 phút), công cụ đang khởi động lại vẫn có danh sách nước đã nhớ, tên lựa chọn trung tính « IP tốt nhất » (mã XT), tình trạng công cụ báo lên admin (sw.vpn).
+#                 #186: nhà mạng trả sai địa chỉ vài tên miền (127.0.0.1) nên đã đổi IP mà trang web vẫn thiếu phần — nay hỏi tên miền cũng đi qua IP mới (cbproxy 02.01a).
+VER = "02/01r8"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -557,7 +560,7 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
          ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "27/12r1"', "cloudphoned"),    # 27/12r1 · Box P30 LAN + lọc members từng box + hiệu chỉnh số khe box theo đèn/USB + gợi ý cứu USB/OTG
          ("windows/realphone.py", "realphone.py", 'GUARD_VER = "02.01r1"', "cloudphoned"),  # 02/01r3 · #170/#171 tắt sạch sâu dấu ADB trong bộ nhớ + 01/01r4 · #159 nén RAM sâu hơn + 01/01r3 · #152 giữ RAM trống + 01/01r1 · #151 game cấm ADB + 26/12r1 · #71 pin luôn đầy bo không pin + #19 khoá trang Cài đặt + vòng đời máy thật + SAI APK installer + chẩn đoán sâu root/model box
          ("windows/realtools.py", "realtools.py", "def real_rootcfg_get(", "cpapi"),       # 17/12r1 · công cụ máy thật + selftest + probe + real_sh_validate
-         ("windows/cbvpnctl.py", "cbvpnctl.py", 'VPN_CTL = "02/01r7"', None),              # 02/01r5 · #173: Thay đổi IP máy (cbvpn) — cài kèm cpapi, xem NEW_WITH
+         ("windows/cbvpnctl.py", "cbvpnctl.py", 'VPN_CTL = "02/01r8"', None),              # 02/01r5 · #173: Thay đổi IP máy (cbvpn) — cài kèm cpapi, xem NEW_WITH
          ("windows/remake.py", "remake.py", "def is_real_phone_row(", None),               # 14/12j · phân tách máy thật khi kiểm làm mới máy khách
          ("windows/bang-may-that.pyw", "bang-may-that.pyw", 'LAN_VER = "17/12r1"', None),   # 17/12r1 · bảng điều khiển máy chủ máy thật (+ cột Khe + dòng tổng Box)
          ("windows/cai-may-that.pyw", "cai-may-that.pyw", "def _resolve_adb_serial(", None)]

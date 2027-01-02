@@ -204,7 +204,11 @@ with redirect_stdout(io.StringIO()): keep({"name": "m1"})
 ck("proxy đang chạy đúng bản → để yên", KEEP == [], KEEP)
 OUT["o"] = json.dumps(dict(pub, beat=now - 2, ver="22.11a")) + f"\nNOW={now}\n"
 with redirect_stdout(io.StringIO()): keep({"name": "m1"})
-ck("27/11f · proxy đang chạy bản cbproxy CŨ (22.11a) → áp dụng lại (đẩy bản mới đọc tên miền)", KEEP == ["m1"], KEEP)
+ck("02/01r8 · proxy riêng của khách đang chạy khoẻ bản cbproxy CŨ → để yên, không ngắt", KEEP == [], KEEP)
+ST["phones"][0]["vpn"] = {"cc": "JP", "mk": "x"}; g2["_vpn_ensure_server"] = lambda p: None
+with redirect_stdout(io.StringIO()): keep({"name": "m1"})
+ck("02/01r8 · #186 máy đang Thay đổi IP mà cbproxy bản CŨ → áp dụng lại (tên miền cũng đi qua IP mới)", KEEP == ["m1"], KEEP)
+ST["phones"][0].pop("vpn", None)
 KEEP.clear()
 OUT["o"] = json.dumps(dict(pub, beat=now - 900)) + f"\nNOW={now}\n"
 with redirect_stdout(io.StringIO()): keep({"name": "m1"}, 21503)

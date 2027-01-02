@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010208 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -7666,9 +7666,9 @@ def _root_keep(p, port=None):
 # iptables (nat OUTPUT) bắt mọi kết nối TCP của app → proxy SOCKS5 / HTTP của khách. Proxy chết / sai → máy tự đi mạng thường,
 # lành thì quay lại. UDP 443 (QUIC) chặn để app chuyển sang TCP. Trạng thái công khai /data/local/tmp/cbproxy.json (adb thường đọc,
 # không có mật khẩu). Cấu hình (có mật khẩu) chỉ nằm ở phones.json của máy chủ + trong máy của chính khách — KHÔNG lên web.
-CBPX_FILE = ("cbproxy-x86_64", "ec037c9bdd3bce2d432e3de07516e79c")
-CBPX_FILE_ARM64 = ("cbproxy-arm64", "82861a911215441cd6a157d120c5933a")   # 05/12 · dựng từ cbproxy/main.go (Go 1.24.7, GOARCH=arm64) cho máy thật ARM64
-CBPX_VER = "27.11a"                       # bản cbproxy trong file trên: máy đang chạy bản khác → vòng canh thay bản mới
+CBPX_FILE = ("cbproxy-x86_64", "35bf9af64cb528cccb5152908a1f9059")
+CBPX_FILE_ARM64 = ("cbproxy-arm64", "8997884b919aaeef43b8b20d5601fa3a")   # 05/12 · dựng từ cbproxy/main.go (Go 1.24.7, GOARCH=arm64) cho máy thật ARM64
+CBPX_VER = "02.01a"                       # 02/01r8 · #186 hỏi tên miền cũng đi qua IP mới
 CBPX_DEV = "/data/adb/cbproxy"
 CBPX_PUB = "/data/local/tmp/cbproxy.json"
 _PX_HOST = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
@@ -7793,7 +7793,7 @@ def _px_state(p):
     age = (int(now.group(1)) - int(j.get("beat") or 0)) if now and j.get("beat") else None
     j["age"] = age
     j["alive"] = bool(age is not None and age < 30 and j.get("mode") in ("proxy", "direct"))
-    return {k: j.get(k) for k in ("mode", "kind", "ip", "ms", "err", "since", "ok_at", "fail_at", "via", "direct", "refused", "rules", "alive", "age", "ver")}
+    return {k: j.get(k) for k in ("mode", "kind", "ip", "ms", "err", "since", "ok_at", "fail_at", "via", "direct", "refused", "rules", "alive", "age", "ver", "dns", "dns_ban")}
 
 def _px_apply(p, quiet=False):
     """Đưa máy về đúng proxy đã lưu (p["proxy"]): có → đẩy cbproxy + cấu hình, bật; không có → tắt + gỡ iptables. Trả (ok, câu báo, trạng thái)."""
@@ -7807,6 +7807,7 @@ def _px_apply(p, quiet=False):
     import tempfile
     binp = _px_local()
     conf = {"kind": px.get("kind") or "auto", "host": px["host"], "ips": ips, "port": int(px["port"]), "user": px.get("user") or "", "pass": px.get("pass") or ""}
+    if px.get("vpn"): conf["dns"] = True      # 02/01r8 · #186: Thay đổi IP máy → hỏi tên miền cũng đi qua IP mới
     # 02/01r7 · #181: bỏ chế độ « rớt VPN thì ngắt mạng » — cbproxy luôn tự về mạng thường khi proxy / VPN rớt
     fd, cf = tempfile.mkstemp(suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as f: json.dump(conf, f)
@@ -7904,7 +7905,7 @@ def _proxy_keep(p, port=None):
     if p.get("vpn"): _vpn_ensure_server(p)
     try:
         s = _px_state(p)
-        if s and s.get("alive") and s.get("ver") == CBPX_VER: return
+        if s and s.get("alive") and (s.get("ver") == CBPX_VER or not p.get("vpn")): return
         if s and s.get("alive"): print(f"   🌐 {p['name']}: cbproxy {s.get('ver') or '?'} → {CBPX_VER}", flush=True)
         if s and s.get("mode") == "crashed" and (s.get("age") or 0) < 1800: return       # vừa hỏng (VD máy không có iptables) → 30 phút mới thử lại
         ok, msg, _ = _px_apply(p, quiet=True)
@@ -7983,6 +7984,7 @@ def cmd_vpn(a):
     act = str(req.get("do") or "").strip().lower()
     if act == "dat":
         cc = str(req.get("cc") or "").strip().upper()
+        cc = vc.ma_vao(cc) if hasattr(vc, "ma_vao") else cc              # 02/01r8 · #183: XT (« IP tốt nhất ») = XR của cbvpn
         if not re.match(r"^[A-Z]{2}$", cc):
             print("VPN_FAIL Mã nước phải gồm đúng 2 chữ cái."); sys.exit(1)
         xoay = str(req.get("xoay") or "giu").strip().lower()
@@ -8028,10 +8030,9 @@ def cmd_vpn(a):
                 print("VPN_FAIL " + _vpn_px_err(vc, msg_a)); sys.exit(1)
         may = res.get("may") if isinstance(res.get("may"), dict) else {}
         ms = int(may.get("ms") or 0)
-        # 02/01r7 · #180: câu báo dùng nước thật trong res["may"]["cc"], với XR thêm "(vào được web Roblox)"
+        # 02/01r7 · #180: câu báo dùng nước thật trong res["may"]["cc"]
         tn = vc.ten_chon(may, cc) if hasattr(vc, "ten_chon") else vc.ten_nuoc(str(may.get("cc") or cc))
-        duoi = " (vào được web Roblox)" if (cc == "XR" or str(may.get("chon") or "").upper() == "XR") else ""
-        print(f"VPN_OK Đã đổi sang IP {tn} · {ms} ms{duoi}" if ms else f"VPN_OK Đã đổi sang IP {tn}{duoi}")
+        print(f"VPN_OK Đã đổi sang IP {tn} · {ms} ms" if ms else f"VPN_OK Đã đổi sang IP {tn}")
         return
     if act == "tat":
         vc.bo(HOME, name)
@@ -8065,10 +8066,9 @@ def cmd_vpn(a):
         may = res.get("may") if isinstance(res.get("may"), dict) else {}
         cc_luu = str((p_new.get("vpn") or {}).get("cc") or "").strip().upper()
         ms = int(may.get("ms") or 0)
-        # 02/01r7 · #180: câu báo dùng nước thật trong res["may"]["cc"], với XR thêm "(vào được web Roblox)"
+        # 02/01r7 · #180: câu báo dùng nước thật trong res["may"]["cc"]
         tn = vc.ten_chon(may, cc_luu) if hasattr(vc, "ten_chon") else vc.ten_nuoc(str(may.get("cc") or cc_luu))
-        duoi = " (vào được web Roblox)" if (cc_luu == "XR" or str(may.get("chon") or "").upper() == "XR") else ""
-        print(f"VPN_OK Đã đổi sang IP {tn} mới · {ms} ms{duoi}" if ms else f"VPN_OK Đã đổi sang IP {tn} mới{duoi}")
+        print(f"VPN_OK Đã đổi sang IP {tn} mới · {ms} ms" if ms else f"VPN_OK Đã đổi sang IP {tn} mới")
         return
     if act == "cai":
         cur_v0 = p0.get("vpn")

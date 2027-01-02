@@ -1,4 +1,4 @@
-# Thử THẬT trên Windows: dựng máy khách 23.12a → tự cập nhật 02.01b → selfcheck → pcvpn/gan_card/canh → pcagent run.
+# Thử THẬT trên Windows: dựng máy khách 23.12a → tự cập nhật 02.01c → selfcheck → pcvpn/gan_card/canh → pcagent run.
 name: agent-that
 on:
   workflow_dispatch:
@@ -21,6 +21,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Thử thật agent 02.01b (${{ matrix.os }})
+      - name: 02/01r8 — máy chủ tải / thay / bật cbvpn thật (${{ matrix.os }})
+        shell: bash
+        run: PYTHONIOENCODING=utf-8 python -X utf8 -u .github/win-check/test_0201r8_vpn_nhanh.py
+      - name: Thử thật agent 02.01c (${{ matrix.os }})
         shell: bash
         run: PYTHONIOENCODING=utf-8 python -u .github/win-check/agent_that.py

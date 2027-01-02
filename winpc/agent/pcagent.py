@@ -63,6 +63,7 @@
 #      sha256 + đầu tệp JPEG/PNG và chép cả phân vùng cứu hộ; nhận máy mới qua logs\wall.json theo dấu phần cứng hw (đăng ký lần đầu hoặc
 #      identity.json mới ghi ≤ 6 giờ), áp nền 1 lần bằng tác vụ CloudBluePC Wall (S-1-5-32-545, LeastPrivilege) rồi xoá tác vụ; máy cũ không đụng.
 #    · (02.01a) #173 🌍 « THAY ĐỔI IP MÁY » cho VPS Windows (agent/pcvpn.py): quản lý cbvpn tun, tự bật lại khi chết (canh), gắn socket agent vào card vật lý (gan_card).
+#    · (02.01c) #184 tải sẵn công cụ đổi IP lúc rảnh (1 lần, ~30 MB) → khách mở lần đầu dùng được ngay; bản mới tải xong mới tắt bản cũ; nhớ danh sách nước; #183 tên trung tính.
 #  Máy cho thuê KHÔNG giữ khoá bí mật nào của hệ thống: chỉ khoá công khai của web + mã riêng của chính máy này.
 #
 #  Lệnh tại máy (PowerShell Admin):   C:\CloudBluePC\cbpc.cmd status | reinstall <bản> [all|disk|system] | enroll | log
@@ -85,7 +86,7 @@ except Exception: GJ = None
 try: import pcvpn                                                                # noqa: E402
 except Exception: pcvpn = None
 
-AGENT_VER = "02.01b"
+AGENT_VER = "02.01c"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 if pcvpn is not None:
     try: pcvpn.gan_card(BASE)

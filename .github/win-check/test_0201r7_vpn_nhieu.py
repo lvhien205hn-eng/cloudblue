@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""02/01r7 · #180 — Kiểm thử phần Python cho « Vào web Roblox » (XR), « Ngẫu nhiên » (XA), cbvpn luôn bật sẵn và chia sẻ danh sách giữa các máy chủ.
+"""02/01r7 · #180 — Kiểm thử phần Python cho « IP tốt nhất » (XR của cbvpn = XT gửi cho web / app), « Ngẫu nhiên » (XA), cbvpn luôn bật sẵn và chia sẻ danh sách giữa các máy chủ.
 Chạy ngoại tuyến (Linux lẫn Windows): python -X utf8 .github/win-check/test_0201r7_vpn_nhieu.py"""
 import gzip
 import http.server
@@ -293,11 +293,11 @@ def main():
             "SI", "PE", "CR", "EC", "GE", "AM", "NP", "LK", "MN", "JO", "QA", "KW",
             "BY", "CY", "MT", "NG", "KE", "MA", "TN"
         ) if c not in cbvpnctl._TEN_NUOC]
-        ck("_TEN_NUOC đủ XR, XA và 29 nước bổ sung", not thieu and cbvpnctl.ten_nuoc("XR") == "web Roblox" and cbvpnctl.ten_nuoc("XA") == "ngẫu nhiên", thieu)
+        ck("_TEN_NUOC đủ XR, XA và 29 nước bổ sung", not thieu and cbvpnctl.ten_nuoc("XR") == "tốt nhất" and cbvpnctl.ten_nuoc("XA") == "ngẫu nhiên", thieu)
         ck("ten_chon dùng nước thật may['cc'] khi có", cbvpnctl.ten_chon({"cc": "TH", "chon": "XR"}, "XR") == "Thái Lan")
-        ck("ten_chon lùi về ten_nuoc(cc) khi may không có cc", cbvpnctl.ten_chon({}, "XR") == "web Roblox" and cbvpnctl.ten_chon(None, "XA") == "ngẫu nhiên")
+        ck("ten_chon lùi về ten_nuoc(cc) khi may không có cc", cbvpnctl.ten_chon({}, "XR") == "tốt nhất" and cbvpnctl.ten_chon(None, "XA") == "ngẫu nhiên")
         ck("cau_loi XR đúng câu tiếng Việt",
-           cbvpnctl.cau_loi({"ok": False, "ma": "het_may"}, cc="XR") == "Chưa tìm được IP vào web Roblox, thử lại sau ít phút.")
+           cbvpnctl.cau_loi({"ok": False, "ma": "het_may"}, cc="XR") == "Chưa tìm được IP phù hợp, thử lại sau ít phút.")
         ck("cau_loi XA đúng câu tiếng Việt",
            cbvpnctl.cau_loi({"ok": False, "ma": "qua_gio"}, cc="XA") == "Chưa nối được, thử lại giúp mình.")
 
@@ -341,7 +341,7 @@ def main():
             ss_ret = [(False, "fail")]
             cbvpnctl.goi = lambda h, m, p, b=None, timeout=50: {"ok": False, "ma": "tat"}
             cbvpnctl.san_sang = lambda h, lan_ip=None, cho=60: (ss_calls.append((h, lan_ip)), ss_ret[0])[1]
-            cbvpnctl._dam_bao_file = lambda h: (True, "")
+            cbvpnctl._dam_bao_file = lambda h, **k: (True, "")
             cbvpnctl._ram_trong_mb = lambda: 4096.0
 
             # Mặc định VPN_LUON=1: can=False vẫn bật sẵn
@@ -400,9 +400,9 @@ def main():
             "xoay": "giu", "phut": 30, "ngat": False, "ke": 0,
         }
         tr_new = cbvpnctl.trang(home, "cp_xr", nuoc=True)
-        ck("trang() bản mới trả tong, chon_nhanh, chon=XR và cc=TH",
-           tr_new.get("cc") == "TH" and tr_new.get("chon") == "XR"
-           and tr_new.get("tong") == 548 and tr_new.get("chon_nhanh") == ["XR", "XA"], tr_new)
+        ck("trang() bản mới trả tong, chon_nhanh, chon=XT và cc=TH",
+           tr_new.get("cc") == "TH" and tr_new.get("chon") == "XT"
+           and tr_new.get("tong") == 548 and tr_new.get("chon_nhanh") == ["XT", "XA"], tr_new)
 
         fake_old = FakeCbvpn(khoa, old_mode=True)
         old_home = tempfile.mkdtemp(prefix="cb_vpn180_old_")
@@ -422,9 +422,9 @@ def main():
         fake.alive = False
         tr_off = cbvpnctl.trang(home, "cp_xr", luu={"cc": "XR", "xoay": "phien", "phut": 20, "ngat": True}, nuoc=True)
         fake.alive = True
-        ck("trang() khi cbvpn tắt + lưu XR -> cc='', chon='XR', tong=0, chon_nhanh=[]",
-           tr_off.get("on") is True and tr_off.get("cc") == "" and tr_off.get("chon") == "XR"
-           and tr_off.get("tong") == 0 and tr_off.get("chon_nhanh") == [], tr_off)
+        ck("trang() khi cbvpn tắt + lưu XR -> cc='', chon='XT', vẫn có danh sách đã nhớ (02/01r8 · #184)",
+           tr_off.get("on") is True and tr_off.get("cc") == "" and tr_off.get("chon") == "XT"
+           and tr_off.get("tong") == 548 and tr_off.get("chon_nhanh") == ["XT", "XA"] and tr_off.get("nuoc"), tr_off)
 
         # ---- 5. cpapi.py: /cpapi/vpnds (403, 200, gzip, cache, 503, không lộ KEY) & act=='vpn' ----
         print("5. cpapi.py /cpapi/vpnds và act=='vpn' (XR / XA)", flush=True)
@@ -512,8 +512,8 @@ def main():
         st_v1, _, b_v1 = raw_req("GET", f"/cpapi/{CLOUD_ID}/vpn", {"Authorization": "Bearer tok-owner"})
         j_v1 = json.loads(b_v1.decode("utf-8"))
         ck("GET /cpapi/<id>/vpn trả tong, chon_nhanh, chon khi cbvpn chạy",
-           st_v1 == 200 and j_v1.get("tong") == 548 and j_v1.get("chon_nhanh") == ["XR", "XA"]
-           and j_v1.get("chon") == "XR" and j_v1.get("cc") == "TH", j_v1)
+           st_v1 == 200 and j_v1.get("tong") == 548 and j_v1.get("chon_nhanh") == ["XT", "XA"]
+           and j_v1.get("chon") == "XT" and j_v1.get("cc") == "TH", j_v1)
 
         fake.alive = False
         orig_ss_cp = cbvpnctl.san_sang
@@ -523,9 +523,9 @@ def main():
         cbvpnctl.san_sang = orig_ss_cp
         fake.alive = True
         j_v2 = json.loads(b_v2.decode("utf-8"))
-        ck("GET /cpapi/<id>/vpn khi cbvpn tắt + lưu XR -> cc='', chon='XR', tong=0, chon_nhanh=[]",
-           st_v2 == 200 and j_v2.get("on") is True and j_v2.get("cc") == "" and j_v2.get("chon") == "XR"
-           and j_v2.get("tong") == 0 and j_v2.get("chon_nhanh") == [], j_v2)
+        ck("GET /cpapi/<id>/vpn khi cbvpn tắt + lưu XR -> cc='', chon='XT', vẫn có danh sách đã nhớ",
+           st_v2 == 200 and j_v2.get("on") is True and j_v2.get("cc") == "" and j_v2.get("chon") == "XT"
+           and j_v2.get("tong") == 548 and j_v2.get("chon_nhanh") == ["XT", "XA"] and j_v2.get("nuoc"), j_v2)
 
         # POST /cpapi/<id>/vpn dat XR & XA -> câu báo đang nối đúng
         msgs_seen = {}
@@ -534,7 +534,7 @@ def main():
         def sync_run_job(jid, fn):
             def fake_sub(*a, **kw):
                 msgs_seen[jid] = cp.JOBS[jid]["msg"]
-                return types.SimpleNamespace(returncode=0, stdout="VPN_OK Đã đổi sang IP Thái Lan · 92 ms (vào được web Roblox)\n", stderr="")
+                return types.SimpleNamespace(returncode=0, stdout="VPN_OK Đã đổi sang IP Thái Lan · 92 ms\n", stderr="")
             cp.subprocess.run = fake_sub
             try:
                 fn(jid)
@@ -546,8 +546,8 @@ def main():
         st_xa, _, b_xa = raw_req("POST", f"/cpapi/{CLOUD_ID}/vpn", {"Authorization": "Bearer tok-owner"}, {"do": "dat", "cc": "XA"})
         jid_xa = json.loads(b_xa.decode("utf-8")).get("job")
         cp.run_job = orig_run_job
-        ck("POST dat XR báo đúng câu đang nối web Roblox",
-           st_xr == 200 and msgs_seen.get(jid_xr) == "Đang tìm IP vào được web Roblox (~5–30 giây)…", (st_xr, msgs_seen.get(jid_xr)))
+        ck("POST dat XR báo đúng câu đang tìm IP tốt nhất",
+           st_xr == 200 and msgs_seen.get(jid_xr) == "Đang tìm IP tốt nhất (~5–30 giây)…", (st_xr, msgs_seen.get(jid_xr)))
         ck("POST dat XA báo đúng câu đang nối ngẫu nhiên",
            st_xa == 200 and msgs_seen.get(jid_xa) == "Đang nối một nước ngẫu nhiên (~5–30 giây)…", (st_xa, msgs_seen.get(jid_xa)))
 
@@ -657,9 +657,9 @@ def main():
         rc_xr, out_xr = run_cmd(pc.cmd_vpn, types.SimpleNamespace(name="cp_1", get=False, gon=False, stdin=True),
                                 json.dumps({"do": "dat", "cc": "XR", "xoay": "giu", "phut": 30, "ngat": False}) + "\n")
         st_xr_p = pc.load()["phones"][0]
-        ck("cmd_vpn dat XR lưu p['vpn']['cc']=='XR' và in nước thật kèm '(vào được web Roblox)'",
+        ck("cmd_vpn dat XR lưu p['vpn']['cc']=='XR' và in nước thật",
            rc_xr == 0 and (st_xr_p.get("vpn") or {}).get("cc") == "XR"
-           and out_xr == "VPN_OK Đã đổi sang IP Thái Lan · 92 ms (vào được web Roblox)", (rc_xr, out_xr, st_xr_p))
+           and out_xr == "VPN_OK Đã đổi sang IP Thái Lan · 92 ms", (rc_xr, out_xr, st_xr_p))
 
         rc_xa, out_xa = run_cmd(pc.cmd_vpn, types.SimpleNamespace(name="cp_1", get=False, gon=False, stdin=True),
                                 json.dumps({"do": "dat", "cc": "XA", "xoay": "giu", "phut": 30, "ngat": False}) + "\n")
@@ -681,12 +681,12 @@ def main():
             pcvpn._write_json_atomic(vp._p("card.json"), {"bat": True, "ip": "192.0.2.10", "t": int(time.time()), "pid": 99999})
             rd_xr = vp.xu_ly({"do": "vpn", "v": "dat", "cc": "XR", "xoay": "giu", "phut": 15, "ngat": False, "_req": 1})
             rg_xr = vp.xu_ly({"do": "vpn", "v": "get", "nuoc": 1, "_req": 2})
-            ck("pcvpn dat XR thành công, get chuyển tiếp tong, chon_nhanh và chon='XR'",
-               rd_xr.get("ok") is True and rd_xr.get("cc") == "TH" and rd_xr.get("chon") == "XR"
-               and rg_xr.get("tong") == 548 and rg_xr.get("chon_nhanh") == ["XR", "XA"] and rg_xr.get("chon") == "XR",
+            ck("pcvpn dat XR thành công, get chuyển tiếp tong, chon_nhanh và chon='XT'",
+               rd_xr.get("ok") is True and rd_xr.get("cc") == "TH" and rd_xr.get("chon") == "XT"
+               and rg_xr.get("tong") == 548 and rg_xr.get("chon_nhanh") == ["XT", "XA"] and rg_xr.get("chon") == "XT",
                (rd_xr, rg_xr))
             ck("pcvpn _cau_loi_pc cho XR và XA khớp câu báo chuẩn",
-               pcvpn._cau_loi_pc({"ok": False, "ma": "het_may"}, "XR") == "Chưa tìm được IP vào web Roblox, thử lại sau ít phút."
+               pcvpn._cau_loi_pc({"ok": False, "ma": "het_may"}, "XR") == "Chưa tìm được IP phù hợp, thử lại sau ít phút."
                and pcvpn._cau_loi_pc({"ok": False, "ma": "qua_gio"}, "XA") == "Chưa nối được, thử lại giúp mình.")
         finally:
             shutil.rmtree(vps_home, ignore_errors=True)

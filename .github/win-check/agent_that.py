@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Thử THẬT trên Windows (GitHub Actions, quyền Admin): dựng máy khách 23.12a, tự cập nhật
-   lên 02.01b đúng đường máy khách đi, selfcheck, pcvpn + gan_card + canh, rồi pcagent run thật."""
+   lên 02.01c đúng đường máy khách đi, selfcheck, pcvpn + gan_card + canh, rồi pcagent run thật."""
 import io, json, os, queue, re, shutil, subprocess, sys, tarfile, tempfile, threading, time, urllib.request, zipfile
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -87,6 +87,7 @@ for ln in sys.stdin:
             g = dict(x.split("=", 1) for x in b.splitlines() if "=" in x)
             res = {"ok": True, "ip": g.get("ip", ""), "loc": g.get("loc", "")}
         elif "canh" in c: vp.canh(); res = {"ok": True}
+        elif "san" in c: vp._san_t = 0; vp.canh(); res = {"ok": vp._san_xong, "chay": vp.goi("GET", "/tt", timeout=2).get("ok"), "con": os.listdir(vp.dir)}
         else: res = {"ok": False, "loi": "lenh la"}
     except Exception as e: res = {"ok": False, "loi": "%s: %s" % (type(e).__name__, e)}
     print(json.dumps(res, ensure_ascii=False), flush=True)
@@ -154,8 +155,8 @@ def main():
         app_txt = open(app_p, encoding="utf-8").read().strip() if os.path.isfile(app_p) else ""
         mv = re.search(r'(?m)^AGENT_VER\s*=\s*"([^"]+)"', open(os.path.join(BASE, "agent", "pcagent.py"), encoding="utf-8", errors="replace").read())
         new_ver = mv.group(1) if mv else ""
-        ok_b = u_res == "02.01b" and app_txt == "02.01b" and new_ver == "02.01b" and os.path.isfile(os.path.join(BASE, "agent", "pcvpn.py"))
-        ck("B. Tự cập nhật 23.12a → 02.01b", ok_b, "res=%s · applied=%s · ver=%s" % (u_res, app_txt, new_ver))
+        ok_b = u_res == "02.01c" and app_txt == "02.01c" and new_ver == "02.01c" and os.path.isfile(os.path.join(BASE, "agent", "pcvpn.py"))
+        ck("B. Tự cập nhật 23.12a → 02.01c", ok_b, "res=%s · applied=%s · ver=%s" % (u_res, app_txt, new_ver))
         if not ok_b:
             print("---- upd_drv:\n" + che_txt(u_out + "\n" + (ru.stderr or b"").decode("utf-8", "replace"))[-2000:], flush=True); dump_log(60)
         # pcvpn tải cbvpn.exe từ nhánh main; đang thử nhánh khác thì trỏ về đúng commit này (chỉ trong máy thử), mã kiểm ghim vẫn giữ nguyên
@@ -182,12 +183,17 @@ def main():
         drv2_path = os.path.join(tmp_dir, "drv2.py")
         open(drv2_path, "w", encoding="utf-8").write(DRV2_CODE)
         drv = Drv2(drv2_path)
+        t1 = time.time(); r_s = drv.call({"san": 1}, timeout=200)                     # 02.01c · #184: lúc rảnh canh() tải sẵn, chưa bật gì
+        ck("D0. tải sẵn lúc rảnh, chưa bật công cụ", bool(r_s.get("ok")) and not r_s.get("chay") and "cbvpn.exe" in (r_s.get("con") or []), "%.1fs · %s" % (time.time() - t1, r_s.get("con") or r_s.get("loi")))
+        t1 = time.time(); r_0 = drv.call({"xl": {"v": "get", "nuoc": 1}}, timeout=30)
+        ck("D0b. mở hộp lần đầu: trả lời ngay", bool(r_0.get("ok")) and time.time() - t1 < 3, "%.2fs" % (time.time() - t1))
         t_get, r_get = time.time(), {}
         while time.time() - t_get < 120:
             r_get = drv.call({"xl": {"v": "get", "nuoc": 1}}, timeout=30)
             if r_get.get("ok") and not r_get.get("dang_bat") and len(r_get.get("nuoc") or []) >= 20: break
-            time.sleep(2.0)
+            time.sleep(0.5)
         nuoc_n = len(r_get.get("nuoc") or [])
+        ck("D1a. khách mở lần đầu: có danh sách thật ≤ 15 giây", nuoc_n >= 20 and time.time() - t_get <= 15, "%.1fs" % (time.time() - t_get))
         ck("D1. get hết dang_bat và có ≥ 20 nước", bool(r_get.get("ok") and not r_get.get("dang_bat") and nuoc_n >= 20), "%d nước trong %.1fs" % (nuoc_n, time.time() - t_get))
 
         r_dat, dt_dat = {}, 0.0
@@ -209,6 +215,19 @@ def main():
                 if ip2 and ip2 != ip1 and ip2 != ip0: doi_ok = True; break
             time.sleep(2.0)
         ck("D5. doi IP ok, IP mới khác IP cũ", doi_ok, "%s → %s (%s)" % (che(ip1), che(ip2), loc2))
+
+        r_xt = {}
+        for _ in range(3):
+            t1 = time.time(); r_xt = drv.call({"xl": {"v": "dat", "cc": "XT", "xoay": "giu", "phut": 15}}, timeout=90); dt_xt = time.time() - t1
+            if r_xt.get("ok"): break
+            time.sleep(2.0)
+        ck("D5b. « IP tốt nhất » (mã XT)", bool(r_xt.get("ok")) and r_xt.get("chon") == "XT", "%.1fs · %s" % (dt_xt, r_xt.get("cc") or r_xt.get("loi")))
+        ip_x, loc_x, _ = curl_cho(lambda i, l: i and i != ip0, 20)
+        ck("D5c. curl ra IP của lựa chọn đó", bool(ip_x) and ip_x != ip0, "%s %s" % (che(ip_x), loc_x))
+        r_dat = drv.call({"xl": {"v": "dat", "cc": "JP", "xoay": "giu", "phut": 15}}, timeout=90)
+        curl_cho(lambda i, l: l in ("JP", "T1") and i and i != ip0, 20)
+        kill_vpn(); t1 = time.time(); r_d2 = drv.call({"xl": {"v": "doi"}}, timeout=120)
+        ck("D5d. công cụ vừa chết mà khách bấm đổi IP → tự bật lại rồi nối", bool(r_d2.get("ok")), "%.1fs · %s" % (time.time() - t1, r_d2.get("loi") or r_d2.get("cc")))
 
         r_dns = run([sys.executable, "-c", "import socket; print(' '.join(sorted({x[4][0] for x in socket.getaddrinfo('example.com',443,socket.AF_INET,socket.SOCK_STREAM)})))"], timeout=15)
         dns_ips = [x for x in (r_dns.stdout or b"").decode("utf-8", "replace").split() if re.fullmatch(r"[\d.]+", x)]
