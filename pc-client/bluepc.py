@@ -12527,6 +12527,14 @@ class ToolsDlg(Dlg):
                  else L("Đang đổi sang IP mới…", "Switching to a new IP…") if what == "doi"
                  else L("Đang tắt, quay về IP thường…", "Turning off, returning to normal IP…"))
         self.say(self.vp_msg, first, WARN)
+        cv = self.app.scrollers.get(str(self.win))
+        if cv is not None:
+            try:
+                yv = cv.yview() if hasattr(cv, "yview") else (1.0, 1.0)
+                if not yv or yv[0] > 0:
+                    cv.yview_moveto(0)
+            except Exception:
+                pass
         def job():
             try:
                 j = self.cp.json("POST", "vpn", body, timeout=60)

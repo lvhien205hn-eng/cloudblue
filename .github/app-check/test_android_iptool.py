@@ -573,5 +573,48 @@ ck("Câu sao chép IP khớp nguyên văn copyOut() của play.html",
    '"Đã chép vào bộ nhớ tạm."' in PLAY and '"Copied to clipboard."' in PLAY
    and '"Đã chép vào bộ nhớ tạm."' in IP and '"Copied to clipboard."' in IP)
 
+
+# ---- 7. Sửa giao diện hộp đổi IP: tiêu đề không bị khuất, tự cuộn lên đầu khi chọn nước, giữ lỗi cuối trên thẻ ----
+print("\n7. Sửa tiêu điểm ScrollView, tự cuộn lên đầu khi bắt đầu thao tác và giữ lỗi cuối (loiCuoi)")
+cl_ip = extract_method(IPC, "void close()")
+ale = extract_method(IPC, "private void addLastErr()")
+ck("Việc 1: bỏ root.requestFocus() / root.setFocusableInTouchMode(true); ScrollView giữ tiêu điểm và lưu sheetSv",
+   "root.requestFocus()" not in op_ip
+   and "root.setFocusableInTouchMode(" not in op_ip
+   and "import android.os.Build;" in IPC
+   and "private ScrollView sheetSv;" in IPC
+   and in_order(op_ip, "d.show();", "sheetSv = sv;",
+                "sv.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);",
+                "sv.setFocusableInTouchMode(true);",
+                "if (Build.VERSION.SDK_INT >= 26) sv.setDefaultFocusHighlightEnabled(false);",
+                "sv.requestFocus();",
+                "sv.post(() -> sv.scrollTo(0, 0));")
+   and "sheetSv = null;" in cl_ip
+   and in_order(op_ip, "setOnDismissListener", "sheetSv = null;"), op_ip[-600:])
+
+ck("Việc 2: doAction() cuộn mượt lên đầu khi sheetSv đang cuộn xuống và ẩn bàn phím nếu qIn đang giữ tiêu điểm",
+   "import android.view.inputmethod.InputMethodManager;" in IPC
+   and in_order(da, "busy = true;", "viec = what;", "paintCard();",
+                "qIn.clearFocus();", "hideSoftInputFromWindow(",
+                "sheetSv != null && sheetSv.getScrollY() > 0", "sheetSv.smoothScrollTo(0, 0);"), da[:1200])
+
+ck("Việc 3: trường loiCuoi được đặt khi thất bại (ok=false lẫn fail) và xoá khi bắt đầu / thành công / mở / đóng",
+   'private String loiCuoi = "";' in IPC
+   and 'loiCuoi = "";' in op_ip
+   and 'loiCuoi = "";' in cl_ip
+   and in_order(op_ip, "setOnDismissListener", 'loiCuoi = "";')
+   and in_order(da, "busy = true;", 'loiCuoi = "";', "paintCard();")
+   and da.count("loiCuoi = msg;") >= 3
+   and da.count('loiCuoi = "";') >= 4
+   and "Ui.toast(a, msg);" in da
+   and sv.count("loiCuoi = msg;") >= 2
+   and sv.count('loiCuoi = "";') >= 2, (da.count("loiCuoi = msg;"), da.count('loiCuoi = "";')))
+
+ck("Việc 3: paintCard() hiện dòng cảnh báo « ⚠️ » + loiCuoi bằng màu Ui.WAIT khi không bận",
+   "!busy && loiCuoi != null && !loiCuoi.isEmpty()" in ale
+   and '"⚠️ " + loiCuoi' in ale
+   and "Ui.WAIT" in ale
+   and pc_.count("addLastErr();") >= 3, ale)
+
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)
