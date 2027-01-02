@@ -903,5 +903,47 @@ try:
 finally:
     B.EN_UI = orig_en
 
+# ========================================================================= 9. Cuộn về đầu trang trong vp_do() khi trang đang cuộn xuống
+print("9. Cuộn về đầu trang trong vp_do() khi trang đang cuộn xuống")
+vp_do_src = inspect.getsource(B.ToolsDlg.vp_do)
+ck("vp_do() lấy canvas từ app.scrollers.get(str(self.win)) và gọi yview_moveto(0)",
+   "app.scrollers.get(str(self.win))" in vp_do_src and "yview_moveto(0)" in vp_do_src)
+
+
+class FakeCanvas:
+    def __init__(self, top=0.0):
+        self.top = float(top)
+        self.moves = []
+    def yview(self):
+        return (self.top, min(1.0, self.top + 0.5))
+    def yview_moveto(self, v):
+        self.moves.append(float(v))
+        self.top = float(v)
+
+
+d_sc = make_page()
+nap(d_sc, dict(TAT, nuoc=nuoc_52(), **MOI))
+cv_sc = FakeCanvas(top=0.45)
+d_sc.app.scrollers[str(d_sc.win)] = cv_sc
+seen_mid = {}
+def post_check_scroll(body):
+    seen_mid["top"] = cv_sc.top
+    seen_mid["moves"] = list(cv_sc.moves)
+    seen_mid["msg"] = d_sc.vp_msg.kw.get("text", "")
+    return {"ok": True, "msg": "Đã đổi sang IP Nhật Bản 203.0.113.10"}
+d_sc.cp.post_resp = post_check_scroll
+d_sc.cp.get_resp = lambda path: dict(BAT, nuoc=nuoc_52(), **MOI)
+run_sync(lambda: d_sc.vp_do("dat", "JP"))
+ck("vp_do() khi trang đang cuộn xuống (yview[0] > 0) → cuộn về đầu (yview_moveto(0)) ngay sau khi báo Đang đổi",
+   seen_mid.get("top") == 0.0 and seen_mid.get("moves") == [0.0] and "Đang đổi" in seen_mid.get("msg", ""),
+   seen_mid)
+
+# Khi đã ở đầu trang (yview[0] == 0.0) → không gọi yview_moveto thừa
+cv_sc.moves.clear()
+d_sc.cp.post_resp = lambda body: {"ok": True, "msg": "Đã đổi sang IP mới 198.51.100.8."}
+run_sync(lambda: d_sc.vp_do("doi"))
+ck("vp_do() khi trang đã ở đầu (yview[0] == 0) → không gọi yview_moveto thừa",
+   cv_sc.moves == [], cv_sc.moves)
+
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

@@ -999,6 +999,87 @@ with sync_playwright() as p:
                     shot(pg, f"vpn-180-{th}-360-bot.png")
             c_sz.close()
 
+    # --- G) web-3.104: chọn nước tự cuộn về đầu hộp (#vpdlg .in), blur #vp-q, giữ lỗi cuối (.vp-loi) sau khi toast tắt ---
+    STATE.reset()
+    c_g = new_ctx(390, 640, "vi", "dark")
+    p_g = c_g.new_page()
+    p_g.goto(f"{BASE}/play.html?test=1&id={UID}&api={BASE}&ws=ws://127.0.0.1:1/v2/stream&tool=vpn", wait_until="domcontentloaded")
+    p_g.wait_for_selector("#vpdlg:not([hidden])")
+    p_g.wait_for_selector("#vp-lists .vp-ct")
+    p_g.wait_for_timeout(200)
+
+    # 1) Cuộn hộp xuống cuối, focus ô tìm #vp-q rồi chọn 1 nước ở cuối danh sách (SE) -> blur #vp-q, hộp cuộn về đầu, thấy thẻ
+    p_g.focus("#vp-q")
+    p_g.evaluate("const el = document.querySelector('#vpdlg .in'); el.scrollTop = el.scrollHeight;")
+    p_g.wait_for_timeout(100)
+    st_before = p_g.evaluate("document.querySelector('#vpdlg .in').scrollTop")
+    p_g.click('#vp-lists .vp-ct[data-cc="SE"]')
+    p_g.wait_for_timeout(700)
+    g1 = p_g.evaluate("""() => {
+      const sc = document.querySelector('#vpdlg .in');
+      const sr = sc.getBoundingClientRect(), cr = $('vp-card').getBoundingClientRect();
+      return { top: sc.scrollTop, qFocused: document.activeElement === $('vp-q'), cardVis: cr.top >= sr.top - 2 && cr.bottom <= sr.bottom + 2, busy: VP.busy };
+    }""")
+    ck("Chọn nước ở cuối danh sách: blur #vp-q, cuộn #vpdlg .in về đầu và thấy thẻ #vp-card",
+       st_before > 50 and g1["top"] <= 2 and not g1["qFocused"] and g1["cardVis"] and g1["busy"],
+       (st_before, g1))
+    p_g.wait_for_function("() => !VP.busy", timeout=10000)
+    p_g.wait_for_timeout(200)
+    ck("Sau khi nối xong nước cuối danh sách (SE): thẻ hiện đúng IP mới ở đầu hộp",
+       "203.0.113." in p_g.locator("#vp-card").inner_text() and p_g.evaluate("document.querySelector('#vpdlg .in').scrollTop") <= 2)
+
+    # 2) Chế độ prefers-reduced-motion: reduce -> nhảy thẳng scrollTop = 0 ngay lập tức
+    p_g.emulate_media(reduced_motion="reduce")
+    p_g.evaluate("const el = document.querySelector('#vpdlg .in'); el.scrollTop = el.scrollHeight;")
+    p_g.click('#vp-lists .vp-ct[data-cc="AU"]')
+    top_red = p_g.evaluate("document.querySelector('#vpdlg .in').scrollTop")
+    ck("prefers-reduced-motion: reduce → nhảy thẳng về đầu (scrollTop === 0 ngay)", top_red == 0, top_red)
+    p_g.wait_for_function("() => !VP.busy", timeout=10000)
+    p_g.wait_for_timeout(200)
+
+    # 3) Máy chủ giả trả lỗi -> dòng .vp-loi hiện trong #vp-card và VẪN CÒN sau khi toast tắt
+    STATE.next_het_may = True
+    p_g.click('#vp-lists .vp-ct[data-cc="TH"]')
+    p_g.wait_for_function("() => !VP.busy", timeout=10000)
+    p_g.wait_for_timeout(250)
+    toast_err = p_g.locator("#toast-t").inner_text().strip()
+    loi_el = p_g.locator("#vp-card .vp-loi")
+    ck("Lỗi từ máy chủ: dòng .vp-loi hiện ngay ở cuối #vp-card với ⚠️ + đúng câu toast",
+       loi_el.count() == 1 and loi_el.is_visible() and "⚠️" in loi_el.inner_text() and toast_err in loi_el.inner_text(),
+       (toast_err, loi_el.inner_text() if loi_el.count() else None))
+    p_g.wait_for_function("() => $('toast').hidden", timeout=10000)
+    p_g.evaluate("vpLoad(true)")
+    p_g.wait_for_timeout(250)
+    ck("Sau khi toast tự tắt và poll lại: dòng .vp-loi vẫn còn trong #vp-card",
+       p_g.locator("#toast").is_hidden() and loi_el.count() == 1 and loi_el.is_visible() and toast_err in loi_el.inner_text())
+
+    # 4) Bắt đầu thao tác mới -> dòng .vp-loi biến mất ngay và không quay lại khi thành công
+    p_g.click('#vp-lists .vp-ct[data-cc="JP"]')
+    p_g.wait_for_timeout(150)
+    ck("Bắt đầu thao tác mới: dòng .vp-loi biến mất ngay",
+       p_g.locator("#vp-card .vp-loi").count() == 0 and p_g.evaluate("VP.loiCuoi === ''"))
+    p_g.wait_for_function("() => !VP.busy", timeout=10000)
+    p_g.wait_for_timeout(200)
+    ck("Thao tác mới thành công: vẫn không còn .vp-loi",
+       p_g.locator("#vp-card .vp-loi").count() == 0 and p_g.evaluate("VP.loiCuoi === ''"))
+
+    # 5) Lỗi lại rồi đóng mở lại hộp -> không còn .vp-loi
+    STATE.next_het_may = True
+    p_g.click('#vp-lists .vp-ct[data-cc="TH"]')
+    p_g.wait_for_function("() => !VP.busy", timeout=10000)
+    p_g.wait_for_timeout(250)
+    had_loi = p_g.locator("#vp-card .vp-loi").count() == 1
+    p_g.click("#vp-close")
+    p_g.wait_for_selector("#vpdlg[hidden]", state="attached")
+    cleared_on_close = p_g.evaluate("VP.loiCuoi === ''")
+    p_g.evaluate("openVpn()")
+    p_g.wait_for_selector("#vpdlg:not([hidden])")
+    p_g.wait_for_timeout(250)
+    ck("Đóng rồi mở lại hộp: xoá VP.loiCuoi và không còn dòng .vp-loi",
+       had_loi and cleared_on_close and p_g.locator("#vp-card .vp-loi").count() == 0 and p_g.evaluate("VP.loiCuoi === ''"),
+       (had_loi, cleared_on_close, p_g.locator("#vp-card .vp-loi").count()))
+    c_g.close()
+
     browser.close()
 
 server.shutdown()
