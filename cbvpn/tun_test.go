@@ -171,7 +171,7 @@ func TestTunUDP(t *testing.T) {
 		atomic.AddInt32(&thang, 1)
 		return (&net.Dialer{}).DialContext(ctx, "udp4", echo)
 	})
-	// đường không chuyển được UDP + không bật « ngắt mạng » → game UDP đi thẳng
+	// đường không chuyển được UDP → game UDP đi thẳng
 	r := tunThuMoi(t, "127.0.0.1:1", "tor", false, nil)
 	c, err := r.v.dialUDP(netip.MustParseAddrPort("198.51.100.30:5000"))
 	if err != nil {
@@ -191,15 +191,18 @@ func TestTunUDP(t *testing.T) {
 	if atomic.LoadInt32(&thang) != truoc {
 		t.Fatal("UDP 443 lọt ra mạng thường")
 	}
-	// bật « ngắt mạng » → UDP không được đi thẳng (lộ IP thật)
+	// 02/01r7 · #181: app cũ gửi ngat=true cũng không bị cắt mạng, UDP vẫn đi mạng thường
 	r2 := tunThuMoi(t, "127.0.0.1:1", "tor", true, nil)
-	c, _ = r2.v.dialUDP(netip.MustParseAddrPort("198.51.100.30:5000"))
-	if s, err := hoiUDP(c, "lo ip"); err == nil {
-		t.Fatalf("ngắt mạng mà UDP vẫn đi được: %q", s)
+	c, err = r2.v.dialUDP(netip.MustParseAddrPort("198.51.100.30:5000"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, err := hoiUDP(c, "con mang"); err != nil || s != "con mang" {
+		t.Fatalf("UDP phải đi mạng thường kể cả khi app cũ gửi ngat=true: %q %v", s, err)
 	}
 	_ = c.Close()
-	if atomic.LoadInt32(&thang) != truoc {
-		t.Fatal("ngắt mạng mà UDP lọt ra mạng thường")
+	if atomic.LoadInt32(&thang) != truoc+1 {
+		t.Fatalf("UDP phải đi mạng thường đúng 1 lần, nhận %d (trước %d)", atomic.LoadInt32(&thang), truoc)
 	}
 }
 

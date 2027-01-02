@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010206 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -5167,10 +5167,38 @@ if __name__ == "__main__":
     if not emu_none(): threading.Thread(target=_stuck_loop, daemon=True).start()  # 16/11f: đơn tạo máy treo quá lâu → tự huỷ + hoàn tiền (luồng riêng)
     if WIN and not emu_none():
         def _vpn_loop():
-            """02/01r5 · #173: canh cbvpn mỗi 60 giây — có máy bật VPN thì giữ chạy, không thì tải sẵn file ngầm."""
+            """02/01r5 · #173 · 02/01r7 · #180: canh cbvpn mỗi 60 giây và chia sẻ danh sách VPN giữa các máy chủ mỗi ~20 phút."""
             _vd = os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows")
             if os.path.isfile(os.path.join(_vd, "cbvpnctl.py")) and _vd not in sys.path:
                 sys.path.insert(0, _vd)
+            _ban_c = {"t": 0.0, "ban": []}
+            def _vpn_bat():
+                try:
+                    if _clean.get("site_t", 0) > 0 and isinstance(_clean.get("site"), dict):
+                        raw = _clean["site"].get("vpn")
+                        if raw is False:
+                            return False
+                        if isinstance(raw, dict) and "on" in raw:
+                            v0 = raw.get("on")
+                            if isinstance(v0, bool):
+                                return v0
+                            if isinstance(v0, (int, float)):
+                                return v0 != 0
+                            return str(v0).strip().lower() not in ("false", "0", "off", "no")
+                except Exception:
+                    pass
+                return True
+            def _lay_ban(vc):
+                t0 = time.time()
+                if _ban_c["t"] > 0 and (t0 - _ban_c["t"]) < 43200:
+                    return _ban_c["ban"]
+                try:
+                    rows = sb("GET", "cloud_nodes?select=id") or []
+                    _ban_c["ban"] = vc.ban_tu_nodes(rows, NODE_ID)
+                    _ban_c["t"] = t0
+                except Exception:
+                    pass
+                return _ban_c["ban"]
             while True:
                 try:
                     import cbvpnctl
@@ -5182,6 +5210,8 @@ if __name__ == "__main__":
                     except Exception:
                         can = False
                     cbvpnctl.canh(HOME, can)
+                    if hasattr(cbvpnctl, "chia_se_tu_dong"):
+                        cbvpnctl.chia_se_tu_dong(HOME, KEY, lambda _vc=cbvpnctl: _lay_ban(_vc), NODE_ID, bat=_vpn_bat())
                 except Exception:
                     pass
                 time.sleep(60)

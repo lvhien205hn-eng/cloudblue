@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010203 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        02/01r3 — 🧹 #170/#171 máy có game cấm ADB: xoá sạch dấu ADB còn lại trong bộ nhớ (persist.adb.tcp.port, persist.sys.usb.config, development_settings_enabled) bằng resetprop -n, giữ nguyên trên đĩa để khởi động lại vẫn nối được cổng 5555 (cbguard 02.01r1); tắt phần giấu sâu qua settings.data.real_adb_off.sach = 0.
@@ -518,7 +518,10 @@ _ssl_ca_extra()
 
 #        02/01r6 — 📉 GIẢM 70% BĂNG THÔNG SUPABASE: cloudphoned chỉ hỏi máy của CHÍNH server này (trước đây 15 giây một lần tải về mọi máy của mọi server,
 #                 200 KB × 17 server ≈ 18 GB/ngày → vượt hạn mức, từ 27/01/2027 Supabase sẽ chặn cả web). bluestream chỉ hỏi đúng ô lưu lượng 1.1.1.1.
-VER = "02/01r6"
+#        02/01r7 — 🌐 THAY ĐỔI IP MÁY nhiều IP hơn hẳn: cbvpn 02.01b chạy sẵn trên máy chủ (VPN_LUON=0 = tắt), gom ~500 máy VPN nhanh + ~1.300 IP Tor,
+#                 nút « Vào web Roblox » (XR) + « Ngẫu nhiên » (XA), các máy chủ chia sẻ danh sách cho nhau (GET /cpapi/vpnds, ký HMAC). #180
+#                 Bỏ hẳn « rớt VPN thì ngắt mạng »: VPN rớt → tự về mạng thường, không bao giờ mất điều khiển. #181
+VER = "02/01r7"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -554,7 +557,7 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
          ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "27/12r1"', "cloudphoned"),    # 27/12r1 · Box P30 LAN + lọc members từng box + hiệu chỉnh số khe box theo đèn/USB + gợi ý cứu USB/OTG
          ("windows/realphone.py", "realphone.py", 'GUARD_VER = "02.01r1"', "cloudphoned"),  # 02/01r3 · #170/#171 tắt sạch sâu dấu ADB trong bộ nhớ + 01/01r4 · #159 nén RAM sâu hơn + 01/01r3 · #152 giữ RAM trống + 01/01r1 · #151 game cấm ADB + 26/12r1 · #71 pin luôn đầy bo không pin + #19 khoá trang Cài đặt + vòng đời máy thật + SAI APK installer + chẩn đoán sâu root/model box
          ("windows/realtools.py", "realtools.py", "def real_rootcfg_get(", "cpapi"),       # 17/12r1 · công cụ máy thật + selftest + probe + real_sh_validate
-         ("windows/cbvpnctl.py", "cbvpnctl.py", 'VPN_CTL = "02/01r5"', None),              # 02/01r5 · #173: Thay đổi IP máy (cbvpn) — cài kèm cpapi, xem NEW_WITH
+         ("windows/cbvpnctl.py", "cbvpnctl.py", 'VPN_CTL = "02/01r7"', None),              # 02/01r5 · #173: Thay đổi IP máy (cbvpn) — cài kèm cpapi, xem NEW_WITH
          ("windows/remake.py", "remake.py", "def is_real_phone_row(", None),               # 14/12j · phân tách máy thật khi kiểm làm mới máy khách
          ("windows/bang-may-that.pyw", "bang-may-that.pyw", 'LAN_VER = "17/12r1"', None),   # 17/12r1 · bảng điều khiển máy chủ máy thật (+ cột Khe + dòng tổng Box)
          ("windows/cai-may-that.pyw", "cai-may-that.pyw", "def _resolve_adb_serial(", None)]
@@ -566,7 +569,7 @@ def svcs_for_file(local, svc):
 #              # 03/12k · file MỚI (thay VPS trung chuyển bằng SSH) — cài kèm cpapi, xem NEW_WITH
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
-MUST = {"cpapi.py": ("def vpn_cfg_on(", "def real_clone_sweep(", "realtools.play_swipe(", "def _play_read(", "def win_own(", "def real_clone_do(", "realnet.box_net_check(", "def real_stock_suggest_one(", "def real_stock_restore_api(", "def real_gfix_one(", "def _real_read_gsf(", 'force=bool(b.get("force"))', "def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def _macro_wake_real(", "def _macro_input(", "def real_keep_apps_one(", "def real_reboot_run(", "real-box-auto", "def _box_text_fix(", "def real_box_relabel(", "def real_box_calib(", "def real_box_locate("),
+MUST = {"cpapi.py": ("def vpnds_get(", "def vpn_cfg_on(", "def real_clone_sweep(", "realtools.play_swipe(", "def _play_read(", "def win_own(", "def real_clone_do(", "realnet.box_net_check(", "def real_stock_suggest_one(", "def real_stock_restore_api(", "def real_gfix_one(", "def _real_read_gsf(", 'force=bool(b.get("force"))', "def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def _macro_wake_real(", "def _macro_input(", "def real_keep_apps_one(", "def real_reboot_run(", "real-box-auto", "def _box_text_fix(", "def real_box_relabel(", "def real_box_calib(", "def real_box_locate("),
         "bluestream.py": ("def _over_tick(", "sess.last_rx = time.time()", "def rtc_ev(", "def rtc_mob(", "def rtc_capk(", "if time.time() - self.last_rx <= 15:", "def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "REAL_RECENTS_HEAL_SH", "def recents(", "def real_touch_screen(", "def resolve_real_lan_target(", "def hr_us(", "class PtsMap", "class TsGrid", "def _rtc_fall_mem(", "DIMS_UP_LAG_S = ", "RTC_RS_CUT = "),
         "cloudphoned.py": ("def real_adb_sach_plan(", "def real_ram_plan(", "def real_adb_off_plan(", "def real_own_reason(", "def real_win_heal(", "def real_clone_heal(", "def real_net_hold_plan(", "def _box_auto_boxes(", "def real_bat_pin(", "def real_guard_job(", "def _real_power_publish(", "def real_web_fix(", "def real_adbwd_fix(", "def real_vsync_fix(", "def vs_gate(", "def real_gfix_stage(", "def _real_gfix_run(", "def _real_gsf_update(", "def _real_run_sec(", "def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _q_mine(", "def real_do_pif(", "def real_files_apk(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(", "def real_keep_idle_ok(", "def real_merge_info_cert(", "def real_block_guard(", "def check_real_cpapi_on_startup(", "def _tcpip_arm_pick(", "def _box_auto_state(", "def _box_fast_loop(", "def _usb_topo_refresh("),
         "panel.py": ("def ask_identity(", "def handoff_admin(", "def real_integrity_az(", "def real_lan_az(", "--post-update"),
@@ -575,7 +578,7 @@ MUST = {"cpapi.py": ("def vpn_cfg_on(", "def real_clone_sweep(", "realtools.play
         "vnrelay.py": ('VNRELAY_VER = "', "def udp_port(", "def lan_ipv4(", "def home_lan_ip(", "def connect_addr("),
         "vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
         "maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
-        "cbvpnctl.py": ("CBVPN_FILE = (", "def san_sang(", "def _giai_nen_an_toan(", "def _tai_file("),
+        "cbvpnctl.py": ("CBVPN_FILE = (", "def san_sang(", "def _giai_nen_an_toan(", "def _tai_file(", "def kiem_vpnds(", "def chia_se_tu_dong("),
         "reallan.py": ("def list_unified(", "def scan_and_connect(", "def resolve_target(", "def enable_phone_lan_adb(", "def probe_phone_net(", "def ensure_phone_lan(", "def diagnose_box_p30(", "def disconnect_lan_targets(", "def resolve_box_slots(", "def connect_lan_target(", "def usb_slot_order(", "def collect_usb_topo(", "def usb_slots_from_calib(", "def usb_calib_infer("),
         "realvsync.py": ("def ensure(", "def undo(", "def parse_status(", "def need(", "BIN_XZ64"),
         "realadbwd.py": ("def ensure(", "def undo(", "def parse_status(", "start_backup", "stop_backup"),

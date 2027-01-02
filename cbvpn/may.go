@@ -24,6 +24,7 @@ type TTMay struct {
 	Ten   string  `json:"ten,omitempty"`
 	On    bool    `json:"on"`
 	CC    string  `json:"cc,omitempty"`
+	Chon  string  `json:"chon,omitempty"` // 02/01r7 · #180: "XR" | "XA" khi khách chọn kiểu đặc biệt
 	IP    string  `json:"ip,omitempty"`
 	Loai  string  `json:"loai,omitempty"`
 	Ms    int     `json:"ms,omitempty"`
@@ -33,7 +34,7 @@ type TTMay struct {
 	Loi   string  `json:"loi,omitempty"`
 	Xoay  string  `json:"xoay,omitempty"`
 	Phut  int     `json:"phut,omitempty"`
-	Ngat  bool    `json:"ngat"`
+	Ngat  bool    `json:"ngat"` // 02/01r7 · #181: LUÔN false (đã bỏ chế độ ngắt mạng), giữ trường cho app cũ
 	Ke    int64   `json:"ke"`
 	Dem   int     `json:"dem,omitempty"`
 }
@@ -45,7 +46,7 @@ type DatReq struct {
 	CC   string `json:"cc"`
 	Xoay string `json:"xoay"`
 	Phut int    `json:"phut"`
-	Ngat bool   `json:"ngat"`
+	Ngat bool   `json:"ngat"` // 02/01r7 · #181: app cũ còn gửi; nhận mà bỏ qua
 }
 
 // CaiReq là tham số của POST /cai.
@@ -53,7 +54,7 @@ type CaiReq struct {
 	May  string `json:"may"`
 	Xoay string `json:"xoay"`
 	Phut int    `json:"phut"`
-	Ngat bool   `json:"ngat"`
+	Ngat bool   `json:"ngat"` // 02/01r7 · #181: app cũ còn gửi; nhận mà bỏ qua
 }
 
 type mayLuu struct {
@@ -62,7 +63,6 @@ type mayLuu struct {
 	CC   string   `json:"cc"`
 	Xoay string   `json:"xoay"`
 	Phut int      `json:"phut"`
-	Ngat bool     `json:"ngat"`
 	IPCu []string `json:"ip_cu,omitempty"`
 }
 
@@ -267,9 +267,9 @@ type May struct {
 	mu         sync.Mutex
 	mk         string
 	cc         string
+	ccThat     string // 02/01r7 · #180: nước thật gần nhất đã dùng (giữ để báo CC khi mất đường và tránh lặp nước với XA)
 	xoay       string
 	phut       int
-	ngat       bool
 	trang      string
 	loi        string
 	duong      *Duong
@@ -321,16 +321,25 @@ func (m *May) ttLocked() TTMay {
 		Loi:   m.loi,
 		Xoay:  m.xoay,
 		Phut:  m.phut,
-		Ngat:  m.ngat,
 		Ke:    m.ke,
 		Dem:   m.dem,
 	}
+	var dtt TTLoiRa
 	if m.duong != nil {
-		dtt := m.duong.TT()
+		dtt = m.duong.TT()
 		t.IP = dtt.IP
 		t.Loai = dtt.Loai
 		t.Ms = dtt.Ms
 		t.Mbps = dtt.Mbps
+	}
+	// 02/01r7 · #180: lựa chọn đặc biệt thì Chon = m.cc, CC = nước thật của đường đang dùng (hoặc nước gần nhất đã dùng).
+	if laChonDacBiet(m.cc) {
+		t.Chon = m.cc
+		if m.duong != nil && dtt.CC != "" {
+			t.CC = dtt.CC
+		} else {
+			t.CC = m.ccThat
+		}
 	}
 	if !m.tu.IsZero() {
 		t.Tu = m.tu.Unix()
@@ -466,7 +475,6 @@ func (q *QuanLy) Dat(ctx context.Context, req DatReq) (TTMay, error) {
 			cc:      cc,
 			xoay:    xoay,
 			phut:    phut,
-			ngat:    req.Ngat,
 			trang:   "noi",
 			matTu:   time.Now(),
 			coDuong: make(chan struct{}),
@@ -495,28 +503,26 @@ func (q *QuanLy) Dat(ctx context.Context, req DatReq) (TTMay, error) {
 			cc:      cc,
 			xoay:    xoay,
 			phut:    phut,
-			ngat:    req.Ngat,
 			trang:   "noi",
 			matTu:   time.Now(),
 			coDuong: make(chan struct{}),
 		}
 		q.mays[ten] = mMoi
 		q.mu.Unlock()
-		return q.datTrenMay(ctx, mMoi, req.MK, cc, xoay, phut, req.Ngat, true)
+		return q.datTrenMay(ctx, mMoi, req.MK, cc, xoay, phut, true)
 	}
 	m.mu.Unlock()
 
-	return q.datTrenMay(ctx, m, req.MK, cc, xoay, phut, req.Ngat, moiTao)
+	return q.datTrenMay(ctx, m, req.MK, cc, xoay, phut, moiTao)
 }
 
-func (q *QuanLy) datTrenMay(ctx context.Context, m *May, mk, cc, xoay string, phut int, ngat, moiTao bool) (TTMay, error) {
+func (q *QuanLy) datTrenMay(ctx context.Context, m *May, mk, cc, xoay string, phut int, moiTao bool) (TTMay, error) {
 	m.mu.Lock()
 	if !moiTao && m.cc == cc && (m.duong != nil || m.noiLaiHuy != nil) {
 		// Gọi lại cùng nước đang dùng → giữ đường đang có, chỉ cập nhật cài đặt.
 		m.mk = mk
 		m.xoay = xoay
 		m.phut = phut
-		m.ngat = ngat
 		q.henXoayLocked(m)
 		tt := m.ttLocked()
 		m.mu.Unlock()
@@ -554,17 +560,17 @@ func (q *QuanLy) datTrenMay(ctx context.Context, m *May, mk, cc, xoay string, ph
 		m.noiLaiHuy = nil
 	}
 	dCu, nhomCu := q.thayDuongLocked(m, dMoi)
+	dtt := dMoi.TT()
 	m.mk = mk
 	m.cc = cc
 	m.xoay = xoay
 	m.phut = phut
-	m.ngat = ngat
 	m.trang = "dang"
 	m.loi = ""
 	m.tu = time.Now()
 	m.lanDoiCuoi = m.tu
 	m.dem++
-	m.nhoIPLocked(dMoi.TT().IP)
+	m.nhoIPLocked(dtt.IP)
 	q.henXoayLocked(m)
 	tt := m.ttLocked()
 	m.mu.Unlock()
@@ -573,11 +579,15 @@ func (q *QuanLy) datTrenMay(ctx context.Context, m *May, mk, cc, xoay string, ph
 		go q.xaDuongCu(dCu, nhomCu)
 	}
 	q.luu()
-	q.log("máy %s đặt nước %s (%s)", m.ten, cc, dMoi.TT().Loai)
+	nuocLog := dtt.CC
+	if nuocLog == "" {
+		nuocLog = cc
+	}
+	q.log("máy %s đặt nước %s (%s)", m.ten, nuocLog, dtt.Loai)
 	return tt, nil
 }
 
-// Cai đổi cài đặt xoay/ngat mà không đổi IP.
+// Cai đổi cài đặt tự đổi IP (xoay / phút) mà không đổi IP.
 func (q *QuanLy) Cai(req CaiReq) (TTMay, error) {
 	ten := strings.TrimSpace(req.May)
 	if ten == "" {
@@ -601,7 +611,6 @@ func (q *QuanLy) Cai(req CaiReq) (TTMay, error) {
 	}
 	m.xoay = xoay
 	m.phut = phut
-	m.ngat = req.Ngat
 	q.henXoayLocked(m)
 	tt := m.ttLocked()
 	m.mu.Unlock()
@@ -640,8 +649,18 @@ func (q *QuanLy) doiTrenMay(ctx context.Context, m *May) (TTMay, error) {
 	for _, ip := range m.ipCu {
 		tranh[ip] = true
 	}
-	if m.duong != nil && m.duong.TT().IP != "" {
-		tranh[m.duong.TT().IP] = true
+	// 02/01r7 · #180: với XA, truyền nước hiện tại qua khoaBoNuoc để đổi IP sang nước khác.
+	boNuoc := ""
+	if m.duong != nil {
+		dttCu := m.duong.TT()
+		if dttCu.IP != "" {
+			tranh[dttCu.IP] = true
+		}
+		if cc == ccNgauNhien && dttCu.CC != "" {
+			boNuoc = dttCu.CC
+		}
+	} else if cc == ccNgauNhien && m.ccThat != "" {
+		boNuoc = m.ccThat
 	}
 	opCtx, opCancel := context.WithCancel(ctx)
 	m.opCancel = opCancel
@@ -654,7 +673,11 @@ func (q *QuanLy) doiTrenMay(ctx context.Context, m *May) (TTMay, error) {
 		m.mu.Unlock()
 	}()
 
-	dMoi, err := q.be.Lay(opCtx, cc, tranh)
+	layCtx := opCtx
+	if boNuoc != "" {
+		layCtx = voiBoNuoc(opCtx, boNuoc)
+	}
+	dMoi, err := q.be.Lay(layCtx, cc, tranh)
 	if err != nil {
 		return TTMay{}, chuanHoaLoi(err)
 	}
@@ -670,12 +693,13 @@ func (q *QuanLy) doiTrenMay(ctx context.Context, m *May) (TTMay, error) {
 		m.noiLaiHuy = nil
 	}
 	dCu, nhomCu := q.thayDuongLocked(m, dMoi)
+	dtt := dMoi.TT()
 	m.trang = "dang"
 	m.loi = ""
 	m.tu = time.Now()
 	m.lanDoiCuoi = m.tu
 	m.dem++
-	m.nhoIPLocked(dMoi.TT().IP)
+	m.nhoIPLocked(dtt.IP)
 	q.henXoayLocked(m)
 	tt := m.ttLocked()
 	m.mu.Unlock()
@@ -684,7 +708,11 @@ func (q *QuanLy) doiTrenMay(ctx context.Context, m *May) (TTMay, error) {
 		go q.xaDuongCu(dCu, nhomCu)
 	}
 	q.luu()
-	q.log("máy %s đổi IP mới ở nước %s", m.ten, cc)
+	nuocLog := dtt.CC
+	if nuocLog == "" {
+		nuocLog = cc
+	}
+	q.log("máy %s đổi IP mới ở nước %s", m.ten, nuocLog)
 	return tt, nil
 }
 
@@ -823,7 +851,8 @@ func (q *QuanLy) XacThuc(ten, mk string) bool {
 	return subtle.ConstantTimeCompare([]byte(mk), []byte(dung)) == 1
 }
 
-// Noi mở kết nối TCP cho máy khách qua đường ra của nó (hoặc nối thẳng nếu ngat=false sau khi chờ tối đa 6s).
+// Noi mở kết nối TCP cho máy khách qua đường ra của nó. VPN rớt: chờ nối lại tối đa 6 giây rồi LUÔN đi mạng thường,
+// không bao giờ cắt mạng của máy (02/01r7 · #181: khách từng lo mất điều khiển).
 func (q *QuanLy) Noi(ctx context.Context, ten, host string, port uint16) (net.Conn, error) {
 	if port == 25 {
 		return nil, errCam
@@ -840,11 +869,8 @@ func (q *QuanLy) Noi(ctx context.Context, ten, host string, port uint16) (net.Co
 	}
 
 	for lan := 0; lan < 2; lan++ {
-		d, nhom, ngat := q.layDuongHoacCho(ctx, m)
+		d, nhom := q.layDuongHoacCho(ctx, m)
 		if d == nil {
-			if ngat {
-				return nil, errKhongDuong
-			}
 			return noiThang(ctx, host, port)
 		}
 
@@ -862,9 +888,12 @@ func (q *QuanLy) Noi(ctx context.Context, ten, host string, port uint16) (net.Co
 		}
 
 		// Nếu lỗi do đường vừa chết và ctx còn hạn → dọn đường chết rồi thử lại ĐÚNG 1 lần.
-		if lan == 0 && ctx.Err() == nil && (d.daChet() || errors.Is(err, errKhongDuong)) {
+		if ctx.Err() == nil && (d.daChet() || errors.Is(err, errKhongDuong)) {
 			q.xuLyDuongChet(m, d)
-			continue
+			if lan == 0 {
+				continue
+			}
+			return noiThang(ctx, host, port) // cả đường thử lại cũng vừa chết → mạng thường, không để máy mất mạng
 		}
 		return nil, err
 	}
@@ -898,35 +927,31 @@ func (q *QuanLy) NoiUDP(ten string, ap netip.AddrPort) (net.Conn, error) {
 	return tc, nil
 }
 
-func (q *QuanLy) layDuongHoacCho(ctx context.Context, m *May) (*Duong, *nhomKetNoi, bool) {
+// layDuongHoacCho trả đường đang dùng; đang rớt thì chờ nối lại (tối đa choNoiLai tính từ lúc mất đường).
+// Trả nil = hết chờ → bên gọi cho đi mạng thường.
+func (q *QuanLy) layDuongHoacCho(ctx context.Context, m *May) (*Duong, *nhomKetNoi) {
 	m.mu.Lock()
 	if m.daBo {
-		ngat := m.ngat
 		m.mu.Unlock()
-		return nil, nil, ngat
+		return nil, nil
 	}
 	if m.duong != nil && !m.duong.daChet() {
-		d, nhom, ngat := m.duong, m.nhom, m.ngat
+		d, nhom := m.duong, m.nhom
 		m.mu.Unlock()
-		return d, nhom, ngat
+		return d, nhom
 	}
 	ch := m.coDuong
-	ngat := m.ngat
 	trang := m.trang
 	matTu := m.matTu
 	m.mu.Unlock()
 
+	if trang == "loi" {
+		return nil, nil
+	}
 	cho := q.choNoiLai
-	if !ngat {
-		if trang == "loi" {
-			return nil, nil, false
-		}
-		if !matTu.IsZero() {
-			con := q.choNoiLai - time.Since(matTu)
-			if con <= 0 {
-				return nil, nil, false
-			}
-			cho = con
+	if !matTu.IsZero() {
+		if cho -= time.Since(matTu); cho <= 0 {
+			return nil, nil
 		}
 	}
 
@@ -938,34 +963,31 @@ func (q *QuanLy) layDuongHoacCho(ctx context.Context, m *May) (*Duong, *nhomKetN
 		case <-ch:
 			m.mu.Lock()
 			if m.daBo {
-				ngat = m.ngat
 				m.mu.Unlock()
-				return nil, nil, ngat
+				return nil, nil
 			}
 			if m.duong != nil && !m.duong.daChet() {
 				d, nhom := m.duong, m.nhom
-				ngat = m.ngat
 				m.mu.Unlock()
-				return d, nhom, ngat
+				return d, nhom
 			}
-			ngat = m.ngat
-			if !ngat && m.trang == "loi" {
+			if m.trang == "loi" {
 				m.mu.Unlock()
-				return nil, nil, false
+				return nil, nil
 			}
 			ch = m.coDuong
 			m.mu.Unlock()
 		case <-hetGio.C:
 			m.mu.Lock()
-			d, nhom, ngat := m.duong, m.nhom, m.ngat
+			d, nhom := m.duong, m.nhom
 			if d != nil && d.daChet() {
 				d = nil
 				nhom = nil
 			}
 			m.mu.Unlock()
-			return d, nhom, ngat
+			return d, nhom
 		case <-ctx.Done():
-			return nil, nil, ngat
+			return nil, nil
 		}
 	}
 }
@@ -1022,6 +1044,11 @@ func (q *QuanLy) thayDuongLocked(m *May, dMoi *Duong) (*Duong, *nhomKetNoi) {
 	dungXem := make(chan struct{})
 	m.dungXem = dungXem
 	m.duong = dMoi
+	if dMoi != nil {
+		if ccThat := strings.ToUpper(strings.TrimSpace(dMoi.TT().CC)); ccThat != "" {
+			m.ccThat = ccThat
+		}
+	}
 	m.nhom = nhomMoi()
 	m.matTu = time.Time{}
 	m.baoCoDuongLocked()
@@ -1149,16 +1176,21 @@ func (q *QuanLy) vongNoiLai(ctx context.Context, m *May) {
 			return
 		}
 		q.thayDuongLocked(m, dMoi)
+		dtt := dMoi.TT()
 		m.noiLaiHuy = nil
 		m.trang = "dang"
 		m.loi = ""
 		m.tu = time.Now()
-		m.nhoIPLocked(dMoi.TT().IP)
+		m.nhoIPLocked(dtt.IP)
 		q.henXoayLocked(m)
 		m.mu.Unlock()
 
 		q.luu()
-		q.log("máy %s đã nối lại thành công (%s)", m.ten, cc)
+		nuocLog := dtt.CC
+		if nuocLog == "" {
+			nuocLog = cc
+		}
+		q.log("máy %s đã nối lại thành công (%s)", m.ten, nuocLog)
 		return
 	}
 }
@@ -1249,7 +1281,6 @@ func (q *QuanLy) luu() {
 				CC:   m.cc,
 				Xoay: m.xoay,
 				Phut: m.phut,
-				Ngat: m.ngat,
 				IPCu: ipCopy,
 			})
 		}
@@ -1316,7 +1347,6 @@ func (q *QuanLy) KhoiPhuc() error {
 			cc:      strings.ToUpper(item.CC),
 			xoay:    xoay,
 			phut:    item.Phut,
-			ngat:    item.Ngat,
 			trang:   "noi",
 			matTu:   time.Now(),
 			ipCu:    append([]string(nil), item.IPCu...),

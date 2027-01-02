@@ -215,7 +215,7 @@ func TestSocksDiaChiCam(t *testing.T) {
 	}
 }
 
-func TestSocksNgatTrueVaFalseVaDuongChet(t *testing.T) {
+func TestSocksDuongChetLuonVeMangThuong(t *testing.T) {
 	echoAddr, stopEcho := startEchoServer(t)
 	defer stopEcho()
 	ng := nguonGiaMoi(echoAddr)
@@ -253,23 +253,19 @@ func TestSocksNgatTrueVaFalseVaDuongChet(t *testing.T) {
 	}
 	time.Sleep(50 * time.Millisecond)
 
-	// ngat=true khi không còn đường → mã 0x01.
-	_, rep, err := socksDial(saddr, "ngatOn", "matkhau1234", 0x01, []byte{198, 51, 100, 10}, 80)
-	if err != nil || rep != 0x01 {
-		t.Fatalf("ngat=true khi mất đường phải trả 0x01, nhận rep=%#x err=%v", rep, err)
+	// 02/01r7 · #181: không còn đường VPN → mọi máy (kể cả app cũ gửi ngat=true) đi mạng thường và chạy được.
+	for _, ten := range []string{"ngatOn", "ngatOff"} {
+		c, rep, err := socksDial(saddr, ten, "matkhau1234", 0x01, []byte{198, 51, 100, 10}, 80)
+		if err != nil || rep != 0x00 {
+			t.Fatalf("%s phải đi mạng thường khi VPN rớt, nhận rep=%#x err=%v", ten, rep, err)
+		}
+		_, _ = c.Write([]byte("hi"))
+		var b [2]byte
+		if _, err := io.ReadFull(c, b[:]); err != nil || string(b[:]) != "hi" {
+			t.Fatalf("%s đi thẳng lỗi: %v %q", ten, err, string(b[:]))
+		}
+		c.Close()
 	}
-
-	// ngat=false khi không còn đường → đi thẳng qua goiNgoai và chạy được.
-	c, rep, err := socksDial(saddr, "ngatOff", "matkhau1234", 0x01, []byte{198, 51, 100, 10}, 80)
-	if err != nil || rep != 0x00 {
-		t.Fatalf("ngat=false phải đi thẳng thành công, nhận rep=%#x err=%v", rep, err)
-	}
-	_, _ = c.Write([]byte("hi"))
-	var b [2]byte
-	if _, err := io.ReadFull(c, b[:]); err != nil || string(b[:]) != "hi" {
-		t.Fatalf("đi thẳng lỗi: %v %q", err, string(b[:]))
-	}
-	c.Close()
 
 	// Mở lại nguồn → SOCKS trên ngatOn chờ đường nối lại rồi chạy được.
 	ql.choNoiLai = 3 * time.Second

@@ -161,8 +161,8 @@ try:
         with open(os.path.join(win_dir, ten), "rb") as fh:
             if hashlib.sha256(fh.read()).hexdigest() != ghim:
                 sai.append(ten)
-    ck("VPN_VER = 02.01a và sha256 ghim của cả 4 tệp khớp tệp trong kho windows/",
-       pcvpn.VPN_VER == "02.01a" and sorted(pcvpn.FILES) == ["cbtor.zip", "cbvpn-2012.exe", "cbvpn.exe", "wintun.dll"] and not sai, sai)
+    ck("VPN_VER = 02.01b và sha256 ghim của cả 4 tệp khớp tệp trong kho windows/",
+       pcvpn.VPN_VER == "02.01b" and sorted(pcvpn.FILES) == ["cbtor.zip", "cbvpn-2012.exe", "cbvpn.exe", "wintun.dll"] and not sai, sai)
     pcvpn.FILES.update({"cbvpn.exe": "", "cbvpn-2012.exe": "", "cbtor.zip": ""})   # từ đây thử cảnh chưa phát hành
     logs = []
     v0 = pcvpn.PcVpn(os.path.join(tmp, "unrel"), logs.append)
@@ -277,11 +277,18 @@ try:
         ck("dat thành công: trả trạng thái + lưu vpn.json (mk 24 ký tự)",
            rd.get("ok") is True and rd.get("on") is True and rd.get("cc") == "JP" and rd.get("_req") == 21
            and sv.get("on") is True and len(sv.get("mk", "")) == 24, (rd, sv))
+        gui_dat = [c for c in api.calls if c[1] == "/dat"][-1]
+        ck("dat với ngat=True của app cũ → bỏ qua, gửi false, lưu false (#181)",
+           rd.get("ngat") is False and sv.get("ngat") is False and '"ngat": true' not in json.dumps(gui_dat), (rd, sv, gui_dat))
+        sv_cu = dict(sv, ngat=True); pcvpn._write_json_atomic(vapi._p("vpn.json"), sv_cu)
+        rcu = vapi.xu_ly({"do": "vpn", "v": "get", "_req": 210})
+        ck("vpn.json cũ còn ngat=True → trạng thái báo false (#181)", rcu.get("ok") is True and rcu.get("ngat") is False, rcu)
 
         # doi & cai
         rdoi = vapi.xu_ly({"do": "vpn", "v": "doi", "_req": 22})
         ck("doi đổi sang IP mới", rdoi.get("ok") is True and rdoi.get("ip") != rd.get("ip"), rdoi)
         rcai = vapi.xu_ly({"do": "vpn", "v": "cai", "xoay": "phien", "phut": 30, "ngat": False, "_req": 23})
+        ck("cai ghi lại ngat=False vào vpn.json (#181)", pcvpn._read_json(vapi._p("vpn.json")).get("ngat") is False)
         ck("cai lưu cài đặt mới vào API và vpn.json",
            rcai.get("ok") is True and rcai.get("xoay") == "phien" and pcvpn._read_json(vapi._p("vpn.json")).get("xoay") == "phien", rcai)
 

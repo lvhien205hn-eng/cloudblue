@@ -150,12 +150,13 @@ ck("UDP (kiểu game) đi được", ntp and ntp[0] == 48, ntp)
 q = udp("1.1.1.1", 443, b"x" * 1200); ck("QUIC bị từ chối ngay để trình duyệt dùng đường thường", q[0] in ("10054", "10061") and q[1] < 2, q)
 
 # 8 — tốc độ
-def tai(byte):
-    c = H("speed.cloudflare.com", timeout=40); t = time.time(); n = 0
+def tai(byte, nha="speed.cloudflare.com", duong=""):
+    c = H(nha, timeout=40); t = time.time(); n = 0
     try:
-        c.request("GET", "/__down?bytes=%d" % byte, headers={"User-Agent": "curl/8"}); r = c.getresponse(); t1 = time.time()
-        while True:
-            b = r.read(65536)
+        c.request("GET", duong or "/__down?bytes=%d" % byte, headers={"User-Agent": "curl/8"}); r = c.getresponse(); t1 = time.time()
+        if r.status != 200: return 0, "HTTP %s" % r.status
+        while n < byte:
+            b = r.read(min(65536, byte - n))
             if not b: break
             n += len(b)
             if time.time() - t > 30: break
@@ -181,7 +182,11 @@ t = time.time(); r = goi("POST", "/dat", {"may": "vps", "mk": MK, "cc": "DE", "x
 ok = ck("chuyển sang Đức (nhóm chậm hơn)", r.get("ok"), "%.1fs · %s ms · %s Mbps · %s" % (time.time() - t, m.get("ms"), m.get("mbps"), r.get("loi") or m.get("loai")))
 if ok:
     ip3, loc3, t = trace_cho(lambda i, l: l in ("T1", "DE"), 20); ck("IP Đức", loc3 in ("T1", "DE") and ip3 != ip0, "%s %s" % (che(ip3), loc3))
-    n_, mb = tai(3_000_000); ck("tải 3 MB qua Đức", n_ == 3_000_000, "%s Mbps" % (round(mb, 1) if isinstance(mb, float) else mb))
+    n_, mb = tai(3_000_000)
+    if n_ != 3_000_000:             # Cloudflare hay chặn trang đo với các nút ra Tor lớn (403 / 429) → đo bằng kho tải của chính Tor Project
+        print("        trang đo Cloudflare: %s" % mb, flush=True)
+        n_, mb = tai(3_000_000, "archive.torproject.org", "/tor-package-archive/torbrowser/16.0.4/tor-expert-bundle-windows-x86_64-16.0.4.tar.gz")
+    ck("tải 3 MB qua Đức", n_ == 3_000_000, "%s Mbps" % (round(mb, 1) if isinstance(mb, float) else mb))
     ck("UDP vẫn đi được (mạng thường)", udp(tra("time.cloudflare.com", socket.AF_INET)[0], 123, b"\x1b" + 47 * b"\0")[0] == 48)
 
 # 12 — chương trình chết đột ngột
@@ -193,6 +198,44 @@ ck("card ảo tự biến mất", cho(lambda: not co_card(), 15) is not None)
 # 13 — bật lại tự nối
 p, t = bat(); ck("bật lại", t is not None)
 ip6, loc6, t = trace_cho(lambda i, l: l == "JP", 60); ck("bật lại tự nối đúng nước đã chọn", loc6 == "JP", "%.1fs" % t)
+
+# 16 — « Vào web Roblox » (#180)
+n = goi("GET", "/nuoc"); ck("có 2 lựa chọn nhanh + tổng số IP", n.get("chon") == ["XR", "XA"] and int(n.get("tong") or 0) > 1200, "%s IP" % n.get("tong"))
+t = time.time(); r = goi("POST", "/dat", {"may": "vps", "mk": MK, "cc": "XR", "xoay": "giu", "phut": 30}); m = r.get("may") or {}
+if ck("chọn « Vào web Roblox »", r.get("ok") and m.get("chon") == "XR" and m.get("cc") not in ("", "VN", None), "%.1fs · %s · %s ms · %s" % (time.time() - t, m.get("cc"), m.get("ms"), r.get("loi") or "")):
+    ipx, locx, t = trace_cho(lambda i, l: i != ip0 and l == m.get("cc"), 20)
+    o = subprocess.run(["curl.exe", "-s", "-o", "NUL", "-L", "--max-time", "25", "-w", "%{http_code} %{url_effective}", "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                        "https://www.roblox.com/login"], stdout=subprocess.PIPE).stdout.decode()
+    ck("trang đăng nhập Roblox mở được qua IP mới", ipx != ip0 and o.startswith("200 https://www.roblox.com/"), "%s %s · %s" % (che(ipx), locx, o))
+
+# 17 — VPN bị chặn đứt giữa chừng, app cũ còn gửi « ngắt mạng » (#181): máy phải tự về mạng thường, KHÔNG BAO GIỜ mất mạng
+r = goi("POST", "/dat", {"may": "vps", "mk": MK, "cc": "JP", "xoay": "giu", "phut": 30, "ngat": True}); m = r.get("may") or {}
+ck("app cũ gửi « ngắt mạng » → nhận mà bỏ qua", r.get("ok") and m.get("ngat") is False, r.get("loi") or m.get("ngat"))
+trace_cho(lambda i, l: l == "JP", 15)
+vip = [x[0] for x in (goi("GET", "/ds").get("may") or []) if re.fullmatch(r"[\d.]+", str(x[0]))]
+lt = {"chay": True, "cuoi": time.time(), "lau": 0.0, "ok": 0, "hong": 0, "ip": ""}
+def lien_tuc():
+    while lt["chay"]:
+        try:
+            i, _ = trace(timeout=6); lt["ok"] += 1; lt["ip"] = i
+            lt["lau"] = max(lt["lau"], time.time() - lt["cuoi"]); lt["cuoi"] = time.time()
+        except Exception: lt["hong"] += 1
+        time.sleep(0.5)
+ps("Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow -DefaultInboundAction Allow")
+threading.Thread(target=lien_tuc, daemon=True).start(); time.sleep(3)
+o = ps("New-NetFirewallRule -DisplayName cbthu1 -Direction Outbound -Action Block -RemoteAddress %s | Out-Null; New-NetFirewallRule -DisplayName cbthu2 -Direction Outbound -Action Block -Program '%s' | Out-Null; "
+       "(Get-NetFirewallRule -DisplayName cbthu* | Measure-Object).Count" % (",".join("'%s'" % x for x in vip), os.path.join(D, "tor", "tor", "tor.exe")))
+ck("đã chặn đường tới %d máy VPN + Tor" % len(vip), len(vip) > 100 and o.strip().endswith("2"), o[-120:])
+t = time.time(); ve = cho(lambda: lt["ip"] == ip0, 45); time.sleep(25)
+m = goi("GET", "/may?ten=vps").get("may") or {}         # sau khi về mạng thường, máy được phép tự nối lại nếu tìm ra 1 máy VPN khác không nằm trong danh sách chặn
+ck("VPN bị chặn đứt → tự về mạng thường", ve is not None and (lt["ip"] == ip0 or (m.get("trang") == "dang" and m.get("cc") == "JP")),
+   "%s · trạng thái %s%s" % ("%.1fs" % ve if ve is not None else "không về", m.get("trang"), "" if lt["ip"] == ip0 else " · rồi tự nối lại bằng máy VPN khác"))
+c = card(); ip8, loc8, t = trace_cho(lambda i, l: i == ip0, 10, nguon=c.get("ip") if c.get("bat") else None)
+ck("phiên điều khiển MỚI (gắn card vật lý) vẫn nối được lúc VPN rớt", ip8 == ip0, "%.1fs" % t)
+lt["chay"] = False; ck("mạng của máy đứng lâu nhất < 20 giây rồi tự chạy lại", lt["ok"] > 20 and lt["lau"] < 20, "%.1fs · %d lượt được, %d lượt hỏng" % (lt["lau"], lt["ok"], lt["hong"]))
+ps("Remove-NetFirewallRule -DisplayName cbthu1; Remove-NetFirewallRule -DisplayName cbthu2")
+r = goi("POST", "/dat", {"may": "vps", "mk": MK, "cc": "KR", "xoay": "giu", "phut": 30}); ip9, loc9, t = trace_cho(lambda i, l: l == "KR", 20)
+ck("hết chặn → chọn nước khác nối lại được ngay", r.get("ok") and loc9 == "KR", "%s · %.1fs" % (r.get("loi") or loc9, t))
 
 # 14, 15 — tắt
 t = time.time(); r = goi("POST", "/bo", {"may": "vps"}); x = cho(lambda: card().get("bat") is False, 6)

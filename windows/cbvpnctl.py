@@ -1,11 +1,16 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010205
+# cb-gen: 2027010207
 # windows/cbvpnctl.py — 02/01r5 · #173: điều khiển cbvpn.exe (Thay đổi IP máy) cho điện thoại đám mây & máy thật.
 # Chỉ dùng thư viện chuẩn Python 3.8+. Cài cạnh phonectl.py ở thư mục HOME của máy chủ.
 
+import ctypes
+import gzip
 import hashlib
+import hmac
+import io
 import json
 import os
+import random
 import re
 import secrets
 import shutil
@@ -19,9 +24,9 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VPN_CTL = "02/01r5"
-VPN_VER = "02.01a"
-CBVPN_FILE = ("cbvpn.exe", "4b8a867a416b18bb6143389cd745e5e83d61aa90ef8fa3fa386fb241c2f9a704")  # (tên file, SHA-256 hex) — rỗng = chưa phát hành
+VPN_CTL = "02/01r7"
+VPN_VER = "02.01b"
+CBVPN_FILE = ("cbvpn.exe", "075b8e22e94debb3d9ae76e520954863cd8a4f5e74582bb1b87999e8adac9749")  # (tên file, SHA-256 hex) — rỗng = chưa phát hành
 CBTOR_FILE = ("cbtor.zip", "bb0d5b70b77b644dcced04f5d6541bb7baf30380dfafa09aa72ef846e71bbb55")  # (tên file, SHA-256 hex) — rỗng = chưa phát hành
 CONG_SOCKS = 12099
 CONG_API = 12098
@@ -37,6 +42,7 @@ _ALNUM = string.ascii_letters + string.digits
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 _TEN_NUOC = {
+    "XR": "web Roblox", "XA": "ngẫu nhiên",          # 02/01r7 · #180: lựa chọn nhanh đặc biệt
     "JP": "Nhật Bản", "KR": "Hàn Quốc", "US": "Mỹ", "SG": "Singapore",
     "TH": "Thái Lan", "VN": "Việt Nam", "TW": "Đài Loan", "HK": "Hồng Kông",
     "GB": "Anh", "UK": "Anh", "DE": "Đức", "FR": "Pháp", "NL": "Hà Lan",
@@ -53,7 +59,25 @@ _TEN_NUOC = {
     "LV": "Latvia", "EE": "Estonia", "IS": "Iceland", "MD": "Moldova",
     "KZ": "Kazakhstan", "PK": "Pakistan", "BD": "Bangladesh", "KH": "Campuchia",
     "LA": "Lào", "MM": "Myanmar", "CN": "Trung Quốc", "MO": "Ma Cao",
+    # 02/01r7 · #180: bổ sung các nước còn thiếu
+    "AZ": "Azerbaijan", "SC": "Seychelles", "VG": "Quần đảo Virgin thuộc Anh",
+    "BA": "Bosnia và Herzegovina", "GD": "Grenada", "UZ": "Uzbekistan",
+    "PY": "Paraguay", "KG": "Kyrgyzstan", "SI": "Slovenia", "PE": "Peru",
+    "CR": "Costa Rica", "EC": "Ecuador", "GE": "Georgia", "AM": "Armenia",
+    "NP": "Nepal", "LK": "Sri Lanka", "MN": "Mông Cổ", "JO": "Jordan",
+    "QA": "Qatar", "KW": "Kuwait", "BY": "Belarus", "CY": "Síp",
+    "MT": "Malta", "NG": "Nigeria", "KE": "Kenya", "MA": "Ma-rốc",
+    "TN": "Tunisia",
 }
+_CHON_DAC_BIET = ("XR", "XA")                        # 02/01r7 · #180: mã lựa chọn đặc biệt thay cho mã nước
+_VPNDS_MAX_BYTES = 2 * 1024 * 1024                   # 02/01r7 · #180: giới hạn thân /cpapi/vpnds 2 MB
+_VPNDS_SKEW_S = 300                                  # 02/01r7 · #180: lệch đồng hồ tối đa 300 giây
+_CANH_RAM_MIN_MB = 700                               # 02/01r7 · #180: dưới 700 MB trống thì không bật sẵn khi chưa có máy dùng
+_CANH_LOI_MAX = 3                                    # 02/01r7 · #180: chết / không bật được 3 lần trong 10 phút → giãn 10 phút
+_CANH_CUA_SO_S = 600
+_canh_st = {}                                        # 02/01r7 · #180: {home_key: {"su_co": [t,...], "gian_den": float}}
+_chia_se_lan = set()                                 # 02/01r7 · #180: đánh dấu đã chạy lần đầu sau khi bật (4 máy → sau đó 2 máy)
+_chia_se_mo_t = {}                                   # 02/01r7 · #180: mốc bật vòng chia sẻ theo home (đợi 90 giây mới chạy lần đầu)
 
 _MSG_CHUA_CO = "Máy chủ đang cập nhật công cụ đổi IP, thử lại sau ít phút."
 _MSG_TAT = "Công cụ đổi IP đang khởi động lại, thử lại sau vài giây."
@@ -77,10 +101,16 @@ def cau_loi(res, cc="", mac_dinh=None):
     """Chuyển phản hồi lỗi từ dịch vụ đổi IP thành câu tiếng Việt gọn cho khách."""
     r = res if isinstance(res, dict) else {}
     ma = str(r.get("ma") or "").strip().lower()
-    tn = ten_nuoc(cc) if cc else ""
+    cc_u = str(cc or "").strip().upper()
+    tn = ten_nuoc(cc_u) if cc_u else ""
     if mac_dinh is None:
-        mac_dinh = (f"Chưa nối được sang {tn}, thử lại hoặc chọn nước khác."
-                    if tn else "Chưa đổi được IP, thử lại hoặc chọn nước khác.")
+        if cc_u == "XR":                             # 02/01r7 · #180: câu lỗi riêng cho lựa chọn nhanh
+            mac_dinh = "Chưa tìm được IP vào web Roblox, thử lại sau ít phút."
+        elif cc_u == "XA":
+            mac_dinh = "Chưa nối được, thử lại giúp mình."
+        else:
+            mac_dinh = (f"Chưa nối được sang {tn}, thử lại hoặc chọn nước khác."
+                        if tn else "Chưa đổi được IP, thử lại hoặc chọn nước khác.")
     if ma == "tat":
         return _MSG_TAT
     if ma == "het_ip_moi":
@@ -95,11 +125,17 @@ def cau_loi(res, cc="", mac_dinh=None):
 
 
 def ten_nuoc(cc):
-    """Tên nước tiếng Việt cho ~60 nước hay gặp; không biết thì trả chính mã nước."""
+    """Tên nước tiếng Việt cho các nước hay gặp; không biết thì trả chính mã nước."""
     s = str(cc or "").strip().upper()
     if not s:
         return ""
     return _TEN_NUOC.get(s, s)
+
+
+def ten_chon(may, cc=""):
+    """02/01r7 · #180: trả tên nước thật từ trạng thái máy (may['cc']) nếu có, không thì ten_nuoc(cc)."""
+    c_that = str(may.get("cc") or "").strip().upper() if isinstance(may, dict) else ""
+    return ten_nuoc(c_that or cc)
 
 
 def mk_moi():
@@ -183,6 +219,56 @@ def _read_conf(home):
         return {}
 
 
+def _vpn_luon(home):
+    """02/01r7 · #180: mặc định máy chủ luôn bật sẵn cbvpn (True); tắt khẩn bằng VPN_LUON=0 ở môi trường hoặc cloudphone.conf."""
+    off_vals = ("0", "false", "no", "off")
+    env_v = os.environ.get("VPN_LUON")
+    if env_v is not None and env_v.strip() != "":
+        return env_v.strip().lower() not in off_vals
+    try:
+        cf = os.path.join(str(home), "cloudphone.conf")
+        if os.path.isfile(cf):
+            with open(cf, encoding="utf-8-sig", errors="ignore") as f:
+                for ln in f:
+                    ln = ln.strip()
+                    if not ln or ln.startswith("#") or "=" not in ln:
+                        continue
+                    k, _, v = ln.partition("=")
+                    if k.strip() == "VPN_LUON":
+                        val = v.strip().strip('"').strip("'")
+                        if val != "":
+                            return val.lower() not in off_vals
+    except OSError:
+        pass
+    return True
+
+
+def _ram_trong_mb():
+    """02/01r7 · #180: đọc RAM vật lý còn trống (MB) qua GlobalMemoryStatusEx; lỗi hoặc khác Windows trả None."""
+    if os.name != "nt":
+        return None
+    try:
+        class _MEMORYSTATUSEX(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+        st = _MEMORYSTATUSEX()
+        st.dwLength = ctypes.sizeof(st)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+            return None
+        return float(st.ullAvailPhys) / (1024.0 * 1024.0)
+    except Exception:
+        return None
+
+
 def _ensure_conf(home, lan_ip=None):
     """Tạo hoặc cập nhật <home>/vpn/conf.json (giữ nguyên khoá 40 ký tự đã tạo).
     socks chỉ gồm 127.0.0.1:12099 + <lan_ip hiện tại>:12099 (thay cũ, không cộng dồn);
@@ -210,6 +296,7 @@ def _ensure_conf(home, lan_ip=None):
     api_addr = str(cur.get("api") or f"127.0.0.1:{CONG_API}")
     vd_norm = vd.replace("\\", "/")
     tor_exe = os.path.join(vd, "tor", "tor.exe").replace("\\", "/")
+    luon = _vpn_luon(home)                           # 02/01r7 · #180: luôn bật sẵn trên máy chủ trừ khi VPN_LUON=0
     conf = {
         "khoa": khoa,
         "socks": socks,
@@ -221,7 +308,8 @@ def _ensure_conf(home, lan_ip=None):
         "moi_ham": 3,
         "toi_da_ham": 40,
         "toi_da_tor": 12,
-        "nghi_phut": 30,
+        "luon": luon,
+        "nghi_phut": 0 if luon else 30,
     }
     if cur != conf:
         fp = _conf_path(home)
@@ -661,10 +749,12 @@ def trang(home, ten, luu=None, nuoc=True):
     rm = goi(home, "GET", q, timeout=5)
     if not rm.get("ok") and rm.get("ma") == "tat":
         if isinstance(luu, dict) and luu.get("cc"):
+            luu_cc = str(luu.get("cc") or "").strip().upper()
+            la_db = luu_cc in _CHON_DAC_BIET         # 02/01r7 · #180: lưu XR / XA khi cbvpn chưa chạy → cc="", chon=mã đó
             out = {
                 "ok": True,
                 "on": True,
-                "cc": str(luu.get("cc") or ""),
+                "cc": "" if la_db else str(luu.get("cc") or ""),
                 "ip": "",
                 "loai": "",
                 "ms": 0,
@@ -673,10 +763,12 @@ def trang(home, ten, luu=None, nuoc=True):
                 "loi": "",
                 "xoay": str(luu.get("xoay") or "giu"),
                 "phut": int(luu.get("phut") or 30),
-                "ngat": bool(luu.get("ngat")),
+                "ngat": False,                       # 02/01r7 · #181: luôn false (bỏ « rớt VPN thì ngắt mạng »)
                 "ke": 0,
                 "bat": True,
             }
+            if la_db:
+                out["chon"] = luu_cc
         else:
             out = {
                 "ok": True,
@@ -696,10 +788,13 @@ def trang(home, ten, luu=None, nuoc=True):
             }
         if nuoc:
             out["nuoc"] = []
+            out["tong"] = 0
+            out["chon_nhanh"] = []
         return out
 
     may = rm.get("may") if isinstance(rm.get("may"), dict) else {}
     on = bool(may.get("on"))
+    chon = str(may.get("chon") or "").strip().upper()
     out = {
         "ok": True,
         "on": on,
@@ -712,15 +807,27 @@ def trang(home, ten, luu=None, nuoc=True):
         "loi": sach_loi(may.get("loi"), "") if may.get("loi") else "",
         "xoay": str(may.get("xoay") or ((luu or {}).get("xoay") if isinstance(luu, dict) else None) or "giu"),
         "phut": int(may.get("phut") or ((luu or {}).get("phut") if isinstance(luu, dict) else None) or 30),
-        "ngat": bool(may.get("ngat") if "ngat" in may else ((luu or {}).get("ngat") if isinstance(luu, dict) else False)),
+        "ngat": False,                               # 02/01r7 · #181: luôn false
         "ke": int(may.get("ke") or 0),
         "bat": True,
     }
+    if chon:                                         # 02/01r7 · #180: chuyển tiếp lựa chọn đặc biệt (XR / XA)
+        out["chon"] = chon
     if "mbps" in may and may.get("mbps") is not None:
         out["mbps"] = may.get("mbps")
     if nuoc:
         rn = goi(home, "GET", "/nuoc", timeout=5)
-        out["nuoc"] = rn.get("nuoc") if (rn.get("ok") and isinstance(rn.get("nuoc"), list)) else []
+        if rn.get("ok"):
+            out["nuoc"] = rn.get("nuoc") if isinstance(rn.get("nuoc"), list) else []
+            try:
+                out["tong"] = int(rn.get("tong") or 0)
+            except (TypeError, ValueError):
+                out["tong"] = 0
+            out["chon_nhanh"] = [str(x) for x in rn.get("chon")] if isinstance(rn.get("chon"), list) else []
+        else:
+            out["nuoc"] = []
+            out["tong"] = 0
+            out["chon_nhanh"] = []
     return out
 
 
@@ -767,15 +874,40 @@ def tat(home):
 
 
 def canh(home, can, lan_ip=None):
-    """Vòng canh ~60 giây/lần: can=True mà chết/khác bản/thiếu lan_ip → bật lại; can=False → chỉ tải sẵn file ngầm."""
+    """Vòng canh ~60 giây/lần: 02/01r7 · #180 giữ chạy sẵn khi VPN_LUON khác 0 (trừ khi RAM trống < 700 MB và chưa có máy dùng);
+    chết / không bật được 3 lần trong 10 phút thì giãn 10 phút mới thử lại."""
     if not WIN:
         return
     if not da_phat_hanh():
         return
-    if can:
+    can_that = bool(can)
+    if can_that:
+        want_run = True
+    elif _vpn_luon(home):
+        ram_mb = _ram_trong_mb()
+        want_run = (ram_mb is None or ram_mb >= _CANH_RAM_MIN_MB)
+    else:
+        want_run = False
+
+    if want_run:
+        hk = os.path.abspath(str(home))
+        st = _canh_st.setdefault(hk, {"su_co": [], "gian_den": 0.0})
+        now = time.time()
+        if now < st["gian_den"]:
+            return
+        if st["gian_den"] > 0:
+            st["gian_den"] = 0.0
+        st["su_co"] = [t for t in st["su_co"] if now - t < _CANH_CUA_SO_S]
         tt = goi(home, "GET", "/tt", timeout=3)
         if _can_khoi_dong_lai(tt, lan_ip=lan_ip):
-            san_sang(home, lan_ip=lan_ip, cho=30)
+            chet = not bool(isinstance(tt, dict) and tt.get("ok"))
+            ok_s, _ = san_sang(home, lan_ip=lan_ip, cho=30)
+            if chet or not ok_s:
+                now2 = time.time()
+                st["su_co"] = [t for t in st["su_co"] if now2 - t < _CANH_CUA_SO_S]
+                st["su_co"].append(now2)
+                if len(st["su_co"]) >= _CANH_LOI_MAX:
+                    st["gian_den"] = now2 + _CANH_CUA_SO_S
     else:
         def _bg():
             try:
@@ -786,3 +918,202 @@ def canh(home, can, lan_ip=None):
             threading.Thread(target=_bg, daemon=True).start()
         except Exception:
             pass
+
+
+def ky_vpnds(khoa_chung, t):
+    """02/01r7 · #180: ký HMAC-SHA256 cho GET /cpapi/vpnds bằng khoá chung (không gửi khoá ra ngoài)."""
+    if not khoa_chung:
+        return ""
+    try:
+        ti = int(str(t).strip())
+    except (TypeError, ValueError):
+        return ""
+    khoa = hashlib.sha256(("cb-vpnds|" + str(khoa_chung)).encode("utf-8")).digest()
+    msg = f"vpnds|{ti}".encode("utf-8")
+    return hmac.new(khoa, msg, hashlib.sha256).hexdigest()
+
+
+def kiem_vpnds(khoa_chung, t, k, now=None):
+    """02/01r7 · #180: kiểm chữ ký X-Cb-T / X-Cb-K của /cpapi/vpnds (lệch giờ tối đa 300 giây)."""
+    if not khoa_chung or t is None or k is None:
+        return False
+    try:
+        ti = int(str(t).strip())
+    except (TypeError, ValueError):
+        return False
+    t_now = time.time() if now is None else float(now)
+    if abs(t_now - ti) > _VPNDS_SKEW_S:
+        return False
+    want = ky_vpnds(khoa_chung, ti)
+    if not want:
+        return False
+    got = str(k).strip().lower()
+    return hmac.compare_digest(want, got)
+
+
+def ban_tu_nodes(rows, minh=""):
+    """02/01r7 · #180: đổi danh sách dòng cloud_nodes (cột id) thành địa chỉ gốc máy chủ bạn (bỏ chính mình, chỉ nhận tên có số cuối)."""
+    minh_s = str(minh or "").strip().lower()
+    minh_m = re.search(r"(\d+)$", minh_s)
+    minh_so = minh_m.group(1) if minh_m else ""
+    out, seen = [], set()
+    for r in (rows or []):
+        nid = str(r.get("id") if isinstance(r, dict) else r or "").strip()
+        if not nid or nid.lower() == minh_s:
+            continue
+        m = re.search(r"(\d+)$", nid)
+        if not m:
+            continue
+        so = m.group(1)
+        if minh_so and so == minh_so:
+            continue
+        url = f"https://phone{so}.cloudblue.vn"
+        if url not in seen:
+            seen.add(url)
+            out.append(url)
+    return out
+
+
+def chia_se(home, khoa_chung, cac_ban, minh=""):
+    """02/01r7 · #180: hỏi danh sách IP từ 2 máy chủ bạn ngẫu nhiên (lần đầu sau khi bật: 4 máy) rồi gộp vào cbvpn của mình.
+    Trả tổng số máy mới gộp được; mọi lỗi nuốt êm, không ghi log khoá."""
+    try:
+        if not home or not khoa_chung or not cac_ban:
+            return 0
+        bo_qua = set()
+        m_s = str(minh or "").strip().rstrip("/").lower()
+        if m_s:
+            bo_qua.add(m_s)
+            if "://" in m_s:
+                nl = urllib.parse.urlparse(m_s).netloc.lower()
+                if nl:
+                    bo_qua.add(nl)
+            else:
+                mm = re.search(r"(\d+)$", m_s)
+                if mm:
+                    so = mm.group(1)
+                    bo_qua.add(f"https://phone{so}.cloudblue.vn")
+                    bo_qua.add(f"http://phone{so}.cloudblue.vn")
+                    bo_qua.add(f"phone{so}.cloudblue.vn")
+        peers, seen = [], set()
+        for raw_u in cac_ban:
+            u = str(raw_u or "").strip().rstrip("/")
+            if not u or not (u.startswith("http://") or u.startswith("https://")):
+                continue
+            ul = u.lower()
+            nl = urllib.parse.urlparse(ul).netloc
+            if ul in bo_qua or (nl and nl in bo_qua) or ul in seen:
+                continue
+            seen.add(ul)
+            peers.append(u)
+        if not peers:
+            return 0
+        hk = os.path.abspath(str(home))
+        so_may = 4 if hk not in _chia_se_lan else 2
+        _chia_se_lan.add(hk)
+        chon = random.sample(peers, min(so_may, len(peers)))
+        tong_them = 0
+        for goc in chon:
+            try:
+                t = int(time.time())
+                sig = ky_vpnds(khoa_chung, t)
+                if not sig:
+                    continue
+                req = urllib.request.Request(
+                    goc + "/cpapi/vpnds",
+                    headers={
+                        "X-Cb-T": str(t),
+                        "X-Cb-K": sig,
+                        "Accept": "application/json",
+                        "Accept-Encoding": "gzip",
+                        "User-Agent": "BlueRoblox",
+                    },
+                    method="GET",
+                )
+                with _OPENER.open(req, timeout=15) as resp:
+                    raw = resp.read(_VPNDS_MAX_BYTES + 1)
+                    if len(raw) > _VPNDS_MAX_BYTES:
+                        continue
+                    ce = str(resp.headers.get("Content-Encoding") or "").lower()
+                    if "gzip" in ce:
+                        with gzip.GzipFile(fileobj=io.BytesIO(raw)) as gz:
+                            raw = gz.read(_VPNDS_MAX_BYTES + 1)
+                        if len(raw) > _VPNDS_MAX_BYTES:
+                            continue
+                data = json.loads(raw.decode("utf-8", "replace"))
+                if not isinstance(data, dict) or data.get("ok") is False or not isinstance(data.get("may"), list):
+                    continue
+                if not data.get("may"):
+                    continue
+                rg = goi(home, "POST", "/gop", data, timeout=15)
+                if isinstance(rg, dict) and rg.get("ok"):
+                    try:
+                        tong_them += max(0, int(rg.get("them") or 0))
+                    except (TypeError, ValueError):
+                        pass
+            except Exception:
+                pass
+        return tong_them
+    except Exception:
+        return 0
+
+
+def chia_se_tu_dong(home, khoa_chung, lay_ban, minh="", bat=True, now=None):
+    """02/01r7 · #180: lịch chia sẻ ~20 phút (±20 %, lần đầu sau 90 giây), dùng <home>/vpn/chia_se.json để tránh chạy trùng giữa cloudphoned và real_daemon."""
+    try:
+        if not WIN or not da_phat_hanh() or not bat or not khoa_chung:
+            return 0
+        t_now = time.time() if now is None else float(now)
+        hk = os.path.abspath(str(home))
+        t_mo = _chia_se_mo_t.get(hk)
+        if t_mo is None:
+            _chia_se_mo_t[hk] = t_now
+            return 0
+        if t_now - t_mo < 90:
+            return 0
+        vd = _vpn_dir(home)
+        os.makedirs(vd, exist_ok=True)
+        cs_fp = os.path.join(vd, "chia_se.json")
+        lk_fp = os.path.join(vd, "chia_se.lock")
+        # Khoá nhẹ O_EXCL (hạn 60 giây) để hai tiến trình không cùng chạy trong 1 giây
+        try:
+            if os.path.isfile(lk_fp) and (t_now - os.path.getmtime(lk_fp)) > 60:
+                try:
+                    os.remove(lk_fp)
+                except OSError:
+                    pass
+            fd = os.open(lk_fp, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.close(fd)
+        except OSError:
+            return 0
+        try:
+            cs = {}
+            try:
+                with open(cs_fp, encoding="utf-8") as f:
+                    d = json.load(f)
+                    if isinstance(d, dict):
+                        cs = d
+            except Exception:
+                cs = {}
+            ke = float(cs.get("ke") or 0)
+            t_cu = float(cs.get("t") or 0)
+            if ke > 0 and t_now < ke and (ke - t_now) <= 3600:
+                return 0
+            if t_cu > 0 and 0 <= (t_now - t_cu) < 900:
+                return 0
+            gian = random.uniform(960.0, 1440.0)     # 20 phút ± 20 %
+            tmp = cs_fp + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"t": int(t_now), "ke": int(t_now + gian)}, f)
+            os.replace(tmp, cs_fp)
+        finally:
+            try:
+                os.remove(lk_fp)
+            except OSError:
+                pass
+        cac_ban = lay_ban() if callable(lay_ban) else lay_ban
+        if not cac_ban:
+            return 0
+        return chia_se(home, khoa_chung, cac_ban, minh)
+    except Exception:
+        return 0

@@ -8,6 +8,8 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -748,7 +750,7 @@ func TestMayLuuVaKhoiPhuc(t *testing.T) {
 		a := ql2.TTMay("mayA")
 		b := ql2.TTMay("mayB")
 		if a.Trang == "dang" && b.Trang == "dang" {
-			if a.CC != "JP" || !a.Ngat || a.Xoay != "phien" || !ql2.XacThuc("mayA", "matkhauA123") {
+			if a.CC != "JP" || a.Ngat || a.Xoay != "phien" || !ql2.XacThuc("mayA", "matkhauA123") {
 				t.Fatalf("khôi phục mayA sai: %+v", a)
 			}
 			if b.CC != "US" || b.Ngat || !ql2.XacThuc("mayB", "matkhauB123") {
@@ -759,6 +761,55 @@ func TestMayLuuVaKhoiPhuc(t *testing.T) {
 		time.Sleep(30 * time.Millisecond)
 	}
 	t.Fatalf("khôi phục không tự nối lại: A=%+v B=%+v", ql2.TTMay("mayA"), ql2.TTMay("mayB"))
+}
+
+// 02/01r7 · #181: may.json của bản cũ còn "ngat": true → đọc được, coi như false, ghi lại không còn ngat; VPN chưa nối thì đi mạng thường.
+func TestMayTepCuNgatTrueThanhFalse(t *testing.T) {
+	echoAddr, stopEcho := startEchoServer(t)
+	defer stopEcho()
+	origGoiNgoai := goiNgoai
+	goiNgoai = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp", echoAddr)
+	}
+	defer func() { goiNgoai = origGoiNgoai }()
+
+	dir := t.TempDir()
+	cu := `[{"ten":"mayCu","mk":"matkhau1234","cc":"JP","xoay":"giu","phut":30,"ngat":true,"ip_cu":["203.0.113.9"]}]`
+	if err := os.WriteFile(filepath.Join(dir, "may.json"), []byte(cu), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ng := nguonGiaMoi(echoAddr)
+	defer ng.Close()
+	ng.mu.Lock()
+	ng.chanMo = true
+	ng.mu.Unlock()
+	be := beMoi(ng, 3, 10)
+	defer be.Close()
+	ql := quanLyMoi(ng, be, dir, nil)
+	ql.choNoiLai = 100 * time.Millisecond
+	ql.buocThuLai = []time.Duration{0, 5 * time.Second}
+	defer ql.Close()
+	if err := ql.KhoiPhuc(); err != nil {
+		t.Fatal(err)
+	}
+	if tt := ql.TTMay("mayCu"); !tt.On || tt.Ngat {
+		t.Fatalf("máy cũ phải được khôi phục với ngat=false: %+v", tt)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	c, err := ql.Noi(ctx, "mayCu", "198.51.100.10", 80)
+	if err != nil {
+		t.Fatalf("VPN chưa nối được thì máy phải đi mạng thường: %v", err)
+	}
+	c.Close()
+	if _, err := ql.Cai(CaiReq{May: "mayCu", Xoay: "phien", Ngat: true}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "may.json"))
+	if err != nil || strings.Contains(string(b), "ngat") || !strings.Contains(string(b), "mayCu") {
+		t.Fatalf("may.json ghi lại không được còn ngat: %v %s", err, b)
+	}
 }
 
 func TestMayHuyGiuaChungVaHetIPMoi(t *testing.T) {
@@ -817,7 +868,7 @@ func TestMayHuyGiuaChungVaHetIPMoi(t *testing.T) {
 	}
 }
 
-func TestMayMatTuVaLoiNgatFalseDiThangNgay(t *testing.T) {
+func TestMayMatTuVaLoiLuonDiMangThuong(t *testing.T) {
 	echoAddr, stopEcho := startEchoServer(t)
 	defer stopEcho()
 
@@ -828,7 +879,7 @@ func TestMayMatTuVaLoiNgatFalseDiThangNgay(t *testing.T) {
 	}
 	defer func() { goiNgoai = origGoiNgoai }()
 
-	// Phần A: ngat=false chỉ chờ phần còn lại của choNoiLai tính từ matTu; qua hạn thì đi thẳng ngay.
+	// Phần A: chỉ chờ phần còn lại của choNoiLai tính từ matTu; qua hạn thì đi thẳng ngay.
 	ng := nguonGiaMoi(echoAddr)
 	defer ng.Close()
 	be := beMoi(ng, 3, 10)
@@ -881,18 +932,22 @@ func TestMayMatTuVaLoiNgatFalseDiThangNgay(t *testing.T) {
 		t.Fatalf("mOff khi đã quá choNoiLai từ matTu phải đi thẳng ngay, nhưng chờ %v", dt2)
 	}
 
-	// ngat=true vẫn phải chờ đủ choNoiLai rồi trả lỗi.
-	tOn := time.Now()
-	_, err = ql.Noi(ctx, "mOn", "198.51.100.10", 80)
-	dtOn := time.Since(tOn)
-	if !errors.Is(err, errKhongDuong) {
-		t.Fatalf("mOn (ngat=true) phải trả errKhongDuong, nhận %v", err)
+	// 02/01r7 · #181: app cũ gửi ngat=true cũng như máy thường: không bao giờ cắt mạng, đi thẳng ngay.
+	if tt := ql.TTMay("mOn"); tt.Ngat {
+		t.Fatalf("ngat phải luôn là false: %+v", tt)
 	}
-	if dtOn < 420*time.Millisecond {
-		t.Fatalf("mOn (ngat=true) phải chờ tối đa choNoiLai (500ms), nhưng chỉ chờ %v", dtOn)
+	tOn := time.Now()
+	cOn, err := ql.Noi(ctx, "mOn", "198.51.100.10", 80)
+	dtOn := time.Since(tOn)
+	if err != nil {
+		t.Fatalf("mOn (app cũ gửi ngat=true) phải đi mạng thường khi VPN rớt, nhận lỗi %v", err)
+	}
+	cOn.Close()
+	if dtOn > 120*time.Millisecond {
+		t.Fatalf("mOn đã quá choNoiLai từ matTu phải đi thẳng ngay, nhưng chờ %v", dtOn)
 	}
 
-	// Phần B: trạng thái "loi" + ngat=false → đi thẳng ngay không chờ dù choNoiLai dài (3s).
+	// Phần B: trạng thái "loi" → đi thẳng ngay không chờ dù choNoiLai dài (3s).
 	ql2 := quanLyMoi(ng, be, t.TempDir(), nil)
 	ql2.choNoiLai = 3 * time.Second
 	ql2.buocThuLai = []time.Duration{0, 10 * time.Millisecond, 5 * time.Second}
@@ -928,7 +983,7 @@ func TestMayMatTuVaLoiNgatFalseDiThangNgay(t *testing.T) {
 	}
 	cLoi.Close()
 	if dtLoi > 150*time.Millisecond {
-		t.Fatalf("trạng thái loi + ngat=false phải đi thẳng ngay (không chờ 3s), nhưng chờ %v", dtLoi)
+		t.Fatalf("trạng thái loi phải đi thẳng ngay (không chờ 3s), nhưng chờ %v", dtLoi)
 	}
 
 	// Phần C: KhoiPhuc cũng đặt matTu.
@@ -1008,7 +1063,7 @@ func TestMayNoiThuLai1LanKhiDuongVuaChet(t *testing.T) {
 	}
 	c.Close()
 
-	// 2) Chỉ thử lại ĐÚNG 1 lần (nếu đường mới cũng chết lúc Dial thì dừng ở lần thử thứ 2).
+	// 2) Chỉ thử lại ĐÚNG 1 lần; đường mới cũng chết lúc Dial → đi mạng thường, máy không mất mạng (#181).
 	ng2 := nguonGiaMoi(echoAddr)
 	defer ng2.Close()
 	var soLanDial int32
@@ -1027,14 +1082,16 @@ func TestMayNoiThuLai1LanKhiDuongVuaChet(t *testing.T) {
 	if _, err := ql2.Dat(ctx, DatReq{May: "m2", MK: "matkhau1234", CC: "JP", Ngat: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ql2.Noi(ctx, "m2", "198.51.100.10", 80); err == nil {
-		t.Fatal("khi cả 2 đường đều chết lúc Dial, Noi phải trả lỗi sau đúng 1 lần thử lại")
+	c2, err := ql2.Noi(ctx, "m2", "198.51.100.10", 80)
+	if err != nil {
+		t.Fatalf("khi cả 2 đường đều chết lúc Dial, Noi phải đi mạng thường, nhận lỗi %v", err)
 	}
+	c2.Close()
 	if got := atomic.LoadInt32(&soLanDial); got != 2 {
 		t.Fatalf("Noi phải gọi Dial đúng 2 lần (1 lần đầu + 1 lần thử lại), nhận %d", got)
 	}
 
-	// 3) ngat=false khi đường chết lúc Dial và không còn đường mới → thử lại 1 lần rồi đi thẳng thành công.
+	// 3) Khi đường chết lúc Dial và không còn đường mới → thử lại 1 lần rồi đi thẳng thành công.
 	ng3 := nguonGiaMoi(echoAddr)
 	defer ng3.Close()
 	be3 := beMoi(ng3, 3, 10)
@@ -1059,10 +1116,13 @@ func TestMayNoiThuLai1LanKhiDuongVuaChet(t *testing.T) {
 	}
 	c3, err := ql3.Noi(ctx, "m3", "198.51.100.10", 80)
 	if err != nil {
-		t.Fatalf("m3 (ngat=false) khi đường chết lúc Dial phải thử lại rồi đi thẳng thành công: %v", err)
+		t.Fatalf("m3 khi đường chết lúc Dial phải thử lại rồi đi thẳng thành công: %v", err)
 	}
 	c3.Close()
 	if atomic.LoadInt32(&demDial3) != 1 {
 		t.Fatalf("đường chết không được gọi Dial lại trên chính nó: %d", demDial3)
 	}
 }
+
+func (n *nguonGia) ThuTu(ma, boNuoc string) []string           { return nil }
+func (n *nguonGia) GhiTrang(tt TTLoiRa, trang string, ok bool) {}

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010203
+# cb-gen: 2027010207
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -1012,8 +1012,7 @@ def real_px_apply(sh, push_fn, px, home: str, cfg=None, bin_path=None, bin_md5=N
         "user": px.get("user") or "",
         "pass": px.get("pass") or "",
     }
-    if px.get("ngat"):
-        conf["failover"] = False
+    # 02/01r7 · #181: bỏ chế độ « rớt VPN thì ngắt mạng » — cbproxy luôn tự về mạng thường khi proxy / VPN rớt
     fd, cf = tempfile.mkstemp(suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(conf, f)

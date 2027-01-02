@@ -41,7 +41,16 @@ type NuocTT struct {
 	Tor  int     `json:"tor"`  // số nút ra Tor đang biết
 	Ms   int     `json:"ms,omitempty"`
 	Mbps float64 `json:"mbps,omitempty"`
+	Rbx  int     `json:"rbx,omitempty"` // 02/01r7 · #180: 1 = IP nước này mở được web Roblox (đã thử thật), -1 = không mở được, 0 = chưa biết
 }
+
+// Lựa chọn đặc biệt thay cho mã nước (XA–XZ là mã ISO dành cho người dùng tự đặt, không trùng nước nào).
+const (
+	ccRoblox    = "XR" // « Vào web Roblox »: nước nào cũng được, IP phải mở được trang đăng nhập Roblox, ưu tiên nhanh
+	ccNgauNhien = "XA" // « Ngẫu nhiên »: mỗi lần một nước khác
+)
+
+func laChonDacBiet(cc string) bool { return cc == ccRoblox || cc == ccNgauNhien }
 
 // Nguon = nơi cấp đường ra theo nước.
 type Nguon interface {
@@ -50,6 +59,10 @@ type Nguon interface {
 	// Không được → *LoiMa.
 	Mo(ctx context.Context, cc string, tranh map[string]bool) (LoiRa, error)
 	LamMoi(ctx context.Context, ep bool) // tải lại danh sách nếu đã cũ (ep = tải ngay)
+	// ThuTu trả các nước nên thử cho lựa chọn đặc biệt ma (ccRoblox, ccNgauNhien), tốt nhất đứng trước; không có boNuoc trong kết quả.
+	ThuTu(ma, boNuoc string) []string
+	// GhiTrang ghi lại kết quả thử mở 1 trang web (trang = "rbx") qua đường ra có thông tin tt.
+	GhiTrang(tt TTLoiRa, trang string, ok bool)
 	TT() map[string]any
 	Close()
 }

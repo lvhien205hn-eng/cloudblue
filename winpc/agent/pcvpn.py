@@ -22,12 +22,12 @@ import time
 import urllib.request
 import zipfile
 
-VPN_VER = "02.01a"
+VPN_VER = "02.01b"
 GOC = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/windows/"
 # Chuỗi rỗng = CHƯA PHÁT HÀNH -> không bao giờ tải / chạy tệp không có mã sha256 ghim
 FILES = {
-    "cbvpn.exe": "4b8a867a416b18bb6143389cd745e5e83d61aa90ef8fa3fa386fb241c2f9a704",
-    "cbvpn-2012.exe": "92342a2a94f09751fb77521b2e9537404a21f9571daf6f47b6ac46e7eb0fe6d3",
+    "cbvpn.exe": "075b8e22e94debb3d9ae76e520954863cd8a4f5e74582bb1b87999e8adac9749",
+    "cbvpn-2012.exe": "1fb8dda1d78e4adbafdb81922984ffc021ae1580059130d711ebba0c84acb3fb",
     "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
     "cbtor.zip": "bb0d5b70b77b644dcced04f5d6541bb7baf30380dfafa09aa72ef846e71bbb55",
 }
@@ -49,7 +49,25 @@ MSG_NO_CARD = "Máy chưa mở được card mạng ảo, khởi động lại m
 WIN = os.name == "nt"
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 _CC_RE = re.compile(r"^[A-Za-z]{2}$")
+_CHON_DAC_BIET = ("XR", "XA")                        # 02/01r7 · #180: lựa chọn đặc biệt (vào web Roblox / ngẫu nhiên)
 _ALNUM = string.ascii_letters + string.digits
+
+
+def _cau_loi_pc(r, cc=""):
+    """02/01r7 · #180: câu báo lỗi thân thiện cho lựa chọn XR / XA trên VPS."""
+    d = r if isinstance(r, dict) else {}
+    ma = str(d.get("ma") or "").strip().lower()
+    cc_u = str(cc or "").strip().upper()
+    if cc_u == "XR":
+        mac_dinh = "Chưa tìm được IP vào web Roblox, thử lại sau ít phút."
+    elif cc_u == "XA":
+        mac_dinh = "Chưa nối được, thử lại giúp mình."
+    else:
+        mac_dinh = "Không đổi được IP."
+    if ma in ("qua_gio", "mang", "het_may"):
+        return mac_dinh
+    loi = str(d.get("loi") or "").strip()
+    return loi or mac_dinh
 
 
 def _rand_str(n):
@@ -639,14 +657,19 @@ class PcVpn:
         except OSError:
             pass
 
-    def _fmt_status(self, may, saved=None, nuoc=None, dang_bat=False):
+    def _fmt_status(self, may, saved=None, nuoc=None, dang_bat=False, tong=None, chon_nhanh=None):
         m = may if isinstance(may, dict) else {}
         sv = saved if isinstance(saved, dict) else {}
         on = bool(m.get("on"))
+        sv_cc = str(sv.get("cc") or "").strip().upper()
+        chon = str(m.get("chon") or "").strip().upper()
+        if not chon and on and sv_cc in _CHON_DAC_BIET:
+            chon = sv_cc
+        cc_out = str(m.get("cc") or ("" if sv_cc in _CHON_DAC_BIET else (sv_cc if on else "")) or "")
         out = {
             "ok": True,
             "on": on,
-            "cc": str(m.get("cc") or (sv.get("cc") if on else "") or ""),
+            "cc": cc_out,
             "ip": str(m.get("ip") or ""),
             "loai": str(m.get("loai") or ""),
             "ms": int(m.get("ms") or 0),
@@ -656,12 +679,18 @@ class PcVpn:
             "loi": str(m.get("loi") or ""),
             "xoay": str(m.get("xoay") or sv.get("xoay") or "giu"),
             "phut": int(m.get("phut") or sv.get("phut") or 15),
-            "ngat": bool(m.get("ngat")) if "ngat" in m else bool(sv.get("ngat", False)),
+            "ngat": False,                           # 02/01r7 · #181: bỏ « rớt VPN thì ngắt mạng », luôn false
             "ke": int(m.get("ke") or 0),
             "bat": True,
         }
+        if chon:                                     # 02/01r7 · #180: chuyển tiếp lựa chọn đặc biệt (XR / XA)
+            out["chon"] = chon
         if nuoc is not None:
             out["nuoc"] = nuoc
+            if tong is not None:
+                out["tong"] = int(tong)
+            if chon_nhanh is not None:
+                out["chon_nhanh"] = chon_nhanh
         if dang_bat:
             out["dang_bat"] = True
         return out
@@ -738,10 +767,12 @@ class PcVpn:
                     return self._err("chua_phat_hanh", MSG_UNRELEASED, rid)
                 self._bat_bg()
                 sv = self._read_saved()
-                return _ret({
+                sv_cc = str(sv.get("cc") or "").strip().upper()
+                la_db = sv_cc in _CHON_DAC_BIET      # 02/01r7 · #180: lưu XR / XA khi cbvpn chưa chạy
+                res = {
                     "ok": True,
                     "on": bool(sv.get("on")),
-                    "cc": str(sv.get("cc") or "") if sv.get("on") else "",
+                    "cc": "" if (la_db or not sv.get("on")) else sv_cc,
                     "ip": "",
                     "loai": "",
                     "ms": 0,
@@ -751,19 +782,37 @@ class PcVpn:
                     "loi": "",
                     "xoay": str(sv.get("xoay") or "giu"),
                     "phut": int(sv.get("phut") or 15),
-                    "ngat": bool(sv.get("ngat", False)),
+                    "ngat": False,
                     "ke": 0,
-                    "nuoc": [],
                     "bat": True,
                     "dang_bat": True,
-                })
+                }
+                if sv.get("on") and la_db:
+                    res["chon"] = sv_cc
+                if want_nuoc:
+                    res["nuoc"] = []
+                    res["tong"] = 0
+                    res["chon_nhanh"] = []
+                return _ret(res)
             rm = self.goi("GET", "/may?ten=vps", timeout=5)
             may = rm.get("may") if rm.get("ok") else {}
             nuoc = None
+            tong = None
+            chon_nhanh = None
             if want_nuoc:
                 rn = self.goi("GET", "/nuoc", timeout=5)
-                nuoc = rn.get("nuoc") if rn.get("ok") and isinstance(rn.get("nuoc"), list) else []
-            return _ret(self._fmt_status(may, self._read_saved(), nuoc=nuoc))
+                if rn.get("ok"):
+                    nuoc = rn.get("nuoc") if isinstance(rn.get("nuoc"), list) else []
+                    try:
+                        tong = int(rn.get("tong") or 0)
+                    except (TypeError, ValueError):
+                        tong = 0
+                    chon_nhanh = [str(x) for x in rn.get("chon")] if isinstance(rn.get("chon"), list) else []
+                else:
+                    nuoc = []
+                    tong = 0
+                    chon_nhanh = []
+            return _ret(self._fmt_status(may, self._read_saved(), nuoc=nuoc, tong=tong, chon_nhanh=chon_nhanh))
 
         if v == "dat":
             cc = str(req.get("cc") or "").strip().upper()
@@ -772,7 +821,6 @@ class PcVpn:
                 phut = int(req.get("phut", 15))
             except (TypeError, ValueError):
                 phut = -1
-            ngat = bool(req.get("ngat", False))
             if not _CC_RE.match(cc) or xoay not in ("giu", "phien", "phut") or not (5 <= phut <= 240):
                 return self._err("sai_yc", "Yêu cầu không hợp lệ.", rid)
             ok, msg = self.bat()
@@ -783,11 +831,11 @@ class PcVpn:
             if len(mk) < 8 or len(mk) > 64:
                 mk = _rand_str(24)
             r = self.goi("POST", "/dat", {
-                "may": "vps", "mk": mk, "cc": cc, "xoay": xoay, "phut": phut, "ngat": ngat,
+                "may": "vps", "mk": mk, "cc": cc, "xoay": xoay, "phut": phut, "ngat": False,      # #181: không bao giờ ngắt mạng
             }, timeout=50)
             if not r.get("ok"):
-                return self._err(str(r.get("ma") or "loi"), str(r.get("loi") or "Không đổi được IP."), rid)
-            self._save_state({"on": True, "cc": cc, "xoay": xoay, "phut": phut, "ngat": ngat, "mk": mk})
+                return self._err(str(r.get("ma") or "loi"), _cau_loi_pc(r, cc), rid)
+            self._save_state({"on": True, "cc": cc, "xoay": xoay, "phut": phut, "ngat": False, "mk": mk})
             ok_card, why = self._wait_card_on(timeout=8.0)
             if not ok_card:
                 self.log("[vpn] card mang ao khong mo duoc: %s" % why[:160])
@@ -808,15 +856,14 @@ class PcVpn:
                 phut = int(req.get("phut", 15))
             except (TypeError, ValueError):
                 phut = -1
-            ngat = bool(req.get("ngat", False))
             if xoay not in ("giu", "phien", "phut") or not (5 <= phut <= 240):
                 return self._err("sai_yc", "Yêu cầu không hợp lệ.", rid)
-            r = self.goi("POST", "/cai", {"may": "vps", "xoay": xoay, "phut": phut, "ngat": ngat}, timeout=15)
+            r = self.goi("POST", "/cai", {"may": "vps", "xoay": xoay, "phut": phut, "ngat": False}, timeout=15)
             if not r.get("ok"):
                 return self._err(str(r.get("ma") or "loi"), str(r.get("loi") or "Không lưu được cài đặt."), rid)
             sv = self._read_saved()
             if sv.get("on"):
-                sv["xoay"], sv["phut"], sv["ngat"] = xoay, phut, ngat
+                sv["xoay"], sv["phut"], sv["ngat"] = xoay, phut, False
                 self._save_state(sv)
             return _ret(self._fmt_status(r.get("may"), sv))
 
@@ -855,7 +902,7 @@ class PcVpn:
                             "cc": sv["cc"],
                             "xoay": sv.get("xoay", "giu"),
                             "phut": int(sv.get("phut") or 15),
-                            "ngat": bool(sv.get("ngat", False)),
+                            "ngat": False,
                         }, timeout=50)
                 else:
                     delay = BACKOFF_STEPS[min(self._fail_cnt, len(BACKOFF_STEPS) - 1)]

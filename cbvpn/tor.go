@@ -24,7 +24,6 @@ import (
 )
 
 const (
-	torUrlOnionoo    = "https://onionoo.torproject.org/details?type=relay&running=true&flag=Exit&fields=country"
 	torGioiHanNut    = 12 << 20 // 12 MB
 	torChuKyCapNhat  = 12 * time.Hour
 	torToiDaThuTranh = 5
@@ -34,6 +33,8 @@ const (
 )
 
 var (
+	// 02/01r7 · #180: xin thêm địa chỉ nút để đếm số IP khác nhau thay vì số nút.
+	torUrlOnionoo  = "https://onionoo.torproject.org/details?type=relay&running=true&flag=Exit&fields=country,or_addresses,exit_addresses"
 	torHanNhan     = 10 * time.Minute
 	torChuKyKiemIP = 10 * time.Minute
 	torChuKyDon    = 30 * time.Second
@@ -41,18 +42,21 @@ var (
 	torHanMauCu    = 12 * time.Hour
 	torChoTaiPhu   = 20 * time.Second
 	torGianLoiNong = 10 * time.Minute
+	torHanNong     = 4 * time.Minute  // 02/01r7 · #180: quá hạn mà Tor chưa vào được mạng thì tắt tiến trình làm nóng
+	torHanTaiNut   = 60 * time.Second // 02/01r7 · #180: hạn 1 lượt tải bảng IP Tor
 	torTraceURL    = "https://www.cloudflare.com/cdn-cgi/trace"
 	torTaoLenh     = func(bin, torrc string) *exec.Cmd { return exec.Command(bin, "-f", torrc) }
 )
 
-// Bảng số nút ra Tor theo nước (lấy từ danh sách nút Exit đang chạy, bỏ nước < 2 nút).
+// Bảng số IP ra Tor khác nhau theo nước (đo thật · 02/01r7 · #180).
 var torNutMacDinh = map[string]int{
-	"AT": 123, "AU": 3, "BA": 15, "BG": 12, "CA": 6, "CH": 40, "CL": 3, "CR": 2,
-	"CZ": 13, "DE": 382, "DK": 17, "ES": 3, "FI": 18, "FR": 66, "GB": 10, "HK": 12,
-	"HR": 3, "HU": 10, "ID": 7, "IS": 14, "IT": 12, "JP": 3, "LT": 5, "MD": 5,
-	"MX": 2, "MY": 4, "NL": 671, "NO": 46, "NZ": 2, "PE": 2, "PL": 32, "RO": 44,
-	"RS": 4, "SE": 193, "SG": 26, "SI": 2, "TW": 2, "UA": 13, "US": 1220, "VG": 2,
-	"VN": 3, "ZA": 9,
+	"US": 534, "DE": 222, "NL": 175, "SE": 46, "CH": 34, "PL": 29, "RO": 23,
+	"FR": 21, "AT": 18, "NO": 18, "FI": 18, "DK": 16, "IS": 14, "CZ": 13,
+	"UA": 13, "SG": 12, "IT": 12, "BG": 12, "ZA": 10, "GB": 10, "HK": 9,
+	"HU": 9, "BA": 7, "ID": 7, "CA": 5, "MD": 5, "LT": 5, "MY": 4, "RS": 4,
+	"AU": 3, "VN": 3, "HR": 3, "ES": 3, "JP": 3, "CL": 3, "NZ": 2, "CR": 2,
+	"MX": 2, "PE": 2, "TW": 2, "VG": 2, "SI": 2, "TR": 1, "EE": 1, "AE": 1,
+	"IN": 1, "AZ": 1, "IL": 1, "KR": 1, "BE": 1, "SC": 1,
 }
 
 type torQuanLy struct {
@@ -122,7 +126,7 @@ func (q *torQuanLy) bangNuoc() map[string]int {
 	defer q.mu.Unlock()
 	out := make(map[string]int, len(q.nuoc))
 	for k, v := range q.nuoc {
-		if v >= 2 {
+		if v >= 1 {
 			out[k] = v
 		}
 	}
@@ -136,7 +140,7 @@ func (q *torQuanLy) coNuoc(cc string) bool {
 	q.mu.Lock()
 	n := q.nuoc[cc]
 	q.mu.Unlock()
-	return n >= 2
+	return n >= 1
 }
 
 func (q *torQuanLy) soDangChay() int {
@@ -147,6 +151,85 @@ func (q *torQuanLy) soDangChay() int {
 	n := len(q.chay)
 	q.mu.Unlock()
 	return n
+}
+
+// torLayIP tách IP từ chuỗi địa chỉ Onionoo (có thể kèm cổng hoặc ngoặc vuông). 02/01r7 · #180
+func torLayIP(raw string, chiV4 bool) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	host := raw
+	if h, _, err := net.SplitHostPort(raw); err == nil {
+		host = h
+	} else {
+		host = strings.Trim(raw, "[]")
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return ""
+	}
+	if ip4 := ip.To4(); ip4 != nil {
+		return ip4.String()
+	}
+	if chiV4 {
+		return ""
+	}
+	return ip.String()
+}
+
+// torDemIPOnionoo đếm số IP khác nhau theo từng nước từ JSON Onionoo. 02/01r7 · #180
+func torDemIPOnionoo(s string) map[string]int {
+	var res struct {
+		Relays []struct {
+			Country       string   `json:"country"`
+			ORAddresses   []string `json:"or_addresses"`
+			ExitAddresses []string `json:"exit_addresses"`
+		} `json:"relays"`
+	}
+	if err := json.Unmarshal([]byte(s), &res); err != nil || len(res.Relays) == 0 {
+		return nil
+	}
+	ips := make(map[string]map[string]struct{})
+	them := func(cc, ip string) {
+		if ip == "" {
+			return
+		}
+		tap, ok := ips[cc]
+		if !ok {
+			tap = make(map[string]struct{})
+			ips[cc] = tap
+		}
+		tap[ip] = struct{}{}
+	}
+	for _, r := range res.Relays {
+		cc := strings.ToUpper(strings.TrimSpace(r.Country))
+		if len(cc) != 2 {
+			continue
+		}
+		daThem := false
+		for _, ea := range r.ExitAddresses {
+			if ip := torLayIP(ea, false); ip != "" {
+				them(cc, ip)
+				daThem = true
+			}
+		}
+		if !daThem {
+			for _, oa := range r.ORAddresses {
+				if ip := torLayIP(oa, true); ip != "" {
+					them(cc, ip)
+					break
+				}
+			}
+		}
+	}
+	moi := make(map[string]int, len(ips))
+	for cc, tap := range ips {
+		if len(tap) >= 1 {
+			moi[cc] = len(tap)
+		}
+	}
+	return moi
 }
 
 func (q *torQuanLy) lamMoiNut(ctx context.Context, ep bool) {
@@ -173,27 +256,7 @@ func (q *torQuanLy) lamMoiNut(ctx context.Context, ep bool) {
 	if err != nil {
 		return
 	}
-	var res struct {
-		Relays []struct {
-			Country string `json:"country"`
-		} `json:"relays"`
-	}
-	if err := json.Unmarshal([]byte(s), &res); err != nil || len(res.Relays) == 0 {
-		return
-	}
-	dem := make(map[string]int)
-	for _, r := range res.Relays {
-		cc := strings.ToUpper(strings.TrimSpace(r.Country))
-		if len(cc) == 2 {
-			dem[cc]++
-		}
-	}
-	moi := make(map[string]int)
-	for cc, n := range dem {
-		if n >= 2 {
-			moi[cc] = n
-		}
-	}
+	moi := torDemIPOnionoo(s)
 	if len(moi) == 0 {
 		return
 	}
@@ -201,7 +264,7 @@ func (q *torQuanLy) lamMoiNut(ctx context.Context, ep bool) {
 	q.nuoc = moi
 	q.capNhatNut = time.Now()
 	q.mu.Unlock()
-	q.log("tor: cập nhật %d nước có nút ra", len(moi))
+	q.log("tor: cập nhật %d nước có IP ra", len(moi))
 }
 
 func (q *torQuanLy) vongDon() {
@@ -711,10 +774,19 @@ func (q *torQuanLy) lamNong(ctx context.Context) {
 		_ = cmd.Wait()
 	}()
 
-	// Chờ Bootstrapped 100%.
+	// Chờ Bootstrapped 100%, có hạn giờ: lõi chạy thường trực nên mạng chặn Tor thì không để tiến trình nằm lại mãi.
+	hanNong := time.NewTimer(torHanNong)
+	defer hanNong.Stop()
 	select {
 	case <-sanSang:
 	case <-xong:
+		return
+	case <-hanNong.C:
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+		<-xong
+		q.log("tor: làm nóng quá %s chưa xong, dừng và thử lại sau", torHanNong)
 		return
 	case <-ctx.Done():
 		if cmd.Process != nil {
