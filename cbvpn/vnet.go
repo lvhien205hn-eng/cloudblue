@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/rand/v2"
+	"math/rand"
 	"net"
 	"net/netip"
 	"time"
@@ -52,25 +52,14 @@ func newVnet(ip netip.Addr, dns []netip.Addr, mtu int, out func([]byte)) (*vnet,
 	if e := st.CreateNIC(vnic, ep); e != nil {
 		return nil, fmt.Errorf("mạng trong tiến trình: %v", e)
 	}
-	pa := tcpip.ProtocolAddress{Protocol: ipv4.ProtocolNumber, AddressWithPrefix: netip.PrefixFrom(ip, 32)}
+	pa := tcpip.ProtocolAddress{Protocol: ipv4.ProtocolNumber, AddressWithPrefix: gvTienTo(ip, 32)}
 	if e := st.AddProtocolAddress(vnic, pa, stack.AddressProperties{}); e != nil {
 		return nil, fmt.Errorf("mạng trong tiến trình: %v", e)
 	}
 	st.AddRoute(tcpip.Route{Destination: header.IPv4EmptySubnet, NIC: vnic})
 	ctx, cancel := context.WithCancel(context.Background())
 	v := &vnet{st: st, ep: ep, dns: dns, stop: cancel}
-	go func() {
-		for {
-			p := ep.ReadContext(ctx)
-			if p == nil {
-				return
-			}
-			b := p.ToView()
-			out(b.AsSlice())
-			b.Release()
-			p.DecRef()
-		}
-	}()
+	go gvVongRa(ctx, ep, out)
 	return v, nil
 }
 
@@ -110,6 +99,7 @@ func (v *vnet) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
 	sv := append(append([]netip.Addr{}, v.dns...), netip.AddrFrom4([4]byte{1, 1, 1, 1}), netip.AddrFrom4([4]byte{8, 8, 8, 8}))
 	var last error
 	for _, s := range sv {
+		s := s
 		r := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, nw, _ string) (net.Conn, error) {
 			ap := netip.AddrPortFrom(s, 53)
 			if len(nw) >= 3 && nw[:3] == "tcp" {

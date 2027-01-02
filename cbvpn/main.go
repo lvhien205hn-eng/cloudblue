@@ -10,7 +10,7 @@ const VER = "02.01a"
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println("cbvpn", VER, "— lệnh: chay | thu | thu-nuoc | version")
+		fmt.Println("cbvpn", VER, "— lệnh: chay | tun | thu | thu-nuoc | version")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -18,6 +18,8 @@ func main() {
 		fmt.Println(VER)
 	case "chay":
 		lenhChay(os.Args[2:])
+	case "tun":
+		lenhTun(os.Args[2:])
 	case "thu-nuoc":
 		lenhThuNuoc(os.Args[2:])
 	case "thu":
