@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010201 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010202 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -5394,8 +5394,8 @@ def real_win_heal(d, sr):
         return None
 
 def real_clone_heal(d, sr):
-    """29/12r1 · #129: 10 phút 1 lần (cùng lượt kiểm cbguard) — máy có bản clone mà hồ sơ chưa chạy (kiểu cũ bị Knox chặn trên bo đã mở khoá,
-    hoặc Android vừa dừng) → tự chữa bằng realclone: chưa có dữ liệu thì làm lại, có dữ liệu thì giữ nguyên + bật.
+    """29/12r1 · #129 · 02/01r2 · #167: 10 phút 1 lần (cùng lượt kiểm cbguard) — máy có hồ sơ clone chưa chạy thì tự chữa bằng realclone (`fix`),
+    chỉ có hồ sơ clone rỗng chắc chắn thì dọn ngay bằng `clean` (có KEEP thì 6 giờ sau mới thử lại).
     Máy không có bản clone: chỉ 1 lệnh đọc. Không bao giờ ném lỗi."""
     if not REAL_CLONE: return None
     st = _rl.setdefault("clone_st", {}).setdefault(sr, {"bad": 0.0, "wait": 0})
@@ -5404,17 +5404,25 @@ def real_clone_heal(d, sr):
         import realclone as RC
         def sh(cmd, timeout=30):
             c, o, e = real_adb(sr, "shell", cmd, timeout=timeout); return c, (o or "") + (e or "")
-        if not RC.need_fix(sh(RC.IDLE_SH, 20)[1]):
+        t = sh(getattr(RC, "IDLE2_SH", RC.IDLE_SH), 20)[1]
+        chua = RC.need_fix(t)
+        emp = getattr(RC, "empties", None)
+        rong = emp(t) if callable(emp) else []
+        if not chua and not rong:
             st["wait"] = 0; return None
+        if not chua and time.time() < st.get("giu", 0):
+            return None
         if not RC.cap(sh(RC.CAP_SH, 20)[1]):
             st["bad"] = time.time() + 6 * 3600; return None          # máy chưa root / Android khác 9–10 → cách này không áp dụng
-        if _real_viewed(sr, 120) and st["wait"] < 2:
-            st["wait"] += 1; return None                             # khách đang dùng máy → dời tối đa 2 lượt (~20 phút)
+        if chua and _real_viewed(sr, 120) and st["wait"] < 2:
+            st["wait"] += 1; return None                             # khách đang dùng máy → dời tối đa 2 lượt (~20 phút) khi cần chữa
         st["wait"] = 0
-        r = RC.run(sh, "fix")
+        r = RC.run(sh, "fix" if chua else "clean")
         if r["busy"]: return r
         if not r["ok"]: st["bad"] = time.time() + 3600
-        print(f"[máy thật] 🧬 {real_short(sr)}: bản clone — làm lại {r['redo']}, bật {r['fixed']}, đang chạy {sum(1 for x in r['users'] if x['run'])}/{len(r['users'])}"
+        if r.get("keep", 0) > 0 or (not chua and r.get("gone", 0) < len(rong)): st["giu"] = time.time() + 6 * 3600
+        gone_s = f", bỏ {r['gone']} bản clone rỗng" if r.get("gone", 0) > 0 else ""
+        print(f"[máy thật] 🧬 {real_short(sr)}: bản clone — làm lại {r['redo']}, bật {r['fixed']}{gone_s}, đang chạy {sum(1 for x in r['users'] if x['run'])}/{len(r['users'])}"
               + ("" if r["ok"] else f" · chưa xong: {r['why'] or 'mất kết nối giữa chừng'} (1 giờ sau thử lại)"), flush=True)
         return r
     except Exception as e:

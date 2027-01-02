@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026123103 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010202 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -2084,10 +2084,28 @@ def real_clone_do(port, do, n=1, pkg="", wait=0):
     finally: lk.release()
 
 
-def real_clone_wake(port, wait=0):
-    """Có hồ sơ clone chưa chạy → chữa (kiểu cũ chưa có dữ liệu thì làm lại, có dữ liệu thì giữ + bật). True = đã chạy lượt chữa."""
-    if not real_clone_cap(port) or not realclone.need_fix(out(shell(port, realclone.IDLE_SH, 20))): return False
+def real_clone_wake(port, wait=0, rong=False):
+    """Có hồ sơ clone chưa chạy (hoặc rỗng khi rong=True) → chữa (bỏ hồ sơ rỗng chắc chắn; kiểu cũ chưa có dữ liệu thì làm lại, có dữ liệu thì giữ + bật). True = đã chạy lượt chữa."""
+    if not real_clone_cap(port): return False
+    ish = getattr(realclone, "IDLE2_SH", realclone.IDLE_SH) if rong else realclone.IDLE_SH
+    t = out(shell(port, ish, 20))
+    emp = getattr(realclone, "empties", None)
+    if not (realclone.need_fix(t) or (rong and callable(emp) and emp(t))): return False
     return real_clone_do(port, "fix", wait=wait) is not None
+
+
+def real_clone_sweep(port):
+    """02/01r2 · #167: sau khi gỡ app trên máy thật → bỏ các hồ sơ CloneTab rỗng chắc chắn. Không bao giờ ném lỗi."""
+    try:
+        if not real_clone_cap(port): return False
+        ish = getattr(realclone, "IDLE2_SH", None)
+        emp = getattr(realclone, "empties", None)
+        if not ish or not callable(emp): return False
+        if not emp(out(shell(port, ish, 20))): return False
+        return real_clone_do(port, "clean", wait=60) is not None
+    except Exception as e:
+        log("clone dọn rỗng lỗi", port, e)
+        return False
 
 
 def clone_cap(port):
@@ -2145,6 +2163,7 @@ def home2_on(text):
 #   POST {do: <việc>}   → chỉ các việc ghi sẵn trong NODE_ACTS (không nhận lệnh tự gõ); việc mất dữ liệu / tắt máy phải gõ đúng mã máy chủ.
 # Các nút cần khoá bí mật (Supabase, Cloudflare, mật khẩu Windows) KHÔNG có ở đây — chỉ làm tại bảng CloudBlue trên máy chủ.
 CPAPI_VER = "10/12j"
+# 02/01r2: #167 tự bỏ hồ sơ CloneTab rỗng sau khi gỡ app / lúc mở Clone tab + nút Xoá hết bản clone (remove_all / rmall)
 # 10/12j: Clone tab máy ít RAM — mở bản clone khi bản chính đang chạy mà RAM trống < 1500 MB → hỏi tắt bản chính (409 need_close); chờ bản clone đứng trên cùng
 # 10/12h: Clone tab vừa clone xong — pm đọc lại khi Android bận (không còn "Chưa có app nào")
 # 10/12f: mở bản clone thử nhiều kiểu + lỗi gọn 1 dòng (khách Android 12 thấy stack trace)
@@ -6592,10 +6611,20 @@ class H(BaseHTTPRequestHandler):
                 code, j = clone_counts(port)
                 if code != 200: return self.send_json(code, j)
                 if is_memu(port) and j["counts"]: threading.Thread(target=clone_icons, args=(port,), daemon=True).start()   # máy cũ đã clone → thêm biểu tượng
-                if j["profile"] and isinstance(port, RealSerial): threading.Thread(target=real_clone_wake, args=(port,), daemon=True).start()   # 29/12r1 · #129
+                if j["profile"] and isinstance(port, RealSerial): threading.Thread(target=real_clone_wake, args=(port, 0, True), daemon=True).start()   # 02/01r2 · #167
                 ram = float(p.get("ram") or 0) if not p.get("real_device") else 0
-                return self.send_json(200, dict(j, max=clone_cap(port), ram=ram, safe=clone_safe(ram) if ram > 0 else None))
-            b = self.jbody(); pkg = str(b.get("pkg") or "")
+                res = dict(j, max=clone_cap(port), ram=ram, safe=clone_safe(ram) if ram > 0 else None)
+                if real_clone_cap(port) > 0: res["rmall"] = True
+                return self.send_json(200, res)
+            b = self.jbody()
+            if b.get("remove_all"):                    # 02/01r2 · #167: khách bấm « Xoá hết bản clone »
+                if real_clone_cap(port):
+                    r = real_clone_do(port, "dropall", wait=20)
+                    if r is None: return self.send_json(409, {"error": REAL_CLONE_BUSY})
+                    if r["end"]: return self.send_json(200, {"ok": True, "msg": "Đã xoá hết bản clone."})
+                    return self.send_json(500, {"error": "Chưa xoá được bản clone — đợi một phút rồi bấm lại."})
+                return self.send_json(400, {"error": "Máy này chưa hỗ trợ xoá hết bản clone."})
+            pkg = str(b.get("pkg") or "")
             if not PKG.match(pkg): return self.send_json(400, {"error": "Tên ứng dụng không hợp lệ."})
             if b.get("remove"):
                 if real_clone_cap(port):                       # 29/12r1 · #129: gỡ app + bỏ luôn hồ sơ trống cho nhẹ máy
@@ -6812,7 +6841,9 @@ class H(BaseHTTPRequestHandler):
                                 f"*) {mk} ;; esac", 20)
             elif act == "stop": r = shell(port, f"am force-stop {pkg}", 15)
             elif act == "clear": r = shell(port, f"pm clear {pkg}", 30)
-            else: r = adb(port, ["uninstall", pkg], 60)
+            else:
+                r = adb(port, ["uninstall", pkg], 60)
+                if isinstance(port, RealSerial): threading.Thread(target=real_clone_sweep, args=(port,), daemon=True).start()   # 02/01r2 · #167
             return self.send_json(200, {"ok": True, "out": out(r)[-200:]})
 
         if act == "upload" and self.command == "POST":

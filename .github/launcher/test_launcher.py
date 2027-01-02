@@ -2,10 +2,12 @@
 """10/12j · thử CloudBlue Home 2.0 (cblauncher.apk) trên máy ảo Android thật của GitHub:
    cài → đặt làm màn hình chính → bấm Home → kiểm 1 màn duy nhất (ô tìm + đếm + Settings, không còn drawer) →
    gõ tìm ngay trên màn chính → mở app → Back → bản clone (Clone 1) → đo mượt gfxinfo → cỡ chữ / tiếng Anh / khởi động lại / directBoot.
-   python3 .github/launcher/test_launcher.py <cblauncher.apk> <thư mục ảnh> <API>"""
+   python3 .github/launcher/test_launcher.py <cblauncher.apk> <thư mục ảnh> <API> [<wintest3.apk>]"""
 import os, re, struct, subprocess, sys, time, zlib
 
 APK, SHOTS, API = sys.argv[1], sys.argv[2], sys.argv[3]
+TEST_APK = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] else "out/wintest/wintest3.apk"
+TEST_PKG, TEST_LBL = "vn.cloudblue.wintest3", "Tab 3"
 PKG, HOME = "vn.cloudblue.launcher", "vn.cloudblue.launcher/.Home"
 OK = [0, 0]
 os.makedirs(SHOTS, exist_ok=True)
@@ -127,6 +129,32 @@ def cblog():
     return [l.split("CBHome", 1)[1].lstrip(" :").strip() for l in sh("logcat -d -s CBHome:I 2>/dev/null", t=30).splitlines() if "CBHome" in l]
 
 
+def loaded_logs():
+    return [l for l in cblog() if l.startswith("loaded apps=")]
+
+
+def wait_loaded(prev_n, want_clones=None, timeout=25):
+    """Chờ CBHome ghi dòng 'loaded apps=' mới sau thao tác (tối đa timeout giây)."""
+    t0 = time.time()
+    last = ""
+    nudged = False
+    while time.time() - t0 < timeout:
+        ls = loaded_logs()
+        if len(ls) > prev_n:
+            last = ls[-1]
+            if want_clones is None:
+                return last
+            mc = re.search(r"clones=(\d+)", last)
+            if mc and int(mc.group(1)) == want_clones:
+                return last
+        if not nudged and time.time() - t0 >= 6:
+            nudged = True
+            sh("input keyevent 3")
+        time.sleep(1)
+    ls = loaded_logs()
+    return last or (ls[-1] if ls else "")
+
+
 print("== CloudBlue Home 2.0 trên Android API", API)
 sh("input keyevent 82")                                           # mở khoá màn hình nếu có
 r = adb("install", "-r", APK, t=300)
@@ -180,7 +208,9 @@ t2 = top(); x4 = dump()
 ck("bấm Back 3 lần → vẫn ở CloudBlue Home (màn hình chính không thoát)", PKG in t2, t2)
 shot("3-sau-back")
 
-# Bước MỚI về bản clone: tạo hồ sơ quản lý CloneTab → cài Settings vào hồ sơ → thấy 'Clone 1' trên màn chính → chạm mở đúng u{U}
+# 02/01 · #167 · thử bản clone đúng đời thật với app khách thử (wintest3.apk / vn.cloudblue.wintest3)
+has_test_apk = os.path.isfile(TEST_APK)
+ck("có tệp APK thử bản clone (%s)" % TEST_APK, has_test_apk, "không tìm thấy tệp " + TEST_APK)
 cu = sh("pm create-user --profileOf 0 --managed CloneTab 2>&1", t=90)
 mu = re.search(r"created user id (\d+)", cu)
 if not mu:
@@ -188,40 +218,74 @@ if not mu:
 U = mu.group(1) if mu else ""
 ck("tạo hồ sơ bản clone (CloneTab)", bool(U), cu)
 if U:
+    installed_u0 = False
     try:
+        # 1) Hồ sơ rỗng (chỉ có app hệ thống) → clones=0, màn chính không có 'Clone 1' (#167)
+        time.sleep(1)
+        n1 = len(loaded_logs())
         su = sh("am start-user -w %s 2>&1" % U, t=60)
         if any(w in su for w in ("Error", "Exception", "Unknown", "Usage")):
-            sh("am start-user %s" % U, t=30); time.sleep(5)
-        else:
-            time.sleep(2)
-        sh("pm install-existing --user %s com.android.settings" % U, t=60)
-        sh("input keyevent 3"); time.sleep(5)
-        cl_log = ""
-        for _ in range(4):
-            ls = [l for l in cblog() if l.startswith("loaded apps=")]
-            if ls:
-                cl_log = ls[-1]
-                mc = re.search(r"clones=(\d+)", cl_log)
-                if mc and int(mc.group(1)) > 0: break
-            time.sleep(3)
-        mc = re.search(r"clones=(\d+)", cl_log)
-        ck("nhật ký CBHome có 'clones=' > 0 lúc có hồ sơ", bool(mc and int(mc.group(1)) > 0), cl_log or cblog()[-4:])
-        x_cl = dump()
-        shot("4-clone")
-        ck("màn chính hiện ô bản clone (content-desc / text chứa 'Clone 1')", "Clone 1" in x_cl, re.findall(r'content-desc="([^"]+)"', x_cl)[:25])
-        cb = bounds(x_cl, r'content-desc="[^"]*Clone 1[^"]*"') or bounds(x_cl, r'text="[^"]*Clone 1[^"]*"')
-        if cb:
-            tap(cb); time.sleep(4)
-            tc = top()
-            if ("u" + U) not in tc:
-                time.sleep(4); tc = top()
-            ck("chạm 'Clone 1' → mở app trong hồ sơ u" + U, ("u" + U) in tc, tc)
-            sh("input keyevent 3"); time.sleep(3)
-            ck("bấm Home từ bản clone → về CloudBlue Home", PKG in top(), top())
-        else:
-            ck("tìm thấy ô 'Clone 1' để chạm", False, x_cl[:500])
+            sh("am start-user %s" % U, t=30); time.sleep(2)
+        sh("input keyevent 3")
+        l1 = wait_loaded(n1, want_clones=0, timeout=25)
+        m1 = re.search(r"clones=(\d+)", l1)
+        ck("hồ sơ clone rỗng (chỉ app hệ thống): nhật ký CBHome có clones=0",
+           bool(m1 and int(m1.group(1)) == 0), l1 or cblog()[-4:])
+        x_empty = dump()
+        shot("4-clone-rong")
+        ck("hồ sơ clone rỗng: màn chính KHÔNG có 'Clone 1'",
+           "Clone 1" not in x_empty, re.findall(r'content-desc="([^"]*Clone[^"]*)"', x_empty)[:10])
+
+        # 2) Cài app khách thử cho người dùng 0 rồi nhân bản sang hồ sơ u{U} → đúng 1 ô clone
+        if has_test_apk:
+            ri = adb("install", "-r", "--user", "0", TEST_APK, t=120)
+            installed_u0 = "Success" in (ri.stdout or "")
+            ck("cài app thử (%s) cho người dùng 0" % TEST_PKG, installed_u0, (ri.stdout or "") + (ri.stderr or ""))
+            if installed_u0:
+                n2 = len(loaded_logs())
+                ie = sh("pm install-existing --user %s %s 2>&1" % (U, TEST_PKG), t=60)
+                sh("input keyevent 3")
+                l2 = wait_loaded(n2, want_clones=1, timeout=25)
+                m2 = re.search(r"clones=(\d+)", l2)
+                ck("nhân bản app thử vào hồ sơ u%s: nhật ký CBHome có clones=1" % U,
+                   bool(m2 and int(m2.group(1)) == 1), (ie, l2 or cblog()[-4:]))
+                x_cl = dump()
+                shot("4-clone")
+                clone_descs = re.findall(r'content-desc="([^"]*Clone 1[^"]*)"', x_cl)
+                ck("màn chính hiện đúng 1 ô clone ('%s · Clone 1'), không có app hệ thống kèm theo" % TEST_LBL,
+                   len(clone_descs) == 1 and TEST_LBL in clone_descs[0],
+                   clone_descs or re.findall(r'content-desc="([^"]+)"', x_cl)[:25])
+
+                # 3) Chạm 'Clone 1' → mở app trong hồ sơ u{U}; bấm Home về CloudBlue Home
+                cb = bounds(x_cl, r'content-desc="[^"]*Clone 1[^"]*"') or bounds(x_cl, r'text="[^"]*Clone 1[^"]*"')
+                if cb:
+                    tap(cb); time.sleep(4)
+                    tc = top()
+                    if ("u" + U) not in tc:
+                        time.sleep(4); tc = top()
+                    ck("chạm 'Clone 1' → mở %s trong hồ sơ u%s" % (TEST_PKG, U),
+                       ("u" + U) in tc and TEST_PKG in tc, tc)
+                    sh("input keyevent 3"); time.sleep(3)
+                    ck("bấm Home từ bản clone → về CloudBlue Home", PKG in top(), top())
+                else:
+                    ck("tìm thấy ô 'Clone 1' để chạm", False, x_cl[:500])
+
+                # 4) Gỡ app thử khỏi hồ sơ u{U} → clones=0, không còn 'Clone 1'
+                n4 = len(loaded_logs())
+                sh("pm uninstall --user %s %s" % (U, TEST_PKG), t=60)
+                sh("input keyevent 3")
+                l4 = wait_loaded(n4, want_clones=0, timeout=25)
+                m4 = re.search(r"clones=(\d+)", l4)
+                ck("gỡ app thử khỏi hồ sơ u%s: nhật ký CBHome về clones=0" % U,
+                   bool(m4 and int(m4.group(1)) == 0), l4 or cblog()[-4:])
+                x_go = dump()
+                shot("4-clone-go")
+                ck("sau khi gỡ app khỏi hồ sơ clone: màn chính không còn 'Clone 1'",
+                   "Clone 1" not in x_go, re.findall(r'content-desc="([^"]*Clone[^"]*)"', x_go)[:10])
     finally:
         sh("pm remove-user %s" % U, t=60); time.sleep(2)
+        if installed_u0:
+            sh("pm uninstall --user 0 %s" % TEST_PKG, t=60)
 
 # Đo mượt: reset gfxinfo → vuốt lưới lên xuống 6 lần → in dòng Janky frames (mềm: cảnh báo nếu > 25%, không tính trượt)
 m = re.search(r"(\d+)x(\d+)", sh("wm size")); W, H = (int(m.group(1)), int(m.group(2))) if m else (1080, 1920)
