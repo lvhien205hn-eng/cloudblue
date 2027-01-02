@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -360,7 +361,7 @@ type QuanLy struct {
 
 	mu     sync.RWMutex
 	mays   map[string]*May
-	daDong bool
+	daDong atomic.Bool
 
 	luuMu  sync.Mutex
 	ctx    context.Context
@@ -452,7 +453,7 @@ func (q *QuanLy) Dat(ctx context.Context, req DatReq) (TTMay, error) {
 
 	// Lấy hoặc tạo mục máy dưới khoá nhẹ.
 	q.mu.Lock()
-	if q.daDong {
+	if q.daDong.Load() {
 		q.mu.Unlock()
 		return TTMay{}, loiMa("mang", "Hệ thống đang tắt.")
 	}
@@ -484,7 +485,7 @@ func (q *QuanLy) Dat(ctx context.Context, req DatReq) (TTMay, error) {
 		m.mu.Unlock()
 		// Máy cũ đã bị Bo; tạo lại như máy mới.
 		q.mu.Lock()
-		if q.daDong {
+		if q.daDong.Load() {
 			q.mu.Unlock()
 			return TTMay{}, loiMa("mang", "Hệ thống đang tắt.")
 		}
@@ -542,7 +543,7 @@ func (q *QuanLy) datTrenMay(ctx context.Context, m *May, mk, cc, xoay string, ph
 	}
 
 	m.mu.Lock()
-	if m.daBo || q.daDong {
+	if m.daBo || q.daDong.Load() {
 		m.mu.Unlock()
 		q.be.Tra(dMoi)
 		return TTMay{}, loiMa("mang", "Đã huỷ yêu cầu.")
@@ -659,7 +660,7 @@ func (q *QuanLy) doiTrenMay(ctx context.Context, m *May) (TTMay, error) {
 	}
 
 	m.mu.Lock()
-	if m.daBo || q.daDong {
+	if m.daBo || q.daDong.Load() {
 		m.mu.Unlock()
 		q.be.Tra(dMoi)
 		return TTMay{}, loiMa("mang", "Đã huỷ yêu cầu.")
@@ -1142,7 +1143,7 @@ func (q *QuanLy) vongNoiLai(ctx context.Context, m *May) {
 		}
 
 		m.mu.Lock()
-		if m.daBo || q.daDong || m.duong != nil {
+		if m.daBo || q.daDong.Load() || m.duong != nil {
 			m.mu.Unlock()
 			q.be.Tra(dMoi)
 			return
@@ -1233,7 +1234,7 @@ func (q *QuanLy) luu() {
 	defer q.luuMu.Unlock()
 
 	q.mu.RLock()
-	if q.daDong {
+	if q.daDong.Load() {
 		q.mu.RUnlock()
 		return
 	}
@@ -1361,11 +1362,11 @@ func (q *QuanLy) Close() {
 	q.luu()
 
 	q.mu.Lock()
-	if q.daDong {
+	if q.daDong.Load() {
 		q.mu.Unlock()
 		return
 	}
-	q.daDong = true
+	q.daDong.Store(true)
 	mays := make([]*May, 0, len(q.mays))
 	for _, m := range q.mays {
 		mays = append(mays, m)

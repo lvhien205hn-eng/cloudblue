@@ -436,7 +436,7 @@ func TestConfTunVaSauKhiChay(t *testing.T) {
 		return func() {
 			atomic.AddInt32(&dungDem, 1)
 			ql.mu.RLock()
-			daDong := ql.daDong
+			daDong := ql.daDong.Load()
 			ql.mu.RUnlock()
 			if !daDong {
 				atomic.StoreInt32(&dungTruocQLDong, 1)

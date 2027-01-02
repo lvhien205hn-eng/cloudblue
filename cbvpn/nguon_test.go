@@ -878,8 +878,15 @@ func TestVgCanhSongPhatHienChetNhanhVaTTDongThoi(t *testing.T) {
 		tt:     TTLoiRa{Loai: "vpn", Ten: "vpn:198.51.90.1", CC: "JP", IP: "198.51.90.1", Ms: 30, Mbps: 4.5, Tu: time.Now()},
 		okCuoi: time.Now(),
 	}
-	go lr.vongCanhSong()
-	defer lr.Close()
+	xongCanh := make(chan struct{})
+	go func() {
+		defer close(xongCanh)
+		lr.vongCanhSong()
+	}()
+	defer func() {
+		lr.Close()
+		<-xongCanh
+	}()
 
 	// Đọc TT() đồng thời từ nhiều goroutine (kiểm an toàn đa luồng).
 	var wg sync.WaitGroup
@@ -978,7 +985,13 @@ func TestCanDapVaImLang(t *testing.T) {
 func TestCanhSongDuongDung(t *testing.T) {
 	cu := []time.Duration{ngChuKyCanhSong, ngHanThuSong, ngChoThuLaiSong, ngChuKyXemIm, ngHanIm, ngGianThuIm, ngChoMangThuong}
 	cuMang := ngMangThuong
+	var chay sync.WaitGroup
+	var cacLr []*vgLoiRa
 	defer func() {
+		for _, lr := range cacLr {
+			lr.Close()
+		}
+		chay.Wait()
 		ngChuKyCanhSong, ngHanThuSong, ngChoThuLaiSong, ngChuKyXemIm, ngHanIm, ngGianThuIm, ngChoMangThuong = cu[0], cu[1], cu[2], cu[3], cu[4], cu[5], cu[6]
 		ngMangThuong = cuMang
 	}()
@@ -1008,7 +1021,12 @@ func TestCanhSongDuongDung(t *testing.T) {
 			tt:     TTLoiRa{Loai: "vpn", CC: "JP", IP: "198.51.90.2", Tu: time.Now()},
 			okCuoi: time.Now(),
 		}
-		go lr.vongCanhSong()
+		cacLr = append(cacLr, lr)
+		chay.Add(1)
+		go func() {
+			defer chay.Done()
+			lr.vongCanhSong()
+		}()
 		return lr
 	}
 	dong := func(lr *vgLoiRa) bool {

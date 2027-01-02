@@ -323,11 +323,11 @@ func chayVoiNK(ctx context.Context, c Conf, ng Nguon, nk *nhatKy) error {
 	// Thử lại mở các cổng SOCKS không phải loopback mỗi 15 giây tới khi được.
 	for _, addr := range socksThuLai {
 		a := addr
+		buoc := chuKyThuLaiSocks
+		if buoc <= 0 {
+			buoc = 15 * time.Second
+		}
 		go func() {
-			buoc := chuKyThuLaiSocks
-			if buoc <= 0 {
-				buoc = 15 * time.Second
-			}
 			tk := time.NewTicker(buoc)
 			defer tk.Stop()
 			for {
