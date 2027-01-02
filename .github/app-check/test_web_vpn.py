@@ -111,6 +111,8 @@ class MockState:
         self.dang_bat = False
         self.mode_409_old = False
         self.mode_403 = False
+        self.fail_status = 0
+        self.mode_ok_false = False
         self.next_het_may = False
         self.posts = []
         self.gets = []
@@ -183,6 +185,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send_json(403, {"error": "Chỉ chủ máy mới xem / đổi được IP của máy này."})
                 if STATE.mode_409_old:
                     return self._send_json(409, {"error": "Máy chủ chưa cập nhật.", "old": True})
+                if STATE.fail_status:
+                    return self._send_json(STATE.fail_status, {"error": "Máy chủ đang khởi động lại."})
+                if STATE.mode_ok_false:
+                    return self._send_json(200, {"ok": False, "ma": "mang", "loi": "Lỗi tạm"})
                 inc = (qs.get("nuoc") or ["1"])[0] != "0"
                 return self._send_json(200, STATE.status_json(include_nuoc=inc))
             if sub.endswith("/proxy"):
@@ -572,8 +578,69 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     ck("409 old hiện « Máy chủ này chưa cập nhật, thử lại sau ít phút »",
        "Máy chủ này chưa cập nhật, thử lại sau ít phút" in page.locator("#vp-card").inner_text())
+    ck("409 old không phải lỗi tạm (tam=false) và dừng hỏi lại",
+       page.evaluate("!!(VP.err && VP.err.tam === false && !VP.pollT)"))
     page.click("#vp-close")
     STATE.mode_409_old = False
+
+    # --- B2) Chịu lỗi mạng tạm thời (502/408/429/mất mạng): 1-2 nhịp giữ màn hình, nhịp 3 hiện lỗi + tự đọc lại mỗi 10s; 403/ok:false dừng ---
+    STATE.mode_403 = True
+    page.evaluate("openVpn()")
+    page.wait_for_timeout(250)
+    ck("403 là lỗi cứng (tam=false) và không lên lịch hỏi lại",
+       page.evaluate("!!(VP.err && VP.err.status === 403 && VP.err.tam === false && !VP.pollT)"))
+    page.click("#vp-close")
+    STATE.mode_403 = False
+
+    STATE.mode_ok_false = True
+    page.evaluate("openVpn()")
+    page.wait_for_timeout(250)
+    ck("ok:false là lỗi cứng (tam=false) và không lên lịch hỏi lại",
+       page.evaluate("!!(VP.err && VP.err.tam === false && !VP.pollT)"))
+    page.click("#vp-close")
+    STATE.mode_ok_false = False
+
+    # Đang mở hộp đã có dữ liệu → 502 2 nhịp giữ nguyên màn hình, nhịp 3 hiện lỗi tạm và vẫn lên lịch hỏi lại, hồi phục thì hiện lại đủ
+    page.evaluate("openVpn()")
+    page.wait_for_selector("#vp-lists .vp-ct")
+    page.wait_for_timeout(150)
+    STATE.fail_status = 502
+    page.evaluate("vpLoad(true)")
+    page.wait_for_timeout(200)
+    s1 = page.evaluate("({loiN: VP.loiN, err: VP.err, poll: !!VP.pollT, bodyHid: $('vp-body').hidden, cardErr: $('vp-card').classList.contains('err')})")
+    ck("Lỗi mạng tạm nhịp 1: giữ nguyên màn hình, loiN=1, vẫn lên lịch hỏi lại",
+       s1["loiN"] == 1 and s1["err"] is None and s1["poll"] and not s1["bodyHid"] and not s1["cardErr"], s1)
+    page.evaluate("vpLoad(true)")
+    page.wait_for_timeout(200)
+    s2 = page.evaluate("({loiN: VP.loiN, err: VP.err, poll: !!VP.pollT, bodyHid: $('vp-body').hidden, cardErr: $('vp-card').classList.contains('err')})")
+    ck("Lỗi mạng tạm nhịp 2: vẫn giữ nguyên màn hình, loiN=2, vẫn lên lịch hỏi lại",
+       s2["loiN"] == 2 and s2["err"] is None and s2["poll"] and not s2["bodyHid"] and not s2["cardErr"], s2)
+    page.evaluate("vpLoad(true)")
+    page.wait_for_timeout(200)
+    s3 = page.evaluate("({loiN: VP.loiN, tam: VP.err && VP.err.tam, poll: !!VP.pollT, bodyHid: $('vp-body').hidden, cardErr: $('vp-card').classList.contains('err')})")
+    ck("Lỗi mạng tạm nhịp 3: hiện lỗi với tam=true, ẩn thân, vẫn lên lịch hỏi lại",
+       s3["loiN"] == 3 and s3["tam"] is True and s3["poll"] and s3["bodyHid"] and s3["cardErr"], s3)
+    STATE.fail_status = 0
+    page.evaluate("vpLoad(true)")
+    page.wait_for_timeout(200)
+    s4 = page.evaluate("({loiN: VP.loiN, err: VP.err, bodyHid: $('vp-body').hidden, cardErr: $('vp-card').classList.contains('err'), cnt: document.querySelectorAll('#vp-lists .vp-ct').length})")
+    ck("Khi lỗi tự hết (đã có danh sách): reset loiN=0, bỏ ẩn thân, hiện đủ thẻ + danh sách nước",
+       s4["loiN"] == 0 and s4["err"] is None and not s4["bodyHid"] and not s4["cardErr"] and s4["cnt"] >= 10, s4)
+    page.click("#vp-close")
+
+    # Mở hộp khi chưa có VP.st / VP.nuoc mà gặp 502 → hiện lỗi ngay (tam=true) và tự đọc lại sau ~10s để hiện đủ thẻ + danh sách nước
+    STATE.fail_status = 502
+    page.evaluate("VP.pid = ''; openVpn()")
+    page.wait_for_timeout(250)
+    s5 = page.evaluate("({loiN: VP.loiN, tam: VP.err && VP.err.tam, poll: !!VP.pollT, bodyHid: $('vp-body').hidden, cnt: document.querySelectorAll('#vp-lists .vp-ct').length})")
+    ck("Mở hộp lần đầu gặp 502: hiện lỗi tạm ngay và lên lịch hỏi lại 10 giây",
+       s5["loiN"] == 1 and s5["tam"] is True and s5["poll"] and s5["bodyHid"] and s5["cnt"] == 0, s5)
+    STATE.fail_status = 0
+    page.wait_for_timeout(10600)
+    s6 = page.evaluate("({loiN: VP.loiN, err: VP.err, bodyHid: $('vp-body').hidden, cardErr: $('vp-card').classList.contains('err'), cnt: document.querySelectorAll('#vp-lists .vp-ct').length})")
+    ck("Sau 10 giây máy chủ hết lỗi: tự hỏi lại (vpLoad(false)) và hiện đủ thẻ + danh sách nước",
+       s6["loiN"] == 0 and s6["err"] is None and not s6["bodyHid"] and not s6["cardErr"] and s6["cnt"] >= 10, s6)
+    page.click("#vp-close")
     ctx.close()
 
     # --- C) Kiểm máy PC (?pc=<uuid>): nút VPN hiện, giao tiếp qua WebSocket S_MACRO, hộp hỏi lần đầu ---
@@ -626,8 +693,8 @@ with sync_playwright() as p:
     ck("Máy PC lần 2 không hiện lại hộp hỏi, đổi thẳng sang Hàn Quốc",
        page_pc.locator("#dlg").is_hidden() and "Hàn Quốc" in page_pc.locator("#vp-card").inner_text())
 
-    # Lỗi UNKNOWN trên máy PC
-    page_pc.evaluate("window.__pcVpn.mode = 'unknown'")
+    # Lỗi UNKNOWN trên máy PC (máy chưa cập nhật / Ubuntu chưa từng có VP.st)
+    page_pc.evaluate("window.__pcVpn.mode = 'unknown'; VP.st = null")
     page_pc.click("#vp-close")
     page_pc.evaluate("openVpn()")
     page_pc.wait_for_timeout(250)

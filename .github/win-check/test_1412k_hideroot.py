@@ -314,7 +314,7 @@ ck("9a. cloudphoned.real_do_pif tự reboot recovery cho S10 + kiểm lại real
 ck("9b. cpapi /pif hỗ trợ hide_magisk_app & reboot (recovery trên S10)",
    "hide_magisk_app=bool(" in cp_src and '["reboot", "recovery"]' in cp_src)
 ck("9c. play.html (>= web-3.64) có hộp chẩn đoán & nút 🛡 Ẩn root & Play Integrity trong #rootdlg",
-   re.search(r'const VER = "web-3\.(6[4-9]|[7-9]\d)"', play_src) is not None and 'id="r-pif-box"' in play_src and "async function applyRealPif()" in play_src and "async function loadRealPif()" in play_src)
+   re.search(r'const VER = "web-3\.(6[4-9]|[7-9]\d|\d{3,})"', play_src) is not None and 'id="r-pif-box"' in play_src and "async function applyRealPif()" in play_src and "async function loadRealPif()" in play_src)
 ck("9d. index.html có nút 🛡 Ẩn root trực tiếp trên từng thẻ máy thật",
    'btn("pif", "🛡 Ẩn root"' in idx_src)
 

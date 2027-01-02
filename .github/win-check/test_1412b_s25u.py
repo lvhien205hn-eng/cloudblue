@@ -146,7 +146,7 @@ ck("StreamClient.java: 4G/5G bỏ IP LAN · ưu tiên WSS VPS Việt Nam trướ
    and 'String wss = str(st, "wss").trim();' in SC_JAVA
    and 'setTrafficClass(0xB8)' in SC_JAVA)
 ck("play.html web-3.61+: khung đầu RT.n>=1 · lùi ALL khi RT.relay lỗi",
-   re.search(r'const VER = "web-3\.(6[1-9]\d*|[7-9]\d+)"', PLAY) is not None and 'if (RT.n >= 1)' in PLAY
+   re.search(r'const VER = "web-3\.(6[1-9]\d*|[7-9]\d+|\d{3,})"', PLAY) is not None and 'if (RT.n >= 1)' in PLAY
    and 'if (had && RT.relay && !was)' in PLAY)
 
 node = shutil.which("node")

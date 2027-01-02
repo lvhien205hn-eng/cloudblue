@@ -93,6 +93,20 @@ h1{font-size:26px;line-height:1.2;margin:0 0 6px;font-weight:800}
 .tip{display:flex;gap:12px;align-items:flex-start;border:1px dashed var(--line2);border-radius:14px;padding:12px 14px;margin:0 0 16px;color:var(--muted);font-size:14px}
 .tip b{color:var(--fg)}
 .tip .x{margin-left:auto;background:none;border:0;color:var(--muted);font-size:18px;line-height:1;padding:2px 4px}
+/* 02/01 · #168: thẻ cài CloudBlue ra màn hình chính trên iPhone */
+.tip.a2hs{align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;box-shadow:var(--shadow)}
+.tip.a2hs .a2hs-ic{width:40px;height:40px;border-radius:10px;flex:none;display:block;object-fit:cover}
+.tip.a2hs .a2hs-txt{flex:1;min-width:0;font-size:13px;line-height:1.38}
+.tip.a2hs .a2hs-txt b{display:block;font-size:14px;margin-bottom:2px;color:var(--fg)}
+.tip.a2hs .a2hs-go{min-height:38px;height:38px;padding:0 14px;font-size:13.5px;border-radius:10px;flex:none;white-space:nowrap}
+.tip.a2hs .x{margin-left:0;min-width:28px;min-height:38px;display:inline-flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
+@media (max-width:359px){
+  .tip.a2hs{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:start;column-gap:10px;row-gap:8px}
+  .tip.a2hs .a2hs-ic{grid-column:1;grid-row:1}
+  .tip.a2hs .a2hs-txt{grid-column:2;grid-row:1}
+  .tip.a2hs .x{grid-column:3;grid-row:1;align-self:start;min-height:28px;padding:0 4px}
+  .tip.a2hs .a2hs-go{grid-column:2 / -1;grid-row:2;width:100%}
+}
 .list{display:grid;gap:12px}
 .ph{display:grid;grid-template-columns:1fr auto;gap:4px 14px;align-items:center}
 .ph h3{margin:0;font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -215,7 +229,7 @@ body.kbarm:not(.kbv) #kb{z-index:1;opacity:0;height:42px;pointer-events:none}
 @keyframes kbh-p{from{transform:scale(1);opacity:1}to{transform:scale(1.03);opacity:.82}}
 @media (prefers-reduced-motion:reduce){#kbh{animation:none}}
 
-.ovl{position:absolute;inset:0;display:grid;place-items:center;padding:24px;color:#eef3ff;background:rgba(3,6,16,.62);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);overflow:hidden}
+.ovl{position:absolute;inset:0;z-index:10;display:grid;place-items:center;padding:24px;color:#eef3ff;background:rgba(3,6,16,.62);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);overflow:hidden}
 .ovl-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.35;pointer-events:none;z-index:0}
 .ovl .box{position:relative;z-index:1;max-width:340px;text-align:center}
 .ovl .nm{font-weight:700;font-size:17px;margin-bottom:4px}
@@ -810,9 +824,9 @@ html.dock body.mopen .toast{margin-left:-150px}
   .tb-ic,.tb-nap,.tb-exp a,.bar button,.btn,#menu .grid button,#menu .drw-chips button,#menu .drw-x{transition:none!important}
   .bar button:active,.btn:active,.tb-ic:active,#menu .grid button:active{transform:none}
 }
-/* #113: CSS tối thiểu cho nút play-app (tránh hiện trơn trước khi play-app.js nạp; ẩn khi MULTI/TEST thoát sớm) */
+/* #113 · 02/01 · #166: CSS tối thiểu cho nút play-app và chế độ App Store (CBA_STORE) */
 body:not(.cba-ready) .cba-card-acts,body:not(.cba-ready) .cba-tile-more{display:none!important}
-html.cba-store .cba-shop-only{display:none!important}
+html.cba-store .cba-shop-only,html.cba-store #lg-foot,html.cba-store #v-list .foot,html.cba-store #tb-nap,html.cba-store #tb-renew,html.cba-store #tb-bal-box,html.cba-store #di-nap,html.cba-store #di-renew,html.cba-store #drw-info .di-bal,html.cba-store #menu [data-a="renew"]{display:none!important}
 .cba-card-acts{grid-column:1/-1;display:flex;flex-wrap:wrap;margin:8px -6px -6px 0;padding-top:8px;border-top:1px solid var(--line)}
 .cba-card-acts>*{margin:0 6px 6px 0}
 .cba-card-acts .cba-btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:10px;padding:6px 11px;min-height:34px;font-size:12.5px;font-weight:700;background:var(--grad);color:#fff;cursor:pointer}
@@ -840,7 +854,7 @@ html.cba-store .cba-shop-only{display:none!important}
       <button class="btn wide" id="lb" type="submit">Đăng nhập</button>
       <div class="err" id="lerr" role="alert"></div>
     </form>
-    <p class="foot">Chưa có tài khoản? <a href="/">Đăng ký trên cloudblue.vn</a></p>
+    <p class="foot" id="lg-foot">Chưa có tài khoản? <a href="/">Đăng ký trên cloudblue.vn</a></p>
   </div>
 </section>
 
@@ -853,12 +867,14 @@ html.cba-store .cba-shop-only{display:none!important}
     </div>
     <h1>Máy của tôi</h1>
     <p class="sub" id="who"></p>
-    <div class="tip" id="a2hs" hidden>
-      <div>Mở CloudBlue như một app: bấm nút <b>Chia sẻ</b> của Safari, chọn <b>Thêm vào MH chính</b>. Lần sau bấm biểu tượng là vào thẳng, toàn màn hình.</div>
+    <div class="tip a2hs" id="a2hs" hidden>
+      <img class="a2hs-ic" src="/apple-touch-icon.png" width="40" height="40" alt="">
+      <div class="a2hs-txt"><b>Cài CloudBlue ra màn hình chính</b> <span>Mở toàn màn hình như app, chưa tới 1 phút.</span></div>
+      <a class="btn a2hs-go" href="/ios">Cài</a>
       <button class="x" type="button" id="a2hs-x" aria-label="Ẩn mẹo">×</button>
     </div>
     <div class="list" id="list"></div>
-    <p class="foot"><a href="/">Thuê thêm máy · gia hạn · nạp tiền trên cloudblue.vn</a></p>
+    <p class="foot cba-shop-only"><a href="/">Thuê thêm máy · gia hạn · nạp tiền trên cloudblue.vn</a></p>
   </div>
 </section>
 
@@ -1144,7 +1160,7 @@ html.cba-store .cba-shop-only{display:none!important}
       <div class="mgt" id="mg-dev">Máy</div>
       <div class="grid">
         <button type="button" data-a="minfo" data-kw="thong tin may cau hinh info"><i data-ic="minfo"></i>Thông tin máy</button>
-        <button type="button" data-a="renew" data-kw="gia han het han renew"><i data-ic="renew"></i>Gia hạn máy này</button>
+        <button type="button" data-a="renew" class="cba-shop-only" data-kw="gia han het han renew"><i data-ic="renew"></i>Gia hạn máy này</button>
         <button type="button" data-a="power" data-kw="nut nguon tat mo man power"><i data-ic="power"></i>Nút nguồn</button>
         <button type="button" data-a="notif" data-kw="thong bao notification"><i data-ic="notif"></i>Thông báo</button>
         <button type="button" data-a="reboot" data-kw="khoi dong lai restart reboot"><i data-ic="reboot"></i>Khởi động lại</button>
@@ -1433,7 +1449,7 @@ html.cba-store .cba-shop-only{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.99";                // web-3.99 · 02/01 · danh sách nước ghi đúng số IP · web-3.98 · 02/01 · #173–#177 THAY ĐỔI IP MÁY · web-3.97 · 02/01 · #169/#178 tiếp tục với Google · web-3.96 · 02/01 · #172 gia hạn cũng được giảm giá · web-3.95 · 01/01 · #162 mạng tụt mạnh: gói vẫn về thì chờ máy chủ hạ mức (tối đa 6 giây), không bỏ UDP sớm · web-3.94 · 01/01 · #162 báo máy chủ tốc độ thật nhận được · #163 máy thật S9/S9+ ghi « + 6 GB RAM ảo » · web-3.93 · 31/12 · #143 câu báo Kho app không để dấu » rớt xuống dòng · web-3.92 · 31/12 · #143 Kho app: kết quả hiện ngay dưới tên app, mở CH Play xong tự đóng bảng để thấy nút Cài đặt, câu báo luôn nổi trên các bảng · web-3.91 · 29/12 · #128 bản English: dịch nốt độ phân giải và chế độ 4G/5G · web-3.90 · 28/12 · #113 web iPhone đủ chức năng như app Android (Trang chủ · Máy của tôi · Thuê máy · Nạp tiền · Tài khoản; gia hạn / nâng cấp / đổi FPS / đổi tên / chia sẻ / đổi Android / huỷ ngay trong trang; chế độ app iOS CBiOS) · web-3.89 · 28/12 · #101 copy / dán dễ: chữ khách copy tự vào máy (giữ ô → Dán), chữ máy copy tự ra máy khách, nút Dán 1 chạm · web-3.88 · 28/12 · #99 iPhone mở từ MH chính màn xoay: hình nằm dưới thanh trạng thái (đo dự phòng khi iOS báo khoảng chừa 0) + đủ chiều dài màn, ?iosdbg=1 xem số đo · web-3.87 · 26/12 · #69 thanh địa chỉ chỉ hiện cloudblue.vn (mã máy cất trong history.state, tải lại vẫn vào đúng máy) · web-3.86 · 25/12 · #51 khách tự cụp bàn phím 2 lần / phút → thôi tự bật 3 phút (game giữ ô chữ ẩn) · web-3.85 · 23/12 · #30 vào trang nhanh hơn (phông không chặn vẽ · danh sách máy hiện ngay từ bản lưu lần trước) · web-3.84 · 23/12h · #14 ◫ Chia đôi màn hình (mở 2 app rồi bấm — 2 app chia đôi kín màn · màn dọc trên / dưới · màn ngang trái / phải; cpapi /win do=split) · web-3.83 · 23/12g · #15 giao diện Tối « Đêm xanh » (trời đêm có sao cho .page) · web-3.82 · 23/12f · #11/#12 đổi tên 🎲 Đổi thông tin máy + mục 🔍 Kiểm tra thông tin máy đủ 7 dòng (sao chép, kiểm tra lại, tự mở lại sau khi đổi có nhãn MỚI + giá trị cũ) · web-3.81 · 23/12d · #7 công cụ 🎲 Đổi thiết bị cho ĐT đám mây ảo: đổi ngẫu nhiên / chọn mẫu máy / tự nhập IMEI · số ĐT · Android ID · MAC (GET / POST /cpapi/<id>/device; máy thật + máy PC không có) · web-3.80 · 23/12c · #8 máy PC / VPS: bàn phím KHÔNG tự bật nữa (mặc định tắt, bấm ⌨ mới hiện; bật tự hiện ở ⋯ thì chỉ khi cú chạm vừa rồi làm con trỏ vào ô chữ) · web-3.79 · 21/12 · #51 máy thật đã root: mở game cần điện thoại nguyên bản thì hiện hộp giải thích · web-3.78 · 20/12b · #9 đường 4G/5G: đệm chống giật 60/100 ms cho 4G/5G + iPhone (iPhone không báo được loại mạng, trước bị coi là Wi-Fi), Wi-Fi giữ 35/70 · web-3.77 · 20/12a · #3 giảm ping: hết bị đẩy oan sang đường vòng ~50 ms (đường nhanh ~18 ms chỉ bị tạm bỏ khi riêng nó hỏng, 2 phút) · chạm + ping đi đường nhanh cả khi hình đang đi đường vòng · web-3.76 · 19/12e · phần 4G/5G trả về đúng web-3.74 (bỏ web-3.75) · web-3.74 · 17/12f · #248 (Termux / ô TYPE_NULL dùng kiểu gõ từng ký tự không ghép · giữ bàn phím khi khách tự mở ⌨ mà máy gửi ime:0) · web-3.73 · 17/12 · #229 (iPhone Tự động tràn màn hình cả máy dọc · Công cụ → Toàn màn hình trên iPhone = bật/tắt tràn màn hình) · web-3.72 · 17/12e · #198 (Kho app chia nhóm · tìm kiếm bỏ dấu · nút Cài bộ cơ bản) · web-3.71 · 17/12b · #205/#206/#208 (iPhone ctl+main PING · UDP framesDecoded/rAF · WebCodecs mid-stall · 4 mức độ phân giải máy · chờ khởi động >150s) · web-3.70 · 15/12r2 · #193 (Sửa lỗi apiAt ngoài scope khiến Auto-Click 24/7 & Canh hình 24/7 web rơi về chạy cục bộ / dừng khi thoát app + sửa Admin ?rd= không bị bảng chọn cloud_phones che + mở full Tăng FPS 30/60 không reboot & Clone tab cho máy thật — giữ nguyên 100% Cloud Phone) · web-3.69 · 15/12c · #188/#189 (Admin mở điều khiển trực tiếp máy thật ?rd=<id> đọc qua RPC admin_real_state tránh lỗi 403 bảng real_devices · kết hợp bluestream 15/12c sửa lỗi HOME làm máy thật Box P30 LAN không nối được — KHÔNG đụng CloudPhone) · web-3.68 · 15/12a · #184 (máy thật: tự nhả ngón kẹt khi lostpointercapture / blur / visibilitychange & dọn pointer mồ côi để hết liệt cảm ứng lặp lại trên điện thoại khách; KHÔNG đụng CloudPhone) · web-3.67 · 14/12o · #179-#183 (Ép cài Root Magisk máy thật + Ẩn root Zygisk-Assistant/PlayIntegrityFork sửa lỗi không vào được game + Admin Máy thật tìm khách/email, KHÔNG đụng CloudPhone) · web-3.66 · 14/12n · #171/#172 (Admin điều khiển trực tiếp BẤT KỲ máy thật nào qua ?rd=<id>, kể cả chưa bàn giao / chưa có khách) · web-3.65 · 14/12l · #168 (máy thật: bỏ tự gọi bàn phím thiết bị khách đè lên phím ảo trên máy) · web-3.64 · 14/12k · #165 (🛡 Ẩn root & Play Integrity 1 chạm + chẩn đoán ngay trong hộp 🔓 Root máy thật) · web-3.63 · 14/12j · #159 (Copy nội dung từ máy ra ngoài ổn định · tự chép & nút lấy lại từ máy) · web-3.62 · 14/12c · #148 (mượt siêu thấp trễ: đệm UDP 35/70 ms + giảm đệm 3s · cảm ứng vuốt 4ms/250Hz · 2K luôn ≥ 2560px · bỏ VPS r1 đi VPS nhà h1 + quản lý & đếm băng thông 1.1.1.1) · web-3.61 · 14/12b · #145/#146 (chuyển UDP ngay khung đầu · lùi ALL tức thì khi relay lỗi · đệm 4G/5G 40/70 ms · phối hợp cbrtc/bluestream 14/12b) · web-3.60 · 14/12a · #144 (chế độ 4G/5G · cấp TURN/TURNS TLS/Cloudflare TURN cho client · tự chuyển nóng reice · DataChannel in_fast unordered · Dual-WS tách kênh Touch/Ping) · web-3.59 · 13/12a · #131 (bảo mật tài khoản: nút 🔐 Bảo mật → /#bao-mat · đăng xuất chỉ scope local · tự văng ≤ 1 phút khi my_session_ok=false trừ admin · AUTH đổi mật khẩu về thẳng đăng nhập) · web-3.58 · 12/12l (#130 chủ shop 23:35: "thêm cái phần tăng fps … tối đa 60 fps và trung bình 30 fps … nhiều khách bấm vào 60 fps mà nó cứ mặc định mãi 30fps"): Công cụ có nút TĂNG FPS + hàng "Khung hình / giây của máy: 30 · 60" (Chất lượng) — bấm 60 → hỏi 1 bước → lưu (cloudphone_set_fps) + tự khởi động lại máy 1 lần → máy vẽ + phát 60 khung thật (trước: Chất lượng chỉ đổi hình truyền, máy mua 30 FPS vẫn 30) · web-3.57 · 12/12k (#123 chủ shop 21:55: "bấm ô nhập lên bàn phím nhưng vẫn ở ô dán, phải chọn lại ô nhập mới đc"): bàn phím đang mở mà chạm sang ô khác trong máy → ô gõ ẩn làm mới như app Android (đang ghép chữ Telex / VNI thì chốt từ cũ trước) — gõ tiếp vào thẳng ô mới, không sửa nhầm chữ ô cũ · máy chủ 12/12j tắt viên "đã dán từ bảng nhớ tạm" sau mỗi chữ có dấu · web-3.56 · 12/12j (#125 2 khách iPhone 22:26 / 22:27 + video: tràn màn hình thì nút tròn "ms" dính vào tai thỏ / Dynamic Island, không bấm / không kéo được → kẹt, không về được Màn chính): iPhone khoá xoay + mở từ MH chính → mép hình đã xoay là dải thanh trạng thái mà iOS không cho chạm (đảo chiều: thanh vuốt) — iPhone / iPad: tràn màn hình giữ khoảng chừa an toàn (hình kín phần chạm được) · mọi máy: nút tròn + thanh nút nhỏ luôn trong vùng chạm được (safeBox), chỗ đã nhớ tự kéo vào · web-3.55 · 12/12i (#124 chủ shop 22:08: "chưa đc nét lắm … thêm chế độ nét 2K đi vì bh toàn máy độ phân giải 2K"): Chất lượng có thêm NÉT 2K cho điện thoại ({q:"hd", uhd:2} → máy chủ 12/12i phát cạnh dài tới 2560 · máy thật tới 3200 · 20 Mbps; xin hình tới cạnh dài màn khách, trần 3200, cả lúc đổi giữa chừng) · máy cloud dưới 2K → mời NÂNG MÁY LÊN 2K 1440×2560 (cpapi /display, không khởi động lại, Trả về cỡ gốc được; Công cụ → Chất lượng có thêm ⬆ 2K) · web-3.54 · 12/12h (#121 #122 khách: "Bỏ 2 cái ở 2 góc này… vướng quá" · chủ shop: ẩn 2 thanh, khách bật mới hiện · tràn màn hình như app · thêm Siêu nét, bấm Nét vẫn mờ): DẢI TRÊN mặc định ẩn (Công cụ → Dải số dư · ping, số dư / ping / hạn luôn ở đầu ngăn Công cụ) · TRÀN MÀN HÌNH (Tự động khi máy ngang trên điện thoại · Luôn · Tắt): ẩn thanh dưới, hình kín màn, các nút ở NÚT TRÒN NỔI kéo được · SIÊU NÉT cho điện thoại ({q:"hd", uhd:1}, máy chủ 12/12h) + Nâng máy lên Full HD (cpapi /display, nối lại rs=1) · web-3.53 · 12/12g (#120 chủ shop 19:55, Chrome Android: thanh địa chỉ + thanh trạng thái chiếm chỗ): TOÀN MÀN HÌNH NHƯ APP — điện thoại / máy tính bảng chạm màn máy là tự vào toàn màn hình (lỡ vuốt thoát thì chạm lại tự vào; Công cụ → Toàn màn hình lúc đang toàn màn hình = thoát + thôi tự vào, nhớ cb_fs) · máy tính: nút ⛶ trên dải trên · iPhone: Công cụ → Toàn màn hình chỉ cách Thêm vào MH chính · app web cài từ Chrome mở toàn màn hình · web-3.52 · 12/12f (#119 video khách 19:25: gõ có dấu là mất chữ): bộ gõ đang GHÉP chữ (Gboard Telex / VNI, bộ gõ Trung · Nhật · Hàn…) thì không đặt lại ô gõ giữa chừng (lệch bộ gõ → lặp / mất chữ) · so chữ thật bỏ ký tự giữ chỗ (bộ gõ xoá cả từ không còn xoá dư 2 chữ trong máy) · máy chủ 12/12f dán chữ có dấu vào trang web (Chrome / WebView / Firefox) bằng Ctrl+V · web-3.51 · 12/12a (#107–#111): giao diện Ví Thẻ Xếp v2 — dải trên đè lên hình (số dư + Nạp · tên máy · ping · FPS · còn ≤ 48 giờ vàng / ≤ 24 giờ đỏ đếm ngược + Gia hạn tab mới · nhắc theo mốc) · ngăn kéo Công cụ 8 nhóm (điện thoại trượt phải ~82% · máy tính cột phải 300px · tìm bỏ dấu · Hay dùng) · thanh dưới 6 nút · Sáng / Tối theo web · font chuẩn Be Vietnam Pro · web-3.50 · 12/12d (#114 video khách 17:23 / 17:33): bật "Tự hiện màn ngang" mà chạm điều khiển game là màn tụt về DỌC (web-3.49 giữ sẵn ô gõ ẩn sau mỗi cú chạm → tưởng khách đang gõ chữ) — ô gõ chỉ giữ sẵn (chưa bàn phím) không còn tính là đang gõ; cụp bàn phím / máy hết ô chữ → tự xoay ngang lại · web-3.49 · 12/12c (#112 video chủ shop iPhone 13:39): chạm vào ô nhập chữ trong máy → bàn phím TỰ LÊN, gõ thẳng vào ô (máy chủ báo ô đang chọn — S_IME), chạm ra ngoài tự cụp · bỏ hộp "Gõ chữ vào máy" + OK (iPhone chặn bật bằng mã → thanh gõ nháy "Chạm vào đây để gõ") · ⋯ "Chạm ô chữ là hiện bàn phím" · chữ không dấu ở hộp Gõ chữ đi như phím thật (không qua bộ nhớ copy) · web-3.48 · 11/12j (#96 video khách iPhone): thanh gõ hiện, ô gõ nhận tiêu điểm mà iPhone KHÔNG bật bàn phím → sau 1 s tự chuyển sang hộp "Gõ chữ vào máy" KHÔNG focus sẵn (khách chạm vào ô = iOS chắc chắn bật bàn phím), nhớ 3 ngày: ⌨ mở thẳng hộp · web-3.47 · 11/12g (#92 video khách): iPhone / iPad bấm ⌨ → thôi xoay + hiện thanh gõ thật trên thanh công cụ rồi mới focus (ô ẩn 2 px iOS bỏ qua) · web-3.46 · 11/12f: iPhone / iPad bấm ⌨ Bàn phím không lên bàn phím (ô gõ ẩn thừa hưởng -webkit-user-select:none của trang xem máy → nay đặt text) · web-3.45 · 11/12a: #74 Kiểu hiển thị (auto / fit / fill, cb_disp) — tự kéo vừa toàn màn trên điện thoại khi tỉ lệ lệch ít (1,005 < r ≤ 1,32) · web-3.44 10/12p: Clone tab tạo bao nhiêu bản cũng được — vượt sức RAM thì hỏi trước (máy yếu mở cùng lúc nhiều bản có thể sập) · Android 12 tối đa 2 bản · web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
+const VER = "web-3.100";                // web-3.100 · 02/01 · #168 cài CloudBlue ra màn hình chính iPhone / iPad không cần App Store · #166 iPhone / iPad: hiện hình thẳng, bớt trễ và đỡ nóng máy; iPhone đời cũ cũng có tiếng; nối với app CloudBlue iOS · web-3.99 · 02/01 · danh sách nước ghi đúng số IP · web-3.98 · 02/01 · #173–#177 THAY ĐỔI IP MÁY · web-3.97 · 02/01 · #169/#178 tiếp tục với Google · web-3.96 · 02/01 · #172 gia hạn cũng được giảm giá · web-3.95 · 01/01 · #162 mạng tụt mạnh: gói vẫn về thì chờ máy chủ hạ mức (tối đa 6 giây), không bỏ UDP sớm · web-3.94 · 01/01 · #162 báo máy chủ tốc độ thật nhận được · #163 máy thật S9/S9+ ghi « + 6 GB RAM ảo » · web-3.93 · 31/12 · #143 câu báo Kho app không để dấu » rớt xuống dòng · web-3.92 · 31/12 · #143 Kho app: kết quả hiện ngay dưới tên app, mở CH Play xong tự đóng bảng để thấy nút Cài đặt, câu báo luôn nổi trên các bảng · web-3.91 · 29/12 · #128 bản English: dịch nốt độ phân giải và chế độ 4G/5G · web-3.90 · 28/12 · #113 web iPhone đủ chức năng như app Android (Trang chủ · Máy của tôi · Thuê máy · Nạp tiền · Tài khoản; gia hạn / nâng cấp / đổi FPS / đổi tên / chia sẻ / đổi Android / huỷ ngay trong trang; chế độ app iOS CBiOS) · web-3.89 · 28/12 · #101 copy / dán dễ: chữ khách copy tự vào máy (giữ ô → Dán), chữ máy copy tự ra máy khách, nút Dán 1 chạm · web-3.88 · 28/12 · #99 iPhone mở từ MH chính màn xoay: hình nằm dưới thanh trạng thái (đo dự phòng khi iOS báo khoảng chừa 0) + đủ chiều dài màn, ?iosdbg=1 xem số đo · web-3.87 · 26/12 · #69 thanh địa chỉ chỉ hiện cloudblue.vn (mã máy cất trong history.state, tải lại vẫn vào đúng máy) · web-3.86 · 25/12 · #51 khách tự cụp bàn phím 2 lần / phút → thôi tự bật 3 phút (game giữ ô chữ ẩn) · web-3.85 · 23/12 · #30 vào trang nhanh hơn (phông không chặn vẽ · danh sách máy hiện ngay từ bản lưu lần trước) · web-3.84 · 23/12h · #14 ◫ Chia đôi màn hình (mở 2 app rồi bấm — 2 app chia đôi kín màn · màn dọc trên / dưới · màn ngang trái / phải; cpapi /win do=split) · web-3.83 · 23/12g · #15 giao diện Tối « Đêm xanh » (trời đêm có sao cho .page) · web-3.82 · 23/12f · #11/#12 đổi tên 🎲 Đổi thông tin máy + mục 🔍 Kiểm tra thông tin máy đủ 7 dòng (sao chép, kiểm tra lại, tự mở lại sau khi đổi có nhãn MỚI + giá trị cũ) · web-3.81 · 23/12d · #7 công cụ 🎲 Đổi thiết bị cho ĐT đám mây ảo: đổi ngẫu nhiên / chọn mẫu máy / tự nhập IMEI · số ĐT · Android ID · MAC (GET / POST /cpapi/<id>/device; máy thật + máy PC không có) · web-3.80 · 23/12c · #8 máy PC / VPS: bàn phím KHÔNG tự bật nữa (mặc định tắt, bấm ⌨ mới hiện; bật tự hiện ở ⋯ thì chỉ khi cú chạm vừa rồi làm con trỏ vào ô chữ) · web-3.79 · 21/12 · #51 máy thật đã root: mở game cần điện thoại nguyên bản thì hiện hộp giải thích · web-3.78 · 20/12b · #9 đường 4G/5G: đệm chống giật 60/100 ms cho 4G/5G + iPhone (iPhone không báo được loại mạng, trước bị coi là Wi-Fi), Wi-Fi giữ 35/70 · web-3.77 · 20/12a · #3 giảm ping: hết bị đẩy oan sang đường vòng ~50 ms (đường nhanh ~18 ms chỉ bị tạm bỏ khi riêng nó hỏng, 2 phút) · chạm + ping đi đường nhanh cả khi hình đang đi đường vòng · web-3.76 · 19/12e · phần 4G/5G trả về đúng web-3.74 (bỏ web-3.75) · web-3.74 · 17/12f · #248 (Termux / ô TYPE_NULL dùng kiểu gõ từng ký tự không ghép · giữ bàn phím khi khách tự mở ⌨ mà máy gửi ime:0) · web-3.73 · 17/12 · #229 (iPhone Tự động tràn màn hình cả máy dọc · Công cụ → Toàn màn hình trên iPhone = bật/tắt tràn màn hình) · web-3.72 · 17/12e · #198 (Kho app chia nhóm · tìm kiếm bỏ dấu · nút Cài bộ cơ bản) · web-3.71 · 17/12b · #205/#206/#208 (iPhone ctl+main PING · UDP framesDecoded/rAF · WebCodecs mid-stall · 4 mức độ phân giải máy · chờ khởi động >150s) · web-3.70 · 15/12r2 · #193 (Sửa lỗi apiAt ngoài scope khiến Auto-Click 24/7 & Canh hình 24/7 web rơi về chạy cục bộ / dừng khi thoát app + sửa Admin ?rd= không bị bảng chọn cloud_phones che + mở full Tăng FPS 30/60 không reboot & Clone tab cho máy thật — giữ nguyên 100% Cloud Phone) · web-3.69 · 15/12c · #188/#189 (Admin mở điều khiển trực tiếp máy thật ?rd=<id> đọc qua RPC admin_real_state tránh lỗi 403 bảng real_devices · kết hợp bluestream 15/12c sửa lỗi HOME làm máy thật Box P30 LAN không nối được — KHÔNG đụng CloudPhone) · web-3.68 · 15/12a · #184 (máy thật: tự nhả ngón kẹt khi lostpointercapture / blur / visibilitychange & dọn pointer mồ côi để hết liệt cảm ứng lặp lại trên điện thoại khách; KHÔNG đụng CloudPhone) · web-3.67 · 14/12o · #179-#183 (Ép cài Root Magisk máy thật + Ẩn root Zygisk-Assistant/PlayIntegrityFork sửa lỗi không vào được game + Admin Máy thật tìm khách/email, KHÔNG đụng CloudPhone) · web-3.66 · 14/12n · #171/#172 (Admin điều khiển trực tiếp BẤT KỲ máy thật nào qua ?rd=<id>, kể cả chưa bàn giao / chưa có khách) · web-3.65 · 14/12l · #168 (máy thật: bỏ tự gọi bàn phím thiết bị khách đè lên phím ảo trên máy) · web-3.64 · 14/12k · #165 (🛡 Ẩn root & Play Integrity 1 chạm + chẩn đoán ngay trong hộp 🔓 Root máy thật) · web-3.63 · 14/12j · #159 (Copy nội dung từ máy ra ngoài ổn định · tự chép & nút lấy lại từ máy) · web-3.62 · 14/12c · #148 (mượt siêu thấp trễ: đệm UDP 35/70 ms + giảm đệm 3s · cảm ứng vuốt 4ms/250Hz · 2K luôn ≥ 2560px · bỏ VPS r1 đi VPS nhà h1 + quản lý & đếm băng thông 1.1.1.1) · web-3.61 · 14/12b · #145/#146 (chuyển UDP ngay khung đầu · lùi ALL tức thì khi relay lỗi · đệm 4G/5G 40/70 ms · phối hợp cbrtc/bluestream 14/12b) · web-3.60 · 14/12a · #144 (chế độ 4G/5G · cấp TURN/TURNS TLS/Cloudflare TURN cho client · tự chuyển nóng reice · DataChannel in_fast unordered · Dual-WS tách kênh Touch/Ping) · web-3.59 · 13/12a · #131 (bảo mật tài khoản: nút 🔐 Bảo mật → /#bao-mat · đăng xuất chỉ scope local · tự văng ≤ 1 phút khi my_session_ok=false trừ admin · AUTH đổi mật khẩu về thẳng đăng nhập) · web-3.58 · 12/12l (#130 chủ shop 23:35: "thêm cái phần tăng fps … tối đa 60 fps và trung bình 30 fps … nhiều khách bấm vào 60 fps mà nó cứ mặc định mãi 30fps"): Công cụ có nút TĂNG FPS + hàng "Khung hình / giây của máy: 30 · 60" (Chất lượng) — bấm 60 → hỏi 1 bước → lưu (cloudphone_set_fps) + tự khởi động lại máy 1 lần → máy vẽ + phát 60 khung thật (trước: Chất lượng chỉ đổi hình truyền, máy mua 30 FPS vẫn 30) · web-3.57 · 12/12k (#123 chủ shop 21:55: "bấm ô nhập lên bàn phím nhưng vẫn ở ô dán, phải chọn lại ô nhập mới đc"): bàn phím đang mở mà chạm sang ô khác trong máy → ô gõ ẩn làm mới như app Android (đang ghép chữ Telex / VNI thì chốt từ cũ trước) — gõ tiếp vào thẳng ô mới, không sửa nhầm chữ ô cũ · máy chủ 12/12j tắt viên "đã dán từ bảng nhớ tạm" sau mỗi chữ có dấu · web-3.56 · 12/12j (#125 2 khách iPhone 22:26 / 22:27 + video: tràn màn hình thì nút tròn "ms" dính vào tai thỏ / Dynamic Island, không bấm / không kéo được → kẹt, không về được Màn chính): iPhone khoá xoay + mở từ MH chính → mép hình đã xoay là dải thanh trạng thái mà iOS không cho chạm (đảo chiều: thanh vuốt) — iPhone / iPad: tràn màn hình giữ khoảng chừa an toàn (hình kín phần chạm được) · mọi máy: nút tròn + thanh nút nhỏ luôn trong vùng chạm được (safeBox), chỗ đã nhớ tự kéo vào · web-3.55 · 12/12i (#124 chủ shop 22:08: "chưa đc nét lắm … thêm chế độ nét 2K đi vì bh toàn máy độ phân giải 2K"): Chất lượng có thêm NÉT 2K cho điện thoại ({q:"hd", uhd:2} → máy chủ 12/12i phát cạnh dài tới 2560 · máy thật tới 3200 · 20 Mbps; xin hình tới cạnh dài màn khách, trần 3200, cả lúc đổi giữa chừng) · máy cloud dưới 2K → mời NÂNG MÁY LÊN 2K 1440×2560 (cpapi /display, không khởi động lại, Trả về cỡ gốc được; Công cụ → Chất lượng có thêm ⬆ 2K) · web-3.54 · 12/12h (#121 #122 khách: "Bỏ 2 cái ở 2 góc này… vướng quá" · chủ shop: ẩn 2 thanh, khách bật mới hiện · tràn màn hình như app · thêm Siêu nét, bấm Nét vẫn mờ): DẢI TRÊN mặc định ẩn (Công cụ → Dải số dư · ping, số dư / ping / hạn luôn ở đầu ngăn Công cụ) · TRÀN MÀN HÌNH (Tự động khi máy ngang trên điện thoại · Luôn · Tắt): ẩn thanh dưới, hình kín màn, các nút ở NÚT TRÒN NỔI kéo được · SIÊU NÉT cho điện thoại ({q:"hd", uhd:1}, máy chủ 12/12h) + Nâng máy lên Full HD (cpapi /display, nối lại rs=1) · web-3.53 · 12/12g (#120 chủ shop 19:55, Chrome Android: thanh địa chỉ + thanh trạng thái chiếm chỗ): TOÀN MÀN HÌNH NHƯ APP — điện thoại / máy tính bảng chạm màn máy là tự vào toàn màn hình (lỡ vuốt thoát thì chạm lại tự vào; Công cụ → Toàn màn hình lúc đang toàn màn hình = thoát + thôi tự vào, nhớ cb_fs) · máy tính: nút ⛶ trên dải trên · iPhone: Công cụ → Toàn màn hình chỉ cách Thêm vào MH chính · app web cài từ Chrome mở toàn màn hình · web-3.52 · 12/12f (#119 video khách 19:25: gõ có dấu là mất chữ): bộ gõ đang GHÉP chữ (Gboard Telex / VNI, bộ gõ Trung · Nhật · Hàn…) thì không đặt lại ô gõ giữa chừng (lệch bộ gõ → lặp / mất chữ) · so chữ thật bỏ ký tự giữ chỗ (bộ gõ xoá cả từ không còn xoá dư 2 chữ trong máy) · máy chủ 12/12f dán chữ có dấu vào trang web (Chrome / WebView / Firefox) bằng Ctrl+V · web-3.51 · 12/12a (#107–#111): giao diện Ví Thẻ Xếp v2 — dải trên đè lên hình (số dư + Nạp · tên máy · ping · FPS · còn ≤ 48 giờ vàng / ≤ 24 giờ đỏ đếm ngược + Gia hạn tab mới · nhắc theo mốc) · ngăn kéo Công cụ 8 nhóm (điện thoại trượt phải ~82% · máy tính cột phải 300px · tìm bỏ dấu · Hay dùng) · thanh dưới 6 nút · Sáng / Tối theo web · font chuẩn Be Vietnam Pro · web-3.50 · 12/12d (#114 video khách 17:23 / 17:33): bật "Tự hiện màn ngang" mà chạm điều khiển game là màn tụt về DỌC (web-3.49 giữ sẵn ô gõ ẩn sau mỗi cú chạm → tưởng khách đang gõ chữ) — ô gõ chỉ giữ sẵn (chưa bàn phím) không còn tính là đang gõ; cụp bàn phím / máy hết ô chữ → tự xoay ngang lại · web-3.49 · 12/12c (#112 video chủ shop iPhone 13:39): chạm vào ô nhập chữ trong máy → bàn phím TỰ LÊN, gõ thẳng vào ô (máy chủ báo ô đang chọn — S_IME), chạm ra ngoài tự cụp · bỏ hộp "Gõ chữ vào máy" + OK (iPhone chặn bật bằng mã → thanh gõ nháy "Chạm vào đây để gõ") · ⋯ "Chạm ô chữ là hiện bàn phím" · chữ không dấu ở hộp Gõ chữ đi như phím thật (không qua bộ nhớ copy) · web-3.48 · 11/12j (#96 video khách iPhone): thanh gõ hiện, ô gõ nhận tiêu điểm mà iPhone KHÔNG bật bàn phím → sau 1 s tự chuyển sang hộp "Gõ chữ vào máy" KHÔNG focus sẵn (khách chạm vào ô = iOS chắc chắn bật bàn phím), nhớ 3 ngày: ⌨ mở thẳng hộp · web-3.47 · 11/12g (#92 video khách): iPhone / iPad bấm ⌨ → thôi xoay + hiện thanh gõ thật trên thanh công cụ rồi mới focus (ô ẩn 2 px iOS bỏ qua) · web-3.46 · 11/12f: iPhone / iPad bấm ⌨ Bàn phím không lên bàn phím (ô gõ ẩn thừa hưởng -webkit-user-select:none của trang xem máy → nay đặt text) · web-3.45 · 11/12a: #74 Kiểu hiển thị (auto / fit / fill, cb_disp) — tự kéo vừa toàn màn trên điện thoại khi tỉ lệ lệch ít (1,005 < r ≤ 1,32) · web-3.44 10/12p: Clone tab tạo bao nhiêu bản cũng được — vượt sức RAM thì hỏi trước (máy yếu mở cùng lúc nhiều bản có thể sập) · Android 12 tối đa 2 bản · web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q0 = (!location.search && history.state && typeof history.state.cbPlay === "string") ? history.state.cbPlay : location.search;   // web-3.87 · #69: lùi/tiến về mục này thì lấy lại trạng thái cất trong history.state
 const Q = new URLSearchParams(Q0);
@@ -1449,14 +1465,28 @@ function urlSet(qs) {
 const urlQS = () => (history.state && typeof history.state.cbPlay === "string") ? history.state.cbPlay : location.search;
 // Rời trang (về trang chủ "/#topup", "/#pcs-mine"…): trả thanh địa chỉ về /play.html trước, kẻo trình duyệt coi "/" → "/#…" là nhảy trong cùng trang.
 function urlOut() { if (!TILE && !TEST && !LOCAL && history.state && typeof history.state.cbPlay === "string") try { history.replaceState(history.state, "", PAGE); } catch {} }
-const goOut = u => { urlOut(); location.href = u; };
+const goOut = u => { if (IOSAPP && appGo(u)) return; urlOut(); location.href = u; }; // 02/01 · #166
 document.addEventListener("click", e => {
   if (e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
   if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
-  let u; try { u = new URL(a.getAttribute("href"), location.href); } catch { return; }
-  if (u.origin === location.origin && !/^#/.test(a.getAttribute("href"))) urlOut();
+  const href = a.getAttribute("href") || "";
+  if (IOSAPP && (href === "/" || href.startsWith("/#"))) { e.preventDefault(); appGo(href); return; } // 02/01 · #166: ở lại trong app iOS
+  let u; try { u = new URL(href, location.href); } catch { return; }
+  if (u.origin === location.origin && !/^#/.test(href)) urlOut();
 });
+/* 02/01 · #166: ảnh logo tải lỗi (mạng chập chờn) → tải lại tối đa 3 lần sau 0,8 / 2 / 5 giây */
+function logoErr(e) {
+  const im = e && e.target;
+  if (!im || String(im.tagName || "").toUpperCase() !== "IMG") return;
+  const s = String(im.src || (im.getAttribute && im.getAttribute("src")) || "");
+  if (!s.includes("/icon-192.png")) return;
+  const n = Number((im.dataset && im.dataset.lr) || 0);
+  if (n >= 3) return;
+  if (im.dataset) im.dataset.lr = String(n + 1);
+  setTimeout(() => { im.src = "/icon-192.png?r=" + (n + 1); }, [800, 2000, 5000][n]);
+}
+document.addEventListener("error", logoErr, true);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const TEST = LOCAL && Q.get("test") === "1";
 const PCM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(Q.get("pc") || "") ? Q.get("pc") : "";   // web-2.0: ?pc=<máy> → điều khiển MÁY PC THẬT (VPS GPU) thay vì điện thoại đám mây                    // chỉ chạy thử ở máy lập trình (localhost) — không có ở web thật
@@ -1467,6 +1497,25 @@ const RDM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.te
    ?tile=1  → 1 ô trong lưới: chỉ còn màn máy; nói chuyện với trang cha qua postMessage — chỉ nhận tin của ĐÚNG trang cha, cùng nguồn gốc
               (web đã cấm trang khác nhúng trang này: X-Frame-Options SAMEORIGIN). */
 const TILE = Q.get("tile") === "1" && window.parent !== window;
+const IOSAPP = /\bCBiOS\//.test(navigator.userAgent) && !TILE; // 02/01 · #166: đang chạy trong app CloudBlue iOS
+function appGo(u) { // 02/01 · #166: điều hướng trong app iOS, không nhảy sang "/"
+  if (document.body && document.body.dataset.view === "v-login") return true;
+  const s = String(u || "");
+  if (s.includes("#cpswitch")) {
+    toast(L("Đổi Android: mở cloudblue.vn bằng Safari, vào Máy của tôi nhé.", "To switch Android, open cloudblue.vn in Safari and go to My phones."));
+    return true;
+  }
+  if (s.includes("#bao-mat")) {
+    if (window.CBApp) {
+      if (typeof CBApp.open === "function") CBApp.open("account");
+      if (typeof CBApp.security === "function") CBApp.security();
+    } else showList();
+    return true;
+  }
+  if (window.CBApp && typeof CBApp.open === "function") CBApp.open(s === "/" ? "home" : "mine");
+  else showList();
+  return true;
+}
 const PREVIEW = TILE && Q.get("preview") === "1";                                           // v17: ô xem trước chất lượng thấp — chỉ xem, KHÔNG kích người đang điều khiển
 const MULTI = !TILE && (Q.get("multi") === "1" || Q.get("multi") === "pc");      // web-2.2: ?multi=pc → nhiều MÁY PC (VPS GPU) cùng lúc
 const T_MAXH = TILE ? Math.max(0, Math.min(1920, parseInt(Q.get("mh"), 10) || 0)) : 0;      // ô nhỏ (lưới ≥ 5 máy): cạnh dài hình ≤ 640
@@ -1591,6 +1640,9 @@ async function session() {
 
 /* ---------------- màn hình ---------------- */
 function view(v) {
+  if (IS_IOS && v !== document.body.dataset.view) {
+    try { const ae = document.activeElement; if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA")) ae.blur(); } catch {} // 02/01 · #166: đóng bàn phím iOS trước khi ẩn màn cũ
+  }
   for (const id of ["v-login", "v-list", "v-play", "v-multi"]) $(id).hidden = id !== v;
   if (v !== "v-multi" && document.body.dataset.view === "v-multi") muStop();      // web-1.8: rời màn Nhiều máy → đóng các ô
   if (v !== "v-list" && document.body.dataset.view === "v-list") wallStop();        // v17: rời màn Tất cả máy → tắt các ô xem trước
@@ -1598,6 +1650,7 @@ function view(v) {
   if (v !== "v-play") { $("menu").hidden = true; $("dlg").hidden = true; if ($("rcdlg")) $("rcdlg").hidden = true; if ($("sw-sheet")) $("sw-sheet").hidden = true; if (typeof closeVpn === "function") closeVpn(); }
   if (typeof swrSync === "function") swrSync(true);                                         // web-3.21: chỉ hiện dải vuốt ở màn điều khiển 1 máy
   if (v === "v-play" || v === "v-multi" || isRot()) fitApp();                                // 17/11f: rời màn điều khiển → bỏ xoay ngang
+  if (IOSAPP && window.CBN && CBN.sync) CBN.sync();                                          // 02/01 · #166: báo app iOS khi đổi màn hình
 }
 let toastT = 0;
 function toast(msg, btn, ms) {
@@ -1614,7 +1667,7 @@ function showLogin(msg) {
   listCacheDrop();                                                              // web-3.85: hết phiên / đăng xuất → xoá bản lưu danh sách máy (ô xem trước không xoá hộ trang cha)
   stopPlay(); parkCloseAll();                                                   // 04/12d: đăng xuất / hết phiên → đóng hết kết nối đỗ nền
   view("v-login"); $("lerr").textContent = msg || ""; ggPaint();
-  setTimeout(() => { if (matchMedia("(pointer:fine)").matches) $("le").focus(); }, 50);   // điện thoại: không bật bàn phím che mất nút Google
+  setTimeout(() => { if (!IOSAPP && matchMedia("(pointer:fine)").matches) $("le").focus(); }, 50);   // điện thoại / app iOS: không bật bàn phím che mất nút Google
 }
 /* 02/01 · #169/#178: « Tiếp tục với Google » — bấm Gmail là vào, chưa có tài khoản thì tạo luôn (trang /google lo phần còn lại) */
 let GG_ON = null;
@@ -1647,7 +1700,7 @@ if (CBA_STORE) document.documentElement.classList.add("cba-store");
 const ST = { active: ["Đang chạy", "ok"], pending: ["Đang tạo máy…", "wait"], creating: ["Đang tạo máy…", "wait"], expired: [CBA_STORE ? "Đã hết hạn" : "Đã hết hạn — bấm Gia hạn", "bad"],
              error: ["Máy lỗi — liên hệ hỗ trợ", "bad"], cancelling: ["Đang huỷ", "bad"] };
 const fmtT = s => { try { return new Date(s).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }); } catch { return ""; } };
-const WALL = { rows: [], vps: [], vm: [], pcMeta: null, vmMeta: null, obs: null, mode: lsGet("cb_list_mode") || "grid", frames: new Map() };
+const WALL = { rows: [], vps: [], vm: [], pcMeta: null, vmMeta: null, obs: null, mode: lsGet("cb_list_mode") || "grid", frames: new Map(), shell: false, gt: 0 }; /* 02/01 · #166: thêm shell/gt chờ play-app.js */
 /* web-3.21: tách điều kiện máy chạy được để dùng chung cho lưới Tất cả máy + dải vuốt chuyển máy */
 const canPhone = p => !!(p && UUID.test(p.id) && p.status === "active" && !(p.locked && (!p.locked_until || new Date(p.locked_until) > new Date())));
 const canPc = x => !!(x && x.state === "active" && x.pc && UUID.test(x.pc.id) && x.pc.online && x.pc.remote !== false && !x.pc.lock);
@@ -1661,10 +1714,38 @@ function wallLeft(iso) {
   return [txt, ms < 86400000];
 }
 function wallStop() {
+  if (WALL.gt) { clearTimeout(WALL.gt); WALL.gt = 0; } /* 02/01 · #166: huỷ hẹn giờ xem trước */
   if (WALL.obs) { try { WALL.obs.disconnect(); } catch {} WALL.obs = null; }
   for (const fr of WALL.frames.values()) { try { fr.src = "about:blank"; fr.remove(); } catch {} }
   WALL.frames.clear();
 }
+/* 02/01 · #166: gắn iframe xem trước tách riêng để khỏi nạp 2 lần khi play-app.js dời #list */
+function wallWatch() {
+  if (WALL.obs) { try { WALL.obs.disconnect(); } catch {} WALL.obs = null; }
+  const box = $("list");
+  if (!box) return;
+  const boxes = [...box.querySelectorAll(".wbox[data-wid]")];
+  if ("IntersectionObserver" in window) {
+    WALL.obs = new IntersectionObserver(ents => {
+      for (const e of ents) {
+        if (e.isIntersecting) wallAttach(e.target);
+        else wallDetach(e.target);
+      }
+    }, { rootMargin: "120px" });
+    boxes.forEach(b => WALL.obs.observe(b));
+  } else {
+    boxes.slice(0, 12).forEach(wallAttach);
+  }
+}
+/* 02/01 · #166: play-app.js báo khung tab xong → gắn xem trước ngay */
+window._cbaShell = function () {
+  WALL.shell = true;
+  if (WALL.gt) {
+    clearTimeout(WALL.gt);
+    WALL.gt = 0;
+    if (document.body.dataset.view === "v-list") wallWatch();
+  }
+};
 function wallAttach(box) {
   const id = box.dataset.wid, kind = box.dataset.wkind || "";
   if (!id || WALL.frames.has(id) || box.dataset.noprev === "1") return;
@@ -1816,17 +1897,14 @@ function wallRender() {
     }).join("") + `</div>`;
   }
   box.innerHTML = body;
-  const boxes = [...box.querySelectorAll(".wbox[data-wid]")];
-  if ("IntersectionObserver" in window) {
-    WALL.obs = new IntersectionObserver(ents => {
-      for (const e of ents) {
-        if (e.isIntersecting) wallAttach(e.target);
-        else wallDetach(e.target);
-      }
-    }, { rootMargin: "120px" });
-    boxes.forEach(b => WALL.obs.observe(b));
+  /* 02/01 · #166: đợi play-app.js dời #list xong mới gắn iframe (dự phòng 2,5 giây nếu tải chậm/lỗi) */
+  if (WALL.shell || document.readyState === "complete") {
+    wallWatch();
   } else {
-    boxes.slice(0, 12).forEach(wallAttach);
+    WALL.gt = setTimeout(() => {
+      WALL.gt = 0;
+      if (document.body.dataset.view === "v-list") wallWatch();
+    }, 2500);
   }
   if (typeof window._cbaRenderDone === "function") window._cbaRenderDone();
 }
@@ -2230,7 +2308,7 @@ function parkAdopt(id) {                              // 04/12d: nhận lại k�
   ws.onclose = () => { if (P.ws === ws) linkLost("kết nối bị đóng"); };
   ws.onerror = () => {};
   startTimers();
-  sendJSON(T.QUALITY, { q: P.q, fps: P.fps30 || P.sw ? 30 : fpsWant() });
+  sendJSON(T.QUALITY, { q: P.q, fps: fpsWant() });                       // 02/01 · #166
   RT.want = !!e.rtc; if (RT.want && rtcCan()) rtcStart();                 // 06/12a: nhận lại máy đỗ nền → mở lại đường UDP
   P.lastAsk = 0; askKey();
   send(T.PING, u64(Date.now()));
@@ -2326,7 +2404,7 @@ async function fixReboot() {
   if (!mine()) return;
   P.fixing = false; P.tries = 0; P.rounds = 0; P.waitT = 0; P.epStale = true; P.helpOn = false; connect();
 }
-const statusMsg = s => ({ pending: "Máy đang được tạo, chờ thêm chút…", creating: "Máy đang được tạo, chờ thêm chút…", expired: "Máy đã hết hạn — gia hạn trên cloudblue.vn rồi mở lại.",
+const statusMsg = s => ({ pending: "Máy đang được tạo, chờ thêm chút…", creating: "Máy đang được tạo, chờ thêm chút…", expired: CBA_STORE ? L("Máy đã hết hạn.", "This phone has expired.") : "Máy đã hết hạn — gia hạn trên cloudblue.vn rồi mở lại.",
                           error: "Máy đang lỗi — liên hệ hỗ trợ.", cancelling: "Máy đang bị huỷ." }[s] || "");
 
 /* 💎 nhiệm vụ "mở máy đám mây" (SQL v27): mở được máy → tự nhận Blue · mỗi ngày 1 lần, mỗi lần mở trang thử 1 lần
@@ -2742,7 +2820,7 @@ const maxH = () => {
   if (P.q === "2k" && P.kind !== "pc") return Math.min(3200, Math.max(2560, px));
   return Math.min(1920, Math.max(1280, px));
 };
-const maxhWant = () => PREVIEW ? (T_MAXH || 360) : Math.min(T_MAXH || Q_MAXH || 9999, P.sw ? Math.min(maxH(), SW_MAXH) : maxH());
+const maxhWant = () => PREVIEW ? (T_MAXH || 360) : Math.min(T_MAXH || Q_MAXH || 9999, P.sw && !vdLive() ? Math.min(maxH(), SW_MAXH) : maxH()); // 02/01 · #166
 
 function startTimers() {
   stopTimers();
@@ -3209,10 +3287,133 @@ function onErr(j) {
 const T_RTC = 0x1E, T_RTC_S = 0x8B;
 const T_IME_S = 0x8C;                               // 12/12c · #112: máy chủ → {ime: 1|0, it: inputType Android, n: lượt chạm}
 const RTC_IN = new Set([0x10, 0x11, 0x12, 0x13, 0x14, 0x18]);           // chạm · phím · chữ · cuộn · lệnh · dán (khớp RTC_INPUT ở máy chủ)
-const HAS_RTC = typeof RTCPeerConnection === "function" && typeof VideoFrame === "function"
-  && (typeof MediaStreamTrackProcessor === "function" || (typeof HTMLVideoElement !== "undefined" && "requestVideoFrameCallback" in HTMLVideoElement.prototype));
+const HAS_VF = typeof VideoFrame === "function";                                          // 02/01 · #166: iOS 15.4–16.3 không có VideoFrame vẫn đi UDP hình thẳng
+const HAS_RVFC = typeof HTMLVideoElement !== "undefined" && "requestVideoFrameCallback" in HTMLVideoElement.prototype;
+const HAS_RTC = typeof RTCPeerConnection === "function" && (HAS_RVFC || (HAS_VF && typeof MediaStreamTrackProcessor === "function"));
+function rtcDirect() { return HAS_RVFC && vdWant(); }                                     // 02/01 · #166: đường UDP hình thẳng không cần WebCodecs
+function vdLive() { return RT.on && VD.on; }                                              // 02/01 · #166: đang chạy hình thẳng bằng chip giải mã
 const RT = { want: false, pc: null, dc: null, dcf: null, rx: null, rd: null, vid: null, on: false, seq: 0, t0: 0, offT: 0, onT: 0, lastF: 0, n: 0, fails: 0, nextT: 0,
             st: null, stBusy: false, pair: "", rtt: null, why: "", visT: 0, jb: 0, jbGood: 0, inT: 0, siteOff: false, siteChk: false, ice: null, relay: false };
+/* 02/01 · #166: chế độ HÌNH THẲNG (VD) cho iPhone / iPad / Safari — cho thẻ <video> hiện thẳng thay vì chép qua VideoFrame + canvas mỗi khung */
+const VD = { on: false, siteOff: false, ct: 0, bcN: 0, bcOk: 0, bcT: 0, pf: 0 };
+function vdWant() {
+  const qv = Q.get("vd");
+  if (qv === "1") return true;
+  if (qv === "0") return false;
+  const ls = lsGet("cb_vd");
+  if (ls === "1") return true;
+  if (ls === "0") return false;
+  if (ls) {
+    const t = Number(ls);
+    if (Number.isFinite(t) && t > Date.now()) return false;
+  }
+  if (VD.siteOff) return false;
+  return !!IS_WEBKIT;
+}
+function vdSetStyle(s, prop, val) {
+  if (s[prop] !== val) s[prop] = val;
+}
+function vdPlace() {
+  if (!VD.on) return;
+  const v = RT.vid;
+  if (!v || !cv) return;
+  const vs = v.style, cs = cv.style;
+  vdSetStyle(vs, "left", cv.offsetLeft + "px");
+  vdSetStyle(vs, "top", cv.offsetTop + "px");
+  vdSetStyle(vs, "width", cv.offsetWidth + "px");
+  vdSetStyle(vs, "height", cv.offsetHeight + "px");
+  vdSetStyle(vs, "objectFit", "fill");
+  vdSetStyle(vs, "transform", cs.transform || "");
+  vdSetStyle(vs, "transformOrigin", cs.transformOrigin || "");
+  vdSetStyle(vs, "transition", cs.transition || "");
+  vdSetStyle(vs, "opacity", cs.opacity || "");
+  vdSetStyle(vs, "visibility", cs.visibility || "");
+  vdSetStyle(vs, "filter", cs.filter || "");
+}
+function cvSync() {
+  const v = RT.vid;
+  if (!VD.on || !v || v.readyState < 2 || !v.videoWidth || !v.videoHeight) return false;
+  if (cv.width !== v.videoWidth || cv.height !== v.videoHeight) {
+    cv.width = v.videoWidth; cv.height = v.videoHeight;
+  }
+  try { ctx.drawImage(v, 0, 0, cv.width, cv.height); return true; } catch { return false; }
+}
+function vdQual() {                                                                       // 02/01 · #166: vào/ra hình thẳng khi sw/fps30 → xin lại fps & maxh
+  if ((P.fps30 || P.sw) && P.ws && !P.stopped) sendJSON(T.QUALITY, Object.assign(qWire(P.q), { fps: fpsWant(), maxh: maxhWant() }));
+}
+function vdShow() {
+  const v = RT.vid;
+  if (!v) return;
+  const was = VD.on;
+  VD.on = true;
+  if (document.body) document.body.classList.add("vd");
+  v.style.zIndex = "1";
+  if (cv) {
+    if (!cv.style.position) cv.style.position = "relative";
+    cv.style.zIndex = "0";
+  }
+  vdPlace();
+  if (!was) vdQual();                                                                     // 02/01 · #166: gửi đúng 1 lần khi VD.on đổi false → true
+}
+function vdHide(keep) {
+  if (!VD.on) return;
+  if (keep) cvSync();
+  if (cv) cv.style.zIndex = "1";
+  if (RT.vid) RT.vid.style.zIndex = "0";
+  VD.on = false;
+  if (document.body) document.body.classList.remove("vd");
+  vdQual();                                                                               // 02/01 · #166: rời hình thẳng → xin lại 30 / 960 nếu sw/fps30
+}
+function vdBlack() {
+  if (!VD.on || VD.bcOk >= 5) return;
+  const v = RT.vid;
+  if (!v || v.readyState < 2 || !v.videoWidth || !v.videoHeight) return;
+  const now = Date.now();
+  if (now - VD.bcT < 800) return;
+  VD.bcT = now;
+  try {
+    if (!bcv) { bcv = document.createElement("canvas"); bcv.width = bcv.height = 16; bctx = bcv.getContext("2d", { willReadFrequently: true }); }
+    bctx.drawImage(v, 0, 0, 16, 16);
+    const d = bctx.getImageData(0, 0, 16, 16).data;
+    let mx = 0;
+    for (let i = 0; i < d.length; i += 4) { const val = d[i] + d[i + 1] + d[i + 2]; if (val > mx) mx = val; }
+    if (mx > 24) { VD.bcN = 0; VD.bcOk++; return; }
+    if (++VD.bcN < 4) return;
+    VD.bcN = 0;
+    vdHide(false);
+    lsSet("cb_vd", String(now + 7 * 86400000));
+    P.lastErr = "hình thẳng đen → về vẽ canvas";
+    console.warn(P.lastErr);
+  } catch (e) {
+    VD.bcOk = 5;
+  }
+}
+function vdFrame(f) {
+  const v = RT.vid;
+  if (!v) return;
+  const pf = f && typeof f.presentedFrames === "number" ? f.presentedFrames : 0;
+  const d = VD.pf > 0 && pf > VD.pf ? Math.min(4, pf - VD.pf) : 1;
+  if (pf > 0) VD.pf = pf;
+  P.frames += d;
+  P.lastFrameOut = Date.now();
+  P.bootWait0 = 0;
+  if (!VD.on) vdShow();
+  const w = v.videoWidth || (f && f.displayWidth) || 0;
+  const h = v.videoHeight || (f && f.displayHeight) || 0;
+  if (w > 0 && h > 0 && (w !== P.vw || h !== P.vh || w !== cv.width || h !== cv.height)) {
+    cv.width = w; cv.height = h; P.vw = w; P.vh = h;
+    worSave(P.id, w, h);
+    layout();
+  }
+  shown();
+  vdBlack();
+}
+if (typeof MutationObserver === "function" && cv) {
+  new MutationObserver(() => { if (VD.on) vdPlace(); }).observe(cv, { attributes: true, attributeFilter: ["style"] });
+}
+if (typeof ResizeObserver === "function" && $("stage")) {
+  new ResizeObserver(() => { if (VD.on) vdPlace(); }).observe($("stage"));
+}
 const RTC_DEF = true;                                                   // web-3.34 · 06/12e: bật cho mọi khách (đã kiểm thật qua Internet, cả máy chủ không mở cổng UDP — đi qua VPS)
 const rtcWant = () => Q.get("rtc") === "1" || lsGet("cb_rtc") === "1" || (RTC_DEF && !RT.siteOff && Q.get("rtc") !== "0" && lsGet("cb_rtc") !== "0");
 function rtcSiteChk() {                                                 // web-3.34: công tắc chung của admin (settings.data.rtc = false → khách web về TCP), hỏi 1 lần / trang
@@ -3221,12 +3422,16 @@ function rtcSiteChk() {                                                 // web-3
     const d = st && st.v && st.v.data && st.v.data.data, v = d ? d.rtc : undefined;
     if (d && d.vpn) { VP.site = d.vpn; vpBadgePaint(); }
     if (d && "real_ram" in d) RL_RAM_CFG = d.real_ram;
+    if (d && d.ios_vd === false) {
+      VD.siteOff = true;
+      if (VD.on && !vdWant()) vdHide(false);
+    }
     if (!(v === false || ["0", "false", "off", "tat"].includes(String(v).trim().toLowerCase()))) return;
     RT.siteOff = true;
     if (RT.pc && !(Q.get("rtc") === "1" || lsGet("cb_rtc") === "1")) rtcDown("admin đang tắt đường UDP");
   }).catch(() => {});
 }
-function rtcCan() { return HAS_RTC && !PREVIEW && !TILE && P.kind !== "pc" && !P.sw && rtcWant() && Date.now() >= RT.nextT; }
+function rtcCan() { return HAS_RTC && (HAS_VF || rtcDirect()) && !PREVIEW && !TILE && P.kind !== "pc" && (!P.sw || rtcDirect()) && rtcWant() && Date.now() >= RT.nextT; } // 02/01 · #166
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") RT.visT = Date.now(); });
 function rtcSend(type, payload) {                                       // thao tác qua UDP; 14/12a: TOUCH MOVE đi in_fast (unordered, 0 kẹt SCTP trên 4G/5G)
   const p = payload || new Uint8Array(0);
@@ -3238,6 +3443,7 @@ function rtcSend(type, payload) {                                       // thao 
 }
 function rtcClose() {
   RT.seq++;
+  vdHide(true);
   const pc = RT.pc, v = RT.vid, rd = RT.rd;
   RT.pc = null; RT.dc = null; RT.dcf = null; RT.rx = null; RT.vid = null; RT.rd = null; RT.on = false; RT.n = 0; RT.offT = 0; RT.st = null; RT.rtt = null; RT.jb = 0; RT.jbGood = 0; RT.frzAt = []; RT.fAt = 0; RT.fTs = NaN; RT.lateT = 0; RT.lossT = 0; RT.inT = 0; RT.rvfcAt = 0; RT.decN = 0; RT.decAt = 0; RT.rafOn = false;
   if (rd) { try { rd.cancel(); } catch {} }
@@ -3321,7 +3527,7 @@ function rtcMsg(j) {
   else if (j.t === "err") rtcDown("máy chủ: " + (j.why || "?"), true);
 }
 function rtcTrack(track, my) {
-  if (typeof MediaStreamTrackProcessor === "function") {                  // Chrome / Edge / Android: nhận thẳng VideoFrame, không qua thẻ <video>
+  if (typeof MediaStreamTrackProcessor === "function" && !vdWant()) {     // Chrome / Edge / Android: nhận thẳng VideoFrame, không qua thẻ <video> (trừ khi ép ?vd=1)
     let rd = null;
     try { rd = new MediaStreamTrackProcessor({ track }).readable.getReader(); } catch { rd = null; }
     if (rd) {
@@ -3337,19 +3543,34 @@ function rtcTrack(track, my) {
       return;
     }
   }
-  const v = document.createElement("video");                              // web-3.71 · #205: Safari / iOS: thẻ <video> cỡ thật nằm dưới canvas (bỏ 2×2 px / opacity 0.01 bị iOS bóp rVFC)
+  const v = document.createElement("video");                              // web-3.71 · #205 + 02/01 · #166: Safari / iOS: thẻ <video> cỡ thật (chế độ VD hiện thẳng)
   v.muted = true; v.playsInline = true; v.autoplay = true; v.setAttribute("playsinline", ""); v.setAttribute("muted", ""); v.setAttribute("autoplay", "");
-  v.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;z-index:0";
+  v.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:0";
   v.srcObject = new MediaStream([track]);
   const host = (cv && cv.parentElement) || document.body;
   if (cv && !cv.style.zIndex) { cv.style.position = cv.style.position || "relative"; cv.style.zIndex = "1"; }
   host.insertBefore(v, host.firstChild); RT.vid = v; RT.rvfcAt = Date.now(); RT.rafOn = false;
+  VD.ct = 0; VD.bcN = 0; VD.bcOk = 0; VD.bcT = 0; VD.pf = 0;
   const loop = (now, meta) => {
     if (my !== RT.seq || RT.vid !== v) return;
     RT.rvfcAt = Date.now(); RT.rafOn = false;
-    let f = null;
-    try { f = new VideoFrame(v, { timestamp: Math.round(((meta && meta.mediaTime) || now / 1000) * 1e6) }); } catch (e) { RT.why = "đọc khung UDP · " + errText(e); }
-    if (f) rtcFrame(f);
+    const ts = Math.round(((meta && meta.mediaTime) || now / 1000) * 1e6);
+    if (vdWant()) {
+      rtcFrame({
+        timestamp: ts,
+        displayWidth: v.videoWidth || (meta && meta.width) || 0,
+        displayHeight: v.videoHeight || (meta && meta.height) || 0,
+        presentedFrames: meta && typeof meta.presentedFrames === "number" ? meta.presentedFrames : 0,
+        close() {},
+        vd: 1
+      });
+    } else {
+      if (VD.on) vdHide(false);
+      if (!HAS_VF) { rtcDown("máy này chỉ xem được hình thẳng"); return; }                // 02/01 · #166: không có VideoFrame → về TCP
+      let f = null;
+      try { f = new VideoFrame(v, { timestamp: ts }); } catch (e) { RT.why = "đọc khung UDP · " + errText(e); }
+      if (f) rtcFrame(f);
+    }
     v.requestVideoFrameCallback(loop);
   };
   v.requestVideoFrameCallback(loop);
@@ -3362,8 +3583,15 @@ function rtcRafFallback(my) {
     if (!RT.rafOn || my !== RT.seq || !RT.vid || !RT.on || P.stopped) { RT.rafOn = false; return; }
     const v = RT.vid;
     if (v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
-      if (cv.width !== v.videoWidth || cv.height !== v.videoHeight) { cv.width = v.videoWidth; cv.height = v.videoHeight; P.vw = v.videoWidth; P.vh = v.videoHeight; layout(); }
-      try { ctx.drawImage(v, 0, 0, cv.width, cv.height); const now = Date.now(); P.frames++; P.lastVid = now; P.lastFrameOut = now; RT.lastF = now; shown(); } catch {}
+      if (cv.width !== v.videoWidth || cv.height !== v.videoHeight) { cv.width = v.videoWidth; cv.height = v.videoHeight; P.vw = v.videoWidth; P.vh = v.videoHeight; worSave(P.id, v.videoWidth, v.videoHeight); layout(); }
+      if (VD.on) {
+        if (v.currentTime !== VD.ct) {
+          VD.ct = v.currentTime;
+          const now = Date.now(); P.frames++; P.lastVid = now; P.lastFrameOut = now; RT.lastF = now; shown();
+        }
+      } else {
+        try { ctx.drawImage(v, 0, 0, cv.width, cv.height); const now = Date.now(); P.frames++; P.lastVid = now; P.lastFrameOut = now; RT.lastF = now; shown(); } catch {}
+      }
     }
     requestAnimationFrame(step);
   };
@@ -3382,17 +3610,18 @@ function rtcFrame(f) {
   rtcLate(f, now);
   RT.n++; RT.lastF = now;
   if (!RT.on) {                                                            // 14/12b: đủ khung đầu tiên là bật ngay đường UDP (giảm ~300 ms lúc mở máy)
-    try { f.close(); } catch {}
+    const isVd = !!(f && f.vd);                                            // 02/01 · #168: hình thẳng hiện ngay khung đầu, không bỏ
+    if (!isVd) { try { f.close(); } catch {} }
     if (RT.n >= 1) {
       RT.on = true; RT.onT = now;
       sendJSON(T_RTC, { t: "on", ms: Math.round(performance.now() - RT.t0) });
       resetDecoder(); swFlush();                                          // bộ giải mã TCP nghỉ; về TCP thì cấu hình lại từ khung khoá
     }
-    return;
+    if (!isVd) return;
   }
   P.lastVid = now; if (P.cx && !P.cx.vidAt) P.cx.vidAt = now;
   if (RT.fails && now - RT.onT > 60000) RT.fails = 0;
-  onFrame(f);
+  if (f && f.vd) vdFrame(f); else onFrame(f);
 }
 function rtcTick() {
   if (!RT.pc) { if (RT.want && !RT.why.startsWith("tạo") && P.ws && P.first && rtcCan() && !P.stopped) rtcStart(); return; }
@@ -3458,7 +3687,7 @@ async function rtcStats() {
   try {
     const rep = await pc.getStats(); if (pc !== RT.pc) return;
     let inb = null, selId = "";
-    rep.forEach(x => { if (x.type === "inbound-rtp" && x.kind === "video") inb = x; else if (x.type === "transport" && x.selectedCandidatePairId) selId = x.selectedCandidatePairId; });
+    rep.forEach(x => { if (x.type === "inbound-rtp" && (x.kind || x.mediaType) === "video") inb = x; else if (x.type === "transport" && x.selectedCandidatePairId) selId = x.selectedCandidatePairId; }); // 02/01 · #166: iOS cũ dùng mediaType
     let pr = selId ? rep.get(selId) : null;
     if (!pr) rep.forEach(x => { if (!pr && x.type === "candidate-pair" && x.nominated && x.state === "succeeded") pr = x; });
     if (pr) {
@@ -3500,12 +3729,95 @@ function rtcLine() {
 }
 
 /* ---------- 05/12c · H: ÂM THANH OPUS (WebCodecs AudioDecoder + AudioContext + GainNode) ---------- */
-const HAS_AUD = typeof window.AudioDecoder === "function" && typeof EncodedAudioChunk === "function" && typeof (window.AudioContext || window.webkitAudioContext) === "function" && window.isSecureContext !== false;
+const AUD_NATIVE = typeof window.AudioDecoder === "function" && typeof EncodedAudioChunk === "function"; // 02/01 · #166: iOS cũ giải mã Opus bằng WASM
+const AUD_SOFT = !AUD_NATIVE && typeof WebAssembly === "object" && typeof TextDecoder === "function";
+const HAS_AUD = (AUD_NATIVE || AUD_SOFT) && typeof (window.AudioContext || window.webkitAudioContext) === "function" && window.isSecureContext !== false;
+let _opusLibP = null;
+function opusLibLoad() { // 02/01 · #166: tải libopus WASM 1 lần cho cả trang (hỏng thì cho thử lại)
+  if (window["opus-decoder"] && window["opus-decoder"].OpusDecoder) return Promise.resolve(window["opus-decoder"].OpusDecoder);
+  if (_opusLibP) return _opusLibP;
+  _opusLibP = new Promise((res, rej) => {
+    const sc = document.createElement("script");
+    sc.charset = "UTF-8";
+    sc.src = "/opus-decoder.min.js?v=0.7.12";
+    sc.onload = () => {
+      const C = window["opus-decoder"] && window["opus-decoder"].OpusDecoder;
+      if (C) res(C);
+      else { _opusLibP = null; rej(new Error("opus-decoder missing")); }
+    };
+    sc.onerror = () => { _opusLibP = null; rej(new Error("opus-decoder load failed")); };
+    (document.head || document.body).appendChild(sc);
+  });
+  return _opusLibP;
+}
+class OpusSoft { // 02/01 · #166: bộ giải mã Opus phần mềm (WASM) cho iPhone / iPad dưới iOS 26
+  constructor({ output, error }) {
+    this._out = output; this._err = error;
+    this.state = "unconfigured"; this.decodeQueueSize = 0;
+    this._dec = null; this._ready = false; this._bad = 0; this._ch = 2; this._seq = 0;
+  }
+  configure(cfg) {
+    const ch = Math.max(1, Math.min(2, Number(cfg && cfg.numberOfChannels) || 2));
+    this._ch = ch; this._bad = 0; this._ready = false;
+    if (this._dec) { try { this._dec.free(); } catch {} this._dec = null; }
+    this.state = "configured";
+    const seq = ++this._seq;
+    opusLibLoad().then(C => {
+      if (this.state === "closed" || seq !== this._seq) return;
+      const d = new C({ channels: ch, streamCount: 1, coupledStreamCount: ch === 2 ? 1 : 0, channelMappingTable: ch === 2 ? [0, 1] : [0], sampleRate: 48000 });
+      return d.ready.then(() => {
+        if (this.state === "closed" || seq !== this._seq) { try { d.free(); } catch {} return; }
+        this._dec = d; this._ready = true;
+      }, e => {
+        try { d.free(); } catch {}
+        if (this.state !== "closed" && seq === this._seq && this._err) this._err(e);
+      });
+    }, e => {
+      if (this.state !== "closed" && seq === this._seq && this._err) this._err(e);
+    });
+  }
+  decodeRaw(u8, pts) {
+    if (this.state !== "configured" || !this._ready || !this._dec || !u8 || !u8.length) return;
+    try {
+      const r = this._dec.decodeFrame(u8);
+      if (r && r.samplesDecoded > 0) {
+        this._bad = 0;
+        const cd = r.channelData, nch = (cd && cd.length) || this._ch;
+        this._out({
+          numberOfChannels: nch,
+          numberOfFrames: r.samplesDecoded,
+          sampleRate: r.sampleRate || 48000,
+          format: "f32-planar",
+          copyTo(dst, o) { const pl = cd[(o && o.planeIndex) || 0]; if (pl) dst.set(pl.subarray(0, dst.length)); },
+          close() {}
+        });
+      } else if (r && r.errors && r.errors.length) {
+        if (++this._bad > 50 && this._err) this._err(new Error(r.errors[0].message || "opus"));
+      }
+    } catch (e) {
+      if (++this._bad > 50 && this._err) this._err(e);
+    }
+  }
+  close() {
+    this._seq++; this.state = "closed"; this._ready = false;
+    const d = this._dec; this._dec = null;
+    if (d) { try { d.free(); } catch {} }
+  }
+}
 const AUD = {
   on: lsGet("cb_aud_on") !== "0",
+  loud: lsGet("cb_aud_loud") === "1", // 02/01 · #166: chỉ đổi audioSession sang playback khi khách chủ động bật
   vol: (() => { const v = parseInt(lsGet("cb_aud_vol") || "80", 10); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 80; })(),
   dec: null, ctx: null, gain: null, nextT: 0, rate: 48000, ch: 2, active: false, off: "", unlocked: false, dead: false
 };
+function audCat() { // 02/01 · #166: giữ nhạc nền của khách trừ khi khách tự bật tiếng máy
+  try {
+    if (typeof navigator !== "undefined" && navigator.audioSession) {
+      if (AUD.on && AUD.active && AUD.loud) navigator.audioSession.type = "playback";
+      else navigator.audioSession.type = "auto";
+    }
+  } catch {}
+}
 function audSchedTime(nextT, now, dur) {
   // Lên lịch phát theo AudioContext.currentTime; trễ > 300 ms thì bỏ gói cho đuổi kịp
   if (nextT - now > 0.30) return { drop: true, at: now + 0.04, next: now + 0.04 };
@@ -3552,6 +3864,7 @@ function audLangPaint() {
 }
 function audEnsureCtx() {
   if (!HAS_AUD || AUD.dead) return null;
+  audCat(); // 02/01 · #166
   if (!AUD.ctx) {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -3567,6 +3880,7 @@ function audEnsureCtx() {
 function audResume() {
   AUD.unlocked = true;
   if (!AUD.active || !AUD.on || AUD.off || AUD.dead) return audSyncUi();
+  audCat(); // 02/01 · #166
   const c = audEnsureCtx();
   if (c && c.state !== "running") {
     try { c.resume().then(() => audSyncUi(), () => audSyncUi()); } catch {}
@@ -3591,9 +3905,12 @@ function audToggle() {
   if (AUD.off) { toast(AUD.off); return; }
   AUD.on = !AUD.on;
   lsSet("cb_aud_on", AUD.on ? "1" : "0");
+  AUD.loud = AUD.on; // 02/01 · #166: bật/tắt bằng tay → cập nhật chế độ tiếng
+  lsSet("cb_aud_loud", AUD.on ? "1" : "0");
   if (AUD.gain) AUD.gain.gain.value = AUD.on ? AUD.vol / 100 : 0;
   AUD.nextT = 0;
   audSendCtl(AUD.on);
+  audCat();
   if (AUD.on) audResume();
   audSyncUi();
   toast(AUD.on ? L("🔊 Đã bật âm thanh máy", "🔊 Phone audio ON") : L("🔇 Đã tắt âm thanh máy", "🔇 Phone audio muted"));
@@ -3642,12 +3959,14 @@ function audOnInfo(j) {
   AUD.rate = Number(j.rate) || 48000; AUD.ch = Math.max(1, Math.min(2, Number(j.ch) || 2));
   audReset(true);
   try {
-    const dec = new AudioDecoder({ output: audOnData, error: () => { AUD.dead = true; audReset(false); audSyncUi(); } });
+    const onErr = () => { AUD.dead = true; audReset(false); audSyncUi(); };
+    const dec = AUD_NATIVE ? new AudioDecoder({ output: audOnData, error: onErr }) : new OpusSoft({ output: audOnData, error: onErr }); // 02/01 · #166
     const cfg = { codec: "opus", sampleRate: AUD.rate, numberOfChannels: AUD.ch };
     const head = audB64Bytes(j.head);
     if (head && head.length) cfg.description = head;
     dec.configure(cfg);
     AUD.dec = dec;
+    audCat();
     if (!AUD.on) audSendCtl(false);
     else if (AUD.unlocked) audResume();
   } catch {
@@ -3661,7 +3980,8 @@ function audOnPkt(p) {
   if (!AUD.ctx || AUD.ctx.state !== "running") return;
   try {
     const pts = Number(new DataView(p.buffer, p.byteOffset, 8).getBigUint64(0));
-    AUD.dec.decode(new EncodedAudioChunk({ type: "key", timestamp: pts, data: p.subarray(8) }));
+    if (AUD_NATIVE) AUD.dec.decode(new EncodedAudioChunk({ type: "key", timestamp: pts, data: p.subarray(8) }));
+    else AUD.dec.decodeRaw(p.subarray(8), pts); // 02/01 · #166: decodeFrame chép đồng bộ sang bộ nhớ WASM
   } catch {
     AUD.dead = true; audReset(false); audSyncUi();
   }
@@ -3669,7 +3989,10 @@ function audOnPkt(p) {
 function audReset(keepActive) {
   const d = AUD.dec; AUD.dec = null; AUD.nextT = 0;
   if (d && d.state !== "closed") { try { d.close(); } catch {} }
-  if (!keepActive) { AUD.active = false; }
+  if (!keepActive) {
+    AUD.active = false;
+    audCat(); // 02/01 · #166
+  }
 }
 /* ---------- HẾT ÂM THANH OPUS (05/12c · H) ---------- */
 
@@ -3776,7 +4099,7 @@ function resetDecoder() {
   if (P.pend) { try { P.pend.close(); } catch {} P.pend = null; }
 }
 function onVideo(p) {
-  if (P.sw) return swVideo(p);
+  if (P.sw) { if (RT.on) { P.bytes += p.length + 1; return; } return swVideo(p); }       // 02/01 · #166: UDP đã bật → bỏ khung TCP phần mềm trễ
   if (p.length < 10) return;
   const flags = p[0], pts = new DataView(p.buffer, p.byteOffset + 1, 8).getBigUint64(0), au = p.subarray(9);
   P.pts = pts; P.newVid = true; P.bytes += p.length + 1; P.lastVidIn = Date.now();
@@ -3889,7 +4212,7 @@ function swOut(m) {
     for (const [k, v] of SW.ids) { if (k <= id) { P.pts = v; SW.ids.delete(k); } }
     SW.q = SW.ids.size; P.newVid = true;
   }
-  if (P.stopped || !P.sw || !m.width || !m.height) return swReuse(m.buf);
+  if (P.stopped || !P.sw || RT.on || !m.width || !m.height) return swReuse(m.buf);      // 02/01 · #166: UDP đã bật → bỏ khung phần mềm trễ
   if (SW.pend) swReuse(SW.pend.buf);               // chưa kịp vẽ khung trước → bỏ, vẽ khung mới nhất
   SW.pend = m; P.frames++;
   if (!SW.raf) SW.raf = requestAnimationFrame(swPaint);
@@ -3898,6 +4221,7 @@ function swReuse(b) { if (SW.w && b) { try { SW.w.postMessage({ reuse: b }, [b])
 function swPaint() {
   SW.raf = 0;
   const m = SW.pend; if (!m) return; SW.pend = null;
+  if (RT.on) { swReuse(m.buf); return; }                                                // 02/01 · #166: UDP đã bật → không vẽ/đổi cỡ canvas từ khung phần mềm trễ
   const W = m.width, H = m.height, z = P.swz, cut = z && z.w <= W && z.h <= H;
   const dw = cut ? z.w : W, dh = cut ? z.h : H;
   try {
@@ -3975,13 +4299,14 @@ function hzMeasure() {
 function fpsWant() {
   if (PREVIEW) return 10;
   if (TILE) return T_FPS;
-  if (P.fps30 || P.sw) return 30;
+  if ((P.fps30 || P.sw) && !vdLive()) return 30;                         // 02/01 · #166: hình thẳng dùng chip giải mã, không khoá 30
   const maxHz = Math.max(60, Math.min(120, P.hz || 60));
   return IS_IOS && !(P.pcf && P.pcf > 60) ? Math.min(60, maxHz) : maxHz;   // web-3.71 · #205: iOS xin tối đa 60 khung trừ khi khách tự chọn cao hơn
 }
 if (!PREVIEW) hzMeasure();                      // web-3.37: đo ngay lúc tải trang (~0,3–0,7 giây, xong trước khi nối máy)
 const dqMax = () => Math.max(6, Math.round((P.wfps || 30) / 4));      // P.wfps: số hình/giây máy chủ báo lúc vào máy (WELCOME)
 function decOver() {
+  if ((RT.pc && !RT.on && rtcDirect()) || vdLive()) return;              // 02/01 · #166: đang nối / chạy UDP hình thẳng → không khoá 30 oan
   const now = Date.now(); P.ovl = (P.ovl || []).filter(t => now - t < 20000); P.ovl.push(now);
   if (P.ovl.length < 3 || P.fps30 || (P.wfps || 60) <= 30) return;      // web-3.37: Safari cũng tự về 30 khi giải mã không kịp (không khoá 30 từ đầu)
   P.fps30 = true; P.ovl = []; lsSet("cb_fps30", String(now));
@@ -4048,7 +4373,7 @@ function decMidStall() {
 /* Có dữ liệu hình mà bộ giải mã KHÔNG ra khung nào, cũng không báo lỗi (Safari đôi khi im lặng) → coi như hỏng: đổi cách đóng gói
    ngay; thử hết các cách vẫn im lặng → báo rõ (trước đây: quay mãi). */
 function decSilent() {
-  if (P.first || P.stopped) return;
+  if (P.first || P.stopped || RT.on) return;                             // 02/01 · #166: UDP đã bật thì không gọi swFail oan
   if (P.sw) return swFail("không ra hình sau " + DEC_SILENT / 1000 + " giây");
   P.lastErr = "giải mã" + (P.codec ? " " + P.codec : "") + " [" + dmName() + "] · không ra hình sau " + DEC_SILENT / 1000 + " giây";
   console.warn(P.lastErr);
@@ -4064,7 +4389,7 @@ function decSilent() {
    Chỉ kiểm lúc mới mở (tới khi thấy hình 5 lần); đọc 16×16 điểm ảnh mỗi 0,8 giây — rất nhẹ. */
 let bcv = null, bctx = null;
 function blackCheck() {
-  if (!IS_WEBKIT || P.bcDone) return;
+  if (VD.on || !IS_WEBKIT || P.bcDone) return;
   const now = Date.now(); if (now - P.bcT < 800) return; P.bcT = now;
   try {
     if (!bcv) { bcv = document.createElement("canvas"); bcv.width = bcv.height = 16; bctx = bcv.getContext("2d", { willReadFrequently: true }); }
@@ -4099,6 +4424,7 @@ try { LAND = localStorage.getItem("cb_land") !== "0"; LCCW = localStorage.getIte
 function vpSize() { const vv = window.visualViewport; return [vv ? vv.width : innerWidth, vv ? vv.height : innerHeight]; }
 function isRot() { return document.body.classList.contains("rot"); }
 function wantRot(W, H) {
+  if (IOSAPP && window.CBN && CBN.rot) return false;                       // 02/01 · #166: app gốc tự xoay thật, trang không xoay CSS nữa
   if (TILE || !PHONE || !LAND || document.body.dataset.view !== "v-play") return false;
   let land = false; try { land = P.vw > P.vh * 1.1; } catch {}
   if (!land) return false;                                                 // máy cloud đang dọc → như cũ
@@ -4139,9 +4465,12 @@ function layout() {
   }
   if (typeof PCIN !== "undefined") { if (PCIN.s !== 1) pcZoomReset(); else pcCurPlace(); }
   if (BLEED && BLEED.on) ballPlace();
+  if (VD.on) vdPlace();
+  if (IOSAPP && window.CBN && CBN.sync) CBN.sync(); // 02/01 · #166
 }
 function isStandalone() {
   if (navigator.standalone === true) return true;
+  if (/\bCBiOS\//.test(navigator.userAgent)) return true;
   try { return matchMedia("(display-mode: standalone)").matches; } catch { return false; }
 }
 function envIns() {                                                          // web-3.88 · #99: đo 4 env(safe-area-inset-*) bằng phần tử dò gắn vào <html> (không chịu xoay body.rot)
@@ -4168,7 +4497,8 @@ function lvhPx() {                                                           // 
 let _iosTop = -1;
 function iosTopSync() {                                                      // web-3.88 · #99: dự phòng thanh trạng thái khi iOS standalone báo env(safe-area-inset-top) < 20 px
   let px = 0;
-  if (IS_IOS && isStandalone() && innerWidth <= innerHeight) {             // chỉ khi điện thoại cầm DỌC (cầm ngang thật: iOS ẩn thanh trạng thái)
+  // 02/01 · #166: app CloudBlue iOS (WKWebView) đã báo đúng env(safe-area-inset-*), giữ --ios-top = 0px
+  if (IS_IOS && isStandalone() && !/\bCBiOS\//.test(navigator.userAgent) && innerWidth <= innerHeight) {             // chỉ khi điện thoại cầm DỌC (cầm ngang thật: iOS ẩn thanh trạng thái)
     const e = envIns();
     if (e[0] < 20 && e[1] < 20 && e[3] < 20) {
       const L = Math.round(Math.max(screen.width || 0, screen.height || 0));
@@ -4697,7 +5027,7 @@ document.addEventListener("keyup", e => {
 /* ---------- nút + menu ---------- */
 const QN = { auto: "Tự động", eco: "Tiết kiệm", bal: "Cân bằng", hd: "Nét", uhd: "Siêu nét", "2k": "2K" };
 function qMsg(q) {                                                     // gói đổi chất lượng: máy PC kèm FPS khách chọn (fpsx, 0 = theo mức nét)
-  const o = qWire(q); if (P.fps30) o.fps = 30;                         // web-3.37: Safari cũng vậy (hết khoá 30 từ đầu)
+  const o = qWire(q); if (P.fps30 && !vdLive()) o.fps = 30;              // web-3.37 + 02/01 · #166: hình thẳng không khoá 30
   if (P.kind === "pc") o.fpsx = P.pcf || 0;
   if (!TILE && !PREVIEW) o.maxh = maxhWant();                          // web-3.55 · #124: vào / ra 2K giữa chừng → trần cạnh dài mới (máy chủ 12/12i đọc)
   return o;
@@ -4731,7 +5061,7 @@ function landPaint() { const sw = $("m-land"), fl = $("m-land-flip"); if (sw) { 
 landPaint();
 $("m-land").addEventListener("change", e => {                             // 17/11f: ⋯ → Tự hiện màn ngang
   LAND = e.target.checked; try { localStorage.setItem("cb_land", LAND ? "1" : "0"); } catch {}
-  landPaint(); fitApp();
+  landPaint(); fitApp(); if (IOSAPP && window.CBN && CBN.sync) CBN.sync(); // 02/01 · #166
   toast(LAND ? "Bật: máy ngang thì hình tự xoay ngang — cầm ngang điện thoại để chơi." : "Tắt: hình xoay theo cách bạn cầm điện thoại.");
 });
 document.addEventListener("click", e => {
@@ -4789,7 +5119,7 @@ document.addEventListener("click", e => {
     case "full": return fsBtn();
     case "tbar": return tbToggle();                     // 12/12h · #121: Dải số dư · ping (mặc định ẩn)
     case "bars": return bleedBars();                    // 12/12h · #122: nút tròn → Hiện thanh
-    case "landflip": LCCW = !LCCW; try { localStorage.setItem("cb_land_ccw", LCCW ? "1" : "0"); } catch {} fitApp(); return toast("Đã đảo chiều màn ngang.");
+    case "landflip": LCCW = !LCCW; try { localStorage.setItem("cb_land_ccw", LCCW ? "1" : "0"); } catch {} fitApp(); if (IOSAPP && window.CBN && CBN.sync) CBN.sync(); return toast("Đã đảo chiều màn ngang.");
     case "reboot": return reboot();
     case "device": return TL.device();
     case "typetx": return openDlg("type", null, kbdlgOn());                              // web-3.40: công cụ như app điện thoại
@@ -4877,15 +5207,15 @@ function fsBtn() {                                // nút ⛶ (dải trên) + "T
     bleedCfgPaint(); fitApp();
     if (on) return toast(L("Đã tắt tràn màn hình: hiện lại thanh dưới. Bật lại: Công cụ → Toàn màn hình.", "Edge-to-edge off: the bottom bar is back. Turn on again: Tools → Fullscreen."), null, 6000);
     return toast(L("Đã tràn màn hình: hình kín màn, các nút ở nút tròn nổi (chạm để hiện nút, kéo để dời chỗ).", "Edge-to-edge: the picture fills the screen, buttons live in the floating ball (tap for buttons, drag to move).")
-      + (STANDALONE ? "" : " " + L("Muốn mất luôn thanh Safari: nút Chia sẻ → Thêm vào MH chính, rồi mở CloudBlue từ biểu tượng.", "To hide Safari's bars too: Share → Add to Home Screen, then open CloudBlue from the icon.")), null, 9000);
+      + (STANDALONE ? "" : " " + L("Muốn mất luôn thanh Safari: mở cloudblue.vn/ios để xem cách cài ra màn hình chính.", "To hide Safari's bars too: open cloudblue.vn/ios to install it on your Home Screen.")), null, 9000); // 02/01 · #168
   }
   if (FS_OK) {
     if (fsOn()) { lsSet(FS_K, "0"); toggleFull(); }
     else { lsSet(FS_K, "1"); fsEnter(); }
     return;
   }
-  if (IS_IOS) return toast(L("iPhone chưa cho trang web toàn màn hình. Bấm nút Chia sẻ của Safari → Thêm vào MH chính, rồi mở CloudBlue từ biểu tượng trên màn hình chính: toàn màn hình như app.",
-    "iPhone doesn't allow web pages to go fullscreen. Tap Safari's Share button → Add to Home Screen, then open CloudBlue from the home screen icon: fullscreen like an app."), null, 9000);
+  if (IS_IOS) return toast(L("iPhone chưa cho trang web toàn màn hình. Mở cloudblue.vn/ios để xem cách cài ra màn hình chính.",
+    "iPhone doesn't allow web pages to go fullscreen. Open cloudblue.vn/ios to install it on your Home Screen."), null, 9000); // 02/01 · #168
   toast(L("Trình duyệt này chưa cho toàn màn hình. Mở menu trình duyệt → Thêm vào màn hình chính rồi mở CloudBlue từ biểu tượng đó.",
     "This browser doesn't allow fullscreen. Open the browser menu → Add to Home screen, then open CloudBlue from that icon."), null, 8000);
 }
@@ -5420,6 +5750,21 @@ const TL = (() => {
       list = merge();
     }
     b.innerHTML = "";
+    // 02/01 · #168: nút Xoá hết bản clone khi máy chủ hỗ trợ (c.rmall) và có hồ sơ clone hoặc bản clone
+    const totalCnt = Object.values(cnt).reduce((s, v) => s + (+v || 0), 0);
+    if (c && c.rmall === true && (c.profile || totalCnt > 0)) {
+      b.append(row("🧹", L("Xoá hết bản clone", "Remove all clones"),
+        L("Máy hiện thừa biểu tượng Clone thì bấm nút này.", "Tap this if leftover Clone icons show up on the phone."), [
+          btn(L("Xoá hết bản clone", "Remove all clones"), async () => {
+            if (!confirm(L("Xoá hết bản clone trên máy này? Dữ liệu trong các bản clone bị xoá, app chính giữ nguyên.", "Remove all clones on this phone? Data inside the clones is deleted, main apps stay."))) return;
+            try {
+              const j = await api(P.id + "/clone", { json: { remove_all: true } });
+              toast(jobT((j && j.msg) || L("Đã bỏ các bản clone.", "Clones removed.")));
+              clone();
+            } catch (e) { toast(jobT(e.message)); }
+          }, true)
+        ]));
+    }
     if (!list.length) { b.append(el("div", "rempty", L("Chưa có app nào. Cài app (vd game từ CH Play) trước.", "No apps yet. Install one first (e.g. a game from Play Store)."))); return; }
     for (const pkg of list) {
       const k = cnt[pkg] || 0, btns = [];
@@ -5514,7 +5859,7 @@ const TL = (() => {
     let list = typeof swList === "function" ? swList() : [];
     if (list.length < 2) { try { await loadMine(); } catch {} list = typeof swList === "function" ? swList() : []; }
     b.innerHTML = "";
-    if (list.length < 2) { b.append(el("div", "rempty", L("Bạn chỉ có 1 máy đang chạy. Thuê thêm máy trên cloudblue.vn.", "You only have 1 running phone. Rent more on cloudblue.vn."))); return; }
+    if (list.length < 2) { b.append(el("div", "rempty", CBA_STORE ? L("Bạn chỉ có 1 máy đang chạy.", "You only have 1 running phone.") : L("Bạn chỉ có 1 máy đang chạy. Thuê thêm máy trên cloudblue.vn.", "You only have 1 running phone. Rent more on cloudblue.vn."))); return; } // 02/01 · #166
     for (const x of list) {
       const me = x.id === P.id;
       const until = x.until ? new Date(x.until) : null;
@@ -5525,6 +5870,7 @@ const TL = (() => {
   function android() {
     if (!guard()) return;
     if (P.real) return toast(L("Máy thật không đổi Android được.", "Real phones can't switch Android."));
+    if (IOSAPP) return toast(L("Đổi Android: mở cloudblue.vn bằng Safari, vào Máy của tôi nhé.", "To switch Android, open cloudblue.vn in Safari and go to My phones.")); // 02/01 · #166
     if (!confirm(L("Đổi sang Android khác, hoặc giữ Android này mà sang máy chủ khác? Mở trang Máy của tôi để chọn — máy mới giữ nguyên hạn, dữ liệu máy cũ bị xoá.",
                    "Switch to another Android, or keep this Android on another server? Opens My phones to choose — the new phone keeps the same expiry; old data is erased."))) return;
     parkOrStop(); goOut("/#cpswitch=" + encodeURIComponent(P.id));
@@ -6336,7 +6682,7 @@ function vpNameLang(cc, lg) {
 }
 const vpName = cc => vpNameLang(cc, LANG === "en" ? "en" : "vi");
 const vpNorm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase().trim();
-const VP = { pid: "", st: null, nuoc: [], busy: false, pickCc: "", xoay: "giu", phut: 15, ngat: false, touched: false, pollT: 0, cdT: 0, gen: 0, err: null, imgReady: false, site: null, cfmRes: null };
+const VP = { pid: "", st: null, nuoc: [], busy: false, pickCc: "", xoay: "giu", phut: 15, ngat: false, touched: false, pollT: 0, cdT: 0, gen: 0, err: null, loiN: 0, imgReady: false, site: null, cfmRes: null };
 
 async function vpApi(path, opt) {
   if (P.kind !== "pc") return api(path, opt);
@@ -6595,13 +6941,13 @@ function vpLangPaint() {
 function vpPollStop() { clearTimeout(VP.pollT); VP.pollT = 0; }
 function vpPollSched() {
   vpPollStop();
-  if ($("vpdlg").hidden || VP.err || (VP.st && VP.st.bat === false)) return;
+  if ($("vpdlg").hidden || (VP.err && !VP.err.tam) || (VP.st && VP.st.bat === false)) return;
   const prep = !!(VP.st && VP.st.dang_bat);
   VP.pollT = setTimeout(() => {
     if ($("vpdlg").hidden) return;
     if (VP.busy) { vpPollSched(); return; }
     vpLoad(!prep && VP.nuoc.some(x => x.loai === "nhanh"));     // nhóm « Nhanh » về sau vài giây (máy chủ vừa bật) → hỏi lại cả danh sách tới khi có
-  }, prep ? 3000 : 5000);
+  }, VP.err ? 10000 : prep ? 3000 : 5000);
 }
 async function vpLoad(noList) {
   const g = ++VP.gen, pid = P.id;
@@ -6610,11 +6956,11 @@ async function vpLoad(noList) {
     const j = await vpApi(pid + "/vpn" + (noList ? "?nuoc=0" : ""), { method: "GET" });
     if (g !== VP.gen || P.id !== pid) return;
     if (j && j.ok === false) {
-      VP.err = { status: 0, old: false, msg: vpErrText(j.ma, j.loi || j.error) || L("Không đọc được trạng thái đổi IP.", "Couldn't read IP status.") };
+      VP.err = { status: 0, old: false, tam: false, msg: vpErrText(j.ma, j.loi || j.error) || L("Không đọc được trạng thái đổi IP.", "Couldn't read IP status.") };
       vpPaintCard();
       return;
     }
-    VP.pid = pid; VP.err = null; VP.st = j;
+    VP.pid = pid; VP.err = null; VP.loiN = 0; VP.st = j;
     if (j.on || !VP.touched) {
       if (j.xoay === "giu" || j.xoay === "phien" || j.xoay === "phut") VP.xoay = j.xoay;
       if (j.phut >= 5) VP.phut = j.phut;
@@ -6627,11 +6973,15 @@ async function vpLoad(noList) {
     vpPollSched();
   } catch (e) {
     if (g !== VP.gen || P.id !== pid) return;
+    const tam = !e.status || e.status === 408 || e.status === 429 || e.status >= 500;
+    VP.loiN++;
+    if (tam && VP.st && VP.loiN < 3) { vpPollSched(); return; }        // mạng chớp 1–2 nhịp: giữ nguyên màn hình, tự đọc lại
     const msg = e.status === 403 ? L("Chỉ chủ máy mới xem / đổi được IP của máy này.", "Only the phone's owner can view or change this phone's IP.")
       : (e.status === 409 && e.j && e.j.old) ? L("Máy chủ này chưa cập nhật, thử lại sau ít phút", "This server hasn't been updated yet, try again in a few minutes")
       : L("Không đọc được: ", "Couldn't read it: ") + jobT(e.message);
-    VP.err = { status: e.status || 0, old: !!(e.j && e.j.old), msg };
+    VP.err = { status: e.status || 0, old: !!(e.j && e.j.old), msg, tam };
     vpPaintCard();
+    if (tam) vpPollSched();
   }
 }
 function openVpn() {
@@ -6639,7 +6989,7 @@ function openVpn() {
   kbHide(); $("menu").hidden = true;
   VP.imgReady = true;
   if (VP.pid !== P.id) { VP.pid = P.id; VP.st = null; VP.nuoc = []; VP.touched = false; }
-  VP.err = null;
+  VP.err = null; VP.loiN = 0;
   vpLangPaint();
   $("vpdlg").hidden = false;
   vpPaintCard();
@@ -6767,8 +7117,9 @@ function tick() {
       (ss.dr ? "; bỏ vì: " + Object.entries(ss.dr).map(([k, v]) => (DRN[k] || k) + " " + v).join(", ") : "") : "") +
     (ss && ss.cbs ? `\ncbvideo: màn ảo ${ss.cbs.in} → nạp ${ss.cbs.sub} → ra ${ss.cbs.out} khung/s · đọc hình ${ss.cbs.read} ms · đổi màu ${ss.cbs.conv} ms` +
       (ss.cbs.enc != null ? ` · nén ${ss.cbs.enc} ms (openh264)` : " · nén: bộ nén Android") + (ss.kq ? ` · xin khoá ×${ss.kq}` : "") : "") +
-    (P.sw ? `\nvẽ: ${SW.gl ? "WebGL" : "CPU"} · giải mã phần mềm · ${P.frames} khung${SW.q ? " · đang giải mã " + SW.q : ""}`
-          : `\nvẽ: ${P.rmode ? "qua ảnh" : "thẳng khung"}${IS_WEBKIT ? " (Safari)" : ""} · giải mã ${dmName()} · ${P.frames} khung${P.decErr ? " · lỗi " + P.decErr : ""}`) +
+    (vdLive() ? `\nvẽ: hình thẳng · chip giải mã · ${P.frames} khung`    // 02/01 · #166
+      : P.sw ? `\nvẽ: ${SW.gl ? "WebGL" : "CPU"} · giải mã phần mềm · ${P.frames} khung${SW.q ? " · đang giải mã " + SW.q : ""}`
+             : `\nvẽ: ${P.rmode ? "qua ảnh" : "thẳng khung"}${IS_WEBKIT ? " (Safari)" : ""} · giải mã ${dmName()} · ${P.frames} khung${P.decErr ? " · lỗi " + P.decErr : ""}`) +
     ((P.cands || []).length > 1 ? "\n" + P.cands.map(c => c.k + ": " + (c.res || "chưa thử")).join(" · ") : "") +
     rtcLine() +
     (P.lastErr ? `\n${P.lastErr}` : "");
@@ -7349,7 +7700,7 @@ document.addEventListener("click", e => {
   const a = e.target.closest && e.target.closest("[data-pcin]"); if (a) { pcinSet(+a.dataset.pcin); return; }
   const o = e.target.closest && e.target.closest("[data-pcor]"); if (!o) return;
   LAND = o.dataset.pcor === "land"; try { localStorage.setItem("cb_land", LAND ? "1" : "0"); } catch {}
-  try { landPaint(); } catch {} fitApp(); pcinPaint();
+  try { landPaint(); } catch {} fitApp(); pcinPaint(); if (IOSAPP && window.CBN && CBN.sync) CBN.sync(); // 02/01 · #166
   toast(LAND ? L("Luôn màn ngang: hình tự xoay ngang to hết màn — cầm ngang điện thoại.", "Always landscape: the picture turns sideways — hold your phone sideways.")
              : L("Theo điện thoại: cầm ngang hay dọc, hình xoay theo.", "Follow the phone: the picture rotates with your phone."));
 });
@@ -7790,6 +8141,7 @@ const MC = (() => {
   }
 
   function samplePatch(nx, ny) {
+    cvSync();
     const w = cv.width, h = cv.height;
     if (!w || !h) return null;
     const cx = Math.max(3, Math.min(w - 4, Math.round(nx * w)));
@@ -8440,6 +8792,7 @@ function swList() {
   return WALL.rows.filter(canPhone).map(p => ({ id: p.id, kind: "", name: p.name || L("Máy", "Phone"), until: p.expires_at || "" }));
 }
 function swrSnapTake(id) {
+  cvSync();
   if (!id || !cv.width || !cv.height) return;
   try {
     const sc = Math.min(1, 360 / Math.max(cv.width, cv.height));
@@ -8794,7 +9147,7 @@ function topUntil() {
 }
 const renewUrl = () => "/#renew=" + encodeURIComponent(P.id || "");
 function renewOpen() {                                  // web chính lo gia hạn (/#renew=<id>) — mở TAB MỚI, không rời máy đang điều khiển
-  if (!P.id) return;
+  if (CBA_STORE || !P.id) return; // 02/01 · #166
   try { window.open(renewUrl(), "_blank", "noopener"); } catch {}
 }
 function balLoad(force) {                               // đọc lại tối đa 2 phút / lần (bấm mở / quay lại tab: 5 giây / lần), 8 giây không trả lời thì thôi
@@ -8819,7 +9172,7 @@ function expRemind(until, ms) {
   if (was[0] === String(until) && +was[1] >= i) return;      // mốc này (hoặc mốc sau) đã nhắc rồi · gia hạn xong (hạn mới) thì nhắc lại từ đầu
   lsSet(key, until + "|" + i);
   const nm = P.name || L("Máy", "Phone");
-  toast(L(nm + " hết hạn sau " + hms(ms) + " — gia hạn để không bị gián đoạn.", nm + " expires in " + hms(ms) + " — renew to avoid interruption."), [L("Gia hạn", "Renew"), renewOpen], 9000);
+  toast(CBA_STORE ? L(nm + " hết hạn sau " + hms(ms) + ".", nm + " expires in " + hms(ms) + ".") : L(nm + " hết hạn sau " + hms(ms) + " — gia hạn để không bị gián đoạn.", nm + " expires in " + hms(ms) + " — renew to avoid interruption."), CBA_STORE ? null : [L("Gia hạn", "Renew"), renewOpen], 9000); // 02/01 · #166
 }
 function topTitle(on) {
   if (on) {
@@ -8855,7 +9208,7 @@ function topPaint() {
   if (cls !== TOPB.cls) { TOPB.cls = cls; bar.classList.toggle("bad", cls === "bad"); bar.classList.toggle("warn", cls === "warn"); }
   const ex = $("tb-exp"); if (ex && ex.hidden === !!cls) ex.hidden = !cls;
   if (cls) {
-    txtSet("tb-exp-t", ms > 0 ? L("Hết hạn sau ", "Expires in ") + hms(ms) : L("Đã hết hạn — gia hạn để giữ máy", "Expired — renew to keep it"));
+    txtSet("tb-exp-t", ms > 0 ? L("Hết hạn sau ", "Expires in ") + hms(ms) : (CBA_STORE ? L("Đã hết hạn", "Expired") : L("Đã hết hạn — gia hạn để giữ máy", "Expired — renew to keep it"))); // 02/01 · #166
     const a = $("tb-renew"), u = renewUrl(); if (a && a.getAttribute("href") !== u) a.setAttribute("href", u);
     expRemind(until, ms);
   }
@@ -8923,7 +9276,7 @@ function drwInfoPaint(live, rtt, cls, ms) {
   box.classList.toggle("warn", cls === "warn"); box.classList.toggle("bad", cls === "bad");
   const ex = $("di-exp"); if (ex && ex.hidden === !!cls) ex.hidden = !cls;
   if (cls) {
-    txtSet("di-exp-t", ms > 0 ? L("Hết hạn sau ", "Expires in ") + hms(ms) : L("Đã hết hạn — gia hạn để giữ máy", "Expired — renew to keep it"));
+    txtSet("di-exp-t", ms > 0 ? L("Hết hạn sau ", "Expires in ") + hms(ms) : (CBA_STORE ? L("Đã hết hạn", "Expired") : L("Đã hết hạn — gia hạn để giữ máy", "Expired — renew to keep it"))); // 02/01 · #166
     const a = $("di-renew"), u = renewUrl(); if (a && a.getAttribute("href") !== u) a.setAttribute("href", u);
   }
 }
@@ -9496,9 +9849,11 @@ function minfoOpen() {
     const x = document.createElement("b"); x.textContent = v; if (c) x.className = c;
     r.append(s, x); l.appendChild(r);
   }
-  const act = document.createElement("div"); act.className = "tl-row";
-  const rb = document.createElement("button"); rb.type = "button"; rb.className = "btn"; rb.textContent = L("Gia hạn máy này", "Renew this phone"); rb.onclick = renewOpen;
-  act.appendChild(rb); b.append(l, act);
+  if (!CBA_STORE) { // 02/01 · #166: ẩn nút gia hạn trong app App Store
+    const act = document.createElement("div"); act.className = "tl-row";
+    const rb = document.createElement("button"); rb.type = "button"; rb.className = "btn"; rb.textContent = L("Gia hạn máy này", "Renew this phone"); rb.onclick = renewOpen;
+    act.appendChild(rb); b.append(l, act);
+  } else b.append(l);
   $("tooldlg").hidden = false;
 }
 (() => {
@@ -9549,6 +9904,7 @@ Object.assign(I18X, { "Tăng FPS": "Boost FPS" });      // web-3.58 · #130
 Object.assign(I18X, { "🔐 Bảo mật": "🔐 Security", "Tài khoản vừa đổi mật khẩu hoặc đã đăng xuất khỏi mọi thiết bị — hãy đăng nhập lại.": "This account's password was changed or it was signed out of all devices — please log in again." });      // web-3.59 · 13/12a · #131
 Object.assign(I18X, { "Đổi thiết bị": "Change device", "Đổi thông tin máy": "Change device info" });      // web-3.82 · 23/12f
 Object.assign(I18X, { "Chia đôi màn hình": "Split screen" });      // web-3.84 · 23/12h · #14
+Object.assign(I18X, { "Cài CloudBlue ra màn hình chính": "Add CloudBlue to your Home Screen", "Mở toàn màn hình như app, chưa tới 1 phút.": "Opens full screen like an app, under a minute." });      // 02/01 · #168
 Object.assign(I18X, { "Thay đổi IP máy": "Change device IP" });      // 02/01r5 · #173
 const I18X_PRE = [["Trình duyệt không giải mã được hình của máy (", "The browser can't decode the phone's video ("], ["Trình duyệt chưa giải mã được hình của máy (", "The browser can't decode the phone's video yet ("], ["Không tải được danh sách máy (", "Couldn't load your phones ("], ["Không khởi động lại được: ", "Couldn't restart: "], ["Khởi động lại chưa được: ", "Couldn't restart yet: "], ["Đã gửi xong — đang cài ", "Uploaded — installing "], ["Không đăng nhập được: ", "Couldn't log in: "], ["App shop thêm sẵn · ", "Shop's app · "], ["Khởi động lại xong: ", "Restart done: "], ["Không mở được kho: ", "Couldn't open the app store: "], ["Máy vừa sao chép: “", "The phone copied: “"], ["Khởi động lại lỗi: ", "Restart failed: "], ["Máy đang bị khoá: ", "This phone is locked: "], ["Chất lượng hình: ", "Picture quality: "], ["Không cài được: ", "Couldn't install: "], ["Không đọc được: ", "Couldn't read: "], ["Không lưu được: ", "Couldn't save: "], ["Không cài được ", "Couldn't install "], ["Khởi động lại: ", "Restart: "], ["Gửi file lỗi: ", "Upload failed: "], ["Đang chuẩn bị ", "Preparing "], ["Cài app xong: ", "App installed: "], ["Cài app lỗi: ", "App install failed: "], ["Đang bật · ", "On · "], ["Đang gửi ", "Uploading "], ["Cài app: ", "Install app: "], ["Lỗi ", "Error "]];
 const I18X_SUF = [["). Hãy cập nhật iOS / trình duyệt rồi thử lại, hoặc dùng app CloudBlue trên máy tính / Android.", "). Update iOS / your browser and try again, or use the CloudBlue app on PC / Android."], ["). Hãy thử Safari / Chrome bản mới, hoặc dùng app CloudBlue trên máy tính / Android.", "). Try the latest Safari / Chrome, or use the CloudBlue app on a computer / Android."], ["). Hãy cập nhật iOS / trình duyệt rồi thử lại.", "). Update iOS / your browser and try again."], [" Thử lại sau ít phút hoặc báo hỗ trợ.", " Try again in a few minutes or contact support."], [" — nhiệm vụ mở máy hôm nay", " — today's open-a-phone mission"], [" app được dùng su", " apps can use su"], [" Tự thử lại…", " Retrying…"], [" (mạng chậm)", " (slow network)"], [" dùng root", " uses root"]];
@@ -9626,7 +9982,7 @@ document.addEventListener("click", e => {
 });
 langPaint(); if (LANG === "en") { i18xScan(document.body); setTimeout(() => i18xScan(document.body), 500); }
 
-if ($("aud-unmute")) $("aud-unmute").addEventListener("click", () => audResume());
+if ($("aud-unmute")) $("aud-unmute").addEventListener("click", () => { AUD.loud = true; lsSet("cb_aud_loud", "1"); audCat(); audResume(); }); // 02/01 · #166
 if ($("aud-mut")) $("aud-mut").addEventListener("click", () => audToggle());
 if ($("aud-vol")) $("aud-vol").addEventListener("input", e => audSetVol(e.target.value));
 for (const evName of ["pointerdown", "keydown"]) {
@@ -9729,8 +10085,50 @@ audLangPaint();
   addEventListener("orientationchange", () => setTimeout(syncAll, 280));
   syncAll();
 })();
+/* 02/01 · #166: chỉ trong app CloudBlue iOS (CBiOS/) mới nạp cầu nối play-ios.js */
+if (!TILE && /\bCBiOS\//.test(navigator.userAgent)) {
+  const _iosS = document.createElement("script");
+  _iosS.src = "/play-ios.js?v=3.96";
+  _iosS.async = false;
+  (document.head || document.body).appendChild(_iosS);
+}
+
+/* 02/01 · #168: tự tải lại play-app.js nếu mạng chập chờn (tối đa 4 lần: 1, 2, 4, 8 giây; có mạng lại thử ngay) */
+window._cbaRetry = (() => {
+  const delays = [1000, 2000, 4000, 8000];
+  let n = 0, tm = 0, busy = false, onl = false;
+  const ready = () => !!(document.body && document.body.classList.contains("cba-ready"));
+  const dropOnl = () => { if (onl) { removeEventListener("online", onOnline); onl = false; } };
+  function go() {
+    tm = 0;
+    if (TILE || ready() || busy || n >= delays.length) { dropOnl(); return; }
+    n++; busy = true;
+    const s = document.createElement("script");
+    s.src = "/play-app.js?v=web-3.100&r=" + n;
+    s.defer = true;
+    s.onload = () => { busy = false; dropOnl(); };
+    s.onerror = retry;
+    (document.head || document.body).appendChild(s);
+  }
+  function onOnline() {
+    if (ready()) { if (tm) { clearTimeout(tm); tm = 0; } dropOnl(); return; }
+    if (tm) { clearTimeout(tm); go(); }
+  }
+  function retry() {
+    busy = false;
+    if (TILE || ready() || n >= delays.length) { dropOnl(); return; }
+    if (tm) return;
+    if (!onl) { addEventListener("online", onOnline); onl = true; }
+    tm = setTimeout(go, delays[n]);
+  }
+  document.addEventListener("error", e => {
+    const t = e && e.target;
+    if (t && t.tagName === "SCRIPT" && (t.getAttribute("src") || "") === "/play-app.js?v=web-3.100") retry();
+  }, true);
+  return retry;
+})();
 
 </script>
-<script src="/play-app.js?v=web-3.96" defer></script>
+<script src="/play-app.js?v=web-3.100" defer></script>
 </body>
 </html>

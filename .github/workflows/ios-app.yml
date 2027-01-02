@@ -1,0 +1,526 @@
+name: ios-app
+# 02/01 · #166 — Quy trình kiểm thử và dựng ứng dụng iOS CloudBlue (Swift + UIKit).
+#   · mock       : kiểm tra cbmock (go vet + go test) và bài thử kịch bản TestFlight
+#   · sim        : dựng và chạy XCUITest trên 3 máy ảo iOS (iPhone lớn, iPad, iPhone nhỏ) với cbmock
+#   · ipa        : dựng bản Release .xcarchive/.ipa (không ký) với Xcode mới nhất trên macos-26, kiểm sạch CB_URL / CB_TEST và thử đường TestFlight
+#   · keep       : gom ảnh chụp + nhật ký (cắt 3000 dòng cuối) + .ipa vào nhánh ios-shots (ghi đè 1 commit)
+#   · testflight : chỉ chạy khi kích hoạt thủ công với testflight=true và đủ 4 secret Apple (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8)
+on:
+  push:
+    branches: [main, "ios-app-**"]
+    paths:
+      - "ios-app/**"
+      - "blueroblox-site/play-ios.js"
+      - ".github/workflows/ios-app.yml"
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Đẩy bản dựng lên TestFlight (cần đủ 4 secret Apple)"
+        type: boolean
+        default: false
+      ios_tai:
+        description: "Chỉ thử trên 1 đời iOS cũ phải tải thêm, vd 15.5 hoặc 16.4"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-app-${{ github.ref }}${{ inputs.testflight == true && '-testflight' || '' }}
+  cancel-in-progress: true
+
+jobs:
+  mock:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.testflight == true) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      ios_tai: ${{ steps.plan.outputs.ios_tai }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      run_ipa: ${{ steps.plan.outputs.run_ipa }}
+      run_keep: ${{ steps.plan.outputs.run_keep }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xác định đời iOS tải thêm và ma trận máy ảo
+        id: plan
+        env:
+          INPUT_IOS_TAI: ${{ github.event_name == 'workflow_dispatch' && inputs.ios_tai || '' }}
+        run: |
+          python3 ios-app/ci/chon-may.py --matrix \
+            --ios-tai "$INPUT_IOS_TAI" \
+            --tai-file ios-app/ci/ios-tai.txt \
+            --github-output "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: ios-app/ci/mock/go.sum
+      - name: Kiểm tra tĩnh và chạy bài thử cbmock
+        working-directory: ios-app/ci/mock
+        run: |
+          go vet ./...
+          go test -v ./...
+      - name: Chạy bài thử kịch bản đẩy TestFlight
+        run: bash ios-app/ci/thu-len-testflight.sh
+
+  sim:
+    needs: mock
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.mock.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: ios-app/ci/mock/go.sum
+      - name: Cài XcodeGen và in phiên bản Xcode
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+      - name: Dựng máy chủ giả lập cbmock
+        working-directory: ios-app/ci/mock
+        run: go build -o "$RUNNER_TEMP/cbmock" .
+      - name: Tạo chứng chỉ thử HTTPS
+        run: bash ios-app/ci/chung-chi.sh "$RUNNER_TEMP/certs"
+      - name: Tải thêm đời iOS yêu cầu (${{ matrix.tai }})
+        if: ${{ matrix.tai != '' }}
+        run: |
+          set -uo pipefail
+          VER="${{ matrix.tai }}"
+
+          has_runtime() {
+            python3 - "$VER" <<'PY'
+          import json, subprocess, sys
+          want = sys.argv[1].strip()
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "runtimes", "-j"], text=True))
+          for rt in data.get("runtimes") or []:
+              if not rt.get("isAvailable", False):
+                  continue
+              ident = (rt.get("identifier") or "").lower()
+              name = (rt.get("name") or "").lower()
+              plat = (rt.get("platform") or "").strip().lower()
+              if plat and plat != "ios":
+                  continue
+              if not plat and "simruntime.ios-" not in ident and not name.startswith("ios"):
+                  continue
+              ver = str(rt.get("version") or "").strip()
+              if ver == want or ver.startswith(want + ".") or name == f"ios {want.lower()}":
+                  sys.exit(0)
+          sys.exit(1)
+          PY
+          }
+
+          echo "=== Danh sách runtime TRƯỚC khi tải iOS $VER ==="
+          xcrun simctl list runtimes || true
+
+          if has_runtime; then
+            echo "Đã có sẵn runtime iOS $VER."
+            exit 0
+          fi
+
+          # Cách 1: tải trực tiếp qua xcodebuild (hỗ trợ tốt iOS >= 16.0)
+          echo "=== Cách 1: xcodebuild -downloadPlatform iOS -buildVersion \"$VER\" ==="
+          if xcodebuild -downloadPlatform iOS -buildVersion "$VER"; then
+            echo "Cách 1 (xcodebuild) kết thúc với mã 0."
+          else
+            XB_RC=$?
+            echo "Cách 1 (xcodebuild) thất bại với mã $XB_RC."
+          fi
+
+          echo "=== Danh sách runtime SAU cách 1 ==="
+          xcrun simctl list runtimes || true
+
+          # Cách 2 dự phòng (đặc biệt cho đời < 16.0 như 15.5): cài bằng xcodes (cần sudo cho gói .pkg)
+          if ! has_runtime; then
+            echo "Chưa thấy runtime iOS $VER sau cách 1 → chuyển sang cách 2 (xcodes)."
+            if ! command -v xcodes >/dev/null 2>&1; then
+              echo "Chưa có xcodes, đang cài qua Homebrew..."
+              if ! brew install xcodesorg/made/xcodes; then
+                echo "::error::Không cài được xcodes qua Homebrew sau khi xcodebuild thất bại."
+                exit 1
+              fi
+            fi
+            XCODES_BIN="$(command -v xcodes)"
+            echo "Dùng xcodes: $XCODES_BIN"
+            "$XCODES_BIN" version || true
+            echo "=== Danh sách runtime iOS từ xcodes ==="
+            "$XCODES_BIN" runtimes 2>&1 | grep -i "iOS" | head -n 40 || true
+            echo "=== Cách 2: sudo \"$XCODES_BIN\" runtimes install \"iOS $VER\" ==="
+            if sudo "$XCODES_BIN" runtimes install "iOS $VER"; then
+              echo "Cách 2 (xcodes) kết thúc với mã 0."
+            else
+              XC_RC=$?
+              echo "Cách 2 (xcodes) thất bại với mã $XC_RC."
+            fi
+            echo "=== Danh sách runtime SAU cách 2 ==="
+            xcrun simctl list runtimes || true
+          fi
+
+          if ! has_runtime; then
+            sleep 2
+          fi
+          if ! has_runtime; then
+            echo "::error::Không thể tải/cài runtime iOS $VER bằng cả xcodebuild -downloadPlatform lẫn xcodes runtimes install."
+            exit 1
+          fi
+          echo "Runtime iOS $VER đã sẵn sàng."
+      - name: Chọn máy ảo iOS, khởi động và nạp chứng chỉ gốc
+        run: |
+          IFS=$'\t' read -r SIM_UDID SIM_NAME SIM_IOS < <(python3 ios-app/ci/chon-may.py "${{ matrix.uu_tien }}" --doi "${{ matrix.doi }}" --ios "${{ matrix.tai }}" --github-env "$GITHUB_ENV")
+          echo "Dang khoi dong may ao: $SIM_NAME ($SIM_IOS) [$SIM_UDID]"
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          xcrun simctl keychain "$SIM_UDID" add-root-cert "$RUNNER_TEMP/certs/ca.pem"
+      - name: Chạy cbmock và theo dõi CPU ở nền
+        run: |
+          SHOTS="$RUNNER_TEMP/shots"
+          mkdir -p "$SHOTS"
+          echo "SHOTS_DIR=$SHOTS" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/cbmock" \
+            -addr 127.0.0.1:8443 \
+            -ctl 127.0.0.1:8442 \
+            -cert "$RUNNER_TEMP/certs/srv.pem" \
+            -key "$RUNNER_TEMP/certs/srv.key" \
+            -site "$PWD/blueroblox-site" \
+            -clip "$PWD/ios-app/ci/clip.h264" \
+            -tone "$PWD/ios-app/ci/tone.ogg" \
+            -log "$SHOTS/mock.jsonl" \
+            > "$SHOTS/cbmock.log" 2>&1 &
+          echo "MOCK_PID=$!" >> "$GITHUB_ENV"
+          bash ios-app/ci/do-cpu.sh "$SHOTS/cpu.csv" > /dev/null 2>&1 &
+          echo "CPU_PID=$!" >> "$GITHUB_ENV"
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8442/__log >/dev/null 2>&1; then
+              echo "cbmock da san sang"
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "::error::cbmock khong phan hoi tren cong 8442"
+          cat "$SHOTS/cbmock.log" || true
+          exit 1
+      - name: Sinh dự án Xcode bằng XcodeGen
+        working-directory: ios-app
+        run: xcodegen generate
+      - name: Dựng ứng dụng và bài thử (build-for-testing)
+        id: build_tests
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project ios-app/CloudBlue.xcodeproj \
+            -scheme CloudBlue \
+            -destination "id=$SIM_UDID" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$SHOTS_DIR/xcodebuild-build.log"
+      - name: Làm nóng kho chứng chỉ của máy ảo
+        run: |
+          xcrun simctl openurl "$SIM_UDID" "https://localhost:8443/play.html?nong=1" || true
+          OK=0
+          for sec in $(seq 1 150); do
+            PAGE=$(curl -fsS http://127.0.0.1:8442/__log 2>/dev/null \
+              | python3 -c 'import json,sys; print(int(json.load(sys.stdin).get("page", 0)))' 2>/dev/null || echo 0)
+            if [ "${PAGE:-0}" -ge 1 ]; then
+              echo "Kho chung chi da san sang sau ${sec}s (page=$PAGE)"
+              OK=1
+              break
+            fi
+            if [ $((sec % 30)) -eq 0 ] && [ "$sec" -lt 150 ]; then
+              echo "Chua thay tai trang sau ${sec}s, mo lai Safari..."
+              xcrun simctl openurl "$SIM_UDID" "https://localhost:8443/play.html?nong=1" || true
+            fi
+            sleep 1
+          done
+          xcrun simctl terminate "$SIM_UDID" com.apple.mobilesafari || true
+          if [ "$OK" -ne 1 ]; then
+            echo "::warning::Het 150s lam nong kho chung chi ma chua thay /play.html duoc tai (page=0), van tiep tuc chay bai thu."
+          fi
+      - name: Chạy bài thử trên máy ảo (test-without-building)
+        id: run_tests
+        run: |
+          set -o pipefail
+          TEST_RUNNER_CB_SHOTS="$SHOTS_DIR" xcodebuild test-without-building \
+            -project ios-app/CloudBlue.xcodeproj \
+            -scheme CloudBlue \
+            -destination "id=$SIM_UDID" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO \
+            -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/result.xcresult" \
+            -retry-tests-on-failure \
+            -test-iterations 2 \
+            2>&1 | tee "$SHOTS_DIR/xcodebuild.log"
+      - name: Soi cảnh báo dựng (nearly matches & warning CloudBlue)
+        if: always()
+        run: |
+          LOGS=()
+          [ -f "$SHOTS_DIR/xcodebuild-build.log" ] && LOGS+=("$SHOTS_DIR/xcodebuild-build.log")
+          [ -f "$SHOTS_DIR/xcodebuild.log" ] && LOGS+=("$SHOTS_DIR/xcodebuild.log")
+          if [ "${#LOGS[@]}" -eq 0 ]; then
+            exit 0
+          fi
+          {
+            echo "### Cảnh báo dựng — ${{ matrix.ten }}"
+            WARN_LINES=$(grep -h "warning:" "${LOGS[@]}" | grep "ios-app/CloudBlue" | head -n 40 || true)
+            if [ -n "$WARN_LINES" ]; then
+              echo '```'
+              printf '%s\n' "$WARN_LINES"
+              echo '```'
+            else
+              echo "Không có cảnh báo nào thuộc ios-app/CloudBlue."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if grep -iHn "nearly matches" "${LOGS[@]}"; then
+            echo "::error::Phát hiện cảnh báo 'nearly matches' trong nhật ký dựng (hàm delegate không khớp chữ ký)!"
+            exit 1
+          fi
+      - name: Dừng tiến trình nền, rút gọn xcresult và xuất bằng chứng lỗi
+        if: always()
+        env:
+          TESTS_OUTCOME: ${{ steps.run_tests.outcome }}
+        run: |
+          [ -n "${MOCK_PID:-}" ] && kill "$MOCK_PID" 2>/dev/null || true
+          [ -n "${CPU_PID:-}" ] && kill "$CPU_PID" 2>/dev/null || true
+          mkdir -p "$SHOTS_DIR"
+          if [ -d "$RUNNER_TEMP/result.xcresult" ]; then
+            xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/result.xcresult" \
+              > "$SHOTS_DIR/xcresult-summary.json" 2>/dev/null \
+              || xcrun xcresulttool get --legacy --format json --path "$RUNNER_TEMP/result.xcresult" \
+              > "$SHOTS_DIR/xcresult-summary.json" 2>/dev/null \
+              || true
+          fi
+          if [ "$TESTS_OUTCOME" = "failure" ]; then
+            mkdir -p "$SHOTS_DIR/hong"
+            if [ -d "$RUNNER_TEMP/result.xcresult" ]; then
+              ATT_TMP="$RUNNER_TEMP/xc-att"
+              rm -rf "$ATT_TMP"
+              mkdir -p "$ATT_TMP"
+              xcrun xcresulttool export attachments \
+                --path "$RUNNER_TEMP/result.xcresult" \
+                --output-path "$ATT_TMP" \
+                --only-failures 2>/dev/null \
+                || xcrun xcresulttool export attachments \
+                --path "$RUNNER_TEMP/result.xcresult" \
+                --output-path "$ATT_TMP" 2>/dev/null \
+                || true
+              count=0
+              while IFS= read -r -d '' f; do
+                count=$((count + 1))
+                [ "$count" -gt 30 ] && break
+                base=$(basename "$f")
+                cp "$f" "$SHOTS_DIR/hong/${count}-${base}" 2>/dev/null || true
+              done < <(find "$ATT_TMP" -type f -print0 2>/dev/null)
+
+              xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/result.xcresult" \
+                > "$RUNNER_TEMP/xc-tests.json" 2>/dev/null || true
+            fi
+            python3 - "$RUNNER_TEMP/xc-tests.json" "$SHOTS_DIR/xcodebuild.log" "$SHOTS_DIR/loi.txt" <<'PY'
+          import json, os, re, sys
+
+          tests_json, build_log, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
+          lines = []
+
+          def walk(node, path=""):
+              if isinstance(node, dict):
+                  name = node.get("name") or node.get("nodeIdentifier") or ""
+                  cur = f"{path}/{name}".strip("/") if name else path
+                  res = str(node.get("result") or "")
+                  ntype = str(node.get("nodeType") or "")
+                  if res.lower() == "failed" and ntype in ("Test Case", "Failure Message", ""):
+                      msg = node.get("message") or node.get("details") or ""
+                      lines.append(f"[FAILED] {cur}" + (f" :: {msg}" if msg else ""))
+                  if ntype == "Failure Message":
+                      lines.append(f"  -> {name}")
+                  for k in ("testNodes", "children"):
+                      if isinstance(node.get(k), list):
+                          for ch in node[k]:
+                              walk(ch, cur)
+              elif isinstance(node, list):
+                  for item in node:
+                      walk(item, path)
+
+          if os.path.isfile(tests_json) and os.path.getsize(tests_json) > 0:
+              try:
+                  with open(tests_json, "r", encoding="utf-8", errors="replace") as f:
+                      data = json.load(f)
+                  walk(data)
+              except Exception as exc:
+                  lines.append(f"(không đọc được xc-tests.json: {exc})")
+
+          if not lines and os.path.isfile(build_log):
+              pat = re.compile(r"(Test Case .* failed|error:|Assertion Failure|XCTAssert)", re.IGNORECASE)
+              with open(build_log, "r", encoding="utf-8", errors="replace") as f:
+                  for ln in f:
+                      if pat.search(ln):
+                          lines.append(ln.rstrip())
+
+          if not lines:
+              lines.append("Bài thử thất bại (không trích được chi tiết từ xcresult).")
+
+          with open(out_path, "w", encoding="utf-8") as f:
+              f.write("\n".join(lines[:300]) + "\n")
+          PY
+          fi
+          ls -la "$SHOTS_DIR" || true
+      - name: Tải lên ảnh chụp, nhật ký và xcresult rút gọn
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-sim-${{ matrix.ten }}
+          path: ${{ env.SHOTS_DIR }}
+          if-no-files-found: ignore
+
+  ipa:
+    needs: mock
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.testflight == true) && needs.mock.outputs.run_ipa == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chọn Xcode mới nhất trên macos-26, cài XcodeGen và sinh dự án
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1 || true)
+          if [ -z "$LATEST" ]; then
+            LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+          if [ -n "$LATEST" ] && [ -d "$LATEST/Contents/Developer" ]; then
+            echo "Chọn Xcode: $LATEST"
+            sudo xcode-select -s "$LATEST/Contents/Developer"
+          fi
+          xcodebuild -version
+          brew install xcodegen
+          (cd ios-app && xcodegen generate)
+      - name: Dựng kho lưu trữ bản Release (không ký)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project ios-app/CloudBlue.xcodeproj \
+            -scheme CloudBlue \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/CloudBlue.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            2>&1 | tee "$RUNNER_TEMP/ipa-build.log"
+      - name: Soi cảnh báo dựng ipa (nearly matches & warning CloudBlue)
+        if: always()
+        run: |
+          LOG="$RUNNER_TEMP/ipa-build.log"
+          if [ ! -f "$LOG" ]; then
+            exit 0
+          fi
+          {
+            echo "### Cảnh báo dựng — ipa (Release)"
+            WARN_LINES=$(grep "warning:" "$LOG" | grep "ios-app/CloudBlue" | head -n 40 || true)
+            if [ -n "$WARN_LINES" ]; then
+              echo '```'
+              printf '%s\n' "$WARN_LINES"
+              echo '```'
+            else
+              echo "Không có cảnh báo nào thuộc ios-app/CloudBlue."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if grep -iHn "nearly matches" "$LOG"; then
+            echo "::error::Phát hiện cảnh báo 'nearly matches' khi dựng bản Release .ipa!"
+            exit 1
+          fi
+      - name: Đóng gói .ipa và kiểm tra bản Release
+        run: |
+          APP="$RUNNER_TEMP/CloudBlue.xcarchive/Products/Applications/CloudBlue.app"
+          if [ ! -d "$APP" ]; then
+            echo "::error::Khong tim thay $APP"
+            exit 1
+          fi
+          mkdir -p stage/Payload out
+          ditto "$APP" "stage/Payload/CloudBlue.app"
+          IPA="$PWD/out/CloudBlue-iOS-1.0-${{ github.run_number }}.ipa"
+          (cd stage && ditto -c -k --keepParent Payload "$IPA")
+          ls -lh "$IPA"
+
+          echo "=== Info.plist ==="
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :UIDeviceFamily" "$APP/Info.plist"
+
+          echo "=== otool -L ==="
+          otool -L "$APP/CloudBlue"
+
+          echo "=== Kiểm tra sạch cửa thử trong bản Release ==="
+          if strings "$APP/CloudBlue" | grep -E 'CB_URL|CB_TEST'; then
+            echo "::error::Ban Release con chua chuoi thu nghiem CB_URL hoac CB_TEST!"
+            exit 1
+          fi
+          echo "Ban Release sach CB_URL / CB_TEST."
+      - name: Thử đường TestFlight tới bước ký
+        run: bash ios-app/ci/len-testflight.sh kiem "$RUNNER_TEMP/CloudBlue.xcarchive"
+      - name: Tải lên tệp .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: out
+
+  keep:
+    needs: [mock, sim, ipa]
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.testflight == true) && needs.mock.outputs.run_keep == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tải tệp .ipa và ảnh chụp từ các máy ảo
+        uses: actions/download-artifact@v4
+        with:
+          path: keep
+      - name: Cắt nhật ký xcodebuild còn 3000 dòng cuối và lưu nhánh ios-shots
+        run: |
+          if [ ! -d keep ] || [ -z "$(ls -A keep 2>/dev/null)" ]; then
+            echo "Khong co tep nao de luu vao nhanh ios-shots."
+            exit 0
+          fi
+          while IFS= read -r -d '' logf; do
+            tail -n 3000 "$logf" > "${logf}.trim" && mv "${logf}.trim" "$logf"
+          done < <(find keep -type f -name 'xcodebuild*.log' -print0)
+          ls -la keep
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan ios-shots-tmp
+          git rm -rfq --cached . >/dev/null 2>&1 || true
+          git add -f keep
+          git commit -q -m "CloudBlue iOS #${{ github.run_number }} (${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}) - sim: ${{ needs.sim.result }}, ipa: ${{ needs.ipa.result }}"
+          git push -f origin HEAD:ios-shots
+
+  testflight:
+    if: github.event_name == 'workflow_dispatch' && inputs.testflight == true
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chọn Xcode mới nhất trên macos-26, cài XcodeGen và sinh dự án
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1 || true)
+          if [ -z "$LATEST" ]; then
+            LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+          if [ -n "$LATEST" ] && [ -d "$LATEST/Contents/Developer" ]; then
+            echo "Chọn Xcode: $LATEST"
+            sudo xcode-select -s "$LATEST/Contents/Developer"
+          fi
+          xcodebuild -version
+          brew install xcodegen
+          (cd ios-app && xcodegen generate)
+      - name: Ký và đẩy bản dựng lên TestFlight
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+          BUILD_NO: ${{ github.run_number }}
+        run: bash ios-app/ci/len-testflight.sh len
+      - name: Xoá khoá tạm khỏi máy chạy CI
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/khoa"

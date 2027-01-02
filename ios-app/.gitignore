@@ -1,0 +1,7 @@
+# 02/01 · #166 — tệp sinh tự động bởi XcodeGen và Xcode
+CloudBlue.xcodeproj
+CloudBlue/Info.plist
+CloudBlueUITests/Info.plist
+build/
+DerivedData/
+.DS_Store

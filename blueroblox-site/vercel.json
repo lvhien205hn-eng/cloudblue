@@ -66,6 +66,18 @@
       "destination": "/index.html"
     },
     {
+      "source": "/ios",
+      "destination": "/ios.html"
+    },
+    {
+      "source": "/iphone",
+      "destination": "/ios.html"
+    },
+    {
+      "source": "/ipad",
+      "destination": "/ios.html"
+    },
+    {
       "source": "/google",
       "destination": "/google.html"
     },

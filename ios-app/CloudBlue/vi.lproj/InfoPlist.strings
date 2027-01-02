@@ -1,0 +1,7 @@
+/* 02/01 · #166 — Tên app và giải thích quyền bằng tiếng Việt */
+"CFBundleDisplayName" = "CloudBlue";
+"NSCameraUsageDescription" = "CloudBlue dùng máy ảnh khi bạn chọn chụp ảnh để gửi vào máy đang thuê.";
+"NSMicrophoneUsageDescription" = "CloudBlue dùng micro khi bạn chọn quay video để gửi vào máy đang thuê.";
+"NSPhotoLibraryAddUsageDescription" = "CloudBlue lưu ảnh chụp màn hình máy vào thư viện Ảnh khi bạn bấm Lưu.";
+"NSFaceIDUsageDescription" = "CloudBlue dùng Face ID để mở khoá app khi bạn bật khoá app.";
+"NSLocalNetworkUsageDescription" = "CloudBlue cần quyền này để nhận hình của máy bạn thuê theo đường nhanh nhất. App không dò tìm thiết bị khác trong nhà bạn.";

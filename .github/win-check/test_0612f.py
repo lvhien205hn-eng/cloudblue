@@ -55,7 +55,7 @@ def fn_src(src, name):
 
 # ========================================================================= 1. play.html
 print("1. Web play.html (web-3.34 · UDP bật cho mọi khách)")
-ck("VER web-3.34+", re.search(r'const VER = "web-3\.(3[4-9]|[4-9]\d)"', WEB), re.search(r'const VER = "[^"]+"', WEB))
+ck("VER web-3.34+", re.search(r'const VER = "web-3\.(3[4-9]|[4-9]\d|\d{3,})"', WEB), re.search(r'const VER = "[^"]+"', WEB))
 ck("RTC_DEF = true", re.search(r"^const RTC_DEF = true;", WEB, re.M))
 m = re.search(r"^const rtcWant = \(\) => (.+);\s*$", WEB, re.M)
 ck("rtcWant: ?rtc=1 / cb_rtc=1 ép bật · mặc định cần RTC_DEF && !RT.siteOff && không ?rtc=0 / cb_rtc=0",
@@ -66,7 +66,7 @@ SC = fn_src(WEB, "rtcSiteChk")
 ck("rtcSiteChk: hỏi 1 lần / trang · bỏ qua khi TEST / chưa có sb · đọc settings id=1",
    SC and "if (RT.siteChk || !sb || TEST) return; RT.siteChk = true;" in SC and 'sb.from("settings").select("data").eq("id", 1).maybeSingle()' in SC, SC[:300])
 ck("rtcLine: cặp …→relay ghi 'qua VPS trong nước'", '(/relay$/.test(RT.pair) ? " = qua VPS trong nước" : "")' in fn_src(WEB, "rtcLine"))
-ck("rtcCan vẫn chặn ô lưới / xem trước / máy PC / đang vuốt", "function rtcCan() { return HAS_RTC && !PREVIEW && !TILE && P.kind !== \"pc\" && !P.sw && rtcWant() && Date.now() >= RT.nextT; }" in WEB)
+ck("rtcCan vẫn chặn ô lưới / xem trước / máy PC / đang vuốt", "function rtcCan() { return HAS_RTC && (HAS_VF || rtcDirect()) && !PREVIEW && !TILE && P.kind !== \"pc\" && (!P.sw || rtcDirect()) && rtcWant() && Date.now() >= RT.nextT; }" in WEB)
 
 if NODE:
     W = m.group(0) if m else ""
@@ -138,7 +138,7 @@ TK = fn_src(WEB, "rtcTick")
 mS = re.search(r"\n(  const srvLast = [^\n]+;\n  const sending = [^\n]+;)\n", TK)
 ck("web-3.35 rtcTick: srvLast = P.sstT - la·1000 · sending theo la (máy chủ cũ: fps ≥ 3) · vẫn kiểm disconnected / failed",
    mS and "fresh && ss.la != null ? P.sstT - ss.la * 1000 : 0" in mS.group(1) and "srvLast - RT.lastF > 1000 && now - srvLast > 1000 : ss.fps >= 3" in mS.group(1)
-   and 'if (sending || cs === "disconnected" || cs === "failed") return rtcDown("đứng hình UDP "' in TK and re.search(r'const VER = "web-3\.(3[5-9]|[4-9]\d)"', WEB), TK[:600])
+   and 'if (sending || cs === "disconnected" || cs === "failed") return rtcDown("đứng hình UDP "' in TK and re.search(r'const VER = "web-3\.(3[5-9]|[4-9]\d|\d{3,})"', WEB), TK[:600])
 if NODE and mS:
     js2 = """
 function f(now, lastF, sstT, ss) { const P = {sstT}, RT = {lastF}; const fresh = ss && now - (P.sstT || 0) < 4500;

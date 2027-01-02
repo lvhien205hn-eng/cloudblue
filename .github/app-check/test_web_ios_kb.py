@@ -34,7 +34,7 @@ ck("#kb mặc định vẫn ẩn (opacity 0, 2px, chữ 16px để iPhone không
    rule and all(k in rule.group(1) for k in ("opacity:0", "width:2px", "font-size:16px")))
 ck("ô dán trong hộp thoại vẫn đặt text như cũ", ".msheet textarea{" in PLAY and "-webkit-user-select:text;user-select:text}" in PLAY)
 ck("VER ≥ web-3.49 · 12/12c (giữ ghi chú web-3.48 · 11/12j + web-3.47 · 11/12g + web-3.46 · 11/12f + web-3.45 · 11/12a cho bài kiểm cũ)",
-   re.search(r'const VER = "web-3\.(49|[5-9]\d)";', PLAY) and "web-3.49 · 12/12c" in PLAY and "web-3.48 · 11/12j" in PLAY
+   re.search(r'const VER = "web-3\.(49|[5-9]\d|\d{3,})";', PLAY) and "web-3.49 · 12/12c" in PLAY and "web-3.48 · 11/12j" in PLAY
    and "web-3.47 · 11/12g" in PLAY and "web-3.46 · 11/12f" in PLAY and "web-3.45 · 11/12a" in PLAY)
 
 # ---- 11/12g · #92: thanh gõ nhìn thấy được trên iPhone / iPad

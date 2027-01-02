@@ -165,7 +165,7 @@ ck("vnrelay RELAY_KEYS có RELAY_TURN_TLS + RELAY_TURN_TLS_KEY",
 
 print("5. Web play.html (web-3.60) & App Android (RtcLink.java)")
 ck("play.html VER=web-3.60+ · nút m-cell-on · Dual-WS CTL · in_fast · reice · RT.ice",
-   re.search(r'const VER = "web-3\.(6\d+|[7-9]\d+)"', PLAY) is not None and 'id="m-cell-on"' in PLAY and 'function ctlStart(' in PLAY
+   re.search(r'const VER = "web-3\.(6\d+|[7-9]\d+|\d{3,})"', PLAY) is not None and 'id="m-cell-on"' in PLAY and 'function ctlStart(' in PLAY
    and 'createDataChannel("in_fast"' in PLAY and 'j.t === "reice"' in PLAY and 'cfg.iceTransportPolicy = "relay"' in PLAY)
 ck("Android RtcLink.java nạp srvIce + srvRelay + TcpCandidatePolicy.ENABLED + in_fast + reice",
    'createDataChannel("in_fast"' in RTC_JAVA and '"reice".equals(t)' in RTC_JAVA

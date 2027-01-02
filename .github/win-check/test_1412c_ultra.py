@@ -124,7 +124,7 @@ ck("vnrelay 14/12c lọc bỏ dòng 99 (cf-turn) + giữ UDP/TURN cho máy chủ
 ck("cpapi 14/12c có POST admin/cf-turn + cf_turn_probe + lưu khoá kín ở cloud_relay id=99",
    'if act == "cf-turn" and self.command == "POST":' in CPAPI and "def cf_turn_probe(" in CPAPI and "cf-turn.cloudblue.invalid" in CPAPI)
 ck("play.html web-3.62+: đệm 35/70 ms · chạm 4 ms · 2K ≥ 2560px",
-   re.search(r'const VER = "web-3\.(6[2-9]\d*|[7-9]\d+)"', PLAY) is not None and 'const RTC_JB_CAP = 35, RTC_JB_CAP_HI = 70;' in PLAY and "now - p.t >= 4" in PLAY)
+   re.search(r'const VER = "web-3\.(6[2-9]\d*|[7-9]\d+|\d{3,})"', PLAY) is not None and 'const RTC_JB_CAP = 35, RTC_JB_CAP_HI = 70;' in PLAY and "now - p.t >= 4" in PLAY)
 ck("Admin index.html có thẻ #cf-card quản lý 1.1.1.1 + cfCalc/cfAlerts + rvVpsOff (không báo đỏ r1 khi đã tắt VPS thuê ngoài)",
    'id="cf-card"' in IDX and "function rvVpsOff(" in IDX and "function cfCalc(" in IDX and "function cfAlerts(" in IDX and "cf-turn.cloudblue.invalid" in IDX)
 ck("RtcLink.java bật WebRTC-ZeroPlayoutDelay", "WebRTC-ZeroPlayoutDelay/" in RTC_JAVA)
