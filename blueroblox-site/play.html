@@ -336,6 +336,8 @@ input.tg:disabled{opacity:.45;cursor:default}
 .vp-fl.vp-fb{display:inline-grid;place-items:center;border-radius:50%;width:24px;height:24px;background:var(--soft);color:var(--fg);font-size:10px;font-weight:700;letter-spacing:.02em;background-image:none!important}
 .vp-fl.lg.vp-fb{width:34px;height:34px;font-size:12px}
 .vp-fl.sm.vp-fb{width:16px;height:16px;font-size:8px}
+.vp-fl.vp-ic{display:inline-grid;place-items:center;border-radius:10px;background:var(--soft);font-size:20px;line-height:1;box-shadow:inset 0 0 0 1px var(--line);background-image:none!important}
+.vp-fl.sm.vp-ic{width:16px;height:16px;border-radius:4px;font-size:11px;box-shadow:none}
 #vpdlg .in{overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
 #vpdlg .hd .lnk{min-height:40px;padding:8px 10px}
 @media (min-width:700px){#vpdlg .in{max-width:660px}}
@@ -351,6 +353,7 @@ input.tg:disabled{opacity:.45;cursor:default}
 .vp-ip:active{background:var(--soft)}
 .vp-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:rgba(14,159,116,.14);color:var(--ok,#0e9f74)}
 .vp-tag.slow{background:var(--warn-bg);color:var(--warn,#b26b00)}
+.vp-tag.vp-tag-q{background:var(--soft);color:var(--sky);border:1px solid var(--line)}
 .vp-cd{margin-top:6px;font-size:12.5px;color:var(--sky);font-weight:600;font-variant-numeric:tabular-nums}
 .vp-errt{margin-top:4px;font-size:13px;color:var(--warn,#b26b00);line-height:1.4;word-break:break-word}
 .vp-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
@@ -364,10 +367,20 @@ input.tg:disabled{opacity:.45;cursor:default}
 .vp-mins button{flex:1 1 0;min-width:0;min-height:40px;white-space:nowrap;border:1px solid var(--line);background:var(--card2);color:var(--fg);border-radius:10px;padding:6px 4px;font-size:13px;font-weight:600}
 .vp-mins button.on{background:var(--blue);border-color:var(--blue);color:#fff}
 .vp-mins button:disabled,#vpdlg .seg button:disabled{opacity:.5;cursor:default}
-.vp-sw{margin-top:10px}
+/* 02/01r7 · #180: chọn nhanh (Vào web Roblox · Ngẫu nhiên), tổng IP và ghi chú rbx */
+.vp-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.vp-qb{position:relative;display:flex;align-items:center;gap:8px;min-height:56px;padding:10px;border-radius:13px;border:1.5px solid var(--line2);background:var(--card2);color:var(--fg);text-align:left;min-width:0;transition:border-color .15s var(--ease),background .15s var(--ease)}
+.vp-qb:active{background:var(--soft)}
+.vp-qb.on{border-color:var(--sky);box-shadow:0 0 0 1.5px var(--sky);background:var(--soft)}
+.vp-qb:disabled{opacity:.55;cursor:default}
+.vp-qb .vp-qtx{flex:1;min-width:0}
+.vp-qb .vp-qtx b{display:block;font-size:13.5px;font-weight:700;line-height:1.25;word-break:break-word}
+.vp-qb .vp-qtx small{display:block;margin-top:2px;font-size:11.5px;color:var(--muted);line-height:1.3;word-break:break-word}
+.vp-qb .vp-ck{flex:none;color:var(--ok,#0e9f74);font-weight:800;font-size:15px}
 .vp-qwrap{margin-top:12px}
 #vp-q{width:100%;min-height:42px;padding:9px 12px;border-radius:12px;border:1px solid var(--line2);background:var(--sunk);color:var(--fg);font:inherit;font-size:15px}
 #vp-q:focus{outline:none;border-color:var(--sky)}
+.vp-sum{margin:8px 2px 2px;font-size:12px;line-height:1.45;color:var(--muted)}
 .vp-gh{font-size:12.5px;font-weight:700;color:var(--muted);margin:12px 2px 6px}
 .vp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 @media (min-width:560px){.vp-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -377,13 +390,14 @@ input.tg:disabled{opacity:.45;cursor:default}
 .vp-ct.on{border-color:var(--sky);box-shadow:0 0 0 1px var(--sky);background:var(--soft)}
 .vp-ct:disabled{opacity:.55;cursor:default}
 .vp-ct .vp-cn{flex:1;min-width:0}
-.vp-ct .vp-cn b{display:block;font-size:13.5px;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vp-ct .vp-cn small{display:block;font-size:11.5px;color:var(--muted);line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vp-ct .vp-cn b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:13.5px;font-weight:600;line-height:1.25;overflow:hidden;word-break:break-word}
+.vp-ct .vp-cn small{display:block;font-size:11.5px;color:var(--muted);line-height:1.25;white-space:normal;word-break:break-word}
+.vp-ct .vp-nr{display:block;margin-top:2px;font-size:11px;line-height:1.25;color:var(--muted);opacity:.78;white-space:normal;word-break:break-word}
 .vp-ct .vp-ck{flex:none;color:var(--ok,#0e9f74);font-weight:800;font-size:15px}
 .vp-empty{color:var(--muted);font-size:13px;padding:8px 4px}
 .vp-note{margin:14px 2px 4px;font-size:12px;line-height:1.5;color:var(--muted)}
-html.ios #vpdlg .vp-ct{border-radius:14px}
-@media (prefers-reduced-motion:reduce){.vp-spin{animation:none}.vp-ct{transition:none}}
+html.ios #vpdlg .vp-ct,html.ios #vpdlg .vp-qb{border-radius:14px}
+@media (prefers-reduced-motion:reduce){.vp-spin{animation:none}.vp-ct,.vp-qb{transition:none}}
 .rempty{color:var(--muted);font-size:13px;padding:6px 4px}
 #rootdlg .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
 .prog{height:6px;border-radius:6px;background:rgba(143,208,255,.15);overflow:hidden;margin-top:10px}
@@ -1354,6 +1368,7 @@ html.cba-store .cba-shop-only,html.cba-store #lg-foot,html.cba-store #v-list .fo
     </div>
     <div class="vp-card" id="vp-card" aria-live="polite"></div>
     <div id="vp-body">
+      <div class="vp-quick" id="vp-quick" hidden></div>
       <div class="vp-sec" id="vp-rot-h">Tự đổi IP</div>
       <div class="seg s3" id="vp-xoay" role="radiogroup" aria-labelledby="vp-rot-h">
         <button type="button" data-xoay="giu" class="on" role="radio" aria-checked="true">Giữ nguyên</button>
@@ -1370,16 +1385,13 @@ html.cba-store .cba-shop-only,html.cba-store #lg-foot,html.cba-store #v-list .fo
           <button type="button" data-phut="60" role="radio" aria-checked="false">60</button>
         </div>
       </div>
-      <label class="rsw vp-sw" for="vp-ngat">
-        <span><b id="vp-ngat-t">Rớt VPN thì ngắt mạng (không lộ IP thật)</b><small id="vp-ngat-d">Tắt: VPN rớt thì máy tự dùng mạng thường, không mất mạng</small></span>
-        <input type="checkbox" class="tg" id="vp-ngat" role="switch">
-      </label>
       <div class="vp-qwrap">
         <input id="vp-q" type="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Tìm nước…" aria-label="Tìm nước…">
       </div>
+      <div class="vp-sum" id="vp-sum" hidden></div>
       <div id="vp-lists"></div>
     </div>
-    <p class="vp-note" id="vp-note">Miễn phí. Máy chủ do tình nguyện viên khắp thế giới góp: đừng đăng nhập ngân hàng, ví tiền khi đang bật. Nhóm chậm hơn có thể bị vài trang web chặn. Game dùng UDP vẫn đi mạng thường để không bị lag. Nguồn: VPN Gate (Đại học Tsukuba, Nhật Bản) và mạng Tor.</p>
+    <p class="vp-note" id="vp-note">Web Roblox không mở được bằng mạng Việt Nam nên cần IP nước ngoài. Miễn phí. Máy chủ do tình nguyện viên khắp thế giới góp: đừng đăng nhập ngân hàng, ví tiền khi đang bật. Nhóm chậm hơn có thể bị vài trang web chặn. Game dùng UDP vẫn đi mạng thường để không bị lag. VPN rớt thì máy tự về mạng thường, không mất điều khiển. Nguồn: VPN Gate (Đại học Tsukuba, Nhật Bản) và mạng Tor.</p>
   </div>
 </div>
 
@@ -1449,7 +1461,7 @@ html.cba-store .cba-shop-only,html.cba-store #lg-foot,html.cba-store #v-list .fo
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.100";                // web-3.100 · 02/01 · #168 cài CloudBlue ra màn hình chính iPhone / iPad không cần App Store · #166 iPhone / iPad: hiện hình thẳng, bớt trễ và đỡ nóng máy; iPhone đời cũ cũng có tiếng; nối với app CloudBlue iOS · web-3.99 · 02/01 · danh sách nước ghi đúng số IP · web-3.98 · 02/01 · #173–#177 THAY ĐỔI IP MÁY · web-3.97 · 02/01 · #169/#178 tiếp tục với Google · web-3.96 · 02/01 · #172 gia hạn cũng được giảm giá · web-3.95 · 01/01 · #162 mạng tụt mạnh: gói vẫn về thì chờ máy chủ hạ mức (tối đa 6 giây), không bỏ UDP sớm · web-3.94 · 01/01 · #162 báo máy chủ tốc độ thật nhận được · #163 máy thật S9/S9+ ghi « + 6 GB RAM ảo » · web-3.93 · 31/12 · #143 câu báo Kho app không để dấu » rớt xuống dòng · web-3.92 · 31/12 · #143 Kho app: kết quả hiện ngay dưới tên app, mở CH Play xong tự đóng bảng để thấy nút Cài đặt, câu báo luôn nổi trên các bảng · web-3.91 · 29/12 · #128 bản English: dịch nốt độ phân giải và chế độ 4G/5G · web-3.90 · 28/12 · #113 web iPhone đủ chức năng như app Android (Trang chủ · Máy của tôi · Thuê máy · Nạp tiền · Tài khoản; gia hạn / nâng cấp / đổi FPS / đổi tên / chia sẻ / đổi Android / huỷ ngay trong trang; chế độ app iOS CBiOS) · web-3.89 · 28/12 · #101 copy / dán dễ: chữ khách copy tự vào máy (giữ ô → Dán), chữ máy copy tự ra máy khách, nút Dán 1 chạm · web-3.88 · 28/12 · #99 iPhone mở từ MH chính màn xoay: hình nằm dưới thanh trạng thái (đo dự phòng khi iOS báo khoảng chừa 0) + đủ chiều dài màn, ?iosdbg=1 xem số đo · web-3.87 · 26/12 · #69 thanh địa chỉ chỉ hiện cloudblue.vn (mã máy cất trong history.state, tải lại vẫn vào đúng máy) · web-3.86 · 25/12 · #51 khách tự cụp bàn phím 2 lần / phút → thôi tự bật 3 phút (game giữ ô chữ ẩn) · web-3.85 · 23/12 · #30 vào trang nhanh hơn (phông không chặn vẽ · danh sách máy hiện ngay từ bản lưu lần trước) · web-3.84 · 23/12h · #14 ◫ Chia đôi màn hình (mở 2 app rồi bấm — 2 app chia đôi kín màn · màn dọc trên / dưới · màn ngang trái / phải; cpapi /win do=split) · web-3.83 · 23/12g · #15 giao diện Tối « Đêm xanh » (trời đêm có sao cho .page) · web-3.82 · 23/12f · #11/#12 đổi tên 🎲 Đổi thông tin máy + mục 🔍 Kiểm tra thông tin máy đủ 7 dòng (sao chép, kiểm tra lại, tự mở lại sau khi đổi có nhãn MỚI + giá trị cũ) · web-3.81 · 23/12d · #7 công cụ 🎲 Đổi thiết bị cho ĐT đám mây ảo: đổi ngẫu nhiên / chọn mẫu máy / tự nhập IMEI · số ĐT · Android ID · MAC (GET / POST /cpapi/<id>/device; máy thật + máy PC không có) · web-3.80 · 23/12c · #8 máy PC / VPS: bàn phím KHÔNG tự bật nữa (mặc định tắt, bấm ⌨ mới hiện; bật tự hiện ở ⋯ thì chỉ khi cú chạm vừa rồi làm con trỏ vào ô chữ) · web-3.79 · 21/12 · #51 máy thật đã root: mở game cần điện thoại nguyên bản thì hiện hộp giải thích · web-3.78 · 20/12b · #9 đường 4G/5G: đệm chống giật 60/100 ms cho 4G/5G + iPhone (iPhone không báo được loại mạng, trước bị coi là Wi-Fi), Wi-Fi giữ 35/70 · web-3.77 · 20/12a · #3 giảm ping: hết bị đẩy oan sang đường vòng ~50 ms (đường nhanh ~18 ms chỉ bị tạm bỏ khi riêng nó hỏng, 2 phút) · chạm + ping đi đường nhanh cả khi hình đang đi đường vòng · web-3.76 · 19/12e · phần 4G/5G trả về đúng web-3.74 (bỏ web-3.75) · web-3.74 · 17/12f · #248 (Termux / ô TYPE_NULL dùng kiểu gõ từng ký tự không ghép · giữ bàn phím khi khách tự mở ⌨ mà máy gửi ime:0) · web-3.73 · 17/12 · #229 (iPhone Tự động tràn màn hình cả máy dọc · Công cụ → Toàn màn hình trên iPhone = bật/tắt tràn màn hình) · web-3.72 · 17/12e · #198 (Kho app chia nhóm · tìm kiếm bỏ dấu · nút Cài bộ cơ bản) · web-3.71 · 17/12b · #205/#206/#208 (iPhone ctl+main PING · UDP framesDecoded/rAF · WebCodecs mid-stall · 4 mức độ phân giải máy · chờ khởi động >150s) · web-3.70 · 15/12r2 · #193 (Sửa lỗi apiAt ngoài scope khiến Auto-Click 24/7 & Canh hình 24/7 web rơi về chạy cục bộ / dừng khi thoát app + sửa Admin ?rd= không bị bảng chọn cloud_phones che + mở full Tăng FPS 30/60 không reboot & Clone tab cho máy thật — giữ nguyên 100% Cloud Phone) · web-3.69 · 15/12c · #188/#189 (Admin mở điều khiển trực tiếp máy thật ?rd=<id> đọc qua RPC admin_real_state tránh lỗi 403 bảng real_devices · kết hợp bluestream 15/12c sửa lỗi HOME làm máy thật Box P30 LAN không nối được — KHÔNG đụng CloudPhone) · web-3.68 · 15/12a · #184 (máy thật: tự nhả ngón kẹt khi lostpointercapture / blur / visibilitychange & dọn pointer mồ côi để hết liệt cảm ứng lặp lại trên điện thoại khách; KHÔNG đụng CloudPhone) · web-3.67 · 14/12o · #179-#183 (Ép cài Root Magisk máy thật + Ẩn root Zygisk-Assistant/PlayIntegrityFork sửa lỗi không vào được game + Admin Máy thật tìm khách/email, KHÔNG đụng CloudPhone) · web-3.66 · 14/12n · #171/#172 (Admin điều khiển trực tiếp BẤT KỲ máy thật nào qua ?rd=<id>, kể cả chưa bàn giao / chưa có khách) · web-3.65 · 14/12l · #168 (máy thật: bỏ tự gọi bàn phím thiết bị khách đè lên phím ảo trên máy) · web-3.64 · 14/12k · #165 (🛡 Ẩn root & Play Integrity 1 chạm + chẩn đoán ngay trong hộp 🔓 Root máy thật) · web-3.63 · 14/12j · #159 (Copy nội dung từ máy ra ngoài ổn định · tự chép & nút lấy lại từ máy) · web-3.62 · 14/12c · #148 (mượt siêu thấp trễ: đệm UDP 35/70 ms + giảm đệm 3s · cảm ứng vuốt 4ms/250Hz · 2K luôn ≥ 2560px · bỏ VPS r1 đi VPS nhà h1 + quản lý & đếm băng thông 1.1.1.1) · web-3.61 · 14/12b · #145/#146 (chuyển UDP ngay khung đầu · lùi ALL tức thì khi relay lỗi · đệm 4G/5G 40/70 ms · phối hợp cbrtc/bluestream 14/12b) · web-3.60 · 14/12a · #144 (chế độ 4G/5G · cấp TURN/TURNS TLS/Cloudflare TURN cho client · tự chuyển nóng reice · DataChannel in_fast unordered · Dual-WS tách kênh Touch/Ping) · web-3.59 · 13/12a · #131 (bảo mật tài khoản: nút 🔐 Bảo mật → /#bao-mat · đăng xuất chỉ scope local · tự văng ≤ 1 phút khi my_session_ok=false trừ admin · AUTH đổi mật khẩu về thẳng đăng nhập) · web-3.58 · 12/12l (#130 chủ shop 23:35: "thêm cái phần tăng fps … tối đa 60 fps và trung bình 30 fps … nhiều khách bấm vào 60 fps mà nó cứ mặc định mãi 30fps"): Công cụ có nút TĂNG FPS + hàng "Khung hình / giây của máy: 30 · 60" (Chất lượng) — bấm 60 → hỏi 1 bước → lưu (cloudphone_set_fps) + tự khởi động lại máy 1 lần → máy vẽ + phát 60 khung thật (trước: Chất lượng chỉ đổi hình truyền, máy mua 30 FPS vẫn 30) · web-3.57 · 12/12k (#123 chủ shop 21:55: "bấm ô nhập lên bàn phím nhưng vẫn ở ô dán, phải chọn lại ô nhập mới đc"): bàn phím đang mở mà chạm sang ô khác trong máy → ô gõ ẩn làm mới như app Android (đang ghép chữ Telex / VNI thì chốt từ cũ trước) — gõ tiếp vào thẳng ô mới, không sửa nhầm chữ ô cũ · máy chủ 12/12j tắt viên "đã dán từ bảng nhớ tạm" sau mỗi chữ có dấu · web-3.56 · 12/12j (#125 2 khách iPhone 22:26 / 22:27 + video: tràn màn hình thì nút tròn "ms" dính vào tai thỏ / Dynamic Island, không bấm / không kéo được → kẹt, không về được Màn chính): iPhone khoá xoay + mở từ MH chính → mép hình đã xoay là dải thanh trạng thái mà iOS không cho chạm (đảo chiều: thanh vuốt) — iPhone / iPad: tràn màn hình giữ khoảng chừa an toàn (hình kín phần chạm được) · mọi máy: nút tròn + thanh nút nhỏ luôn trong vùng chạm được (safeBox), chỗ đã nhớ tự kéo vào · web-3.55 · 12/12i (#124 chủ shop 22:08: "chưa đc nét lắm … thêm chế độ nét 2K đi vì bh toàn máy độ phân giải 2K"): Chất lượng có thêm NÉT 2K cho điện thoại ({q:"hd", uhd:2} → máy chủ 12/12i phát cạnh dài tới 2560 · máy thật tới 3200 · 20 Mbps; xin hình tới cạnh dài màn khách, trần 3200, cả lúc đổi giữa chừng) · máy cloud dưới 2K → mời NÂNG MÁY LÊN 2K 1440×2560 (cpapi /display, không khởi động lại, Trả về cỡ gốc được; Công cụ → Chất lượng có thêm ⬆ 2K) · web-3.54 · 12/12h (#121 #122 khách: "Bỏ 2 cái ở 2 góc này… vướng quá" · chủ shop: ẩn 2 thanh, khách bật mới hiện · tràn màn hình như app · thêm Siêu nét, bấm Nét vẫn mờ): DẢI TRÊN mặc định ẩn (Công cụ → Dải số dư · ping, số dư / ping / hạn luôn ở đầu ngăn Công cụ) · TRÀN MÀN HÌNH (Tự động khi máy ngang trên điện thoại · Luôn · Tắt): ẩn thanh dưới, hình kín màn, các nút ở NÚT TRÒN NỔI kéo được · SIÊU NÉT cho điện thoại ({q:"hd", uhd:1}, máy chủ 12/12h) + Nâng máy lên Full HD (cpapi /display, nối lại rs=1) · web-3.53 · 12/12g (#120 chủ shop 19:55, Chrome Android: thanh địa chỉ + thanh trạng thái chiếm chỗ): TOÀN MÀN HÌNH NHƯ APP — điện thoại / máy tính bảng chạm màn máy là tự vào toàn màn hình (lỡ vuốt thoát thì chạm lại tự vào; Công cụ → Toàn màn hình lúc đang toàn màn hình = thoát + thôi tự vào, nhớ cb_fs) · máy tính: nút ⛶ trên dải trên · iPhone: Công cụ → Toàn màn hình chỉ cách Thêm vào MH chính · app web cài từ Chrome mở toàn màn hình · web-3.52 · 12/12f (#119 video khách 19:25: gõ có dấu là mất chữ): bộ gõ đang GHÉP chữ (Gboard Telex / VNI, bộ gõ Trung · Nhật · Hàn…) thì không đặt lại ô gõ giữa chừng (lệch bộ gõ → lặp / mất chữ) · so chữ thật bỏ ký tự giữ chỗ (bộ gõ xoá cả từ không còn xoá dư 2 chữ trong máy) · máy chủ 12/12f dán chữ có dấu vào trang web (Chrome / WebView / Firefox) bằng Ctrl+V · web-3.51 · 12/12a (#107–#111): giao diện Ví Thẻ Xếp v2 — dải trên đè lên hình (số dư + Nạp · tên máy · ping · FPS · còn ≤ 48 giờ vàng / ≤ 24 giờ đỏ đếm ngược + Gia hạn tab mới · nhắc theo mốc) · ngăn kéo Công cụ 8 nhóm (điện thoại trượt phải ~82% · máy tính cột phải 300px · tìm bỏ dấu · Hay dùng) · thanh dưới 6 nút · Sáng / Tối theo web · font chuẩn Be Vietnam Pro · web-3.50 · 12/12d (#114 video khách 17:23 / 17:33): bật "Tự hiện màn ngang" mà chạm điều khiển game là màn tụt về DỌC (web-3.49 giữ sẵn ô gõ ẩn sau mỗi cú chạm → tưởng khách đang gõ chữ) — ô gõ chỉ giữ sẵn (chưa bàn phím) không còn tính là đang gõ; cụp bàn phím / máy hết ô chữ → tự xoay ngang lại · web-3.49 · 12/12c (#112 video chủ shop iPhone 13:39): chạm vào ô nhập chữ trong máy → bàn phím TỰ LÊN, gõ thẳng vào ô (máy chủ báo ô đang chọn — S_IME), chạm ra ngoài tự cụp · bỏ hộp "Gõ chữ vào máy" + OK (iPhone chặn bật bằng mã → thanh gõ nháy "Chạm vào đây để gõ") · ⋯ "Chạm ô chữ là hiện bàn phím" · chữ không dấu ở hộp Gõ chữ đi như phím thật (không qua bộ nhớ copy) · web-3.48 · 11/12j (#96 video khách iPhone): thanh gõ hiện, ô gõ nhận tiêu điểm mà iPhone KHÔNG bật bàn phím → sau 1 s tự chuyển sang hộp "Gõ chữ vào máy" KHÔNG focus sẵn (khách chạm vào ô = iOS chắc chắn bật bàn phím), nhớ 3 ngày: ⌨ mở thẳng hộp · web-3.47 · 11/12g (#92 video khách): iPhone / iPad bấm ⌨ → thôi xoay + hiện thanh gõ thật trên thanh công cụ rồi mới focus (ô ẩn 2 px iOS bỏ qua) · web-3.46 · 11/12f: iPhone / iPad bấm ⌨ Bàn phím không lên bàn phím (ô gõ ẩn thừa hưởng -webkit-user-select:none của trang xem máy → nay đặt text) · web-3.45 · 11/12a: #74 Kiểu hiển thị (auto / fit / fill, cb_disp) — tự kéo vừa toàn màn trên điện thoại khi tỉ lệ lệch ít (1,005 < r ≤ 1,32) · web-3.44 10/12p: Clone tab tạo bao nhiêu bản cũng được — vượt sức RAM thì hỏi trước (máy yếu mở cùng lúc nhiều bản có thể sập) · Android 12 tối đa 2 bản · web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
+const VER = "web-3.101";                // web-3.101 · 02/01 · #181 bỏ công tắc « Rớt VPN thì ngắt mạng » (VPN rớt là máy luôn về mạng thường, không mất điều khiển) · #180 THAY ĐỔI IP MÁY: nút « Vào web Roblox », « Ngẫu nhiên », tổng số IP · web-3.100 · 02/01 · #168 cài CloudBlue ra màn hình chính iPhone / iPad không cần App Store · #166 iPhone / iPad: hiện hình thẳng, bớt trễ và đỡ nóng máy; iPhone đời cũ cũng có tiếng; nối với app CloudBlue iOS · web-3.99 · 02/01 · danh sách nước ghi đúng số IP · web-3.98 · 02/01 · #173–#177 THAY ĐỔI IP MÁY · web-3.97 · 02/01 · #169/#178 tiếp tục với Google · web-3.96 · 02/01 · #172 gia hạn cũng được giảm giá · web-3.95 · 01/01 · #162 mạng tụt mạnh: gói vẫn về thì chờ máy chủ hạ mức (tối đa 6 giây), không bỏ UDP sớm · web-3.94 · 01/01 · #162 báo máy chủ tốc độ thật nhận được · #163 máy thật S9/S9+ ghi « + 6 GB RAM ảo » · web-3.93 · 31/12 · #143 câu báo Kho app không để dấu » rớt xuống dòng · web-3.92 · 31/12 · #143 Kho app: kết quả hiện ngay dưới tên app, mở CH Play xong tự đóng bảng để thấy nút Cài đặt, câu báo luôn nổi trên các bảng · web-3.91 · 29/12 · #128 bản English: dịch nốt độ phân giải và chế độ 4G/5G · web-3.90 · 28/12 · #113 web iPhone đủ chức năng như app Android (Trang chủ · Máy của tôi · Thuê máy · Nạp tiền · Tài khoản; gia hạn / nâng cấp / đổi FPS / đổi tên / chia sẻ / đổi Android / huỷ ngay trong trang; chế độ app iOS CBiOS) · web-3.89 · 28/12 · #101 copy / dán dễ: chữ khách copy tự vào máy (giữ ô → Dán), chữ máy copy tự ra máy khách, nút Dán 1 chạm · web-3.88 · 28/12 · #99 iPhone mở từ MH chính màn xoay: hình nằm dưới thanh trạng thái (đo dự phòng khi iOS báo khoảng chừa 0) + đủ chiều dài màn, ?iosdbg=1 xem số đo · web-3.87 · 26/12 · #69 thanh địa chỉ chỉ hiện cloudblue.vn (mã máy cất trong history.state, tải lại vẫn vào đúng máy) · web-3.86 · 25/12 · #51 khách tự cụp bàn phím 2 lần / phút → thôi tự bật 3 phút (game giữ ô chữ ẩn) · web-3.85 · 23/12 · #30 vào trang nhanh hơn (phông không chặn vẽ · danh sách máy hiện ngay từ bản lưu lần trước) · web-3.84 · 23/12h · #14 ◫ Chia đôi màn hình (mở 2 app rồi bấm — 2 app chia đôi kín màn · màn dọc trên / dưới · màn ngang trái / phải; cpapi /win do=split) · web-3.83 · 23/12g · #15 giao diện Tối « Đêm xanh » (trời đêm có sao cho .page) · web-3.82 · 23/12f · #11/#12 đổi tên 🎲 Đổi thông tin máy + mục 🔍 Kiểm tra thông tin máy đủ 7 dòng (sao chép, kiểm tra lại, tự mở lại sau khi đổi có nhãn MỚI + giá trị cũ) · web-3.81 · 23/12d · #7 công cụ 🎲 Đổi thiết bị cho ĐT đám mây ảo: đổi ngẫu nhiên / chọn mẫu máy / tự nhập IMEI · số ĐT · Android ID · MAC (GET / POST /cpapi/<id>/device; máy thật + máy PC không có) · web-3.80 · 23/12c · #8 máy PC / VPS: bàn phím KHÔNG tự bật nữa (mặc định tắt, bấm ⌨ mới hiện; bật tự hiện ở ⋯ thì chỉ khi cú chạm vừa rồi làm con trỏ vào ô chữ) · web-3.79 · 21/12 · #51 máy thật đã root: mở game cần điện thoại nguyên bản thì hiện hộp giải thích · web-3.78 · 20/12b · #9 đường 4G/5G: đệm chống giật 60/100 ms cho 4G/5G + iPhone (iPhone không báo được loại mạng, trước bị coi là Wi-Fi), Wi-Fi giữ 35/70 · web-3.77 · 20/12a · #3 giảm ping: hết bị đẩy oan sang đường vòng ~50 ms (đường nhanh ~18 ms chỉ bị tạm bỏ khi riêng nó hỏng, 2 phút) · chạm + ping đi đường nhanh cả khi hình đang đi đường vòng · web-3.76 · 19/12e · phần 4G/5G trả về đúng web-3.74 (bỏ web-3.75) · web-3.74 · 17/12f · #248 (Termux / ô TYPE_NULL dùng kiểu gõ từng ký tự không ghép · giữ bàn phím khi khách tự mở ⌨ mà máy gửi ime:0) · web-3.73 · 17/12 · #229 (iPhone Tự động tràn màn hình cả máy dọc · Công cụ → Toàn màn hình trên iPhone = bật/tắt tràn màn hình) · web-3.72 · 17/12e · #198 (Kho app chia nhóm · tìm kiếm bỏ dấu · nút Cài bộ cơ bản) · web-3.71 · 17/12b · #205/#206/#208 (iPhone ctl+main PING · UDP framesDecoded/rAF · WebCodecs mid-stall · 4 mức độ phân giải máy · chờ khởi động >150s) · web-3.70 · 15/12r2 · #193 (Sửa lỗi apiAt ngoài scope khiến Auto-Click 24/7 & Canh hình 24/7 web rơi về chạy cục bộ / dừng khi thoát app + sửa Admin ?rd= không bị bảng chọn cloud_phones che + mở full Tăng FPS 30/60 không reboot & Clone tab cho máy thật — giữ nguyên 100% Cloud Phone) · web-3.69 · 15/12c · #188/#189 (Admin mở điều khiển trực tiếp máy thật ?rd=<id> đọc qua RPC admin_real_state tránh lỗi 403 bảng real_devices · kết hợp bluestream 15/12c sửa lỗi HOME làm máy thật Box P30 LAN không nối được — KHÔNG đụng CloudPhone) · web-3.68 · 15/12a · #184 (máy thật: tự nhả ngón kẹt khi lostpointercapture / blur / visibilitychange & dọn pointer mồ côi để hết liệt cảm ứng lặp lại trên điện thoại khách; KHÔNG đụng CloudPhone) · web-3.67 · 14/12o · #179-#183 (Ép cài Root Magisk máy thật + Ẩn root Zygisk-Assistant/PlayIntegrityFork sửa lỗi không vào được game + Admin Máy thật tìm khách/email, KHÔNG đụng CloudPhone) · web-3.66 · 14/12n · #171/#172 (Admin điều khiển trực tiếp BẤT KỲ máy thật nào qua ?rd=<id>, kể cả chưa bàn giao / chưa có khách) · web-3.65 · 14/12l · #168 (máy thật: bỏ tự gọi bàn phím thiết bị khách đè lên phím ảo trên máy) · web-3.64 · 14/12k · #165 (🛡 Ẩn root & Play Integrity 1 chạm + chẩn đoán ngay trong hộp 🔓 Root máy thật) · web-3.63 · 14/12j · #159 (Copy nội dung từ máy ra ngoài ổn định · tự chép & nút lấy lại từ máy) · web-3.62 · 14/12c · #148 (mượt siêu thấp trễ: đệm UDP 35/70 ms + giảm đệm 3s · cảm ứng vuốt 4ms/250Hz · 2K luôn ≥ 2560px · bỏ VPS r1 đi VPS nhà h1 + quản lý & đếm băng thông 1.1.1.1) · web-3.61 · 14/12b · #145/#146 (chuyển UDP ngay khung đầu · lùi ALL tức thì khi relay lỗi · đệm 4G/5G 40/70 ms · phối hợp cbrtc/bluestream 14/12b) · web-3.60 · 14/12a · #144 (chế độ 4G/5G · cấp TURN/TURNS TLS/Cloudflare TURN cho client · tự chuyển nóng reice · DataChannel in_fast unordered · Dual-WS tách kênh Touch/Ping) · web-3.59 · 13/12a · #131 (bảo mật tài khoản: nút 🔐 Bảo mật → /#bao-mat · đăng xuất chỉ scope local · tự văng ≤ 1 phút khi my_session_ok=false trừ admin · AUTH đổi mật khẩu về thẳng đăng nhập) · web-3.58 · 12/12l (#130 chủ shop 23:35: "thêm cái phần tăng fps … tối đa 60 fps và trung bình 30 fps … nhiều khách bấm vào 60 fps mà nó cứ mặc định mãi 30fps"): Công cụ có nút TĂNG FPS + hàng "Khung hình / giây của máy: 30 · 60" (Chất lượng) — bấm 60 → hỏi 1 bước → lưu (cloudphone_set_fps) + tự khởi động lại máy 1 lần → máy vẽ + phát 60 khung thật (trước: Chất lượng chỉ đổi hình truyền, máy mua 30 FPS vẫn 30) · web-3.57 · 12/12k (#123 chủ shop 21:55: "bấm ô nhập lên bàn phím nhưng vẫn ở ô dán, phải chọn lại ô nhập mới đc"): bàn phím đang mở mà chạm sang ô khác trong máy → ô gõ ẩn làm mới như app Android (đang ghép chữ Telex / VNI thì chốt từ cũ trước) — gõ tiếp vào thẳng ô mới, không sửa nhầm chữ ô cũ · máy chủ 12/12j tắt viên "đã dán từ bảng nhớ tạm" sau mỗi chữ có dấu · web-3.56 · 12/12j (#125 2 khách iPhone 22:26 / 22:27 + video: tràn màn hình thì nút tròn "ms" dính vào tai thỏ / Dynamic Island, không bấm / không kéo được → kẹt, không về được Màn chính): iPhone khoá xoay + mở từ MH chính → mép hình đã xoay là dải thanh trạng thái mà iOS không cho chạm (đảo chiều: thanh vuốt) — iPhone / iPad: tràn màn hình giữ khoảng chừa an toàn (hình kín phần chạm được) · mọi máy: nút tròn + thanh nút nhỏ luôn trong vùng chạm được (safeBox), chỗ đã nhớ tự kéo vào · web-3.55 · 12/12i (#124 chủ shop 22:08: "chưa đc nét lắm … thêm chế độ nét 2K đi vì bh toàn máy độ phân giải 2K"): Chất lượng có thêm NÉT 2K cho điện thoại ({q:"hd", uhd:2} → máy chủ 12/12i phát cạnh dài tới 2560 · máy thật tới 3200 · 20 Mbps; xin hình tới cạnh dài màn khách, trần 3200, cả lúc đổi giữa chừng) · máy cloud dưới 2K → mời NÂNG MÁY LÊN 2K 1440×2560 (cpapi /display, không khởi động lại, Trả về cỡ gốc được; Công cụ → Chất lượng có thêm ⬆ 2K) · web-3.54 · 12/12h (#121 #122 khách: "Bỏ 2 cái ở 2 góc này… vướng quá" · chủ shop: ẩn 2 thanh, khách bật mới hiện · tràn màn hình như app · thêm Siêu nét, bấm Nét vẫn mờ): DẢI TRÊN mặc định ẩn (Công cụ → Dải số dư · ping, số dư / ping / hạn luôn ở đầu ngăn Công cụ) · TRÀN MÀN HÌNH (Tự động khi máy ngang trên điện thoại · Luôn · Tắt): ẩn thanh dưới, hình kín màn, các nút ở NÚT TRÒN NỔI kéo được · SIÊU NÉT cho điện thoại ({q:"hd", uhd:1}, máy chủ 12/12h) + Nâng máy lên Full HD (cpapi /display, nối lại rs=1) · web-3.53 · 12/12g (#120 chủ shop 19:55, Chrome Android: thanh địa chỉ + thanh trạng thái chiếm chỗ): TOÀN MÀN HÌNH NHƯ APP — điện thoại / máy tính bảng chạm màn máy là tự vào toàn màn hình (lỡ vuốt thoát thì chạm lại tự vào; Công cụ → Toàn màn hình lúc đang toàn màn hình = thoát + thôi tự vào, nhớ cb_fs) · máy tính: nút ⛶ trên dải trên · iPhone: Công cụ → Toàn màn hình chỉ cách Thêm vào MH chính · app web cài từ Chrome mở toàn màn hình · web-3.52 · 12/12f (#119 video khách 19:25: gõ có dấu là mất chữ): bộ gõ đang GHÉP chữ (Gboard Telex / VNI, bộ gõ Trung · Nhật · Hàn…) thì không đặt lại ô gõ giữa chừng (lệch bộ gõ → lặp / mất chữ) · so chữ thật bỏ ký tự giữ chỗ (bộ gõ xoá cả từ không còn xoá dư 2 chữ trong máy) · máy chủ 12/12f dán chữ có dấu vào trang web (Chrome / WebView / Firefox) bằng Ctrl+V · web-3.51 · 12/12a (#107–#111): giao diện Ví Thẻ Xếp v2 — dải trên đè lên hình (số dư + Nạp · tên máy · ping · FPS · còn ≤ 48 giờ vàng / ≤ 24 giờ đỏ đếm ngược + Gia hạn tab mới · nhắc theo mốc) · ngăn kéo Công cụ 8 nhóm (điện thoại trượt phải ~82% · máy tính cột phải 300px · tìm bỏ dấu · Hay dùng) · thanh dưới 6 nút · Sáng / Tối theo web · font chuẩn Be Vietnam Pro · web-3.50 · 12/12d (#114 video khách 17:23 / 17:33): bật "Tự hiện màn ngang" mà chạm điều khiển game là màn tụt về DỌC (web-3.49 giữ sẵn ô gõ ẩn sau mỗi cú chạm → tưởng khách đang gõ chữ) — ô gõ chỉ giữ sẵn (chưa bàn phím) không còn tính là đang gõ; cụp bàn phím / máy hết ô chữ → tự xoay ngang lại · web-3.49 · 12/12c (#112 video chủ shop iPhone 13:39): chạm vào ô nhập chữ trong máy → bàn phím TỰ LÊN, gõ thẳng vào ô (máy chủ báo ô đang chọn — S_IME), chạm ra ngoài tự cụp · bỏ hộp "Gõ chữ vào máy" + OK (iPhone chặn bật bằng mã → thanh gõ nháy "Chạm vào đây để gõ") · ⋯ "Chạm ô chữ là hiện bàn phím" · chữ không dấu ở hộp Gõ chữ đi như phím thật (không qua bộ nhớ copy) · web-3.48 · 11/12j (#96 video khách iPhone): thanh gõ hiện, ô gõ nhận tiêu điểm mà iPhone KHÔNG bật bàn phím → sau 1 s tự chuyển sang hộp "Gõ chữ vào máy" KHÔNG focus sẵn (khách chạm vào ô = iOS chắc chắn bật bàn phím), nhớ 3 ngày: ⌨ mở thẳng hộp · web-3.47 · 11/12g (#92 video khách): iPhone / iPad bấm ⌨ → thôi xoay + hiện thanh gõ thật trên thanh công cụ rồi mới focus (ô ẩn 2 px iOS bỏ qua) · web-3.46 · 11/12f: iPhone / iPad bấm ⌨ Bàn phím không lên bàn phím (ô gõ ẩn thừa hưởng -webkit-user-select:none của trang xem máy → nay đặt text) · web-3.45 · 11/12a: #74 Kiểu hiển thị (auto / fit / fill, cb_disp) — tự kéo vừa toàn màn trên điện thoại khi tỉ lệ lệch ít (1,005 < r ≤ 1,32) · web-3.44 10/12p: Clone tab tạo bao nhiêu bản cũng được — vượt sức RAM thì hỏi trước (máy yếu mở cùng lúc nhiều bản có thể sập) · Android 12 tối đa 2 bản · web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q0 = (!location.search && history.state && typeof history.state.cbPlay === "string") ? history.state.cbPlay : location.search;   // web-3.87 · #69: lùi/tiến về mục này thì lấy lại trạng thái cất trong history.state
 const Q = new URLSearchParams(Q0);
@@ -6651,7 +6663,7 @@ const VP_FL_MAP = new Map();
 for (let i = 0; i < VP_FLAGS.length; i += 2) VP_FL_MAP.set(VP_FLAGS.slice(i, i + 2), i / 2);
 const VP_CC = {
   JP:["Nhật Bản","Japan"], KR:["Hàn Quốc","South Korea"], TH:["Thái Lan","Thailand"], SG:["Singapore","Singapore"],
-  US:["Hoa Kỳ","United States"], GB:["Vương quốc Anh","United Kingdom"], DE:["Đức","Germany"], FR:["Pháp","France"],
+  US:["Hoa Kỳ","United States"], GB:["Anh","United Kingdom"], DE:["Đức","Germany"], FR:["Pháp","France"],
   NL:["Hà Lan","Netherlands"], CA:["Canada","Canada"], AU:["Úc","Australia"], TW:["Đài Loan","Taiwan"],
   HK:["Hồng Kông","Hong Kong"], VN:["Việt Nam","Vietnam"], ID:["Indonesia","Indonesia"], MY:["Malaysia","Malaysia"],
   PH:["Philippines","Philippines"], IN:["Ấn Độ","India"], BR:["Brazil","Brazil"], MX:["Mexico","Mexico"],
@@ -6670,9 +6682,34 @@ const VP_CC = {
   BY:["Belarus","Belarus"], CN:["Trung Quốc","China"]
 };
 const VP_DN = {};
+const VP_SPEC = { XR: 1, XA: 1 };                                     // 02/01r7 · #180: mã lựa chọn đặc biệt, không bao giờ hiện ra giao diện
+function vpSpecMeta(code) {
+  const c = String(code || "").toUpperCase();
+  if (c === "XR") return {
+    ic: "🎮",
+    t: L("🎮 Vào web Roblox", "🎮 Open Roblox web"),
+    d: L("Tự chọn IP vào được, ưu tiên nhanh", "Picks a working, fast IP"),
+    tag: L("🎮 vào được web Roblox", "🎮 opens Roblox web"),
+    conn: L("Đang tìm IP vào được web Roblox…", "Finding an IP that opens Roblox web…"),
+    name: L("IP vào được web Roblox", "a Roblox-ready IP")
+  };
+  if (c === "XA") return {
+    ic: "🎲",
+    t: L("🎲 Ngẫu nhiên", "🎲 Random"),
+    d: L("Mỗi lần một nước khác", "A different country each time"),
+    tag: L("🎲 ngẫu nhiên", "🎲 random"),
+    conn: L("Đang nối một nước ngẫu nhiên…", "Connecting to a random country…"),
+    name: L("nước ngẫu nhiên", "a random country")
+  };
+  return null;
+}
+function vpFmtNum(n) {
+  return String(Math.max(0, Math.round(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, LANG === "en" ? "," : ".");
+}
 function vpNameLang(cc, lg) {
   const c = String(cc || "").toUpperCase();
-  if (!c) return "";
+  if (!c || VP_SPEC[c]) return "";
+  if (c === "GB" && lg !== "en") return VP_CC.GB[0];                  // « Vương quốc Anh » dài, cắt mất chữ trên điện thoại nhỏ
   try {
     if (!(lg in VP_DN)) VP_DN[lg] = typeof Intl !== "undefined" && Intl.DisplayNames ? new Intl.DisplayNames([lg], { type: "region" }) : null;
     if (VP_DN[lg]) { const n = VP_DN[lg].of(c); if (n && n !== c) return n; }
@@ -6682,9 +6719,53 @@ function vpNameLang(cc, lg) {
 }
 const vpName = cc => vpNameLang(cc, LANG === "en" ? "en" : "vi");
 const vpNorm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase().trim();
-const VP = { pid: "", st: null, nuoc: [], busy: false, pickCc: "", xoay: "giu", phut: 15, ngat: false, touched: false, pollT: 0, cdT: 0, gen: 0, err: null, loiN: 0, imgReady: false, site: null, cfmRes: null };
+const VP = { pid: "", st: null, nuoc: [], chonNhanh: [], tong: 0, busy: false, pickCc: "", xoay: "giu", phut: 15, touched: false, pollT: 0, cdT: 0, gen: 0, err: null, loiN: 0, imgReady: false, site: null, cfmRes: null };
+const VP_MOCK = {                                                     // 02/01r7 · #180: dữ liệu giả khi mở chế độ xem thử (TEST) không có ?api=
+  on: false, cc: "", chon: "", ip: "", loai: "", ms: 0, trang: "tat", xoay: "giu", phut: 15, ke: 0, seq: 10,
+  chon_nhanh: ["XR", "XA"], tong: 1894,
+  nuoc: [
+    { cc: "JP", loai: "nhanh", vpn: 142, tor: 18, ms: 72, mbps: 48, rbx: 1 },
+    { cc: "KR", loai: "nhanh", vpn: 95, tor: 12, ms: 84, mbps: 39, rbx: 1 },
+    { cc: "SG", loai: "nhanh", vpn: 41, tor: 26, ms: 46, mbps: 52, rbx: 1 },
+    { cc: "TH", loai: "nhanh", vpn: 28, tor: 5, ms: 58, mbps: 31, rbx: 1 },
+    { cc: "US", loai: "cham", vpn: 14, tor: 420, ms: 0, mbps: 0, rbx: 1 },
+    { cc: "DE", loai: "cham", vpn: 8, tor: 310, ms: 0, mbps: 0, rbx: 1 },
+    { cc: "GB", loai: "cham", vpn: 6, tor: 165, ms: 0, mbps: 0, rbx: 1 },
+    { cc: "RU", loai: "cham", vpn: 3, tor: 45, ms: 0, mbps: 0, rbx: -1 },
+    { cc: "VN", loai: "cham", vpn: 2, tor: 0, ms: 0, mbps: 0, rbx: -1 }
+  ]
+};
 
 async function vpApi(path, opt) {
+  if (TEST && !Q.get("api") && P.kind !== "pc") {
+    const m = VP_MOCK;
+    const j = opt && opt.json;
+    if (j) {
+      if (j.do === "cai") {
+        if (j.xoay === "giu" || j.xoay === "phien" || j.xoay === "phut") m.xoay = j.xoay;
+        if (j.phut >= 5) m.phut = j.phut;
+        m.ke = m.on && m.xoay === "phut" ? Math.floor(Date.now() / 1000) + m.phut * 60 : 0;
+      } else if (j.do === "dat") {
+        const reqCc = String(j.cc || "JP").toUpperCase();
+        const pick = reqCc === "XR" ? "JP" : reqCc === "XA" ? m.nuoc[m.seq % m.nuoc.length].cc : reqCc;
+        const info = m.nuoc.find(x => x.cc === pick) || { loai: "cham", ms: 120 };
+        m.on = true; m.cc = pick; m.chon = VP_SPEC[reqCc] ? reqCc : "";
+        m.seq++; m.ip = "203.0.113." + m.seq; m.loai = info.loai === "nhanh" ? "vpn" : "tor";
+        m.ms = info.ms || 120; m.trang = "dang";
+        if (j.xoay === "giu" || j.xoay === "phien" || j.xoay === "phut") m.xoay = j.xoay;
+        if (j.phut >= 5) m.phut = j.phut;
+        m.ke = m.xoay === "phut" ? Math.floor(Date.now() / 1000) + m.phut * 60 : 0;
+      } else if (j.do === "doi") {
+        m.seq++; m.ip = "198.51.100." + m.seq;
+      } else if (j.do === "tat") {
+        m.on = false; m.cc = ""; m.chon = ""; m.ip = ""; m.trang = "tat"; m.ke = 0;
+      }
+    }
+    const out = { ok: true, on: m.on, cc: m.cc, ip: m.ip, loai: m.loai, ms: m.ms, trang: m.trang, loi: "", xoay: m.xoay, phut: m.phut, ngat: false, ke: m.ke, bat: true, dang_bat: false, tong: m.tong, chon_nhanh: m.chon_nhanh };
+    if (m.chon) out.chon = m.chon;
+    if (!String(path || "").includes("nuoc=0")) out.nuoc = m.nuoc;
+    return out;
+  }
   if (P.kind !== "pc") return api(path, opt);
   let body;
   if (opt && opt.json) {
@@ -6770,9 +6851,12 @@ function vpBadgePaint() {
   if (!btn || !bd) return;
   const same = VP.pid && VP.pid === P.id && VP.st;
   btn.hidden = !!(vpSiteOff() || (same && VP.st.bat === false));
-  if (same && VP.st.on && VP.st.cc) {
+  const bCc = same && VP.st.on ? String(VP.st.cc || "").toUpperCase() : "";
+  const bSp = same && VP.st.on ? vpSpecMeta(VP.st.chon) : null;
+  if (same && VP.st.on && ((bCc && !VP_SPEC[bCc]) || bSp)) {
     VP.imgReady = true;
-    bd.innerHTML = `<span class="vp-mdot"></span>${vpFlagHtml(VP.st.cc, "sm")}`;
+    const icHtml = (bCc && !VP_SPEC[bCc]) ? vpFlagHtml(bCc, "sm") : `<span class="vp-fl sm vp-ic" aria-hidden="true">${bSp.ic}</span>`;
+    bd.innerHTML = `<span class="vp-mdot"></span>${icHtml}`;
     bd.hidden = false;
   } else {
     bd.hidden = true; bd.innerHTML = "";
@@ -6781,7 +6865,7 @@ function vpBadgePaint() {
 function vpResetPhone(id) {
   if (VP.pid === id) return;
   closeVpn();
-  VP.pid = id || ""; VP.st = null; VP.nuoc = []; VP.err = null; VP.touched = false; VP.pickCc = "";
+  VP.pid = id || ""; VP.st = null; VP.nuoc = []; VP.chonNhanh = []; VP.tong = 0; VP.err = null; VP.touched = false; VP.pickCc = "";
   vpBadgePaint();
 }
 function vpCdStop() { clearInterval(VP.cdT); VP.cdT = 0; }
@@ -6810,8 +6894,6 @@ function vpPaintControls() {
       b.classList.toggle("on", on); b.setAttribute("aria-checked", on ? "true" : "false"); b.disabled = dis;
     });
   }
-  const ng = $("vp-ngat");
-  if (ng) { ng.checked = !!VP.ngat; ng.disabled = dis; }
 }
 function vpPaintCard() {
   const card = $("vp-card"), body = $("vp-body");
@@ -6850,22 +6932,30 @@ function vpPaintCard() {
     vpPaintControls();
     return;
   }
-  const nm = vpName(j.cc), fl = vpFlagHtml(j.cc, "lg"), dis = VP.busy ? " disabled" : "";
+  const rawCc = String(j.cc || "").toUpperCase();
+  const realCc = rawCc && !VP_SPEC[rawCc] ? rawCc : "";
+  const sp = vpSpecMeta(j.chon);
+  const nm = realCc ? vpName(realCc) : (sp ? sp.t.replace(/^[^\s]+\s+/, "") : "");
+  const fl = realCc ? vpFlagHtml(realCc, "lg") : (sp ? `<span class="vp-fl lg vp-ic" aria-hidden="true">${sp.ic}</span>` : "");
+  const dis = VP.busy ? " disabled" : "";
   const isFast = j.loai === "vpn" || j.loai === "nhanh";
   const tagHtml = j.loai ? `<span class="vp-tag${isFast ? "" : " slow"}">${esc(isFast ? L("Nhanh", "Fast") : L("Chậm hơn", "Slower"))}</span>` : "";
+  const chonTag = sp ? `<span class="vp-tag vp-tag-q">${esc(sp.tag)}</span>` : "";
   const msHtml = j.ms > 0 ? `<span>${esc(String(Math.round(j.ms)))} ms</span>` : "";
   const ipHtml = j.ip ? `<button type="button" class="vp-ip" id="vp-ip-btn" title="${esc(L("Bấm để sao chép IP", "Tap to copy IP"))}" aria-label="${esc(L("Sao chép IP ", "Copy IP ") + j.ip)}">${esc(j.ip)}</button>` : "";
   const cdHtml = j.ke > 0 ? `<div class="vp-cd" id="vp-cd"></div>` : "";
   const actsHtml = `<div class="vp-acts"><button type="button" class="btn" data-a="vpdoi" id="vp-doi"${dis}>${esc(L("🔄 Đổi IP ngay", "🔄 Change IP now"))}</button><button type="button" class="btn ghost" data-a="vptat" id="vp-tat"${dis}>${esc(L("Tắt, dùng IP thường", "Turn off, use normal IP"))}</button></div>`;
   if (j.trang === "noi") {
-    card.innerHTML = `<div class="vp-top"><span class="vp-spin" aria-hidden="true"></span>${fl}<div class="vp-info"><div class="vp-title">${esc(L("Đang nối ", "Connecting to ") + nm + "…")}</div>${cdHtml}</div></div>${actsHtml}`;
+    const connTitle = !realCc && sp ? sp.conn : realCc ? (L("Đang nối ", "Connecting to ") + nm + "…") : L("Đang nối…", "Connecting…");
+    const connMeta = realCc && chonTag ? `<div class="vp-meta">${chonTag}</div>` : "";
+    card.innerHTML = `<div class="vp-top"><span class="vp-spin" aria-hidden="true"></span>${fl}<div class="vp-info"><div class="vp-title">${esc(connTitle)}</div>${connMeta}${cdHtml}</div></div>${actsHtml}`;
   } else if (j.trang === "loi") {
     card.classList.add("err");
     const errTxt = vpErrText(j.ma, j.loi) || L("Chưa nối được", "Connection failed");
-    card.innerHTML = `<div class="vp-top">${fl}<div class="vp-info"><div class="vp-title">${esc(nm)} ${tagHtml}</div><div class="vp-errt">${esc(errTxt)} · ${esc(L("đang tự thử lại", "retrying automatically"))}</div>${cdHtml}</div></div>${actsHtml}`;
+    card.innerHTML = `<div class="vp-top">${fl}<div class="vp-info"><div class="vp-title">${esc(nm)}${tagHtml ? " " + tagHtml : ""}${chonTag ? " " + chonTag : ""}</div><div class="vp-errt">${esc(errTxt)} · ${esc(L("đang tự thử lại", "retrying automatically"))}</div>${cdHtml}</div></div>${actsHtml}`;
   } else {
     card.classList.add("on");
-    card.innerHTML = `<div class="vp-top">${fl}<div class="vp-info"><div class="vp-title">${esc(nm)}</div><div class="vp-meta">${ipHtml}${msHtml}${tagHtml}</div>${cdHtml}</div></div>${actsHtml}`;
+    card.innerHTML = `<div class="vp-top">${fl}<div class="vp-info"><div class="vp-title">${esc(nm)}</div><div class="vp-meta">${ipHtml}${msHtml}${tagHtml}${chonTag}</div>${cdHtml}</div></div>${actsHtml}`;
   }
   const ipb = $("vp-ip-btn");
   if (ipb && j.ip) ipb.addEventListener("click", () => copyOut(j.ip));
@@ -6874,8 +6964,8 @@ function vpPaintCard() {
 }
 function vpSyncListState() {
   const curCc = VP.st && VP.st.on ? String(VP.st.cc || "").toUpperCase() : "";
-  document.querySelectorAll("#vp-lists .vp-ct").forEach(b => {
-    const cc = b.dataset.cc || "", act = !!curCc && cc === curCc, spin = VP.busy && VP.pickCc === cc;
+  const curChon = VP.st && VP.st.on ? String(VP.st.chon || "").toUpperCase() : "";
+  const paintBtn = (b, act, spin) => {
     b.classList.toggle("on", act);
     b.disabled = VP.busy;
     b.setAttribute("aria-pressed", act ? "true" : "false");
@@ -6890,15 +6980,52 @@ function vpSyncListState() {
     } else if (st) {
       st.remove();
     }
+  };
+  document.querySelectorAll("#vp-quick .vp-qb").forEach(b => {
+    const code = b.dataset.cc || "";
+    paintBtn(b, !!curChon && code === curChon, VP.busy && VP.pickCc === code);
   });
+  document.querySelectorAll("#vp-lists .vp-ct").forEach(b => {
+    const cc = b.dataset.cc || "";
+    paintBtn(b, !!curCc && cc === curCc, VP.busy && VP.pickCc === cc);
+  });
+}
+function vpRenderQuick() {                                            // 02/01r7 · #180: hàng 2 nút chọn nhanh (ẩn nếu máy chủ cũ không trả chon_nhanh)
+  const box = $("vp-quick"); if (!box) return;
+  const codes = (Array.isArray(VP.chonNhanh) ? VP.chonNhanh : []).filter(c => VP_SPEC[c]);
+  if (!codes.length) { box.hidden = true; box.innerHTML = ""; return; }
+  const curChon = VP.st && VP.st.on ? String(VP.st.chon || "").toUpperCase() : "";
+  box.hidden = false;
+  box.innerHTML = codes.map(code => {
+    const sp = vpSpecMeta(code);
+    const act = !!curChon && code === curChon, spin = VP.busy && VP.pickCc === code;
+    const tail = spin ? '<span class="vp-st"><span class="vp-spin" aria-hidden="true"></span></span>' : act ? '<span class="vp-st vp-ck" aria-hidden="true">✓</span>' : "";
+    return `<button type="button" class="vp-qb${act ? " on" : ""}" data-cc="${code}" aria-pressed="${act ? "true" : "false"}"${VP.busy ? " disabled" : ""}><span class="vp-qtx"><b>${esc(sp.t)}</b><small>${esc(sp.d)}</small></span>${tail}</button>`;
+  }).join("");
+}
+function vpRenderSum() {                                              // 02/01r7 · #180: dòng tổng IP + số nước (+ ghi chú web Roblox khi có nước rbx === 1)
+  const el = $("vp-sum"); if (!el) return;
+  const all = Array.isArray(VP.nuoc) ? VP.nuoc : [];
+  const parts = [];
+  if (VP.tong > 0) {
+    parts.push(L(`${vpFmtNum(VP.tong)} IP · ${vpFmtNum(all.length)} nước`, `${vpFmtNum(VP.tong)} IPs · ${vpFmtNum(all.length)} countries`));
+  }
+  if (all.some(x => x && x.rbx === 1)) {
+    parts.push(L("Nước nào không ghi chú thì vào được web Roblox.", "Countries without a note can open the Roblox website."));
+  }
+  if (!parts.length) { el.hidden = true; el.textContent = ""; return; }
+  el.hidden = false;
+  el.textContent = parts.join(" · ");
 }
 function vpRenderList() {
   const box = $("vp-lists"); if (!box) return;
+  vpRenderSum();
   const q = vpNorm($("vp-q") ? $("vp-q").value : "");
   const all = Array.isArray(VP.nuoc) ? VP.nuoc : [];
   const filt = q ? all.filter(x => {
+    if (q === "roblox" || q === "web roblox") return x.rbx === 1;
     const cc = String(x.cc || "").toUpperCase();
-    return cc.toLowerCase().includes(q) || vpNorm(vpNameLang(cc, "vi")).includes(q) || vpNorm(vpNameLang(cc, "en")).includes(q);
+    return cc.toLowerCase().includes(q) || (cc === "GB" && "vuong quoc anh".includes(q)) || vpNorm(vpNameLang(cc, "vi")).includes(q) || vpNorm(vpNameLang(cc, "en")).includes(q);
   }) : all;
   const fast = filt.filter(x => x.loai === "nhanh");
   const slow = filt.filter(x => x.loai !== "nhanh");
@@ -6909,8 +7036,9 @@ function vpRenderList() {
     if (x.vpn) fastParts.push(`${x.vpn} IP`);
     if (x.ms >= 30 && !act) fastParts.push(`~${Math.round(x.ms)} ms`);      // dưới 30 ms là số nguồn tự khai (đo từ nơi khác), không đúng với máy ở Việt Nam → không ghi
     const sub = x.loai === "nhanh" ? fastParts.join(" · ") : soIp ? `${soIp} IP` : "";
+    const nrHtml = x.rbx === -1 ? `<span class="vp-nr">${esc(L("không vào web Roblox", "can't open Roblox web"))}</span>` : "";
     const tail = spin ? '<span class="vp-st"><span class="vp-spin" aria-hidden="true"></span></span>' : act ? '<span class="vp-st vp-ck" aria-hidden="true">✓</span>' : "";
-    return `<button type="button" class="vp-ct${act ? " on" : ""}" data-cc="${esc(cc)}" aria-pressed="${act ? "true" : "false"}"${VP.busy ? " disabled" : ""}>${vpFlagHtml(cc, "")}<span class="vp-cn"><b>${esc(nm)}</b><small>${esc(sub)}</small></span>${tail}</button>`;
+    return `<button type="button" class="vp-ct${act ? " on" : ""}" data-cc="${esc(cc)}" aria-pressed="${act ? "true" : "false"}"${VP.busy ? " disabled" : ""}>${vpFlagHtml(cc, "")}<span class="vp-cn"><b>${esc(nm)}</b><small>${esc(sub)}${nrHtml}</small></span>${tail}</button>`;
   };
   let html = "";
   if (fast.length) html += `<div class="vp-gh">${esc(L("⚡ Nhanh", "⚡ Fast"))}</div><div class="vp-grid">${fast.map(mkBtn).join("")}</div>`;
@@ -6929,14 +7057,12 @@ function vpLangPaint() {
   document.querySelectorAll("#vp-xoay button").forEach(b => { if (xMap[b.dataset.xoay]) b.textContent = xMap[b.dataset.xoay]; });
   txtSet("vp-mlbl", L("Đổi sau mỗi (phút)", "Change every (min)"));
   document.querySelectorAll("#vp-mins button").forEach(b => { b.textContent = b.dataset.phut; });
-  txtSet("vp-ngat-t", L("Rớt VPN thì ngắt mạng (không lộ IP thật)", "Block Internet if VPN drops (no real IP leak)"));
-  txtSet("vp-ngat-d", L("Tắt: VPN rớt thì máy tự dùng mạng thường, không mất mạng", "Off: if VPN drops, the phone falls back to normal network without losing Internet"));
   const q = $("vp-q"); if (q) { const ph = L("Tìm nước…", "Search country…"); q.placeholder = ph; q.setAttribute("aria-label", ph); }
   txtSet("vp-note", L(
-    "Miễn phí. Máy chủ do tình nguyện viên khắp thế giới góp: đừng đăng nhập ngân hàng, ví tiền khi đang bật. Nhóm chậm hơn có thể bị vài trang web chặn. Game dùng UDP vẫn đi mạng thường để không bị lag. Nguồn: VPN Gate (Đại học Tsukuba, Nhật Bản) và mạng Tor.",
-    "Free. Servers are run by volunteers worldwide: do not sign into banks or wallets while on. The slower group may be blocked by some websites. UDP games still use the normal network to avoid lag. Sources: VPN Gate (University of Tsukuba, Japan) and the Tor network."
+    "Web Roblox không mở được bằng mạng Việt Nam nên cần IP nước ngoài. Miễn phí. Máy chủ do tình nguyện viên khắp thế giới góp: đừng đăng nhập ngân hàng, ví tiền khi đang bật. Nhóm chậm hơn có thể bị vài trang web chặn. Game dùng UDP vẫn đi mạng thường để không bị lag. VPN rớt thì máy tự về mạng thường, không mất điều khiển. Nguồn: VPN Gate (Đại học Tsukuba, Nhật Bản) và mạng Tor.",
+    "The Roblox website doesn't open on Vietnamese networks, so it needs a foreign IP. Free. Servers are run by volunteers worldwide: do not sign into banks or wallets while on. The slower group may be blocked by some websites. UDP games still use the normal network to avoid lag. If the VPN drops, the machine goes back to the normal network and you keep control of it. Sources: VPN Gate (University of Tsukuba, Japan) and the Tor network."
   ));
-  if (!$("vpdlg").hidden) { vpPaintCard(); vpRenderList(); }
+  if (!$("vpdlg").hidden) { vpPaintCard(); vpRenderQuick(); vpRenderList(); }
 }
 function vpPollStop() { clearTimeout(VP.pollT); VP.pollT = 0; }
 function vpPollSched() {
@@ -6948,6 +7074,12 @@ function vpPollSched() {
     if (VP.busy) { vpPollSched(); return; }
     vpLoad(!prep && VP.nuoc.some(x => x.loai === "nhanh"));     // nhóm « Nhanh » về sau vài giây (máy chủ vừa bật) → hỏi lại cả danh sách tới khi có
   }, VP.err ? 10000 : prep ? 3000 : 5000);
+}
+const VP_BO = {};                                                     // 02/01r7 · #181: máy đã được gỡ chế độ « rớt VPN thì ngắt mạng » của bản cũ (mỗi máy 1 lần / lượt mở trang)
+function vpBoNgat(pid, j) {
+  if (!j || !j.on || j.ngat !== true || VP_BO[pid]) return;
+  VP_BO[pid] = 1;
+  vpApi(pid + "/vpn", { json: { do: "cai", xoay: VP.xoay, phut: VP.phut, ngat: false } }).catch(() => {});
 }
 async function vpLoad(noList) {
   const g = ++VP.gen, pid = P.id;
@@ -6961,15 +7093,24 @@ async function vpLoad(noList) {
       return;
     }
     VP.pid = pid; VP.err = null; VP.loiN = 0; VP.st = j;
+    const rawCn = Array.isArray(j.chon_nhanh) ? j.chon_nhanh : null;
+    if (!noList) {
+      VP.chonNhanh = rawCn ? rawCn.map(x => String(x || "").toUpperCase()).filter(x => VP_SPEC[x]) : [];
+      VP.tong = typeof j.tong === "number" && j.tong > 0 ? j.tong : 0;
+    } else {
+      if (rawCn) VP.chonNhanh = rawCn.map(x => String(x || "").toUpperCase()).filter(x => VP_SPEC[x]);
+      if (typeof j.tong === "number" && j.tong > 0) VP.tong = j.tong;
+    }
     if (j.on || !VP.touched) {
       if (j.xoay === "giu" || j.xoay === "phien" || j.xoay === "phut") VP.xoay = j.xoay;
       if (j.phut >= 5) VP.phut = j.phut;
-      if (typeof j.ngat === "boolean") VP.ngat = j.ngat;
     }
+    vpBoNgat(pid, j);
     vpBadgePaint();
     vpPaintCard();
+    vpRenderQuick();
     if (!noList && Array.isArray(j.nuoc)) { VP.nuoc = j.nuoc; vpRenderList(); }
-    else { vpSyncListState(); }
+    else { vpRenderSum(); vpSyncListState(); }
     vpPollSched();
   } catch (e) {
     if (g !== VP.gen || P.id !== pid) return;
@@ -6988,13 +7129,14 @@ function openVpn() {
   if (!P.id || vpSiteOff()) return;
   kbHide(); $("menu").hidden = true;
   VP.imgReady = true;
-  if (VP.pid !== P.id) { VP.pid = P.id; VP.st = null; VP.nuoc = []; VP.touched = false; }
+  if (VP.pid !== P.id) { VP.pid = P.id; VP.st = null; VP.nuoc = []; VP.chonNhanh = []; VP.tong = 0; VP.touched = false; }
   VP.err = null; VP.loiN = 0;
   vpLangPaint();
   $("vpdlg").hidden = false;
   vpPaintCard();
+  vpRenderQuick();
   if (VP.nuoc.length) vpRenderList();
-  else $("vp-lists").innerHTML = "";
+  else { vpRenderSum(); $("vp-lists").innerHTML = ""; }
   vpLoad(false);
 }
 function closeVpn() {
@@ -7007,7 +7149,7 @@ async function vpSaveCfg() {
   if (VP.busy) return;
   VP.busy = true; vpPaintControls(); vpSyncListState();
   try {
-    const j = await vpApi(P.id + "/vpn", { json: { do: "cai", xoay: VP.xoay, phut: VP.phut, ngat: VP.ngat } });
+    const j = await vpApi(P.id + "/vpn", { json: { do: "cai", xoay: VP.xoay, phut: VP.phut, ngat: false } });
     if (j && j.ok === false) {
       toast(L("Không lưu được: ", "Couldn't save: ") + vpErrText(j.ma, j.loi || j.error), null, 6000);
     } else {
@@ -7030,14 +7172,15 @@ async function vpDo(what, cc) {
   VP.busy = true; VP.pickCc = what === "dat" ? String(cc || "").toUpperCase() : "";
   vpPaintCard(); vpSyncListState();
   try {
-    const body = what === "dat" ? { do: "dat", cc: VP.pickCc, xoay: VP.xoay, phut: VP.phut, ngat: VP.ngat } : { do: what };
+    const body = what === "dat" ? { do: "dat", cc: VP.pickCc, xoay: VP.xoay, phut: VP.phut, ngat: false } : { do: what };
     const j = await vpApi(P.id + "/vpn", { json: body });
-    if (P.kind === "pc") {
+    if (P.kind === "pc" || (j && j.ok === true && !j.job)) {
       if (j && j.ok === false) {
         toast(vpErrText(j.ma, j.loi || j.error) || L("Không đổi được IP.", "Couldn't change IP."), null, 7000);
       } else if (j) {
         VP.st = Object.assign({}, VP.st, j);
-        const nm = vpName(j.cc || VP.pickCc);
+        const rCc = String(j.cc || "").toUpperCase();
+        const nm = (rCc && !VP_SPEC[rCc]) ? vpName(rCc) : ((vpSpecMeta(VP.pickCc) || {}).name || "");
         const ipTxt = j.ip ? ` (${j.ip})` : "";
         if (what === "dat") toast(L(`Đã đổi IP sang ${nm}${ipTxt}.`, `IP changed to ${nm}${ipTxt}.`), null, 5000);
         else if (what === "doi") toast(L(`Đã đổi sang IP mới${j.ip ? " " + j.ip : ""}.`, `Changed to new IP${j.ip ? " " + j.ip : ""}.`), null, 5000);
@@ -7048,7 +7191,8 @@ async function vpDo(what, cc) {
       if (r) {
         if (r.state === "done") {
           if (what === "dat") {
-            const nm = vpName(VP.pickCc);
+            const rCc = String(r.cc || "").toUpperCase();
+            const nm = (rCc && !VP_SPEC[rCc]) ? vpName(rCc) : (!VP_SPEC[VP.pickCc] ? vpName(VP.pickCc) : ((vpSpecMeta(VP.pickCc) || {}).name || ""));
             const ipM = String(r.msg || "").match(/\b(\d{1,3}(?:\.\d{1,3}){3})\b/);
             const ipTxt = ipM ? ` (${ipM[1]})` : "";
             toast(L(`Đã đổi IP sang ${nm}${ipTxt}.`, `IP changed to ${nm}${ipTxt}.`), null, 5000);
@@ -7075,6 +7219,9 @@ async function vpDo(what, cc) {
   }
 }
 $("vpdlg").addEventListener("click", e => { if (e.target === $("vpdlg")) closeVpn(); });
+$("vpdlg").addEventListener("keydown", e => {                         // 02/01r7 · #180: giữ phím trong khung cho bàn phím, không bị luồng gõ xuống máy chặn
+  if (e.key !== "Escape") e.stopPropagation();
+});
 document.querySelectorAll("#vp-xoay button").forEach(b => b.addEventListener("click", () => {
   if (VP.busy) return;
   VP.xoay = b.dataset.xoay;
@@ -7085,12 +7232,12 @@ document.querySelectorAll("#vp-mins button").forEach(b => b.addEventListener("cl
   VP.phut = Number(b.dataset.phut) || 15;
   vpSaveCfg();
 }));
-$("vp-ngat").addEventListener("change", () => {
-  if (VP.busy) return;
-  VP.ngat = $("vp-ngat").checked;
-  vpSaveCfg();
-});
 $("vp-q").addEventListener("input", () => vpRenderList());
+$("vp-quick").addEventListener("click", e => {
+  const b = e.target.closest(".vp-qb[data-cc]");
+  if (!b || b.disabled || VP.busy) return;
+  vpDo("dat", b.dataset.cc);
+});
 $("vp-lists").addEventListener("click", e => {
   const b = e.target.closest(".vp-ct[data-cc]");
   if (!b || b.disabled || VP.busy) return;
@@ -10104,7 +10251,7 @@ window._cbaRetry = (() => {
     if (TILE || ready() || busy || n >= delays.length) { dropOnl(); return; }
     n++; busy = true;
     const s = document.createElement("script");
-    s.src = "/play-app.js?v=web-3.100&r=" + n;
+    s.src = "/play-app.js?v=web-3.101&r=" + n;
     s.defer = true;
     s.onload = () => { busy = false; dropOnl(); };
     s.onerror = retry;
@@ -10123,12 +10270,12 @@ window._cbaRetry = (() => {
   }
   document.addEventListener("error", e => {
     const t = e && e.target;
-    if (t && t.tagName === "SCRIPT" && (t.getAttribute("src") || "") === "/play-app.js?v=web-3.100") retry();
+    if (t && t.tagName === "SCRIPT" && (t.getAttribute("src") || "") === "/play-app.js?v=web-3.101") retry();
   }, true);
   return retry;
 })();
 
 </script>
-<script src="/play-app.js?v=web-3.100" defer></script>
+<script src="/play-app.js?v=web-3.101" defer></script>
 </body>
 </html>

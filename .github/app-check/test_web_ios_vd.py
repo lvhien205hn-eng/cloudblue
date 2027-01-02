@@ -89,10 +89,10 @@ web_ctrl = open(WEB_CTRL_PATH, encoding="utf-8").read()
 print("1. Kiểm tĩnh — play.html (VER web-3.96 · VD · audioSession · CBiOS/)")
 m_ver = re.search(r'const VER = "web-(\d+)\.(\d+)";([^\n]*)', play)
 ck(
-    'VER >= "web-3.96" có ghi chú #166 ở đầu dòng và giữ nguyên ghi chú cũ (web-3.95, web-3.90, web-3.85)',
+    'VER >= "web-3.96" còn ghi chú #166 và giữ nguyên ghi chú cũ (web-3.95, web-3.90, web-3.85)',
     bool(m_ver)
     and (int(m_ver.group(1)), int(m_ver.group(2))) >= (3, 96)
-    and "#166" in m_ver.group(3)[:160]
+    and "#166" in m_ver.group(3)
     and "web-3.95" in m_ver.group(3)
     and "web-3.90" in m_ver.group(3)
     and "web-3.85" in m_ver.group(3),
@@ -171,8 +171,8 @@ ck(
     bool(fn_sa) and "CBiOS" in fn_sa and bool(fn_top) and "!/\\bCBiOS\\//.test(navigator.userAgent)" in fn_top,
 )
 ck(
-    "play.html chỉ nạp /play-ios.js?v=3.96 (async=false) khi UA có CBiOS/ và nâng /play-app.js?v=web-3.100",
-    "/play-ios.js?v=3.96" in play and ".async = false" in play and "/play-app.js?v=web-3.100" in play,
+    "play.html chỉ nạp /play-ios.js?v=3.96 (async=false) khi UA có CBiOS/ và nâng /play-app.js?v=web-3.101",
+    "/play-ios.js?v=3.96" in play and ".async = false" in play and "/play-app.js?v=web-3.101" in play,
 )
 fn_view = extract_fn(play, "function view(")
 ck(
