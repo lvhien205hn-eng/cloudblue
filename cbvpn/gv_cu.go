@@ -23,9 +23,10 @@ func gvTienTo(ip netip.Addr, bits int) tcpip.AddressWithPrefix {
 	}
 }
 
-func gvNetIP(a tcpip.Address) netip.Addr {
-	ip, _ := netip.AddrFromSlice(a.AsSlice())
-	return ip.Unmap()
+// gvDich = địa chỉ + cổng mà ứng dụng trong máy muốn tới.
+func gvDich(id stack.TransportEndpointID) (netip.Addr, uint16) {
+	ip, _ := netip.AddrFromSlice(id.LocalAddress.AsSlice())
+	return ip.Unmap(), id.LocalPort
 }
 
 func gvNewUDPConn(st *stack.Stack, wq *waiter.Queue, ep tcpip.Endpoint) *gonet.UDPConn {

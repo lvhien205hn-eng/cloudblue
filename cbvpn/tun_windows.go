@@ -15,9 +15,9 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
-	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -28,11 +28,11 @@ import (
 )
 
 const (
-	tunTenCard     = "CloudBlue IP"
-	tunLoaiCard    = "CloudBlue"
-	tunRingSize    = 4 << 20 // 4 MiB
+	tunTenCard      = "CloudBlue IP"
+	tunLoaiCard     = "CloudBlue"
+	tunRingSize     = 4 << 20 // 4 MiB
 	tunMetricCoDinh = 3
-	ipUnicastIF    = 31 // Winsock IP_UNICAST_IF
+	ipUnicastIF     = 31 // Winsock IP_UNICAST_IF
 )
 
 // GUID cố định để Windows không đẻ thêm « Network 2, 3… » mỗi lần bật lại.
@@ -59,11 +59,11 @@ type ttCardVatLy struct {
 }
 
 type boCardVatLy struct {
-	mu          sync.RWMutex
-	tt          ttCardVatLy
-	luidAo      winipcfg.LUID
-	khiDoiIP    func(cu, moi string)
-	log         func(string, ...any)
+	mu           sync.RWMutex
+	tt           ttCardVatLy
+	luidAo       winipcfg.LUID
+	khiDoiIP     func(cu, moi string)
+	log          func(string, ...any)
 	lanDoGanNhat time.Time
 }
 
@@ -397,18 +397,32 @@ func (b *boCardVatLy) phanGiaiVatLy(ctx context.Context, host string) ([]netip.A
 
 // cardWintun giữ phiên Wintun + gVisor đang mở.
 type cardWintun struct {
-	adapter  *wintun.Adapter
-	luid     winipcfg.LUID
-	coV6     bool
-	v6Hop    netip.Addr
-	ts       *tunStack
+	adapter *wintun.Adapter
+	luid    winipcfg.LUID
+	coV6    bool
+	v6Hop   netip.Addr
+	ts      *tunStack
 
 	sessMu   sync.RWMutex
 	session  wintun.Session
 	sessDong bool
 
+	dangDoc bool  // vòng đọc gói đã chạy
+	dungDoc int32 // 1 = vòng đọc phải thoát
 	docXong chan struct{}
 	dongO   sync.Once
+}
+
+// tunThuLai: card vừa tạo, Windows có thể chưa nhận ra → lỗi « không tìm thấy » thì thử lại tối đa 3 giây.
+func tunThuLai(fn func() error) error {
+	var err error
+	for i := 0; i < 15; i++ {
+		if err = fn(); err == nil || !(errors.Is(err, windows.ERROR_NOT_FOUND) || errors.Is(err, windows.ERROR_FILE_NOT_FOUND)) {
+			return err
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return err
 }
 
 func moCardWintun(ql *QuanLy, dns *boDNS, logFn func(string, ...any)) (*cardWintun, error) {
@@ -433,34 +447,47 @@ func moCardWintun(ql *QuanLy, dns *boDNS, logFn func(string, ...any)) (*cardWint
 		}
 	}()
 
-	// Bước 2: đặt IP 10.254.77.2/24, metric 3 cố định, MTU 1500, DNS 10.254.77.1.
-	if err := cw.luid.SetIPAddressesForFamily(windows.AF_INET, []netip.Prefix{tunPrefixV4}); err != nil {
-		return nil, fmt.Errorf("không đặt được địa chỉ IPv4 cho card ảo: %w", err)
-	}
-
-	if4, err := cw.luid.IPInterface(windows.AF_INET)
+	// Bước 2: cấu hình card. TẮT dò trùng địa chỉ (DadTransmits = 0) TRƯỚC khi gán IP, không thì IP nằm « tạm » vài giây và ứng dụng
+	// chưa dùng được. Card vừa tạo có thể chưa hiện ra với Windows → lỗi « không tìm thấy » thì thử lại.
+	err = tunThuLai(func() error {
+		i4, e := cw.luid.IPInterface(windows.AF_INET)
+		if e != nil {
+			return e
+		}
+		i4.RouterDiscoveryBehavior = winipcfg.RouterDiscoveryDisabled
+		i4.DadTransmits = 0
+		i4.ManagedAddressConfigurationSupported = false
+		i4.OtherStatefulConfigurationSupported = false
+		i4.UseAutomaticMetric = false
+		i4.Metric = tunMetricCoDinh
+		i4.NLMTU = tunMTU
+		i4.SitePrefixLength = 0
+		return i4.Set()
+	})
 	if err != nil {
-		return nil, fmt.Errorf("không đọc được cấu hình IPv4 card ảo: %w", err)
-	}
-	if4.UseAutomaticMetric = false
-	if4.Metric = tunMetricCoDinh
-	if4.NLMTU = tunMTU
-	if4.SitePrefixLength = 0
-	if err := if4.Set(); err != nil {
 		return nil, fmt.Errorf("không đặt được metric/MTU IPv4 cho card ảo: %w", err)
 	}
-
-	if err := cw.luid.SetDNS(windows.AF_INET, []netip.Addr{tunGWv4}, nil); err != nil {
+	err = tunThuLai(func() error {
+		return cw.luid.SetIPAddressesForFamily(windows.AF_INET, []netip.Prefix{tunPrefixV4})
+	})
+	if err != nil {
+		return nil, fmt.Errorf("không đặt được địa chỉ IPv4 cho card ảo: %w", err)
+	}
+	if err := tunThuLai(func() error { return cw.luid.SetDNS(windows.AF_INET, []netip.Addr{tunGWv4}, nil) }); err != nil {
 		return nil, fmt.Errorf("không đặt được DNS cho card ảo: %w", err)
 	}
 
 	// IPv6: nếu máy có IPv6 thì gắn fd77:cb::2/64 để hứng rồi từ chối (máy tắt IPv6 → bỏ qua, không lỗi).
-	if if6, err := cw.luid.IPInterface(windows.AF_INET6); err == nil {
-		if6.UseAutomaticMetric = false
-		if6.Metric = tunMetricCoDinh
-		if6.NLMTU = tunMTU
-		_ = if6.Set()
-		if err := cw.luid.SetIPAddressesForFamily(windows.AF_INET6, []netip.Prefix{tunPrefixV6}); err == nil {
+	if i6, e := cw.luid.IPInterface(windows.AF_INET6); e == nil {
+		i6.RouterDiscoveryBehavior = winipcfg.RouterDiscoveryDisabled
+		i6.DadTransmits = 0
+		i6.ManagedAddressConfigurationSupported = false
+		i6.OtherStatefulConfigurationSupported = false
+		i6.UseAutomaticMetric = false
+		i6.Metric = tunMetricCoDinh
+		i6.NLMTU = tunMTU
+		_ = i6.Set()
+		if e := cw.luid.SetIPAddressesForFamily(windows.AF_INET6, []netip.Prefix{tunPrefixV6}); e == nil {
 			cw.coV6 = true
 		}
 	}
@@ -478,13 +505,14 @@ func moCardWintun(ql *QuanLy, dns *boDNS, logFn func(string, ...any)) (*cardWint
 	}
 	cw.ts = ts
 
+	cw.dangDoc = true
 	go cw.vongDocGoi()
 
 	// Bước 4 (SAU CÙNG): thêm đường định tuyến 0.0.0.0/1 và 128.0.0.0/1 qua 10.254.77.1 (và IPv6 nếu bật).
-	if err := cw.luid.AddRoute(tunDuongV4Nua1, tunGWv4, 0); err != nil {
+	if err := tunThuLai(func() error { return cw.luid.AddRoute(tunDuongV4Nua1, tunGWv4, 0) }); err != nil {
 		return nil, fmt.Errorf("không thêm được đường mạng 0.0.0.0/1: %w", err)
 	}
-	if err := cw.luid.AddRoute(tunDuongV4Nua2, tunGWv4, 0); err != nil {
+	if err := tunThuLai(func() error { return cw.luid.AddRoute(tunDuongV4Nua2, tunGWv4, 0) }); err != nil {
 		return nil, fmt.Errorf("không thêm được đường mạng 128.0.0.0/1: %w", err)
 	}
 	if cw.coV6 {
@@ -528,26 +556,17 @@ func (c *cardWintun) guiGoiRa(pkt []byte) {
 func (c *cardWintun) vongDocGoi() {
 	defer close(c.docXong)
 	ev := c.session.ReadWaitEvent()
-	for {
+	for atomic.LoadInt32(&c.dungDoc) == 0 {
 		pkt, err := c.session.ReceivePacket()
 		if err == nil {
-			if c.ts != nil {
-				c.ts.In(pkt)
-			}
+			c.ts.In(pkt)
 			c.session.ReleaseReceivePacket(pkt)
 			continue
 		}
-		if errors.Is(err, windows.ERROR_NO_MORE_ITEMS) {
-			c.sessMu.RLock()
-			dong := c.sessDong
-			c.sessMu.RUnlock()
-			if dong {
-				return
-			}
-			_, _ = windows.WaitForSingleObject(ev, 500)
-			continue
+		if !errors.Is(err, windows.ERROR_NO_MORE_ITEMS) {
+			return
 		}
-		return
+		_, _ = windows.WaitForSingleObject(ev, 100)
 	}
 }
 
@@ -566,18 +585,20 @@ func (c *cardWintun) Dong() {
 			_ = c.luid.FlushRoutes(windows.AF_INET6)
 		}
 
-		// 2. Dừng vòng gói tin và đóng gVisor.
+		// 2. Dừng vòng gói tin và đóng gVisor. PHẢI chờ vòng đọc thoát hẳn rồi mới End(): End() trả vùng nhớ dùng chung,
+		// còn ai đang đọc là sập cả tiến trình. Không thoát kịp (không nên xảy ra) → bỏ End(), đóng card vẫn dọn được.
 		c.sessMu.Lock()
-		daCoSess := c.session != (wintun.Session{})
-		c.sessDong = true
+		c.sessDong = true // từ đây guiGoiRa không đụng phiên nữa
 		c.sessMu.Unlock()
-
-		if daCoSess {
-			c.session.End()
+		if c.dangDoc {
+			atomic.StoreInt32(&c.dungDoc, 1)
 			select {
 			case <-c.docXong:
-			case <-time.After(1 * time.Second):
+				c.session.End()
+			case <-time.After(3 * time.Second):
 			}
+		} else if c.session != (wintun.Session{}) {
+			c.session.End()
 		}
 		if c.ts != nil {
 			c.ts.Close()
@@ -607,26 +628,26 @@ type tunBoDieuKhien struct {
 	cancel context.CancelFunc
 	xong   chan struct{}
 
-	mu         sync.Mutex
-	card       *cardWintun
-	loiCard    string
-	lanLoi     int
-	thuLaiSau  time.Time
-	ipMayCu    string
-	ccMayCu    string
+	mu        sync.Mutex
+	card      *cardWintun
+	loiCard   string
+	lanLoi    int
+	thuLaiSau time.Time
+	ipMayCu   string
+	ccMayCu   string
 }
 
 func tunDieuKhienChay(parent context.Context, dir string, ql *QuanLy, dns *boDNS, vatLy *boCardVatLy, logFn func(string, ...any)) *tunBoDieuKhien {
 	ctx, cancel := context.WithCancel(parent)
 	d := &tunBoDieuKhien{
-		dir:   dir,
-		ql:    ql,
-		dns:   dns,
-		vatLy: vatLy,
-		log:   logFn,
-		ctx:   ctx,
+		dir:    dir,
+		ql:     ql,
+		dns:    dns,
+		vatLy:  vatLy,
+		log:    logFn,
+		ctx:    ctx,
 		cancel: cancel,
-		xong:  make(chan struct{}),
+		xong:   make(chan struct{}),
 	}
 	d.ghiTrangThai(false)
 	go d.vongChay()
@@ -805,6 +826,7 @@ func lenhTun(args []string) {
 	phu := docConfTunPhu(*confPath)
 
 	nk := nhatKyMoi(c.Dir)
+	defer nk.Close()
 
 	var ng *nguonThat
 	vatLy := boCardVatLyMoi(nk.Log, func(cu, moi string) {
@@ -824,7 +846,6 @@ func lenhTun(args []string) {
 		TorOn:    c.TorOn,
 		ToiDaTor: c.ToiDaTor,
 	}, nk.Log)
-	nk.Close()
 	defer ng.Close()
 
 	// Lưu lại để ghi log khi khởi động và gỡ card trước ql.Close() lúc tắt.
@@ -853,9 +874,8 @@ func lenhTun(args []string) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := chayVoi(ctx, c, ng); err != nil {
+	if err := chayVoiNK(ctx, c, ng, nk); err != nil {
 		fmt.Fprintln(os.Stderr, "lỗi chạy cbvpn tun:", err)
 		os.Exit(1)
 	}
-	_ = strconv.Itoa(0)
 }

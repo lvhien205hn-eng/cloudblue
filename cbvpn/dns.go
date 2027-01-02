@@ -82,7 +82,7 @@ func boDNSMoi(
 		dem:          make(map[dnsKhoa]dnsMuc),
 	}
 	d.pool = &dnsTCPPool{
-		dial: dialTCP,
+		dial:  dialTCP,
 		conns: map[string]*dnsTCPConn{},
 	}
 	return d
@@ -105,6 +105,14 @@ func (d *boDNS) Close() {
 }
 
 func (d *boDNS) coDiThang(ten string) bool {
+	if !strings.Contains(ten, ".") { // tên máy trong mạng nhà
+		return true
+	}
+	for _, duoi := range []string{".local", ".lan", ".home", ".internal", ".home.arpa"} {
+		if strings.HasSuffix(ten, duoi) {
+			return true
+		}
+	}
 	for _, m := range d.thang {
 		if ten == m || strings.HasSuffix(ten, "."+m) {
 			return true
@@ -534,14 +542,14 @@ func (p *dnsTCPPool) CloseAll() {
 
 // dnsTCPConn cho phép nhiều câu hỏi dùng chung 1 kết nối TCP, khớp theo ID tự sinh.
 type dnsTCPConn struct {
-	raw   net.Conn
-	wmu   sync.Mutex
-	mu    sync.Mutex
-	next  uint16
-	cho   map[uint16]chan []byte
-	done  chan struct{}
-	once  sync.Once
-	loi   error
+	raw  net.Conn
+	wmu  sync.Mutex
+	mu   sync.Mutex
+	next uint16
+	cho  map[uint16]chan []byte
+	done chan struct{}
+	once sync.Once
+	loi  error
 }
 
 func dnsTCPConnMoi(raw net.Conn) *dnsTCPConn {

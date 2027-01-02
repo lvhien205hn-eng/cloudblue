@@ -31,17 +31,17 @@ import (
 )
 
 const (
-	tunNIC        = 1
-	tunTenMay     = "vps"
-	tunMTU        = 1500
-	tunMaxTCP     = 4000
-	tunMaxUDP     = 2000
-	tunHanGoiTCP  = 20 * time.Second
-	tunHanImTCP   = 40 * time.Minute
-	tunHanImUDP   = 90 * time.Second
-	tunHanImDNS   = 15 * time.Second
-	tunRcvWndTCP  = 1 << 20
-	tunMaxInFly   = 2048
+	tunNIC       = 1
+	tunTenMay    = "vps"
+	tunMTU       = 1500
+	tunMaxTCP    = 4000
+	tunMaxUDP    = 2000
+	tunHanGoiTCP = 20 * time.Second
+	tunHanImTCP  = 40 * time.Minute
+	tunHanImUDP  = 90 * time.Second
+	tunHanImDNS  = 15 * time.Second
+	tunRcvWndTCP = 1 << 20
+	tunMaxInFly  = 2048
 )
 
 var (
@@ -115,6 +115,12 @@ func laMulticastHoacBroadcast(a netip.Addr) bool {
 		}
 	}
 	return false
+}
+
+// tunMangRieng: địa chỉ mạng nhà (RFC 1918) — máy khác trong mạng nội bộ, không phải Internet. Bật đổi IP không được làm mất đường tới đó.
+func tunMangRieng(a netip.Addr) bool {
+	a = a.Unmap()
+	return a.Is4() && a.IsPrivate() && !tunMangV4.Contains(a)
 }
 
 // tunStack là ngăn xếp gVisor làm « đầu bên kia » của card mạng ảo.
@@ -260,9 +266,7 @@ func (ts *tunStack) Close() {
 }
 
 func (ts *tunStack) xuLyTCP(r *tcp.ForwarderRequest) {
-	id := r.ID()
-	dstIP := gvNetIP(id.LocalAddress)
-	dstPort := id.LocalPort
+	dstIP, dstPort := gvDich(r.ID())
 
 	// Hứng IPv6 để từ chối ngay (RST) → ứng dụng tự lùi về IPv4.
 	if !dstIP.IsValid() || !dstIP.Is4() {
@@ -275,8 +279,9 @@ func (ts *tunStack) xuLyTCP(r *tcp.ForwarderRequest) {
 	}
 
 	laDNS := dstPort == 53 && ts.dns != nil
+	noiBo := tunMangRieng(dstIP)
 	if !laDNS {
-		if dstPort == 25 || diaChiCam(dstIP) || tunMangV4.Contains(dstIP) {
+		if dstPort == 25 || tunMangV4.Contains(dstIP) || (diaChiCam(dstIP) && !noiBo) {
 			r.Complete(true)
 			return
 		}
@@ -309,7 +314,13 @@ func (ts *tunStack) xuLyTCP(r *tcp.ForwarderRequest) {
 			return
 		}
 		dialCtx, cancel := context.WithTimeout(ts.ctx, tunHanGoiTCP)
-		dich, err := ts.ql.Noi(dialCtx, ts.tenMay, dstIP.String(), dstPort)
+		var dich net.Conn
+		var err error
+		if noiBo {
+			dich, err = goiNgoai(dialCtx, "tcp4", netip.AddrPortFrom(dstIP, dstPort).String())
+		} else {
+			dich, err = ts.ql.Noi(dialCtx, ts.tenMay, dstIP.String(), dstPort)
+		}
 		cancel()
 		if err != nil {
 			r.Complete(true)
@@ -336,8 +347,7 @@ func (ts *tunStack) xuLyTCP(r *tcp.ForwarderRequest) {
 // locUDP quyết định trước khi tạo endpoint UDP:
 // boQua=true → bỏ im lặng; tuChoi=true → để gVisor gửi ICMP unreachable.
 func (ts *tunStack) locUDP(id stack.TransportEndpointID) (boQua, tuChoi bool) {
-	dstIP := gvNetIP(id.LocalAddress)
-	dstPort := id.LocalPort
+	dstIP, dstPort := gvDich(id)
 
 	if !dstIP.IsValid() || laMulticastHoacBroadcast(dstIP) {
 		return true, false
@@ -356,11 +366,14 @@ func (ts *tunStack) locUDP(id stack.TransportEndpointID) (boQua, tuChoi bool) {
 	if dstPort == 443 {
 		return false, true
 	}
-	if dstPort == 25 || diaChiCam(dstIP) || tunMangV4.Contains(dstIP) {
+	if dstPort == 25 || tunMangV4.Contains(dstIP) || (diaChiCam(dstIP) && !tunMangRieng(dstIP)) {
 		return false, true
 	}
 	if atomic.LoadInt64(&ts.udpDang) >= tunMaxUDP {
 		return false, true
+	}
+	if tunMangRieng(dstIP) {
+		return false, false
 	}
 	// Nếu không có đường UDP (đang tắt / dùng Tor) và ngat=true → từ chối bằng ICMP unreachable ngay.
 	if ts.ql != nil {
@@ -373,9 +386,7 @@ func (ts *tunStack) locUDP(id stack.TransportEndpointID) (boQua, tuChoi bool) {
 }
 
 func (ts *tunStack) xuLyUDP(r *udp.ForwarderRequest) {
-	id := r.ID()
-	dstIP := gvNetIP(id.LocalAddress)
-	dstPort := id.LocalPort
+	dstIP, dstPort := gvDich(r.ID())
 
 	if atomic.AddInt64(&ts.udpDang, 1) > tunMaxUDP {
 		atomic.AddInt64(&ts.udpDang, -1)
@@ -443,11 +454,15 @@ func (ts *tunStack) phienUDPThuong(c net.Conn, ap netip.AddrPort) {
 	if ts.ql == nil {
 		return
 	}
-	up, err := ts.ql.NoiUDP(ts.tenMay, ap)
+	noiBo := tunMangRieng(ap.Addr())
+	var up net.Conn
+	err := errKhongDuong
+	if !noiBo {
+		up, err = ts.ql.NoiUDP(ts.tenMay, ap)
+	}
 	if err != nil {
 		if errors.Is(err, errKhongUDP) || errors.Is(err, errKhongDuong) {
-			tt := ts.ql.TTMay(ts.tenMay)
-			if tt.Ngat {
+			if !noiBo && ts.ql.TTMay(ts.tenMay).Ngat {
 				return
 			}
 			dctx, cancel := context.WithTimeout(ts.ctx, 5*time.Second)
