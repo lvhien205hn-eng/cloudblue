@@ -105,10 +105,10 @@ final class IpTool {
 
     /** 02/01r7 · #180: lựa chọn nhanh dùng thay mã nước. « code » CHỈ để gửi máy chủ, không bao giờ hiện ra màn hình. */
     private static final class Spec {
-        final String code, ic, t, d, tag, conn, name;
+        final String code, ic, t, d, tag, conn, name, loi;
 
-        Spec(String code, String ic, String t, String d, String tag, String conn, String name) {
-            this.code = code; this.ic = ic; this.t = t; this.d = d; this.tag = tag; this.conn = conn; this.name = name;
+        Spec(String code, String ic, String t, String d, String tag, String conn, String name, String loi) {
+            this.code = code; this.ic = ic; this.t = t; this.d = d; this.tag = tag; this.conn = conn; this.name = name; this.loi = loi;
         }
     }
 
@@ -120,13 +120,15 @@ final class IpTool {
                 Ui.L("Tự chọn IP vào được, ưu tiên nhanh", "Picks a working, fast IP"),
                 Ui.L("🎮 vào được web Roblox", "🎮 opens Roblox web"),
                 Ui.L("Đang tìm IP vào được web Roblox…", "Finding an IP that opens Roblox web…"),
-                Ui.L("IP vào được web Roblox", "a Roblox-ready IP"));
+                Ui.L("IP vào được web Roblox", "a Roblox-ready IP"),
+                Ui.L("Chưa tìm được IP vào web Roblox, thử lại sau ít phút.", "Couldn't find an IP that opens Roblox web. Try again in a few minutes."));
         if ("XA".equals(c)) return new Spec(c, "🎲",
                 Ui.L("🎲 Ngẫu nhiên", "🎲 Random"),
                 Ui.L("Mỗi lần một nước khác", "A different country each time"),
                 Ui.L("🎲 ngẫu nhiên", "🎲 random"),
                 Ui.L("Đang nối một nước ngẫu nhiên…", "Connecting to a random country…"),
-                Ui.L("nước ngẫu nhiên", "a random country"));
+                Ui.L("nước ngẫu nhiên", "a random country"),
+                Ui.L("Chưa nối được, thử lại giúp mình.", "Couldn't connect. Please try again."));
         return null;
     }
 
@@ -220,23 +222,12 @@ final class IpTool {
         return String.format(Locale.ROOT, "%d:%02d", m, r);
     }
 
-    /** 02/01r7 · #180: 🎮 / 🎲 không gắn với 1 nước → không báo « nước này hết máy » (mã khác → null). */
-    private static String loiSp(String chon) {
-        if ("XR".equals(chon))
-            return Ui.L("Chưa tìm được IP vào web Roblox, thử lại sau ít phút.",
-                    "Couldn't find an IP that opens Roblox web. Try again in a few minutes.");
-        if ("XA".equals(chon))
-            return Ui.L("Chưa nối được, thử lại giúp mình.",
-                    "Couldn't connect. Please try again.");
-        return null;
-    }
-
     static String errText(String ma, String raw) { return errText(ma, raw, ""); }
 
     static String errText(String ma, String raw, String chon) {
         String m = ma == null ? "" : ma.trim().toLowerCase(Locale.ROOT);
-        String sp = loiSp(chon == null ? "" : chon.trim().toUpperCase(Locale.ROOT));
-        if (sp != null && "het_may".equals(m)) return sp;
+        Spec sp = spec(chon);                                         // 02/01r7 · #180: 🎮 / 🎲 không gắn với 1 nước → không báo « nước này hết máy »
+        if (sp != null && "het_may".equals(m)) return sp.loi;
         if ("het_may".equals(m))
             return Ui.L("Nước này hiện tạm hết máy trống, hãy chọn nước khác hoặc thử lại sau ít phút.",
                     "No servers are available in this country right now — pick another country or try again in a few minutes.");
@@ -255,9 +246,7 @@ final class IpTool {
         if (raw != null && !raw.trim().isEmpty()) {
             String t = raw.trim();
             String lo = t.toLowerCase(Locale.ROOT);
-            if (t.contains("Chưa tìm được IP vào web Roblox, thử lại sau ít phút.")) return loiSp("XR");
-            if (t.contains("Chưa nối được, thử lại giúp mình.")) return loiSp("XA");
-            if (sp != null && (lo.contains("het_may") || lo.contains("hết máy"))) return sp;
+            if (sp != null && (lo.contains("het_may") || lo.contains("hết máy"))) return sp.loi;
             if (lo.contains("het_may") || lo.contains("hết máy"))
                 return Ui.L("het_may".equals(lo)
                         ? "Nước này hiện tạm hết máy trống, hãy chọn nước khác hoặc thử lại sau ít phút." : t,

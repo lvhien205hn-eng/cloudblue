@@ -10842,8 +10842,7 @@ def vp_err_text(ma="", raw="", status=0, data=None, chon=""):
         return L("Nước này chưa được hỗ trợ.", "This country isn't supported.")
     if raw:
         t = str(raw)
-        co = next((x for x in VP_LOI_SP.values() if x[0] in t), None)
-        if co or (sp and re.search(r"het_may|hết máy", t, re.I)): return L(*(co or sp))
+        if sp and re.search(r"het_may|hết máy", t, re.I): return L(*sp)
         if re.search(r"het_may|hết máy", t, re.I):
             return L(t, "No servers are available in this country right now — pick another country or try again in a few minutes.")
         if re.search(r"\bhet_ip_moi\b", t, re.I):
