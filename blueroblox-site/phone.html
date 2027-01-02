@@ -1303,7 +1303,7 @@ const ACT = {
         try { const j = await api(cur.id + "/fromurl", { method: "POST", json: { url: u } }); pollJob(j.job, item); } catch (e) { item.fail(e.message); } } });
   },
   async store() {
-    const PLAY = [["com.android.chrome", "Google Chrome", "🌐"], ["org.mozilla.firefox", "Firefox", "🦊"], ["com.roblox.client", "Roblox", "🟥"], ["com.discord", "Discord", "💬"],
+    const PLAY = [["com.android.chrome", "Google Chrome", "🌐"], ["org.mozilla.firefox", "Firefox", "🦊"], ["com.discord", "Discord", "💬"],
       ["org.telegram.messenger", "Telegram", "✈️"], ["com.zing.zalo", "Zalo", "💙"], ["com.facebook.katana", "Facebook", "📘"], ["com.facebook.orca", "Messenger", "💭"],
       ["com.zhiliaoapp.musically", "TikTok", "🎵"], ["com.google.android.youtube", "YouTube", "▶️"], ["com.whatsapp", "WhatsApp", "🟢"], ["com.termux", "Termux", "⌨️"]];
     ask({ title: L("🛍️ Kho ứng dụng", "🛍️ App store"), desc: L("Cài nhanh app có sẵn trên server (không cần tải về), hoặc mở trang app trên Google Play trong máy.", "Install ready-made apps from the server in one tap, or open the app's Google Play page on the phone."),

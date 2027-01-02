@@ -110,7 +110,8 @@ class MockState:
         self.ke = 0
         self.bat = True
         self.dang_bat = False
-        self.chon_nhanh = ["XR", "XA"]
+        self.chon_nhanh = ["XT", "XA"]
+        self.cho_s = 0.0
         self.tong = 1894
         self.nuoc_override = None
         self.mode_409_old = False
@@ -191,6 +192,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send_json(200, jb)
             if sub.endswith("/vpn"):
                 STATE.gets.append(u.path + (("?" + u.query) if u.query else ""))
+                if STATE.cho_s:
+                    time.sleep(STATE.cho_s)
                 if STATE.mode_403:
                     return self._send_json(403, {"error": "Chỉ chủ máy mới xem / đổi được IP của máy này."})
                 if STATE.mode_409_old:
@@ -258,9 +261,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     STATE.jobs[jid] = {"state": "error", "ma": "het_may", "msg": "Nước này hiện tạm hết máy trống."}
                 else:
                     cc = str(body.get("cc") or "JP").upper()
-                    if cc in ("XR", "XA"):
+                    if cc in ("XT", "XR", "XA"):
                         STATE.chon = cc
-                        real_cc = "JP" if cc == "XR" else "KR"
+                        real_cc = "KR" if cc == "XA" else "JP"
                     else:
                         STATE.chon = ""
                         real_cc = cc
@@ -580,18 +583,53 @@ with sync_playwright() as p:
        ws_after == ws_before and ws_close_after == ws_close_before,
        (ws_before, ws_after, ws_close_before, ws_close_after))
 
-    # --- B) Kiểm dang_bat:true (hỏi lại mỗi 3 giây), bat:false, 409 old ---
+    # --- B) #184: công cụ đang khởi động vẫn có danh sách nước + bấm chọn được; hỏi lại mỗi 2 giây; bat:false, 409 old ---
     page.click("#vp-close")
-    STATE.dang_bat = True
+    STATE.dang_bat = True; STATE.nuoc_override = []; STATE.tong = 0; STATE.chon_nhanh = []
+    page.evaluate("VP.pid = ''; VP.nuoc = []")
     page.click('.bar [data-a="menu"]')
     page.click('#menu [data-a="vpn"]')
     page.wait_for_timeout(300)
-    ck("dang_bat:true hiện « Đang chuẩn bị công cụ lần đầu (~1 phút)… »",
-       "Đang chuẩn bị công cụ lần đầu (~1 phút)…" in page.locator("#vp-card").inner_text())
-    STATE.dang_bat = False
-    page.wait_for_timeout(3400)
-    ck("dang_bat:true tự hỏi lại sau ~3 giây và hiện danh sách nước khi xong",
-       page.locator("#vp-lists .vp-ct").count() >= 10)
+    prep = page.evaluate("""() => ({the: $('vp-card').innerText, than: $('vp-body').hidden, n: document.querySelectorAll('#vp-lists .vp-ct').length,
+      khoa: document.querySelectorAll('#vp-lists .vp-ct:disabled, #vp-xoay button:disabled, #vp-quick button:disabled').length, tong: $('vp-sum').textContent, that: VP.that})""")
+    ck("dang_bat:true hiện « Công cụ đang khởi động · Cứ chọn nước, máy sẽ tự nối. », không còn câu « lần đầu (~1 phút) »",
+       "Công cụ đang khởi động" in prep["the"] and "Cứ chọn nước, máy sẽ tự nối." in prep["the"] and "lần đầu" not in prep["the"], prep)
+    ck("dang_bat:true + máy chủ trả danh sách rỗng: vẫn hiện danh sách lần trước, không khoá nút nào",
+       not prep["than"] and prep["n"] >= 10 and prep["khoa"] == 0 and "1.894 IP" in prep["tong"] and prep["that"] is False, prep)
+    so_truoc = len(STATE.posts)
+    page.click('#vp-lists .vp-ct[data-cc="JP"]')
+    page.wait_for_timeout(400)
+    ck("dang_bat:true: bấm nước là gửi lệnh ngay, không phải chờ",
+       [x.get("cc") for x in STATE.posts[so_truoc:] if x.get("do") == "dat"] == ["JP"], STATE.posts[so_truoc:])
+    page.wait_for_function("() => !VP.busy", timeout=15000)
+    STATE.reset()
+    page.evaluate("vpLoad(false)")
+    page.wait_for_timeout(300)
+    STATE.dang_bat = True; STATE.nuoc_override = []; STATE.tong = 0; STATE.chon_nhanh = []
+    page.evaluate("VP.pid = ''; openVpn()")
+    page.wait_for_timeout(300)
+    STATE.dang_bat = False; STATE.nuoc_override = None; STATE.tong = 1894; STATE.chon_nhanh = ["XT", "XA"]
+    page.wait_for_timeout(2400)
+    ck("dang_bat:true tự hỏi lại sau ~2 giây và thay bằng danh sách thật khi xong",
+       page.evaluate("VP.that") is True and page.locator("#vp-lists .vp-ct").count() == len(COUNTRIES))
+    page.click("#vp-close")
+
+    # #184: mở hộp là có danh sách NGAY dù máy chủ trả lời chậm 1,5 giây: lần trước đã lưu → đúng danh sách đó; chưa từng lưu → các nước có sẵn
+    STATE.cho_s = 1.5
+    page.evaluate("VP.pid = ''; openVpn()")
+    ngay = page.evaluate("({n: document.querySelectorAll('#vp-lists .vp-ct').length, tong: $('vp-sum').textContent, khoa: document.querySelectorAll('#vp-lists .vp-ct:disabled').length, the: $('vp-card').innerText, nut: document.querySelectorAll('#vp-quick .vp-qb').length})")
+    ck("Mở hộp (đã có danh sách lưu): hiện đủ nước + tổng IP ngay lập tức, chưa cần máy chủ trả lời",
+       ngay["n"] == len(COUNTRIES) and "1.894 IP · 14 nước" in ngay["tong"] and ngay["khoa"] == 0 and ngay["nut"] == 2 and "Đang đọc…" in ngay["the"], ngay)
+    page.wait_for_timeout(1800)
+    page.click("#vp-close")
+    page.evaluate("localStorage.removeItem('cb_vp_ds'); VP.nhoT = 0; VP.pid = ''; openVpn()")
+    ngay = page.evaluate("({n: document.querySelectorAll('#vp-lists .vp-ct').length, nhanh: VP.nuoc.filter(x => x.loai === 'nhanh').map(x => x.cc).join(' '), tongAn: $('vp-sum').hidden, nut: document.querySelectorAll('#vp-quick .vp-qb').length, so: $('vp-lists').innerText.match(/\\d/)})")
+    ck("Mở hộp lần đầu tiên trong đời: có sẵn ≥ 20 nước (nhanh: JP KR TH), 2 nút chọn nhanh, không ghi số IP chưa biết",
+       ngay["n"] >= 20 and ngay["nhanh"] == "JP KR TH" and ngay["tongAn"] and ngay["nut"] == 2 and ngay["so"] is None, ngay)
+    page.wait_for_timeout(1800)
+    ck("Máy chủ trả lời xong: danh sách thật thay danh sách có sẵn và được lưu lại",
+       page.locator("#vp-lists .vp-ct").count() == len(COUNTRIES) and page.evaluate("JSON.parse(localStorage.getItem('cb_vp_ds')).nuoc.length") == len(COUNTRIES))
+    STATE.cho_s = 0.0
     page.click("#vp-close")
 
     STATE.bat = False
@@ -664,8 +702,12 @@ with sync_playwright() as p:
     page.evaluate("VP.pid = ''; openVpn()")
     page.wait_for_timeout(250)
     s5 = page.evaluate("({loiN: VP.loiN, tam: VP.err && VP.err.tam, poll: !!VP.pollT, bodyHid: $('vp-body').hidden, cnt: document.querySelectorAll('#vp-lists .vp-ct').length})")
-    ck("Mở hộp lần đầu gặp 502: hiện lỗi tạm ngay và lên lịch hỏi lại 10 giây",
-       s5["loiN"] == 1 and s5["tam"] is True and s5["poll"] and s5["bodyHid"] and s5["cnt"] == 0, s5)
+    ck("Mở hộp gặp 502: chưa báo lỗi, vẫn có danh sách nước, 2 giây sau tự hỏi lại",
+       s5["loiN"] == 1 and s5["tam"] is None and s5["poll"] and not s5["bodyHid"] and s5["cnt"] >= 10, s5)
+    page.wait_for_timeout(4300)
+    s5 = page.evaluate("({loiN: VP.loiN, tam: VP.err && VP.err.tam, poll: !!VP.pollT, bodyHid: $('vp-body').hidden})")
+    ck("502 tới lần thứ 3 mới hiện lỗi tạm và lên lịch hỏi lại 10 giây",
+       s5["loiN"] == 3 and s5["tam"] is True and s5["poll"] and s5["bodyHid"], s5)
     STATE.fail_status = 0
     page.wait_for_timeout(10600)
     s6 = page.evaluate("({loiN: VP.loiN, err: VP.err, bodyHid: $('vp-body').hidden, cardErr: $('vp-card').classList.contains('err'), cnt: document.querySelectorAll('#vp-lists .vp-ct').length})")
@@ -792,63 +834,48 @@ with sync_playwright() as p:
     STATE.chon_nhanh = ["XR"]
     p1.evaluate("vpLoad(false)")
     p1.wait_for_timeout(200)
-    ck("chon_nhanh chỉ có XR → chỉ hiện nút Vào web Roblox",
+    ck("máy chủ cũ gửi mã XR → vẫn hiện đúng nút « ⭐ IP tốt nhất »",
        not p1.locator("#vp-quick").is_hidden()
        and p1.locator('#vp-quick .vp-qb[data-cc="XR"]').count() == 1
+       and "⭐ IP tốt nhất" in p1.locator("#vp-quick").inner_text()
        and p1.locator('#vp-quick .vp-qb[data-cc="XA"]').count() == 0)
 
-    STATE.chon_nhanh = ["XR", "XA"]
+    STATE.chon_nhanh = ["XT", "XA"]
     p1.evaluate("vpLoad(false)")
     p1.wait_for_timeout(200)
     thu_tu = p1.evaluate("""() => ["vp-card","vp-quick","vp-xoay","vp-q","vp-sum","vp-lists","vp-note"].map(i => Math.round(document.getElementById(i).getBoundingClientRect().top))""")
     ck("Thứ tự khung: thẻ trạng thái → 2 nút nhanh → Tự đổi IP → ô tìm → tổng → danh sách → ghi chú", thu_tu == sorted(thu_tu) and len(set(thu_tu)) == 7, thu_tu)
-    ck("chon_nhanh đủ XR/XA → hiện cả 2 nút chọn nhanh",
-       p1.locator('#vp-quick .vp-qb[data-cc="XR"]').count() == 1
+    ck("chon_nhanh đủ XT/XA → hiện cả 2 nút chọn nhanh",
+       p1.locator('#vp-quick .vp-qb[data-cc="XT"]').count() == 1
        and p1.locator('#vp-quick .vp-qb[data-cc="XA"]').count() == 1)
 
-    # 2) Tổng số + ghi chú rbx === 1 + ghi chú rbx === -1 + ghi chú cuối khung
+    # 2) #183: cả hộp không còn tên game nào, kể cả khi máy chủ cũ vẫn gửi trường rbx
     sum_txt = p1.locator("#vp-sum").inner_text()
-    ck("Dòng tổng hiện đúng « 1.894 IP · 14 nước » và câu ghi chú web Roblox",
-       "1.894 IP · 14 nước" in sum_txt and "Gõ “roblox” để chỉ xem nước vào được web Roblox." in sum_txt, sum_txt)
-    zz_small = p1.locator('#vp-lists .vp-ct[data-cc="ZZ"] small').inner_text()
-    ck("Ô nước rbx === -1 có ghi chú « không vào web Roblox »", "không vào web Roblox" in zz_small, zz_small)
+    ck("Dòng tổng chỉ còn « 1.894 IP · 14 nước »", sum_txt.strip() == "1.894 IP · 14 nước", sum_txt)
     note_txt = p1.locator("#vp-note").inner_text()
-    ck("Ghi chú cuối khung có câu về mạng Việt Nam và không khoe « vượt chặn »",
-       "Web Roblox không mở được bằng mạng Việt Nam nên cần IP nước ngoài." in note_txt
-       and "vượt chặn" not in note_txt.lower(), note_txt)
+    ck("Ghi chú cuối khung bắt đầu bằng « Miễn phí. », không khoe « vượt chặn »",
+       note_txt.startswith("Miễn phí. Máy chủ do tình nguyện viên") and "vượt chặn" not in note_txt.lower(), note_txt)
+    ck("#183: cả hộp không còn chữ Roblox", "roblox" not in p1.locator("#vpdlg").inner_text().lower() and "roblox" not in p1.locator("#vpdlg").inner_html().lower())
 
-    # Không có nước rbx === 1 thì ẩn câu ghi chú Roblox ở dòng tổng
-    STATE.nuoc_override = [dict(x, rbx=0) for x in COUNTRIES]
-    p1.evaluate("vpLoad(false)")
-    p1.wait_for_timeout(200)
-    sum_no_rbx = p1.locator("#vp-sum").inner_text()
-    ck("Không có nước rbx === 1 → dòng tổng không hiện câu ghi chú web Roblox",
-       "1.894 IP · 14 nước" in sum_no_rbx and "web Roblox" not in sum_no_rbx, sum_no_rbx)
-    STATE.nuoc_override = None
-    p1.evaluate("vpLoad(false)")
-    p1.wait_for_timeout(200)
-
-    # 3) Tìm « roblox » lọc đúng các nước rbx === 1
-    p1.fill("#vp-q", "roblox")
-    rbx_ccs = p1.eval_on_selector_all("#vp-lists .vp-ct", "els => els.map(e => e.dataset.cc)")
-    exp_rbx = [x["cc"] for x in COUNTRIES if x.get("rbx") == 1]
-    ck("Tìm « roblox » lọc ra đúng các nước rbx === 1", set(rbx_ccs) == set(exp_rbx) and "ZZ" not in rbx_ccs and "FR" not in rbx_ccs, (rbx_ccs, exp_rbx))
+    # 3) Gõ tìm vẫn chỉ tìm theo tên nước
+    p1.fill("#vp-q", "nhat")
+    ck("Tìm « nhat » ra đúng Nhật Bản", p1.eval_on_selector_all("#vp-lists .vp-ct", "els => els.map(e => e.dataset.cc)") == ["JP"])
     p1.fill("#vp-q", "")
 
     # 4) Bấm XR bằng bàn phím (Enter) gửi đúng thân & hiện thẻ trạng thái + nút chọn nhanh đang bật + không lộ mã XR/XA
-    p1.locator('#vp-quick .vp-qb[data-cc="XR"]').focus()
+    p1.locator('#vp-quick .vp-qb[data-cc="XT"]').focus()
     p1.keyboard.press("Enter")
     p1.wait_for_timeout(2500)
-    xr_posts = [x for x in STATE.posts if x.get("do") == "dat" and x.get("cc") == "XR"]
-    ck("Bấm nút Vào web Roblox (bằng bàn phím) gửi đúng do:'dat', cc:'XR'",
+    xr_posts = [x for x in STATE.posts if x.get("do") == "dat" and x.get("cc") == "XT"]
+    ck("Bấm nút IP tốt nhất (bằng bàn phím) gửi đúng do:'dat', cc:'XT'",
        len(xr_posts) == 1 and xr_posts[0].get("xoay") == "giu", xr_posts)
     dlg_xr = p1.locator("#vpdlg").inner_text()
     toast_xr = p1.locator("#toast-t").inner_text()
-    ck("Đang dùng XR: thẻ có nhãn « 🎮 vào được web Roblox », nút XR có .on + ✓ + aria-pressed=true, không lộ chữ XR/XA",
-       "🎮 vào được web Roblox" in p1.locator("#vp-card").inner_text()
-       and p1.locator('#vp-quick .vp-qb[data-cc="XR"].on .vp-ck').inner_text().strip() == "✓"
-       and p1.locator('#vp-quick .vp-qb[data-cc="XR"]').get_attribute("aria-pressed") == "true"
-       and not re.search(r"\bX[RA]\b", dlg_xr + " " + toast_xr),
+    ck("Đang dùng XT: thẻ có nhãn « ⭐ tốt nhất », nút có .on + ✓ + aria-pressed=true, không lộ mã",
+       "⭐ tốt nhất" in p1.locator("#vp-card").inner_text()
+       and p1.locator('#vp-quick .vp-qb[data-cc="XT"].on .vp-ck').inner_text().strip() == "✓"
+       and p1.locator('#vp-quick .vp-qb[data-cc="XT"]').get_attribute("aria-pressed") == "true"
+       and not re.search(r"\bX[RTA]\b", dlg_xr + " " + toast_xr),
        (dlg_xr[:200], toast_xr))
 
     # 5) Bấm XA gửi đúng thân & hiện nhãn ngẫu nhiên + không lộ mã
@@ -861,7 +888,7 @@ with sync_playwright() as p:
        "🎲 ngẫu nhiên" in p1.locator("#vp-card").inner_text()
        and p1.locator('#vp-quick .vp-qb[data-cc="XA"].on .vp-ck').inner_text().strip() == "✓"
        and p1.locator('#vp-quick .vp-qb[data-cc="XA"]').get_attribute("aria-pressed") == "true"
-       and not re.search(r"\bX[RA]\b", dlg_xa),
+       and not re.search(r"\bX[RTA]\b", dlg_xa),
        dlg_xa[:200])
 
     # 6) Trạng thái đang nối khi cc rỗng (XR & XA) và trạng thái lỗi
@@ -869,10 +896,10 @@ with sync_playwright() as p:
     p1.evaluate("vpLoad(true)")
     p1.wait_for_timeout(200)
     c_noi_xr = p1.locator("#vp-card").inner_text()
-    ck("Đang nối XR (cc rỗng): hiện « Đang tìm IP vào được web Roblox… » + biểu tượng 🎮, không lộ XR",
-       "Đang tìm IP vào được web Roblox…" in c_noi_xr
-       and p1.locator("#vp-card .vp-fl.vp-ic").inner_text().strip() == "🎮"
-       and not re.search(r"\bX[RA]\b", c_noi_xr), c_noi_xr)
+    ck("Đang nối XR (mã cũ, cc rỗng): hiện « Đang tìm IP tốt nhất… » + biểu tượng ⭐, không lộ mã",
+       "Đang tìm IP tốt nhất…" in c_noi_xr
+       and p1.locator("#vp-card .vp-fl.vp-ic").inner_text().strip() == "⭐"
+       and not re.search(r"\bX[RTA]\b", c_noi_xr), c_noi_xr)
 
     STATE.chon = "XA"
     p1.evaluate("vpLoad(true)")
@@ -881,18 +908,18 @@ with sync_playwright() as p:
     ck("Đang nối XA (cc rỗng): hiện « Đang nối một nước ngẫu nhiên… » + biểu tượng 🎲, không lộ XA",
        "Đang nối một nước ngẫu nhiên…" in c_noi_xa
        and p1.locator("#vp-card .vp-fl.vp-ic").inner_text().strip() == "🎲"
-       and not re.search(r"\bX[RA]\b", c_noi_xa), c_noi_xa)
+       and not re.search(r"\bX[RTA]\b", c_noi_xa), c_noi_xa)
 
     STATE.trang = "loi"; STATE.ma = "het_may"; STATE.chon = "XR"
     p1.evaluate("vpLoad(true)")
     p1.wait_for_timeout(200)
     c_loi_xr = p1.locator("#vp-card").inner_text()
     ck("Lỗi khi nối XR (cc rỗng): thẻ có lớp .err, không lộ chữ XR",
-       p1.locator("#vp-card.err").count() == 1 and "Chưa tìm được IP vào web Roblox, thử lại sau ít phút" in c_loi_xr and "hết máy" not in c_loi_xr.lower()
-       and not re.search(r"\bX[RA]\b", c_loi_xr), c_loi_xr)
+       p1.locator("#vp-card.err").count() == 1 and "Chưa tìm được IP phù hợp, thử lại sau ít phút" in c_loi_xr and "hết máy" not in c_loi_xr.lower()
+       and not re.search(r"\bX[RTA]\b", c_loi_xr), c_loi_xr)
     cau = p1.evaluate("""() => [["het_may","","XR"],["het_may","","XA"],["","Chưa tìm được IP vào web Roblox, thử lại sau ít phút.",""],["","Chưa nối được, thử lại giúp mình.",""],["","het_may","XR"],["het_may","","JP"],["het_may","",null]].map(a => vpErrText(a[0], a[1], a[2]))""")
-    ck("vpErrText: 🎮 / 🎲 có câu riêng, nước thường vẫn « tạm hết máy trống »",
-       cau[:5] == ["Chưa tìm được IP vào web Roblox, thử lại sau ít phút.", "Chưa nối được, thử lại giúp mình.", "Chưa tìm được IP vào web Roblox, thử lại sau ít phút.", "Chưa nối được, thử lại giúp mình.", "Chưa tìm được IP vào web Roblox, thử lại sau ít phút."] and all("Nước này hiện tạm hết máy trống" in x for x in cau[5:]), cau)
+    ck("vpErrText: ⭐ / 🎲 có câu riêng (câu cũ của máy chủ cũng được làm sạch), nước thường vẫn « tạm hết máy trống »",
+       cau[:5] == ["Chưa tìm được IP phù hợp, thử lại sau ít phút.", "Chưa nối được, thử lại giúp mình.", "Chưa tìm được IP phù hợp, thử lại sau ít phút.", "Chưa nối được, thử lại giúp mình.", "Chưa tìm được IP phù hợp, thử lại sau ít phút."] and all("Nước này hiện tạm hết máy trống" in x for x in cau[5:]), cau)
     c1.close()
 
     # 7) Kiểm tiếng Anh cho toàn bộ #180 (chọn nhanh, tổng số phẩy, rbx, trạng thái nối/đã nối, ghi chú)
@@ -906,18 +933,17 @@ with sync_playwright() as p:
     p_en2.wait_for_timeout(200)
     en2_txt = p_en2.locator("#vpdlg").inner_text()
     vn2 = re.search(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", en2_txt, re.I)
-    ck("Tiếng Anh #180: 2 nút chọn nhanh, nhãn 🎮 opens Roblox web, tổng « 1,894 IPs · 14 countries », ghi chú rbx & cuối khung, không lộ XR/XA",
-       "🎮 Open Roblox web" in en2_txt
-       and "Picks a working, fast IP" in en2_txt
+    ck("Tiếng Anh #180: 2 nút chọn nhanh, nhãn ⭐ best, tổng « 1,894 IPs · 14 countries », ghi chú cuối khung, không lộ mã, không còn chữ Roblox",
+       "⭐ Best IP" in en2_txt
+       and "Fast, opens the most sites" in en2_txt
        and "🎲 Random" in en2_txt
        and "A different country each time" in en2_txt
-       and "🎮 opens Roblox web" in en2_txt
+       and "⭐ best" in en2_txt
        and "1,894 IPs · 14 countries" in en2_txt
-       and "Type “roblox” to see only countries that can open the Roblox website." in en2_txt
-       and "can't open Roblox web" in en2_txt
-       and "The Roblox website doesn't open on Vietnamese networks, so it needs a foreign IP." in en2_txt
+       and "roblox" not in en2_txt.lower()
+       and "Free. Servers are run by volunteers" in en2_txt
        and vn2 is None
-       and not re.search(r"\bX[RA]\b", en2_txt),
+       and not re.search(r"\bX[RTA]\b", en2_txt),
        en2_txt[:400])
     STATE.cc = ""; STATE.trang = "noi"; STATE.chon = "XA"
     p_en2.evaluate("vpLoad(true)")
@@ -926,7 +952,7 @@ with sync_playwright() as p:
        "Connecting to a random country…" in p_en2.locator("#vp-card").inner_text(),
        p_en2.locator("#vp-card").inner_text())
     cau = p_en2.evaluate("""() => [["het_may","","XR"],["het_may","","XA"],["","Chưa tìm được IP vào web Roblox, thử lại sau ít phút.",""],["","Chưa nối được, thử lại giúp mình.",""]].map(a => vpErrText(a[0], a[1], a[2]))""")
-    ck("vpErrText tiếng Anh cho 🎮 / 🎲 (kể cả câu tiếng Việt của máy chủ)", cau == ["Couldn't find an IP that opens Roblox web. Try again in a few minutes.", "Couldn't connect. Please try again."] * 2, cau)
+    ck("vpErrText tiếng Anh cho ⭐ / 🎲 (kể cả câu tiếng Việt của máy chủ)", cau == ["No suitable IP found yet. Try again in a few minutes.", "Couldn't connect. Please try again."] * 2, cau)
     c_en2.close()
 
     # 8) Chế độ xem thử TEST (không truyền ?api=) có dữ liệu giả chon_nhanh, tong, rbx
@@ -936,10 +962,9 @@ with sync_playwright() as p:
     p_t.wait_for_selector("#vpdlg:not([hidden])")
     p_t.wait_for_selector("#vp-quick .vp-qb")
     p_t.wait_for_timeout(200)
-    ck("Chế độ xem thử TEST (không ?api=) hiện chọn nhanh, tổng số và rbx -1",
+    ck("Chế độ xem thử TEST (không ?api=) hiện chọn nhanh và tổng số",
        p_t.locator("#vp-quick .vp-qb").count() == 2
-       and "1.894 IP" in p_t.locator("#vp-sum").inner_text()
-       and "không vào web Roblox" in p_t.locator("#vp-lists").inner_text())
+       and "1.894 IP" in p_t.locator("#vp-sum").inner_text())
     c_t.close()
 
     # 9) Kiểm 360 / 390 / 768 / 1366 px không tràn, 2 cột chọn nhanh cùng hàng, nút cao ≥ 48px + chụp ảnh sáng & tối
@@ -977,5 +1002,19 @@ with sync_playwright() as p:
     browser.close()
 
 server.shutdown()
+# --- #183: chữ khách nhìn thấy trên web không còn tên game (trừ bảng tra tên app khách tự cài, mã gói dịch vụ và chỗ tự đổi tên gói cũ) ---
+for f in ("play.html", "index.html", "phone.html", "ios.html", "chplay.html", "play-app.js"):
+    fp = os.path.join(SITE_DIR, f)
+    if not os.path.isfile(fp):
+        continue
+    con = []
+    for dong in open(fp, encoding="utf-8").read().split("\n"):
+        for m in re.finditer(r"(?<![A-Za-z./_-])Roblox", dong):
+            quanh = dong[max(0, m.start() - 30):m.end() + 30]
+            if '"com.roblox.client": "Roblox"' in quanh or 'tên cũ "Blue Roblox"' in quanh:
+                continue
+            con.append(quanh.strip())
+    ck(f"#183: {f} không còn chữ Roblox cho khách thấy", not con, con[:3])
+
 print(f"\n== {PASS} đạt · {FAIL} hỏng")
 sys.exit(0 if FAIL == 0 else 1)
