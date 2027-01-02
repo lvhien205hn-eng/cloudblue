@@ -399,14 +399,24 @@ try:
 except Exception:
     cbvpnctl = None
 
-_vpn_cfg_cache = {"t": 0.0, "v": True}
+_vpn_cfg_cache = {"t": 0.0, "v": True, "thu": ()}
 _vpn_cfg_lock = threading.Lock()
 VPN_CFG_CACHE_S = 60
 _vpn_boot_t = [0.0]
 
 
-def vpn_feature_on():
-    """02/01r5 · #173: admin có tắt công cụ Thay đổi IP máy không (settings.data.vpn = {"on": false}). Cache 60 giây."""
+def _vpn_ma_thu(raw):
+    """02/01r5 · #173: settings.data.vpn.thu = ["8 ký tự đầu mã máy", …] — máy thử dùng được cả khi công cụ đang tắt với khách."""
+    ds = raw.get("thu") if isinstance(raw, dict) else None
+    return tuple(str(x).strip().lower() for x in ds if len(str(x).strip()) >= 8)[:50] if isinstance(ds, list) else ()
+
+
+def vpn_feature_on(pid=""):
+    """02/01r5 · #173: admin có tắt công cụ Thay đổi IP máy không (settings.data.vpn = {"on": false, "thu": [...]}). Cache 60 giây."""
+    return _vpn_cfg_on() or bool(pid and str(pid).lower().startswith(_vpn_cfg_cache["thu"]))
+
+
+def _vpn_cfg_on():
     with _vpn_cfg_lock:
         now = time.time()
         if now - _vpn_cfg_cache["t"] < VPN_CFG_CACHE_S:
@@ -415,6 +425,7 @@ def vpn_feature_on():
             rows = sb_get("/rest/v1/settings?id=eq.1&select=data") or []
             data = (rows[0].get("data") if rows and isinstance(rows[0], dict) else None) or {}
             raw = data.get("vpn") if isinstance(data, dict) else None
+            _vpn_cfg_cache["thu"] = _vpn_ma_thu(raw)
             if isinstance(raw, dict) and "on" in raw:
                 v0 = raw.get("on")
                 val = v0 if isinstance(v0, bool) else (v0 != 0 if isinstance(v0, (int, float)) else str(v0).strip().lower() not in _REAL_ROOT_OFF)
@@ -5254,7 +5265,7 @@ class H(BaseHTTPRequestHandler):
                 lp = (local_phones() or {}).get(cont) or {}
                 luu = lp.get("vpn") if isinstance(lp.get("vpn"), dict) else None
                 want_nuoc = q.get("nuoc") != "0"
-                bat = vpn_feature_on()
+                bat = vpn_feature_on(pid)
                 tt = cbvpnctl.goi(HOME, "GET", "/tt", timeout=2)
                 if not tt.get("ok") and tt.get("ma") == "tat":
                     if bat and time.time() - _vpn_boot_t[0] > 15:
@@ -5278,7 +5289,7 @@ class H(BaseHTTPRequestHandler):
             b = self.jbody(); mode = str(b.get("do") or "").strip().lower()
             if mode not in ("dat", "doi", "tat", "cai"):
                 return self.send_json(400, {"error": "Thiếu việc cần làm (đổi nước / đổi IP / tắt / cài đặt)."})
-            if mode != "tat" and not vpn_feature_on():
+            if mode != "tat" and not vpn_feature_on(pid):
                 return self.send_json(403, {"error": "Công cụ Thay đổi IP máy đang tạm tắt."})
             payload = {"do": mode}
             cc = ""
@@ -5322,7 +5333,7 @@ class H(BaseHTTPRequestHandler):
                         return self.send_json(400, {"error": err})
                     lp = (local_phones() or {}).get(cont) or {}
                     out_v = cbvpnctl.trang(HOME, cont, luu=lp.get("vpn"), nuoc=False)
-                    out_v["bat"] = vpn_feature_on()
+                    out_v["bat"] = vpn_feature_on(pid)
                     return self.send_json(200, out_v)
                 finally: _pxbusy.discard(pid)
             _pxbusy.add(pid)

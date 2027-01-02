@@ -369,6 +369,10 @@ ck("settings tắt → POST cai bị 403", st == 403, (st, j))
 st, j = req("POST", f"/cpapi/{REAL_PID}/vpn", body={"do": "tat"})
 jr_off = wait_job(j["job"]) if st == 200 and "job" in j else {}
 ck("settings tắt → POST tat VẪN được phép và chạy xong", st == 200 and jr_off.get("ok"), (st, j, jr_off))
+for thu_c, mong in (([REAL_PID[:8]], True), (["bbbbbbbb"], False), (["aaaa"], False)):
+    SETTINGS_DATA["vpn"] = {"on": False, "thu": thu_c}; cp._vpn_cfg_cache["t"] = 0.0
+    st, j = req("GET", f"/cpapi/{REAL_PID}/vpn?nuoc=0")
+    ck(f"máy thử {thu_c!r} → bat={mong}", st == 200 and j.get("bat") is mong, j)
 SETTINGS_DATA.clear()
 cp._vpn_cfg_cache["t"] = 0.0
 

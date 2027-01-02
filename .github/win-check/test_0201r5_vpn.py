@@ -630,6 +630,11 @@ def main():
         st_c, body_c = api_req("POST", f"/cpapi/{CLOUD_ID}/vpn", body={"do": "tat"})
         cp.run_job = _orig_run_job
         ck("settings tắt -> POST tat VẪN được phép (200 + job)", st_c == 200 and "job" in body_c, (st_c, body_c))
+        # máy thử: tắt với khách nhưng máy có mã trong "thu" vẫn dùng được; mã quá ngắn / mã máy khác thì không
+        for thu_c, mong in ((["aaaaaaaa-0000-4000-8000-000000000001"], True), (["AAAAAAAA"], True), (["aaaa"], False), (["bbbbbbbb"], False), ("aaaaaaaa", False)):
+            SETTINGS["vpn"] = {"on": False, "thu": thu_c}; cp._vpn_cfg_cache["t"] = 0.0
+            st_c, body_c = api_req("GET", f"/cpapi/{CLOUD_ID}/vpn?nuoc=0")
+            ck(f"máy thử {thu_c!r} -> bat={mong}", st_c == 200 and body_c.get("bat") is mong, (st_c, body_c))
         SETTINGS.clear()
         cp._vpn_cfg_cache["t"] = 0.0
 

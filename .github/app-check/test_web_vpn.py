@@ -627,9 +627,11 @@ with sync_playwright() as p:
        "chờ tự cập nhật" in page_pc.locator("#vp-card").inner_text() and "Ubuntu" in page_pc.locator("#vp-card").inner_text(),
        page_pc.locator("#vp-card").inner_text())
 
-    # Tắt toàn hệ thống trên máy PC (VP.siteOff = true)
+    # Tắt toàn hệ thống (settings.data.vpn = {on:false}); máy thử trong "thu" vẫn thấy nút
     page_pc.click("#vp-close")
-    page_pc.evaluate("VP.siteOff = true; vpBadgePaint();")
+    page_pc.evaluate("VP.site = {on:false, thu:[String(P.id).slice(0,8)]}; vpBadgePaint();")
+    ck("máy thử vẫn thấy nút khi đang tắt với khách", page_pc.evaluate("!document.querySelector('#menu [data-a=vpn]').hidden"))
+    page_pc.evaluate("VP.site = {on:false, thu:['ffffffff','']}; vpBadgePaint();")
     page_pc.click('.bar [data-a="menu"]')
     page_pc.wait_for_timeout(150)
     ck("settings.data.vpn.on === false ẩn nút VPN ở máy PC", page_pc.locator('#menu [data-a="vpn"]').is_hidden())

@@ -1209,15 +1209,21 @@ REAL_PROXY_F = os.path.join(HOME, "logs", "real-proxy.json")
 REAL_VPN_F = os.path.join(HOME, "logs", "real-vpn.json")
 REAL_ROOTALL_F = os.path.join(HOME, "logs", "real-rootall.json")
 _vpn_cfg_lock = threading.Lock()
-_vpn_cfg_cache = {"v": True, "t": 0.0}
+_vpn_cfg_cache = {"v": True, "t": 0.0, "thu": ()}
 _vpn_fw_lock = threading.Lock()
 _vpn_fw_done = False
 _vpn_boot_lock = threading.Lock()
 _vpn_boot_t = 0.0
 
 
-def vpn_cfg_on(force=False):
-    """02/01r5 · #173: Đọc settings.data.vpn.on (đệm 60 giây; chỉ tắt khi === false)."""
+def vpn_cfg_on(pid="", force=False):
+    """02/01r5 · #173: công cụ Thay đổi IP máy có bật không. settings.data.vpn = {"on": false, "thu": ["8 ký tự đầu mã máy", …]}:
+    on = false là tắt với khách; máy thử trong "thu" vẫn dùng được."""
+    return _vpn_cfg_doc(force) or bool(pid and str(pid).lower().startswith(_vpn_cfg_cache["thu"]))
+
+
+def _vpn_cfg_doc(force=False):
+    """Đọc settings.data.vpn.on (đệm 60 giây; chỉ tắt khi === false)."""
     with _vpn_cfg_lock:
         now_t = time.time()
         if not force and _vpn_cfg_cache["t"] > 0 and now_t - _vpn_cfg_cache["t"] < 60:
@@ -1227,6 +1233,8 @@ def vpn_cfg_on(force=False):
             rows = sb_get("/rest/v1/settings?id=eq.1&select=data") or []
             data = (rows[0].get("data") if rows and isinstance(rows[0], dict) else None) or {}
             v = data.get("vpn") if isinstance(data, dict) else None
+            ds = v.get("thu") if isinstance(v, dict) else None
+            _vpn_cfg_cache["thu"] = tuple(str(x).strip().lower() for x in ds if len(str(x).strip()) >= 8)[:50] if isinstance(ds, list) else ()
             if isinstance(v, dict) and v.get("on") is False:
                 val = False
         except Exception:
@@ -7304,7 +7312,7 @@ class H(BaseHTTPRequestHandler):
                     qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
                     want_nuoc = (qs.get("nuoc", ["1"])[0] != "0")
                     luu = realtools.real_vpn_get(REAL_VPN_F, sr_v)
-                    bat = vpn_cfg_on()
+                    bat = vpn_cfg_on(pid)
                     st = _vpn.trang(HOME, sr_v, luu=luu, nuoc=want_nuoc)
                     if not isinstance(st, dict) or not st.get("ok") or st.get("ma") == "tat" or st.get("dang_bat"):
                         can_boot = bool((bat or luu) and getattr(_vpn, "da_phat_hanh", lambda: True)())
@@ -7339,7 +7347,7 @@ class H(BaseHTTPRequestHandler):
                 mode = str(b.get("do") or "").strip().lower()
                 if mode not in ("dat", "doi", "cai", "tat"):
                     return self.send_json(400, {"error": "Thiếu việc cần làm (đổi nước / đổi IP / cài đặt / tắt)."})
-                if mode in ("dat", "doi", "cai") and not vpn_cfg_on():
+                if mode in ("dat", "doi", "cai") and not vpn_cfg_on(pid):
                     return self.send_json(403, {"error": "Công cụ Thay đổi IP máy đang tạm tắt."})
                 cc = str(b.get("cc") or "").strip().upper()
                 xoay = str(b.get("xoay") or "giu").strip().lower()
@@ -7379,10 +7387,10 @@ class H(BaseHTTPRequestHandler):
                             realtools.real_px_apply(sh_v, push_v, px_upd, HOME, CFG)
                     st_c = _vpn.trang(HOME, sr_v, luu=luu_moi, nuoc=False)
                     if isinstance(st_c, dict):
-                        st_c = dict(st_c, bat=vpn_cfg_on())
+                        st_c = dict(st_c, bat=vpn_cfg_on(pid))
                         st_c.pop("nuoc", None)
                         return self.send_json(200, st_c)
-                    return self.send_json(200, {"ok": True, "on": True, "xoay": xoay, "phut": phut, "ngat": ngat, "bat": vpn_cfg_on()})
+                    return self.send_json(200, {"ok": True, "on": True, "xoay": xoay, "phut": phut, "ngat": ngat, "bat": vpn_cfg_on(pid)})
                 if pid in _pxbusy:
                     return self.send_json(409, {"error": "Đang thay đổi IP / proxy cho máy này, đợi vài giây."})
                 _pxbusy.add(pid)

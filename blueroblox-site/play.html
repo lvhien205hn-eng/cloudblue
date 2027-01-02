@@ -2584,7 +2584,7 @@ async function pcMaintWhy() {                                         // 21/11f 
   if (P.kind !== "pc" || TEST || !sb) return null;
   try {
     const st = await timed(sb.from("settings").select("data").eq("id", 1).maybeSingle(), 6000), d = st && st.v && st.v.data && st.v.data.data;
-    if (d && d.vpn && d.vpn.on === false) { VP.siteOff = true; vpBadgePaint(); }
+    if (d && d.vpn) { VP.site = d.vpn; vpBadgePaint(); }
     if (!d || !d.pc_maint) return null;
     const ss = await session(), uid = ss && ss.user && ss.user.id;
     if (uid) { const pr = await timed(sb.from("profiles").select("role").eq("id", uid).maybeSingle(), 6000); if (pr && pr.v && pr.v.data && pr.v.data.role === "admin") return null; }
@@ -3219,7 +3219,7 @@ function rtcSiteChk() {                                                 // web-3
   if (RT.siteChk || !sb || TEST) return; RT.siteChk = true;
   timed(sb.from("settings").select("data").eq("id", 1).maybeSingle(), 6000).then(st => {
     const d = st && st.v && st.v.data && st.v.data.data, v = d ? d.rtc : undefined;
-    if (d && d.vpn && d.vpn.on === false) { VP.siteOff = true; vpBadgePaint(); }
+    if (d && d.vpn) { VP.site = d.vpn; vpBadgePaint(); }
     if (d && "real_ram" in d) RL_RAM_CFG = d.real_ram;
     if (!(v === false || ["0", "false", "off", "tat"].includes(String(v).trim().toLowerCase()))) return;
     RT.siteOff = true;
@@ -6336,7 +6336,7 @@ function vpNameLang(cc, lg) {
 }
 const vpName = cc => vpNameLang(cc, LANG === "en" ? "en" : "vi");
 const vpNorm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase().trim();
-const VP = { pid: "", st: null, nuoc: [], busy: false, pickCc: "", xoay: "giu", phut: 15, ngat: false, touched: false, pollT: 0, cdT: 0, gen: 0, err: null, imgReady: false, siteOff: false, cfmRes: null };
+const VP = { pid: "", st: null, nuoc: [], busy: false, pickCc: "", xoay: "giu", phut: 15, ngat: false, touched: false, pollT: 0, cdT: 0, gen: 0, err: null, imgReady: false, site: null, cfmRes: null };
 
 async function vpApi(path, opt) {
   if (P.kind !== "pc") return api(path, opt);
@@ -6415,11 +6415,15 @@ function vpFmtCd(sec) {
   const p2 = n => (n < 10 ? "0" : "") + n;
   return h > 0 ? `${h}:${p2(m)}:${p2(r)}` : `${m}:${p2(r)}`;
 }
+function vpSiteOff() {                                                // settings.data.vpn = {on:false, thu:["8 ký tự đầu mã máy"…]}: tắt với khách, máy thử vẫn hiện
+  const s = VP.site, id = String(P.id || "").toLowerCase();
+  return !!s && s.on === false && !(Array.isArray(s.thu) && s.thu.some(x => String(x).length >= 8 && id.startsWith(String(x).toLowerCase())));
+}
 function vpBadgePaint() {
   const btn = document.querySelector('#menu [data-a="vpn"]'), bd = $("vp-mbadge");
   if (!btn || !bd) return;
   const same = VP.pid && VP.pid === P.id && VP.st;
-  btn.hidden = !!((P.kind === "pc" && VP.siteOff) || (same && VP.st.bat === false));
+  btn.hidden = !!(vpSiteOff() || (same && VP.st.bat === false));
   if (same && VP.st.on && VP.st.cc) {
     VP.imgReady = true;
     bd.innerHTML = `<span class="vp-mdot"></span>${vpFlagHtml(VP.st.cc, "sm")}`;
@@ -6631,7 +6635,7 @@ async function vpLoad(noList) {
   }
 }
 function openVpn() {
-  if (!P.id || (P.kind === "pc" && VP.siteOff)) return;
+  if (!P.id || vpSiteOff()) return;
   kbHide(); $("menu").hidden = true;
   VP.imgReady = true;
   if (VP.pid !== P.id) { VP.pid = P.id; VP.st = null; VP.nuoc = []; VP.touched = false; }
