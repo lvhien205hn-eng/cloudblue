@@ -27,7 +27,7 @@ import zipfile
 
 VPN_CTL = "02/01r9"
 VPN_VER = "03.01a"
-CBVPN_FILE = ("cbvpn.exe", "5e3cd83f61e9bb2dfeca185d9ff8690c34fa72c84e30877b6a0c4583f51f0b50")  # (tên file, SHA-256 hex) — rỗng = chưa phát hành
+CBVPN_FILE = ("cbvpn.exe", "507c6194dbab81f9f0aa7f6487cb284c6bbf397cc57f1dfc7e6570a6291a3f14")  # (tên file, SHA-256 hex) — rỗng = chưa phát hành
 CBTOR_FILE = ("cbtor.zip", "bb0d5b70b77b644dcced04f5d6541bb7baf30380dfafa09aa72ef846e71bbb55")  # (tên file, SHA-256 hex) — rỗng = chưa phát hành
 CONG_SOCKS = 12099
 CONG_API = 12098

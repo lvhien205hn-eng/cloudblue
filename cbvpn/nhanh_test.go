@@ -33,6 +33,8 @@ func nhanhLuuBien() func() {
 	cuTreTor := ngTreTorDua
 	cuTreTorNhieu := ngTreTorDuaNhieu
 	cuNghiChet := ngHanNghiChet
+	cuTreNghiNgo := ngTreNghiNgo
+	cuToiDaDuaTong := ngToiDaDuaTong
 	cuTach := ngTachDua
 	cuChoDP := ngChoDuPhong
 	cuHanTorDP := ngHanTorDuPhong
@@ -48,6 +50,8 @@ func nhanhLuuBien() func() {
 		ngTreTorDua = cuTreTor
 		ngTreTorDuaNhieu = cuTreTorNhieu
 		ngHanNghiChet = cuNghiChet
+		ngTreNghiNgo = cuTreNghiNgo
+		ngToiDaDuaTong = cuToiDaDuaTong
 		ngTachDua = cuTach
 		ngChoDuPhong = cuChoDP
 		ngHanTorDuPhong = cuHanTorDP
@@ -1303,6 +1307,148 @@ func TestNhanh11TreTorTheoSoMayVPN(t *testing.T) {
 		}
 		if atomic.LoadInt32(&demTor) != 1 {
 			t.Fatalf("torMo phải gọi đúng 1 lần, thực tế %d", demTor)
+		}
+	})
+}
+
+// 12. Máy VPN chạy quá ngTreNghiNgo coi là nghi chết: gọi thêm máy mới không đợi hết hạn, không vượt ngToiDaDuaTong, máy nghi chết thành công vẫn dùng.
+func TestNhanh12MayNghiChetMoThemMayMoi(t *testing.T) {
+	taoNhieuMay := func(cc string, so int) []*vgMay {
+		out := make([]*vgMay, 0, so)
+		for i := 1; i <= so; i++ {
+			out = append(out, ngTaoMay(fmt.Sprintf("198.%d.2.1", 60+i), cc, 20+i, 40))
+		}
+		return out
+	}
+
+	t.Run("4MayDauTreo_May5ThanhCongNhanh", func(t *testing.T) {
+		defer nhanhLuuBien()()
+		ngTachDua = 30 * time.Millisecond
+		ngTreNghiNgo = 90 * time.Millisecond
+		ngHanNghiChet = 600 * time.Millisecond
+		const hanTreo = 800 * time.Millisecond
+
+		ng := nhanhTaoNguon(t, taoNhieuMay("JP", 6)...)
+		defer ng.Close()
+
+		torCoNuoc = func(*torQuanLy, string) bool { return false }
+		var thuTu int32
+		vgMo = func(ctx context.Context, m *vgMuc) (LoiRa, error) {
+			k := atomic.AddInt32(&thuTu, 1)
+			if k == 5 {
+				return ngLoiRaGiaMbps("JP", m.IP, 20, 8.0), nil
+			}
+			select {
+			case <-time.After(hanTreo):
+				return nil, context.DeadlineExceeded
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+
+		t0 := time.Now()
+		lr, err := ng.Mo(context.Background(), "JP", nil)
+		dur := time.Since(t0)
+		if err != nil {
+			t.Fatalf("lẽ ra máy thứ 5 thành công nhanh, nhận lỗi: %v", err)
+		}
+		defer lr.Close()
+		if lr.TT().Loai != "vpn" {
+			t.Fatalf("phải trả đường VPN, nhận %+v", lr.TT())
+		}
+		if dur >= 3*ngTreNghiNgo {
+			t.Fatalf("phải có kết quả trước 3 × ngTreNghiNgo (%v) thay vì chờ máy treo (%v), thực tế %v", 3*ngTreNghiNgo, hanTreo, dur)
+		}
+
+		// Không phạt sớm máy nghi chết trước ngHanNghiChet.
+		ng.ds.mu.Lock()
+		for _, m := range ng.ds.may {
+			if !m.phatDen.IsZero() {
+				ng.ds.mu.Unlock()
+				t.Fatalf("máy %s không được bị phạt sớm trước ngHanNghiChet, phatDen=%v", m.IP, m.phatDen)
+			}
+		}
+		ng.ds.mu.Unlock()
+	})
+
+	t.Run("TongDangChayKhongVuotToiDaDuaTong", func(t *testing.T) {
+		defer nhanhLuuBien()()
+		ngTachDua = 15 * time.Millisecond
+		ngTreNghiNgo = 30 * time.Millisecond
+		ngToiDaDuaTong = 8
+		ngHanNghiChet = 2 * time.Second
+
+		ng := nhanhTaoNguon(t, taoNhieuMay("JP", 12)...)
+		defer ng.Close()
+
+		torCoNuoc = func(*torQuanLy, string) bool { return false }
+		var dang, dinh int32
+		vgMo = func(ctx context.Context, m *vgMuc) (LoiRa, error) {
+			cur := atomic.AddInt32(&dang, 1)
+			for {
+				old := atomic.LoadInt32(&dinh)
+				if cur <= old || atomic.CompareAndSwapInt32(&dinh, old, cur) {
+					break
+				}
+			}
+			defer atomic.AddInt32(&dang, -1)
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+
+		ctx, huy := context.WithTimeout(context.Background(), 260*time.Millisecond)
+		defer huy()
+		_, _ = ng.Mo(ctx, "JP", nil)
+
+		got := atomic.LoadInt32(&dinh)
+		if got > int32(ngToiDaDuaTong) {
+			t.Fatalf("tổng đang chạy vượt ngToiDaDuaTong (%d): đỉnh = %d", ngToiDaDuaTong, got)
+		}
+		if got != int32(ngToiDaDuaTong) {
+			t.Fatalf("kỳ vọng mở tới đúng ngToiDaDuaTong (%d) khi các máy đầu nghi chết, thực tế đỉnh = %d", ngToiDaDuaTong, got)
+		}
+	})
+
+	t.Run("MayNghiChetThanhCongMuonVanDungDuoc", func(t *testing.T) {
+		defer nhanhLuuBien()()
+		ngTachDua = 20 * time.Millisecond
+		ngTreNghiNgo = 45 * time.Millisecond
+		ngHanNghiChet = 2 * time.Second
+
+		ng := nhanhTaoNguon(t, taoNhieuMay("JP", 6)...)
+		defer ng.Close()
+
+		torCoNuoc = func(*torQuanLy, string) bool { return false }
+		var thuTu int32
+		var ipMay1 atomic.Value
+		may5BatDau := make(chan struct{})
+		vgMo = func(ctx context.Context, m *vgMuc) (LoiRa, error) {
+			k := atomic.AddInt32(&thuTu, 1)
+			if k == 1 {
+				ipMay1.Store(m.IP)
+				select {
+				case <-may5BatDau:
+					return ngLoiRaGiaMbps("JP", m.IP, 25, 7.5), nil
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			if k == 5 {
+				close(may5BatDau)
+			}
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+
+		ctx, huy := context.WithTimeout(context.Background(), 2*time.Second)
+		defer huy()
+		lr, err := ng.Mo(ctx, "JP", nil)
+		if err != nil {
+			t.Fatalf("máy 1 nghi chết nhưng thành công sau vẫn phải dùng được, nhận lỗi: %v", err)
+		}
+		defer lr.Close()
+		if got, want := lr.TT().IP, ipMay1.Load().(string); got != want {
+			t.Fatalf("phải dùng kết quả của máy 1 (%s), nhận %s", want, got)
 		}
 	})
 }
