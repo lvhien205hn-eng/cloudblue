@@ -29,6 +29,7 @@ type TTLoiRa struct {
 	CC   string    `json:"cc"`   // nước thật của IP ra (chữ HOA)
 	IP   string    `json:"ip"`   // IP ra thật
 	Ms   int       `json:"ms"`   // thời gian 1 lượt hỏi trang kiểm IP trên kết nối đã mở
+	Mbps float64   `json:"mbps,omitempty"`
 	Tu   time.Time `json:"tu"`
 }
 
@@ -75,3 +76,6 @@ var goiNgoai = func(ctx context.Context, network, addr string) (net.Conn, error)
 	d := net.Dialer{Timeout: 10 * time.Second, KeepAlive: 20 * time.Second}
 	return d.DialContext(ctx, network, addr)
 }
+
+// torDiaChiRa trả về IP vật lý để Tor gắn OutboundBindAddress (nil = mặc định hệ thống).
+var torDiaChiRa func() string

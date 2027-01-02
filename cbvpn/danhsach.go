@@ -50,6 +50,7 @@ type vgMuc struct {
 	ThanhCong int64   `json:"ok_luc,omitempty"`
 	MsThat    int     `json:"ms_that,omitempty"`
 	MbpsThat  float64 `json:"mbps_that,omitempty"`
+	DoMbpsLuc int64   `json:"do_mbps_luc,omitempty"`
 
 	conf    *OvConf
 	phatDen time.Time

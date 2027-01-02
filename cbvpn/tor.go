@@ -28,12 +28,19 @@ const (
 	torGioiHanNut    = 12 << 20 // 12 MB
 	torChuKyCapNhat  = 12 * time.Hour
 	torToiDaThuTranh = 5
+	torSongSongVong  = 3
+	torSoDotMo       = 2
+	torByteDo        = 200 * 1024
 )
 
 var (
 	torHanNhan     = 10 * time.Minute
 	torChuKyKiemIP = 10 * time.Minute
 	torChuKyDon    = 30 * time.Second
+	torChoVongThem = 2500 * time.Millisecond
+	torHanMauCu    = 12 * time.Hour
+	torChoTaiPhu   = 20 * time.Second
+	torGianLoiNong = 10 * time.Minute
 	torTraceURL    = "https://www.cloudflare.com/cdn-cgi/trace"
 	torTaoLenh     = func(bin, torrc string) *exec.Cmd { return exec.Command(bin, "-f", torrc) }
 )
@@ -55,14 +62,17 @@ type torQuanLy struct {
 	toiDa int
 	log   func(string, ...any)
 
-	mu         sync.Mutex
-	nuoc       map[string]int
-	capNhatNut time.Time
-	dangTaiNut bool
-	chay       map[string]*torTienTrinh
-	dong       bool
-	tat        chan struct{}
-	tatOnce    sync.Once
+	mu          sync.Mutex
+	nuoc        map[string]int
+	capNhatNut  time.Time
+	dangTaiNut  bool
+	chay        map[string]*torTienTrinh
+	dong        bool
+	dangNong    bool
+	loiNongCuoi time.Time
+	nongCmd     *exec.Cmd
+	tat         chan struct{}
+	tatOnce     sync.Once
 }
 
 func torQuanLyMoi(bin, dir string, bat bool, toiDa int, log func(string, ...any)) *torQuanLy {
@@ -239,11 +249,36 @@ func (q *torQuanLy) Close() {
 			delete(q.chay, k)
 			ds = append(ds, p)
 		}
+		nong := q.nongCmd
 		q.mu.Unlock()
+		if nong != nil && nong.Process != nil {
+			_ = nong.Process.Kill()
+		}
 		for _, p := range ds {
 			p.dung()
 		}
 	})
+}
+
+// dungTatCa tắt mọi tiến trình Tor đang chạy nhưng không khoá các lần mở sau.
+func (q *torQuanLy) dungTatCa() {
+	if q == nil {
+		return
+	}
+	q.mu.Lock()
+	ds := make([]*torTienTrinh, 0, len(q.chay))
+	for k, p := range q.chay {
+		delete(q.chay, k)
+		ds = append(ds, p)
+	}
+	nong := q.nongCmd
+	q.mu.Unlock()
+	if nong != nil && nong.Process != nil {
+		_ = nong.Process.Kill()
+	}
+	for _, p := range ds {
+		p.dung()
+	}
 }
 
 // torTienTrinh đại diện cho 1 tiến trình tor.exe phục vụ 1 nước.
@@ -456,9 +491,11 @@ func torChepDanhBa(tu, den string) {
 			if err != nil || len(b) == 0 {
 				continue
 			}
-			tmp := filepath.Join(den, n+".tmp")
+			tmp := filepath.Join(den, fmt.Sprintf("%s.tmp.%d", n, time.Now().UnixNano()))
 			if err := os.WriteFile(tmp, b, 0600); err == nil {
-				_ = os.Rename(tmp, filepath.Join(den, n))
+				if err := os.Rename(tmp, filepath.Join(den, n)); err != nil {
+					_ = os.Remove(tmp)
+				}
 			}
 		}
 	}
@@ -487,6 +524,13 @@ func (q *torQuanLy) khoiDong(cc string) (*torTienTrinh, error) {
 	}
 	if g6 := torTimGeoIP(q.bin, "geoip6"); g6 != "" {
 		fmt.Fprintf(&sb, "GeoIPv6File %s\n", torDinhDangDuongDan(g6))
+	}
+	if torDiaChiRa != nil {
+		if s := strings.TrimSpace(torDiaChiRa()); s != "" {
+			if ip := net.ParseIP(s); ip != nil {
+				fmt.Fprintf(&sb, "OutboundBindAddress %s\n", ip.String())
+			}
+		}
 	}
 	fmt.Fprintf(&sb, "ExitNodes {%s}\n", strings.ToLower(cc))
 	sb.WriteString("StrictNodes 1\n")
@@ -556,6 +600,170 @@ func (q *torQuanLy) khoiDong(cc string) (*torTienTrinh, error) {
 	}()
 
 	return p, nil
+}
+
+// lamNong chạy ngầm 1 tiến trình Tor không gắn nước để tải sẵn danh bạ vào _mau.
+func (q *torQuanLy) lamNong(ctx context.Context) {
+	if !q.dangBat() || q.dir == "" {
+		return
+	}
+	gocTor := filepath.Join(q.dir, "tor")
+	mauDir := filepath.Join(gocTor, "_mau")
+	mauCons := filepath.Join(mauDir, "cached-microdesc-consensus")
+	if fi, err := os.Stat(mauCons); err == nil && !fi.IsDir() && fi.Size() > 0 && time.Since(fi.ModTime()) < torHanMauCu {
+		return
+	}
+
+	q.mu.Lock()
+	if q.dong || q.dangNong {
+		q.mu.Unlock()
+		return
+	}
+	if !q.loiNongCuoi.IsZero() && time.Since(q.loiNongCuoi) < torGianLoiNong {
+		q.mu.Unlock()
+		return
+	}
+	q.dangNong = true
+	q.mu.Unlock()
+
+	thanhCong := false
+	defer func() {
+		q.mu.Lock()
+		q.dangNong = false
+		q.nongCmd = nil
+		if !thanhCong {
+			q.loiNongCuoi = time.Now()
+		} else {
+			q.loiNongCuoi = time.Time{}
+		}
+		q.mu.Unlock()
+	}()
+
+	cong, err := torCongTrong()
+	if err != nil {
+		return
+	}
+	dataDir := filepath.Join(gocTor, "_nong")
+	if err := os.MkdirAll(dataDir, 0755); err != nil {
+		return
+	}
+
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "SocksPort 127.0.0.1:%d\n", cong)
+	fmt.Fprintf(&sb, "DataDirectory %s\n", torDinhDangDuongDan(dataDir))
+	if g4 := torTimGeoIP(q.bin, "geoip"); g4 != "" {
+		fmt.Fprintf(&sb, "GeoIPFile %s\n", torDinhDangDuongDan(g4))
+	}
+	if g6 := torTimGeoIP(q.bin, "geoip6"); g6 != "" {
+		fmt.Fprintf(&sb, "GeoIPv6File %s\n", torDinhDangDuongDan(g6))
+	}
+	if torDiaChiRa != nil {
+		if s := strings.TrimSpace(torDiaChiRa()); s != "" {
+			if ip := net.ParseIP(s); ip != nil {
+				fmt.Fprintf(&sb, "OutboundBindAddress %s\n", ip.String())
+			}
+		}
+	}
+	sb.WriteString("ClientOnly 1\n")
+	sb.WriteString("Log notice stdout\n")
+	sb.WriteString("SafeLogging 1\n")
+
+	torrc := filepath.Join(dataDir, "torrc")
+	if err := os.WriteFile(torrc, []byte(sb.String()), 0600); err != nil {
+		return
+	}
+
+	cmd := torTaoLenh(q.bin, torrc)
+	torDatThuocTinh(cmd)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return
+	}
+	cmd.Stderr = io.Discard
+
+	q.mu.Lock()
+	if q.dong {
+		q.mu.Unlock()
+		return
+	}
+	if err := cmd.Start(); err != nil {
+		q.mu.Unlock()
+		q.log("tor: không khởi động được tiến trình làm nóng: %v", err)
+		return
+	}
+	q.nongCmd = cmd
+	q.mu.Unlock()
+	torGanJob(cmd)
+
+	sanSang := make(chan struct{})
+	xong := make(chan struct{})
+	go func() {
+		defer close(xong)
+		sc := bufio.NewScanner(stdout)
+		sc.Buffer(make([]byte, 0, 16384), 65536)
+		daSan := false
+		for sc.Scan() {
+			if !daSan && strings.Contains(sc.Text(), "Bootstrapped 100%") {
+				daSan = true
+				close(sanSang)
+			}
+		}
+		_ = cmd.Wait()
+	}()
+
+	// Chờ Bootstrapped 100%.
+	select {
+	case <-sanSang:
+	case <-xong:
+		return
+	case <-ctx.Done():
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+		<-xong
+		return
+	case <-q.tat:
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+		<-xong
+		return
+	}
+
+	// Chờ thêm cho tải xong danh bạ phụ.
+	if torChoTaiPhu > 0 {
+		tm := time.NewTimer(torChoTaiPhu)
+		select {
+		case <-tm.C:
+		case <-xong:
+			tm.Stop()
+			return
+		case <-ctx.Done():
+			tm.Stop()
+			if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
+			<-xong
+			return
+		case <-q.tat:
+			tm.Stop()
+			if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
+			<-xong
+			return
+		}
+	}
+
+	torChepDanhBa(dataDir, mauDir)
+	if cmd.Process != nil {
+		_ = cmd.Process.Kill()
+	}
+	<-xong
+	if fi, err := os.Stat(mauCons); err == nil && !fi.IsDir() && fi.Size() > 0 {
+		thanhCong = true
+		q.log("tor: làm nóng danh bạ mẫu xong")
+	}
 }
 
 func torUserNgauNhien() string {
@@ -727,58 +935,120 @@ func (q *torQuanLy) mo(ctx context.Context, cc string, tranh map[string]bool) (L
 		return nil, err
 	}
 
+	type kqVong struct {
+		user    string
+		ip      string
+		ms      int
+		mbps    float64
+		biTranh bool
+		err     error
+	}
+
 	biTranh := false
 	var loiCuoi error
-	for thu := 0; thu < torToiDaThuTranh; thu++ {
+
+	for dot := 0; dot < torSoDotMo; dot++ {
 		if ctx.Err() != nil {
 			p.giamDung()
 			return nil, loiMa("qua_gio", "Nối lâu quá, thử lại giúp mình.")
 		}
-		user := torUserNgauNhien()
-		dialFn := func(dctx context.Context, host string, port uint16) (net.Conn, error) {
-			return torDialSOCKS5(dctx, p.socks, user, "x", host, port)
-		}
-		cl := httpVia(dialFn)
-		ip, loc, err := torTraceQua(ctx, cl)
-		if err != nil {
-			cl.CloseIdleConnections()
-			loiCuoi = err
-			continue
-		}
-		locUp := strings.ToUpper(strings.TrimSpace(loc))
-		if locUp != "T1" && locUp != cc {
-			cl.CloseIdleConnections()
-			loiCuoi = fmt.Errorf("tor ra sai nước (%s)", locUp)
-			continue
-		}
-		if tranh != nil && tranh[ip] {
-			cl.CloseIdleConnections()
-			biTranh = true
-			continue
-		}
-		var ms int
-		t1 := time.Now()
-		if _, _, err2 := torTraceQua(ctx, cl); err2 == nil {
-			ms = int(time.Since(t1).Milliseconds())
-		}
-		cl.CloseIdleConnections()
 
-		lr := &torLoiRa{
-			p:    p,
-			user: user,
-			done: make(chan struct{}),
-			tt: TTLoiRa{
-				Loai: "tor",
-				Ten:  "tor:" + cc,
-				CC:   cc,
-				IP:   ip,
-				Ms:   ms,
-				Tu:   time.Now(),
-			},
+		dotCtx, huyDot := context.WithCancel(ctx)
+		ch := make(chan kqVong, torSongSongVong)
+
+		for i := 0; i < torSongSongVong; i++ {
+			user := torUserNgauNhien()
+			go func(u string) {
+				dialFn := func(dctx context.Context, host string, port uint16) (net.Conn, error) {
+					return torDialSOCKS5(dctx, p.socks, u, "x", host, port)
+				}
+				cl := httpVia(dialFn)
+				defer cl.CloseIdleConnections()
+
+				ip, loc, err := torTraceQua(dotCtx, cl)
+				if err != nil {
+					ch <- kqVong{err: err}
+					return
+				}
+				locUp := strings.ToUpper(strings.TrimSpace(loc))
+				if locUp != "T1" && locUp != cc {
+					ch <- kqVong{err: fmt.Errorf("tor ra sai nước (%s)", locUp)}
+					return
+				}
+				if tranh != nil && tranh[ip] {
+					ch <- kqVong{biTranh: true}
+					return
+				}
+				var ms int
+				t1 := time.Now()
+				if _, _, err2 := torTraceQua(dotCtx, cl); err2 == nil {
+					ms = int(time.Since(t1).Milliseconds())
+				}
+				mbps := doMbps(dotCtx, cl, torByteDo)
+				ch <- kqVong{user: u, ip: ip, ms: ms, mbps: mbps}
+			}(user)
 		}
-		p.dangKy(lr)
-		go lr.vongCapNhatIP()
-		return lr, nil
+
+		var tot *kqVong
+		var choThem *time.Timer
+		var choThemCh <-chan time.Time
+		xong := 0
+
+	vongThu:
+		for xong < torSongSongVong {
+			select {
+			case <-ctx.Done():
+				break vongThu
+			case <-choThemCh:
+				break vongThu
+			case r := <-ch:
+				xong++
+				if r.err != nil {
+					loiCuoi = r.err
+					continue
+				}
+				if r.biTranh {
+					biTranh = true
+					continue
+				}
+				if tot == nil {
+					cp := r
+					tot = &cp
+					if xong < torSongSongVong && torChoVongThem > 0 {
+						choThem = time.NewTimer(torChoVongThem)
+						choThemCh = choThem.C
+					}
+				} else if r.mbps > tot.mbps || (r.mbps == tot.mbps && r.ms > 0 && (tot.ms == 0 || r.ms < tot.ms)) {
+					cp := r
+					tot = &cp
+				}
+			}
+		}
+
+		if choThem != nil {
+			choThem.Stop()
+		}
+		huyDot()
+
+		if tot != nil {
+			lr := &torLoiRa{
+				p:    p,
+				user: tot.user,
+				done: make(chan struct{}),
+				tt: TTLoiRa{
+					Loai: "tor",
+					Ten:  "tor:" + cc,
+					CC:   cc,
+					IP:   tot.ip,
+					Ms:   tot.ms,
+					Mbps: tot.mbps,
+					Tu:   time.Now(),
+				},
+			}
+			p.dangKy(lr)
+			go lr.vongCapNhatIP()
+			return lr, nil
+		}
 	}
 
 	p.giamDung()
@@ -792,6 +1062,24 @@ func (q *torQuanLy) mo(ctx context.Context, cc string, tranh map[string]bool) (L
 		q.log("tor %s: lỗi kiểm IP: %v", cc, loiCuoi)
 	}
 	return nil, loiMa("het_may", "Nước này đang hết máy rảnh, thử lại sau ít phút hoặc chọn nước khác.")
+}
+
+type torAddr struct{}
+
+func (torAddr) Network() string { return "tcp" }
+func (torAddr) String() string  { return "tor:0" }
+
+type torConn struct {
+	net.Conn
+}
+
+func (c *torConn) RemoteAddr() net.Addr { return torAddr{} }
+
+func (c *torConn) CloseWrite() error {
+	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
+		return cw.CloseWrite()
+	}
+	return nil
 }
 
 type torLoiRa struct {
@@ -826,7 +1114,7 @@ func (l *torLoiRa) Dial(ctx context.Context, host string, port uint16) (net.Conn
 		}
 		return nil, fmt.Errorf("%w: %v", errDich, err)
 	}
-	return conn, nil
+	return &torConn{Conn: conn}, nil
 }
 
 func (l *torLoiRa) DialUDP(netip.AddrPort) (net.Conn, error) {
