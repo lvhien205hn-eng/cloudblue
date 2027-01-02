@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Thử THẬT trên Windows (GitHub Actions, quyền Admin): dựng máy khách 23.12a, tự cập nhật
-   lên 02.01d đúng đường máy khách đi, selfcheck, pcvpn + gan_card + canh, rồi pcagent run thật."""
+   lên 03.01a đúng đường máy khách đi, selfcheck, pcvpn + gan_card + canh, rồi pcagent run thật."""
 import io, json, os, queue, re, shutil, subprocess, sys, tarfile, tempfile, threading, time, urllib.request, zipfile
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -155,8 +155,8 @@ def main():
         app_txt = open(app_p, encoding="utf-8").read().strip() if os.path.isfile(app_p) else ""
         mv = re.search(r'(?m)^AGENT_VER\s*=\s*"([^"]+)"', open(os.path.join(BASE, "agent", "pcagent.py"), encoding="utf-8", errors="replace").read())
         new_ver = mv.group(1) if mv else ""
-        ok_b = u_res == "02.01d" and app_txt == "02.01d" and new_ver == "02.01d" and os.path.isfile(os.path.join(BASE, "agent", "pcvpn.py"))
-        ck("B. Tự cập nhật 23.12a → 02.01d", ok_b, "res=%s · applied=%s · ver=%s" % (u_res, app_txt, new_ver))
+        ok_b = u_res == "03.01a" and app_txt == "03.01a" and new_ver == "03.01a" and os.path.isfile(os.path.join(BASE, "agent", "pcvpn.py"))
+        ck("B. Tự cập nhật 23.12a → 03.01a", ok_b, "res=%s · applied=%s · ver=%s" % (u_res, app_txt, new_ver))
         if not ok_b:
             print("---- upd_drv:\n" + che_txt(u_out + "\n" + (ru.stderr or b"").decode("utf-8", "replace"))[-2000:], flush=True); dump_log(60)
         # pcvpn tải cbvpn.exe từ nhánh main; đang thử nhánh khác thì trỏ về đúng commit này (chỉ trong máy thử), mã kiểm ghim vẫn giữ nguyên

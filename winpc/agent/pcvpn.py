@@ -24,12 +24,12 @@ import time
 import urllib.request
 import zipfile
 
-VPN_VER = "02.01c"
+VPN_VER = "03.01a"
 GOC = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/windows/"
 # Chuỗi rỗng = CHƯA PHÁT HÀNH -> không bao giờ tải / chạy tệp không có mã sha256 ghim
 FILES = {
-    "cbvpn.exe": "6984c22a44afbb013648fa448803a9a1b6415bb4e8cdf3842655894d1da06686",
-    "cbvpn-2012.exe": "94558863e40f537de95490e187f66f67285ba5a523f8571f1e8e7720a83586c8",
+    "cbvpn.exe": "507c6194dbab81f9f0aa7f6487cb284c6bbf397cc57f1dfc7e6570a6291a3f14",
+    "cbvpn-2012.exe": "a2616a6caddfba3e1487bcd4e6b0c483f0b1c5bd56a6fac8752682e3f7b578a1",
     "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
     "cbtor.zip": "bb0d5b70b77b644dcced04f5d6541bb7baf30380dfafa09aa72ef846e71bbb55",
 }

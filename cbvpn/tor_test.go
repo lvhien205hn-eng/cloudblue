@@ -6,7 +6,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -44,7 +46,7 @@ func torChayGia() {
 	if err != nil {
 		os.Exit(2)
 	}
-	var socksAddr, dataDir string
+	var socksAddr, controlAddr, dataDir string
 	for _, ln := range strings.Split(string(b), "\n") {
 		f := strings.Fields(ln)
 		if len(f) < 2 {
@@ -52,6 +54,9 @@ func torChayGia() {
 		}
 		if f[0] == "SocksPort" {
 			socksAddr = f[1]
+		}
+		if f[0] == "ControlPort" {
+			controlAddr = f[1]
 		}
 		if f[0] == "DataDirectory" {
 			dataDir = strings.Trim(f[1], `"`)
@@ -62,6 +67,95 @@ func torChayGia() {
 		os.Exit(3)
 	}
 	defer ln.Close()
+
+	// Tạo cookie 32 byte + mở cổng điều khiển TRƯỚC khi in Bootstrapped 100% (03.01a).
+	var cookie [32]byte
+	_, _ = rand.Read(cookie[:])
+	cookieHex := hex.EncodeToString(cookie[:])
+	if dataDir != "" {
+		_ = os.WriteFile(filepath.Join(dataDir, "control_auth_cookie"), cookie[:], 0600)
+	}
+
+	if controlAddr != "" {
+		cln, err := net.Listen("tcp", controlAddr)
+		if err != nil {
+			os.Exit(4)
+		}
+		defer cln.Close()
+		setconfFail := os.Getenv("CBVPN_FAKE_SETCONF_FAIL") == "1"
+		var logMu sync.Mutex
+		go func() {
+			for {
+				cc, err := cln.Accept()
+				if err != nil {
+					return
+				}
+				go func(conn net.Conn) {
+					defer conn.Close()
+					_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+					br := bufio.NewReader(conn)
+					authed := false
+					for {
+						line, err := br.ReadString('\n')
+						if err != nil {
+							return
+						}
+						line = strings.TrimSpace(line)
+						if line == "" {
+							continue
+						}
+						up := strings.ToUpper(line)
+						if strings.HasPrefix(up, "AUTHENTICATE") {
+							arg := strings.TrimSpace(line[len("AUTHENTICATE"):])
+							arg = strings.Trim(arg, `"`)
+							if strings.EqualFold(arg, cookieHex) {
+								authed = true
+								_, _ = io.WriteString(conn, "250 OK\r\n")
+							} else {
+								_, _ = io.WriteString(conn, "515 Bad authentication\r\n")
+								return
+							}
+							continue
+						}
+						if !authed {
+							_, _ = io.WriteString(conn, "514 Authentication required\r\n")
+							continue
+						}
+						if up == "QUIT" {
+							_, _ = io.WriteString(conn, "250 closing connection\r\n")
+							return
+						}
+						if strings.HasPrefix(up, "SETCONF") {
+							if setconfFail {
+								_, _ = io.WriteString(conn, "552 Unrecognized option\r\n")
+								continue
+							}
+							if dataDir != "" {
+								logMu.Lock()
+								if f, err := os.OpenFile(filepath.Join(dataDir, "setconf.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600); err == nil {
+									_, _ = f.WriteString(line + "\n")
+									_ = f.Close()
+								}
+								logMu.Unlock()
+							}
+							_, _ = io.WriteString(conn, "250 OK\r\n")
+							continue
+						}
+						_, _ = io.WriteString(conn, "250 OK\r\n")
+					}
+				}(cc)
+			}
+		}()
+	}
+
+	if os.Getenv("CBVPN_FAKE_NO_BOOT") == "1" {
+		select {}
+	}
+	if msStr := os.Getenv("CBVPN_FAKE_BOOT_DELAY_MS"); msStr != "" {
+		if ms, err := strconv.Atoi(msStr); err == nil && ms > 0 {
+			time.Sleep(time.Duration(ms) * time.Millisecond)
+		}
+	}
 
 	// Tạo tệp danh bạ giả để kiểm tra chép sang _mau.
 	if dataDir != "" {
@@ -74,9 +168,13 @@ func torChayGia() {
 
 	sameIP := os.Getenv("CBVPN_FAKE_SAME_IP") == "1"
 	speedDiff := os.Getenv("CBVPN_FAKE_SPEED_DIFF") == "1"
+	msDiff := os.Getenv("CBVPN_FAKE_MS_DIFF") == "1"
+	hangAll := os.Getenv("CBVPN_FAKE_HANG_ALL") == "1"
+	hangFirstN, _ := strconv.Atoi(os.Getenv("CBVPN_FAKE_HANG_FIRST_N"))
 	var mu sync.Mutex
 	userIP := make(map[string]string)
 	userIdx := make(map[string]int)
+	userReq := make(map[string]int)
 	seq := 10
 	idxSeq := 0
 
@@ -166,6 +264,13 @@ func torChayGia() {
 			}
 			mu.Unlock()
 
+			// Treo vòng nếu bài kiểm yêu cầu treo hết hoặc treo N vòng đầu (theo user mới).
+			if hangAll || (hangFirstN > 0 && uIdx <= hangFirstN) {
+				_ = conn.SetDeadline(time.Now().Add(60 * time.Second))
+				_, _ = io.Copy(io.Discard, conn)
+				return
+			}
+
 			br := bufio.NewReader(conn)
 			for {
 				b0, err := br.Peek(1)
@@ -233,6 +338,33 @@ func torChayGia() {
 					}
 					continue
 				}
+				if msDiff {
+					mu.Lock()
+					userReq[user]++
+					reqNum := userReq[user]
+					mu.Unlock()
+					// Vòng #1 về trước với ms ~140ms; vòng #2 về sau trong torChoVongThem nhưng ms ~15ms (phải thắng); vòng #3 ~220ms.
+					switch uIdx % 3 {
+					case 1:
+						if reqNum == 1 {
+							time.Sleep(5 * time.Millisecond)
+						} else {
+							time.Sleep(140 * time.Millisecond)
+						}
+					case 2:
+						if reqNum == 1 {
+							time.Sleep(170 * time.Millisecond)
+						} else {
+							time.Sleep(15 * time.Millisecond)
+						}
+					default:
+						if reqNum == 1 {
+							time.Sleep(5 * time.Millisecond)
+						} else {
+							time.Sleep(220 * time.Millisecond)
+						}
+					}
+				}
 				body := fmt.Sprintf("ip=%s\nloc=T1\n", ip)
 				resp := fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: keep-alive\r\n\r\n%s", len(body), body)
 				if _, err := conn.Write([]byte(resp)); err != nil {
@@ -280,8 +412,9 @@ func TestTorFakeSOCKS5VaQuanLy(t *testing.T) {
 	if tt1.Loai != "tor" || tt1.CC != "DE" || !strings.HasPrefix(tt1.IP, "198.51.100.") {
 		t.Fatalf("TT Tor sai: %+v", tt1)
 	}
-	if tt1.Mbps <= 0 {
-		t.Fatalf("TT Tor phải có Mbps > 0, nhận %+v", tt1)
+	// 03.01a: bỏ đo tốc độ Cloudflare với Tor nên Mbps = 0.
+	if tt1.Mbps != 0 {
+		t.Fatalf("TT Tor phải có Mbps == 0, nhận %+v", tt1)
 	}
 	if _, err := lr1.DialUDP(netip.MustParseAddrPort("1.1.1.1:53")); !errors.Is(err, errKhongUDP) {
 		t.Fatalf("Tor DialUDP phải trả errKhongUDP, nhận %v", err)
@@ -502,7 +635,7 @@ func TestTorQuaQuanLyNoiVaCloseWrite(t *testing.T) {
 	srvMu.Unlock()
 }
 
-// TestTorMoSongSongChonNhanhNhat kiểm tra mo() mở 3 vòng song song và chọn vòng có Mbps cao nhất.
+// TestTorMoSongSongChonNhanhNhat kiểm tra mo() mở 3 vòng song song và chọn vòng có ms nhỏ nhất (03.01a: bỏ đo Mbps với Tor).
 func TestTorMoSongSongChonNhanhNhat(t *testing.T) {
 	cuTrace := torTraceURL
 	cuSpeed := ngSpeedURL
@@ -521,10 +654,10 @@ func TestTorMoSongSongChonNhanhNhat(t *testing.T) {
 	}
 	torTraceURL = "http://trace.test:80/cdn-cgi/trace"
 	ngSpeedURL = "http://speed.test:80/__down"
-	torChoVongThem = 1500 * time.Millisecond
+	torChoVongThem = 400 * time.Millisecond
 	torTaoLenh = func(bin, torrc string) *exec.Cmd {
 		cmd := exec.Command(exe, "-test.run=^TestTorHelperProcess$", "--", "-f", torrc)
-		cmd.Env = append(os.Environ(), "CBVPN_FAKE_TOR=1", "CBVPN_FAKE_SPEED_DIFF=1")
+		cmd.Env = append(os.Environ(), "CBVPN_FAKE_TOR=1", "CBVPN_FAKE_MS_DIFF=1")
 		return cmd
 	}
 
@@ -540,9 +673,9 @@ func TestTorMoSongSongChonNhanhNhat(t *testing.T) {
 	defer lr.Close()
 
 	tt := lr.TT()
-	// Vòng #2 (15ms cho 200KB → ~100 Mbps) nhanh hơn hẳn vòng #1 (180ms → ~9 Mbps) và #3 (260ms → ~6 Mbps).
-	if tt.Mbps < 20 {
-		t.Fatalf("phải chọn vòng nhanh nhất (>20 Mbps), nhận %.2f Mbps (IP %s)", tt.Mbps, tt.IP)
+	// Vòng #2 (ms ~15ms) thấp hơn hẳn vòng #1 (~140ms) và #3 (~220ms); Mbps luôn 0.
+	if tt.Mbps != 0 || tt.Ms <= 0 || tt.Ms >= 90 {
+		t.Fatalf("phải chọn vòng có ms nhỏ nhất (<90ms) và Mbps=0, nhận %+v", tt)
 	}
 }
 
@@ -614,7 +747,8 @@ func TestTorLamNongDiaChiRaVaDungTatCa(t *testing.T) {
 	if err != nil {
 		t.Fatalf("mo DE lỗi: %v", err)
 	}
-	deRC, err := os.ReadFile(filepath.Join(dir, "tor", "de", "torrc"))
+	// 03.01a: đổi từ thư mục theo mã nước sang khe dùng lại (_khe0).
+	deRC, err := os.ReadFile(filepath.Join(dir, "tor", "_khe0", "torrc"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -632,14 +766,14 @@ func TestTorLamNongDiaChiRaVaDungTatCa(t *testing.T) {
 		t.Fatal("dungTatCa phải đóng Done() của LoiRa đang mở")
 	}
 
-	// Mở lại sau dungTatCa phải thành công (không bị khoá như Close).
+	// Mở lại sau dungTatCa phải thành công (không bị khoá như Close), khe _khe0 đã được trả và dùng lại.
 	torDiaChiRa = func() string { return "khong-phai-ip" }
 	lr2, err := ql.mo(ctx, "FR", nil)
 	if err != nil {
 		t.Fatalf("mở lại sau dungTatCa phải thành công, nhận lỗi: %v", err)
 	}
 	defer lr2.Close()
-	frRC, err := os.ReadFile(filepath.Join(dir, "tor", "fr", "torrc"))
+	frRC, err := os.ReadFile(filepath.Join(dir, "tor", "_khe0", "torrc"))
 	if err != nil {
 		t.Fatal(err)
 	}

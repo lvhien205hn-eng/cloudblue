@@ -65,6 +65,7 @@
 #    · (02.01a) #173 🌍 « THAY ĐỔI IP MÁY » cho VPS Windows (agent/pcvpn.py): quản lý cbvpn tun, tự bật lại khi chết (canh), gắn socket agent vào card vật lý (gan_card).
 #    · (02.01c) #184 tải sẵn công cụ đổi IP lúc rảnh (1 lần, ~30 MB) → khách mở lần đầu dùng được ngay; bản mới tải xong mới tắt bản cũ; nhớ danh sách nước; #183 tên trung tính.
 #    · (02.01d) #185 đổi nước / đổi IP xong là trang mở lại ra IP mới ngay: kết nối cũ đang rảnh bị đóng liền, trang đang tải dở vẫn chạy nốt (cbvpn 02.01c).
+#    · (03.01a) nước ít máy mà máy không trả lời thì bỏ sau 8 giây (trước 45 giây), nước chậm mở song song nên nhanh hơn. #184
 #  Máy cho thuê KHÔNG giữ khoá bí mật nào của hệ thống: chỉ khoá công khai của web + mã riêng của chính máy này.
 #
 #  Lệnh tại máy (PowerShell Admin):   C:\CloudBluePC\cbpc.cmd status | reinstall <bản> [all|disk|system] | enroll | log
@@ -87,7 +88,7 @@ except Exception: GJ = None
 try: import pcvpn                                                                # noqa: E402
 except Exception: pcvpn = None
 
-AGENT_VER = "02.01d"
+AGENT_VER = "03.01a"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 if pcvpn is not None:
     try: pcvpn.gan_card(BASE)

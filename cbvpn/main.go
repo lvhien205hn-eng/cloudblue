@@ -6,7 +6,7 @@ import (
 	"os"
 )
 
-const VER = "02.01c"
+const VER = "03.01a"
 
 func main() {
 	if len(os.Args) < 2 {

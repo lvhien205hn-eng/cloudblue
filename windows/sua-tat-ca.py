@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010209 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        01/01r8 — 📶 #162 tiếp: bộ điều nấc lớn nhớ SỨC ĐƯỜNG đo được lúc nghẽn (kbps app thật nhận): hạ 1 lần còn 60 %, yên 2 giây về 90 %, dò vượt thưa dần; đường rộng lại là về mức cũ nhanh.
@@ -517,7 +517,9 @@ _ssl_ca_extra()
 #                 #186: nhà mạng trả sai địa chỉ vài tên miền (127.0.0.1) nên đã đổi IP mà trang web vẫn thiếu phần — nay hỏi tên miền cũng đi qua IP mới (cbproxy 02.01a).
 #        02/01r9 — 🌐 THAY ĐỔI IP MÁY đổi xong là ra IP mới NGAY: trước đây trang đang mở bấm tải lại vẫn hiện IP cũ vì trình duyệt dùng lại kết nối cũ. Nay kết nối cũ đang rảnh bị đóng
 #                 liền (cbproxy 02.01b trong máy, cbvpn 02.01c trên máy chủ); trang đang tải dở được tải nốt, không cắt ngang. #185
-VER = "02/01r9"
+#        03/01r1 — 🌐 THAY ĐỔI IP MÁY: nước ít máy mà máy đó không trả lời thì bỏ sau 8 giây (trước chờ 45 giây) và loại khỏi danh sách; nước chậm mở Tor song song nên nhanh hơn (cbvpn 03.01a). #184 #185
+#                 Bản mới tự bắt đầu ở máy chủ thử trước, không còn bị máy chủ điện thoại thật chặn.
+VER = "03/01r1"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
