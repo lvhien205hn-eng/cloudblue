@@ -374,10 +374,10 @@ function stepsB() {
       pics: ["26-1", "26-2"]
     },
     {
-      title: L("Kéo lên, chọn Thêm vào MH chính", "Scroll up and tap Add to Home Screen"),
-      alt: L("Kéo lên, chọn Thêm vào MH chính", "Scroll up and tap Add to Home Screen"),
-      sub: L("Không thấy? Bấm Xem thêm ở bảng đó.", "Can't see it? Tap View More in that sheet."),
-      pics: ["26-3"]
+      title: L("Bấm Xem thêm, chọn Thêm vào Màn hình chính", "Tap View More, then Add to Home Screen"),
+      alt: L("Bấm Xem thêm, chọn Thêm vào Màn hình chính", "Tap View More, then Add to Home Screen"),
+      sub: L("Nút Xem thêm là mũi tên ⌄ ở hàng nút tròn.", "View More is the ⌄ arrow in the row of round buttons."),
+      pics: ["26-3a", "26-3"]
     },
     {
       title: L("Bấm Thêm", "Tap Add"),
@@ -403,9 +403,9 @@ function stepsC(withPics) {
       pics: withPics ? ["18-1"] : []
     },
     {
-      title: L("Kéo lên, chọn Thêm vào MH chính", "Scroll up and tap Add to Home Screen"),
-      alt: L("Kéo lên, chọn Thêm vào MH chính", "Scroll up and tap Add to Home Screen"),
-      sub: L("Không thấy? Kéo xuống cuối bảng, bấm Sửa tác vụ.", "Can't see it? Scroll to the end and tap Edit Actions."),
+      title: L("Kéo lên, chọn Thêm vào Màn hình chính", "Scroll up and tap Add to Home Screen"),
+      alt: L("Kéo lên, chọn Thêm vào Màn hình chính", "Scroll up and tap Add to Home Screen"),
+      sub: L("Có máy ghi ngắn là Thêm vào MH chính. Không thấy? Kéo xuống cuối bảng, bấm Sửa tác vụ.", "Can't see it? Scroll to the end and tap Edit Actions."),
       pics: withPics ? ["18-3"] : []
     },
     {
@@ -425,8 +425,8 @@ function stepsC(withPics) {
 
 function stepsD(ver) {
   const rest = ver >= 26 ? stepsB().slice(1) : stepsC(false).slice(1);
-  const padPics = ["pad-3", "pad-4", "pad-5"];
-  rest.forEach((s, i) => { s.pics = [padPics[i]]; });
+  const padPics = [["pad-3a", "pad-3"], ["pad-4"], ["pad-5"]];
+  rest.forEach((s, i) => { s.pics = padPics[i]; });
   return [
     {
       title: L(`Bấm nút Chia sẻ ${SHARE_SVG} ở góc trên bên phải`, `Tap the Share button ${SHARE_SVG} at the top right`),
@@ -625,8 +625,8 @@ function renderAll() {
       L("Có. Đây là trang cloudblue.vn được ghim ra màn hình chính bằng tính năng có sẵn của iPhone. Không cài hồ sơ lạ, không xin thêm quyền gì.", "Yes. It is the cloudblue.vn site pinned to your Home Screen using a built-in iPhone feature. No profiles, no extra permissions.")
     ],
     [
-      L("Không thấy mục Thêm vào MH chính?", "No Add to Home Screen option?"),
-      L("Kéo xuống cuối bảng Chia sẻ, bấm Sửa tác vụ rồi bấm dấu + cạnh Thêm vào MH chính. Vẫn không có thì bạn đang mở trong app khác, hãy mở lại bằng Safari.", "Scroll to the end of the Share sheet, tap Edit Actions, then + next to Add to Home Screen. Still missing? You are inside another app, so open this page in Safari.")
+      L("Không thấy mục Thêm vào Màn hình chính?", "No Add to Home Screen option?"),
+      L("Kéo xuống cuối bảng Chia sẻ, bấm Sửa tác vụ rồi bấm dấu + cạnh Thêm vào Màn hình chính. Vẫn không có thì bạn đang mở trong app khác, hãy mở lại bằng Safari.", "Scroll to the end of the Share sheet, tap Edit Actions, then + next to Add to Home Screen. Still missing? You are inside another app, so open this page in Safari.")
     ],
     [
       L("Sao phải đăng nhập lại?", "Why do I have to log in again?"),

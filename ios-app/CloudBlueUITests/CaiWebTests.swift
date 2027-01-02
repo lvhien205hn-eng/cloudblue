@@ -658,6 +658,8 @@ final class CaiWebTests: XCTestCase {
         for host in searchAppsShareSheet() {
             let fields = host.textFields.allElementsBoundByIndex
             for tf in fields where tf.exists && !isInsideWebView(tf, in: host) {
+                // ô địa chỉ của Safari (nằm phía sau hộp) cũng là TextField → bỏ qua
+                if tf.identifier.hasPrefix("TabBarItem") || tf.label == "Address" || tf.label == "Địa chỉ" { continue }
                 if let val = tf.value as? String {
                     let trimmed = val.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !trimmed.isEmpty {
