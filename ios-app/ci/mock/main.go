@@ -1180,6 +1180,30 @@ window.CBTestState = function () {
     var tTxt = document.getElementById("toast-t");
     o.toast = (tBox && !tBox.hidden && tTxt) ? (tTxt.textContent || "") : "";
   } catch (e) { o.toast = ""; }
+  // 02/01 · #166 — Thông số tab đang chọn, vị trí cuộn, khung nhìn và đáy thanh tab
+  try {
+    var tb = document.querySelector("#cba-nav button.on");
+    o.tab = (tb && tb.dataset && tb.dataset.tab) ? String(tb.dataset.tab) : "";
+  } catch (e) { o.tab = ""; }
+  try { o.sy = Math.round(window.scrollY || 0); } catch (e) { o.sy = 0; }
+  try {
+    var vvp = window.visualViewport;
+    o.vv = [
+      Math.round(vvp ? vvp.offsetTop : 0),
+      Math.round(vvp ? vvp.height : window.innerHeight),
+      window.innerHeight || 0
+    ];
+  } catch (e) { o.vv = [0, 0, 0]; }
+  try {
+    var navEl = document.getElementById("cba-nav");
+    if (navEl && !navEl.hidden) {
+      var ncs = getComputedStyle(navEl);
+      var nr = navEl.getBoundingClientRect();
+      o.navb = (ncs.display !== "none" && ncs.visibility !== "hidden" && nr.height > 0) ? Math.round(nr.bottom) : 0;
+    } else {
+      o.navb = 0;
+    }
+  } catch (e) { o.navb = 0; }
   return JSON.stringify(o);
 };
 </script>

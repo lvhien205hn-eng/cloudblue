@@ -27,6 +27,9 @@ final class WebController: UIViewController {
     private var finishFallbackTimer: Timer?
     private var openFallbackTimer: Timer?
     private var offlineRetryWorkItem: DispatchWorkItem?
+    private var keyboardVisible = false
+    private var settleWorkItems: [DispatchWorkItem] = []
+    private var viewSettleWorkItem: DispatchWorkItem?
     private var crashTimestamps: [Date] = []
     private var homeTimestamps: [Date] = []
 
@@ -60,6 +63,7 @@ final class WebController: UIViewController {
         setupWebView()
         setupStatusBarBackdrop()
         setupCoverView()
+        setupKeyboardObservers()
         applyBackground(dark: initialDark)
 
         #if DEBUG
@@ -74,11 +78,14 @@ final class WebController: UIViewController {
     }
 
     deinit {
+        NotificationCenter.default.removeObserver(self)
         pathMonitor.cancel()
         loadTimeoutTimer?.invalidate()
         finishFallbackTimer?.invalidate()
         openFallbackTimer?.invalidate()
         offlineRetryWorkItem?.cancel()
+        settleWorkItems.forEach { $0.cancel() }
+        viewSettleWorkItem?.cancel()
         #if DEBUG
         debugStateTimer?.invalidate()
         #endif
@@ -190,6 +197,17 @@ final class WebController: UIViewController {
 
         if old.lang != s.lang {
             Recents.refresh(lang: s.lang)
+        }
+
+        // 02/01 · #166 — Đổi màn khi bàn phím không mở thì kéo lại khung cuộn nếu bị lệch
+        if s.view != old.view, !keyboardVisible {
+            viewSettleWorkItem?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, !self.keyboardVisible else { return }
+                self.settleScroll(force: false)
+            }
+            viewSettleWorkItem = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
         }
     }
 
@@ -523,6 +541,71 @@ final class WebController: UIViewController {
         reload()
     }
 
+    // MARK: - Theo dõi bàn phím và ổn định khung cuộn WKWebView (02/01 · #166)
+
+    private func setupKeyboardObservers() {
+        let nc = NotificationCenter.default
+        nc.addObserver(
+            self,
+            selector: #selector(handleKeyboardWillShow(_:)),
+            name: UIResponder.keyboardWillShowNotification,
+            object: nil
+        )
+        nc.addObserver(
+            self,
+            selector: #selector(handleKeyboardDidHide(_:)),
+            name: UIResponder.keyboardDidHideNotification,
+            object: nil
+        )
+    }
+
+    @objc private func handleKeyboardWillShow(_ notification: Notification) {
+        keyboardVisible = true
+        cancelSettleScroll()
+        viewSettleWorkItem?.cancel()
+        viewSettleWorkItem = nil
+    }
+
+    @objc private func handleKeyboardDidHide(_ notification: Notification) {
+        keyboardVisible = false
+        cancelSettleScroll()
+        settleScroll()
+        for delay in [0.1, 0.4] {
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, !self.keyboardVisible else { return }
+                self.settleScroll()
+            }
+            settleWorkItems.append(work)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        }
+    }
+
+    private func cancelSettleScroll() {
+        for item in settleWorkItems {
+            item.cancel()
+        }
+        settleWorkItems.removeAll()
+    }
+
+    /// Đưa khung cuộn WKWebView về biên hợp lệ và nhích 1 điểm để WebKit tính lại phần tử position:fixed (02/01 · #166).
+    private func settleScroll(force: Bool = true) {
+        guard !keyboardVisible, let sv = webView?.scrollView else { return }
+        guard sv.bounds.height > 0 else { return }
+        guard !sv.isTracking, !sv.isDragging, !sv.isDecelerating else { return }
+
+        let top = -sv.adjustedContentInset.top
+        let maxY = max(top, sv.contentSize.height + sv.adjustedContentInset.bottom - sv.bounds.height)
+        let curY = sv.contentOffset.y
+        let y = min(max(curY, top), maxY)
+
+        guard force || abs(y - curY) > 0.01 else { return }
+
+        let x = sv.contentOffset.x
+        let nudgeY: CGFloat = (y == top) ? (y + 1) : (y - 1)
+        sv.setContentOffset(CGPoint(x: x, y: nudgeY), animated: false)
+        sv.setContentOffset(CGPoint(x: x, y: y), animated: false)
+    }
+
     private func load(url: URL) {
         guard webView != nil else { return }
         helloReceived = false
@@ -640,6 +723,13 @@ final class WebController: UIViewController {
                         ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)?
                         .interfaceOrientation.isLandscape ?? false
 
+                    let sv = self.webView?.scrollView
+                    let scr: [Int] = [
+                        Int(sv?.contentOffset.y ?? 0),
+                        Int(sv?.contentSize.height ?? 0),
+                        Int(sv?.bounds.height ?? 0)
+                    ]
+
                     let nat: [String: Any] = [
                         "play": self.state.playing,
                         "idle": UIApplication.shared.isIdleTimerDisabled,
@@ -651,7 +741,9 @@ final class WebController: UIViewController {
                         "ka": KeyboardPatch.accessoryReady,
                         "audio": AVAudioSession.sharedInstance().category.rawValue,
                         "land": self.forceLandscape,
-                        "ori": isLandscapeOri
+                        "ori": isLandscapeOri,
+                        "scr": scr,
+                        "kbd": self.keyboardVisible
                     ]
                     let payload: [String: Any] = [
                         "web": webJSON,

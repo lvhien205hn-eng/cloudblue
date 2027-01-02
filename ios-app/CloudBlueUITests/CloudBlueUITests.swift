@@ -84,19 +84,21 @@ final class CloudBlueUITests: XCTestCase {
         XCTAssertEqual(st.webShop, false, "Chế độ App Store (CBiOS) phải ẩn mua bán (shop == false)")
         XCTAssertEqual(st.natStatusHidden, false, "Thanh trạng thái phải còn hiện ở màn danh sách")
 
-        tapWebTab(vi: "Trang chủ", en: "Home")
+        assertSettledAfterKeyboard()
+
+        tapTab("home", vi: "Trang chủ", en: "Home")
         pause(0.8)
         saveShot("01-tab-home")
 
-        tapWebTab(vi: "Máy của tôi", en: "My phones")
+        tapTab("mine", vi: "Máy của tôi", en: "My phones")
         pause(0.8)
         saveShot("01-tab-mine")
 
-        tapWebTab(vi: "Tài khoản", en: "Account")
+        tapTab("account", vi: "Tài khoản", en: "Account")
         pause(0.8)
         saveShot("01-tab-account")
 
-        tapWebTab(vi: "Máy của tôi", en: "My phones")
+        tapTab("mine", vi: "Máy của tôi", en: "My phones")
         pause(0.4)
     }
 
@@ -764,6 +766,7 @@ final class CloudBlueUITests: XCTestCase {
         }
         dismissSavePasswordIfNeeded()
         XCTAssertTrue(enteredList, "Không vào được v-list sau khi hoàn tất Quên mật khẩu")
+        assertSettledAfterKeyboard()
         saveShot("09-sau-doi-mk")
     }
 
@@ -775,7 +778,7 @@ final class CloudBlueUITests: XCTestCase {
         try ensureOnList()
 
         // Vào Tài khoản và bảo đảm giao diện đang ở tiếng Việt (đổi trực tiếp, không tải lại trang)
-        tapWebTab(vi: "Tài khoản", en: "Account")
+        tapTab("account", vi: "Tài khoản", en: "Account")
         pause(0.8)
 
         let web = app.webViews.firstMatch
@@ -792,15 +795,15 @@ final class CloudBlueUITests: XCTestCase {
             XCTAssertTrue(onList, "Không ở lại v-list sau khi bấm Tiếng Việt")
         }
 
-        tapWebTab(vi: "Trang chủ", en: "Home")
+        tapTab("home", vi: "Trang chủ", en: "Home")
         pause(1.0)
         saveShot("10-vi-trang-chu")
 
-        tapWebTab(vi: "Máy của tôi", en: "My phones")
+        tapTab("mine", vi: "Máy của tôi", en: "My phones")
         pause(4.0)
         saveShot("10-vi-may-cua-toi")
 
-        tapWebTab(vi: "Tài khoản", en: "Account")
+        tapTab("account", vi: "Tài khoản", en: "Account")
         pause(1.0)
         saveShot("10-vi-tai-khoan")
 
@@ -840,7 +843,7 @@ final class CloudBlueUITests: XCTestCase {
     }
 
     private func logoutToLogin() throws {
-        tapWebTab(vi: "Tài khoản", en: "Account")
+        tapTab("account", vi: "Tài khoản", en: "Account")
         pause(0.8)
 
         let web = app.webViews.firstMatch
@@ -1037,6 +1040,51 @@ final class CloudBlueUITests: XCTestCase {
         }
     }
 
+    // 02/01 · #166 — Bấm tab dưới chân trang và xác nhận web.tab đổi đúng (thử lại tối đa 1 lần)
+    private func tapTab(_ tab: String, vi: String, en: String, file: StaticString = #filePath, line: UInt = #line) {
+        let web = app.webViews.firstMatch
+        let pred = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", vi, en)
+
+        for attempt in 1...2 {
+            let btn = web.buttons.matching(pred).firstMatch
+            if btn.waitForExistence(timeout: attempt == 1 ? 6 : 2) {
+                btn.tap()
+            }
+            if waitUntil(timeout: 4, condition: { self.readState()?.webTab == tab }) {
+                return
+            }
+        }
+
+        let st = readState()
+        XCTFail("Bấm « \(vi) » (\(tab)) không ăn: \(layoutDiag(st))", file: file, line: line)
+    }
+
+    // 02/01 · #166 — Xác nhận trang và thanh tab dưới không bị lệch sau khi bàn phím đóng
+    private func assertSettledAfterKeyboard(file: StaticString = #filePath, line: UInt = #line) {
+        let settled = waitUntil(timeout: 6) {
+            guard let st = self.readState() else { return false }
+            guard !st.natKbd else { return false }
+            guard st.natScr.count >= 3, st.webVV.count >= 3 else { return false }
+            let offsetY = st.natScr[0]
+            let contentH = st.natScr[1]
+            let boundsH = st.natScr[2]
+            let scrollOk = (offsetY <= 1) || (contentH > boundsH + 1)
+            let vvH = st.webVV[1]
+            let innerH = st.webVV[2]
+            let navOk = st.webNavB > 0 && (abs(st.webNavB - vvH) <= 2 || abs(st.webNavB - innerH) <= 2)
+            return scrollOk && navOk
+        }
+        if !settled {
+            let st = readState()
+            XCTFail("Trang bị lệch sau khi bàn phím đóng (\(layoutDiag(st)))", file: file, line: line)
+        }
+    }
+
+    private func layoutDiag(_ st: AppState?) -> String {
+        guard let st else { return "state=nil" }
+        return "view=\(st.webView) tab=\(st.webTab) sy=\(st.webSY) scr=\(st.natScr) kbd=\(st.natKbd) vv=\(st.webVV) navb=\(st.webNavB)"
+    }
+
     private func openFirstMachine() throws {
         XCTAssertTrue(attemptOpenFirstMachine(), "Không mở được máy đầu tiên sang v-play")
     }
@@ -1128,6 +1176,10 @@ final class CloudBlueUITests: XCTestCase {
         let webCat: String
         let webSize: [Int]
         let webStage: [Int]
+        let webTab: String
+        let webSY: Int
+        let webVV: [Int]
+        let webNavB: Int
         let aud: AudState
 
         let natPlay: Bool
@@ -1138,6 +1190,8 @@ final class CloudBlueUITests: XCTestCase {
         let natAudio: String
         let natLand: Bool
         let natOri: Bool
+        let natScr: [Int]
+        let natKbd: Bool
     }
 
     private func parseIntPair(_ raw: Any?) -> [Int] {
@@ -1145,6 +1199,14 @@ final class CloudBlueUITests: XCTestCase {
         let a = (arr[0] as? NSNumber)?.intValue ?? 0
         let b = (arr[1] as? NSNumber)?.intValue ?? 0
         return [a, b]
+    }
+
+    private func parseIntTriple(_ raw: Any?) -> [Int] {
+        guard let arr = raw as? [Any], arr.count >= 3 else { return [0, 0, 0] }
+        let a = (arr[0] as? NSNumber)?.intValue ?? 0
+        let b = (arr[1] as? NSNumber)?.intValue ?? 0
+        let c = (arr[2] as? NSNumber)?.intValue ?? 0
+        return [a, b, c]
     }
 
     private func currentTestSlug() -> String {
@@ -1204,6 +1266,10 @@ final class CloudBlueUITests: XCTestCase {
             webCat: (web["cat"] as? String) ?? "",
             webSize: parseIntPair(web["size"]),
             webStage: parseIntPair(web["stage"]),
+            webTab: (web["tab"] as? String) ?? "",
+            webSY: (web["sy"] as? NSNumber)?.intValue ?? 0,
+            webVV: parseIntTriple(web["vv"]),
+            webNavB: (web["navb"] as? NSNumber)?.intValue ?? 0,
             aud: aud,
             natPlay: (nat["play"] as? Bool) ?? false,
             natIdle: (nat["idle"] as? Bool) ?? false,
@@ -1212,7 +1278,9 @@ final class CloudBlueUITests: XCTestCase {
             natCover: (nat["cover"] as? String) ?? "",
             natAudio: (nat["audio"] as? String) ?? "",
             natLand: (nat["land"] as? Bool) ?? false,
-            natOri: (nat["ori"] as? Bool) ?? false
+            natOri: (nat["ori"] as? Bool) ?? false,
+            natScr: parseIntTriple(nat["scr"]),
+            natKbd: (nat["kbd"] as? Bool) ?? false
         )
     }
 

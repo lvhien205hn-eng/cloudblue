@@ -1513,6 +1513,9 @@ async function session() {
 
 /* ---------------- màn hình ---------------- */
 function view(v) {
+  if (IS_IOS && v !== document.body.dataset.view) {
+    try { const ae = document.activeElement; if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA")) ae.blur(); } catch {} // 02/01 · #166: đóng bàn phím iOS trước khi ẩn màn cũ
+  }
   for (const id of ["v-login", "v-list", "v-play", "v-multi"]) $(id).hidden = id !== v;
   if (v !== "v-multi" && document.body.dataset.view === "v-multi") muStop();      // web-1.8: rời màn Nhiều máy → đóng các ô
   if (v !== "v-list" && document.body.dataset.view === "v-list") wallStop();        // v17: rời màn Tất cả máy → tắt các ô xem trước

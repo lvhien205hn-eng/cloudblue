@@ -23,6 +23,7 @@ PLAY_PATH = os.path.join(ROOT, "blueroblox-site", "play.html")
 APP_PATH = os.path.join(ROOT, "blueroblox-site", "play-app.js")
 IOS_PATH = os.path.join(ROOT, "blueroblox-site", "play-ios.js")
 COMPAT_YML = os.path.join(ROOT, ".github", "workflows", "web-compat.yml")
+WEB_CTRL_PATH = os.path.join(ROOT, "ios-app", "CloudBlue", "WebController.swift")
 
 PASS = 0
 FAIL = 0
@@ -83,6 +84,7 @@ play = open(PLAY_PATH, encoding="utf-8").read()
 app = open(APP_PATH, encoding="utf-8").read()
 ios = open(IOS_PATH, encoding="utf-8").read()
 compat_yml = open(COMPAT_YML, encoding="utf-8").read()
+web_ctrl = open(WEB_CTRL_PATH, encoding="utf-8").read()
 
 print("1. Kiểm tĩnh — play.html (VER web-3.96 · VD · audioSession · CBiOS/)")
 m_ver = re.search(r'const VER = "web-(\d+)\.(\d+)";([^\n]*)', play)
@@ -172,6 +174,17 @@ ck(
     "play.html chỉ nạp /play-ios.js?v=3.96 (async=false) khi UA có CBiOS/ và nâng /play-app.js?v=web-3.96",
     "/play-ios.js?v=3.96" in play and ".async = false" in play and "/play-app.js?v=web-3.96" in play,
 )
+fn_view = extract_fn(play, "function view(")
+ck(
+    "02/01 · #166: view() trên iOS gọi blur() ô chữ đang chọn TRƯỚC khi ẩn màn cũ",
+    bool(fn_view)
+    and "IS_IOS" in fn_view
+    and "v !== document.body.dataset.view" in fn_view
+    and ".blur()" in fn_view
+    and "$(id).hidden" in fn_view
+    and fn_view.find(".blur()") < fn_view.find("$(id).hidden"),
+    fn_view[:300],
+)
 
 print("2. Kiểm tĩnh — play-app.js, play-ios.js & web-compat.yml")
 fn_acc = extract_fn(app, "function renderAccount(")
@@ -219,6 +232,14 @@ ck(
 ck(
     "web-compat.yml có blueroblox-site/play-ios.js trong paths và danh sách quét",
     compat_yml.count("blueroblox-site/play-ios.js") >= 3 and 'keep+=("blueroblox-site/play-ios.js")' in compat_yml,
+)
+ck(
+    "02/01 · #166: WebController.swift theo dõi keyboardDidHideNotification, gỡ observer ở deinit và có settleScroll()",
+    "UIResponder.keyboardWillShowNotification" in web_ctrl
+    and "UIResponder.keyboardDidHideNotification" in web_ctrl
+    and "func settleScroll(" in web_ctrl
+    and "settleScroll(force: false)" in web_ctrl
+    and "removeObserver(self)" in web_ctrl,
 )
 
 node = shutil.which("node")
