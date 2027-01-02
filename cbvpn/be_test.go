@@ -197,3 +197,6 @@ func TestChoCoTraVeNgayKhiCoPhanDau(t *testing.T) {
 	}
 	d.dongLuu()
 }
+
+func (n *beNguonThu) ThuTu(ma, boNuoc string) []string           { return nil }
+func (n *beNguonThu) GhiTrang(tt TTLoiRa, trang string, ok bool) {}

@@ -16,7 +16,10 @@ import (
 	"time"
 )
 
-const apiMaxBody = 16 * 1024
+const (
+	apiMaxBody    = 16 * 1024
+	apiMaxBodyGop = 2 << 20 // 02/01r7 · #180: thân tối đa 2 MB cho POST /gop
+)
 
 type apiServer struct {
 	khoa       []byte
@@ -28,9 +31,12 @@ type apiServer struct {
 	onLamMoi   func()
 	layLucTai  func() int64
 	layNghe    func() []string
+	layDS      func() []any           // 02/01r7 · #180: xuất danh sách gọn cho GET /ds
+	nhanDS     func([]any) (int, int) // 02/01r7 · #180: gộp danh sách chia sẻ cho POST /gop
 	taiDauXong <-chan struct{}
 	choTaiDau  time.Duration
 	lastAPI    int64 // unix nano lần gọi API gần nhất
+	lastKhach  int64 // unix nano lần gần nhất có khách thật dùng (không tính /tt của người canh máy chủ, 60 giây hỏi 1 lần)
 	muTai      sync.Mutex
 }
 
@@ -51,6 +57,11 @@ func apiMoi(khoa string, ql *QuanLy, be *Be, ng Nguon, onTat, onLamMoi func(), l
 
 func (a *apiServer) lanGoiCuoi() time.Time {
 	return time.Unix(0, atomic.LoadInt64(&a.lastAPI))
+}
+
+// lanKhachCuoi: lần gần nhất có khách xem danh sách nước / bật / đổi IP (02/01r7 · #180).
+func (a *apiServer) lanKhachCuoi() time.Time {
+	return time.Unix(0, atomic.LoadInt64(&a.lastKhach))
 }
 
 func (a *apiServer) httpServer() *http.Server {
@@ -75,7 +86,14 @@ func (a *apiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	atomic.StoreInt64(&a.lastAPI, time.Now().UnixNano())
+	// 02/01r7 · #180: /ds và /gop là đồng bộ giữa máy chủ, không tính là khách vừa gọi.
+	if r.URL.Path != "/ds" && r.URL.Path != "/gop" {
+		luc := time.Now().UnixNano()
+		atomic.StoreInt64(&a.lastAPI, luc)
+		if r.URL.Path != "/tt" {
+			atomic.StoreInt64(&a.lastKhach, luc)
+		}
+	}
 
 	switch r.URL.Path {
 	case "/tt":
@@ -132,6 +150,34 @@ func (a *apiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.xuLyTat(w)
+	case "/ds":
+		if a.layDS == nil {
+			ghiJSON(w, http.StatusNotFound, map[string]any{
+				"ok":  false,
+				"ma":  "sai_yc",
+				"loi": "Đường dẫn không tồn tại.",
+			})
+			return
+		}
+		if r.Method != http.MethodGet {
+			ghiLoi(w, http.StatusMethodNotAllowed, loiMa("sai_yc", "Phương thức không hợp lệ."))
+			return
+		}
+		a.xuLyDS(w)
+	case "/gop":
+		if a.nhanDS == nil {
+			ghiJSON(w, http.StatusNotFound, map[string]any{
+				"ok":  false,
+				"ma":  "sai_yc",
+				"loi": "Đường dẫn không tồn tại.",
+			})
+			return
+		}
+		if r.Method != http.MethodPost {
+			ghiLoi(w, http.StatusMethodNotAllowed, loiMa("sai_yc", "Phương thức không hợp lệ."))
+			return
+		}
+		a.xuLyGop(w, r)
 	default:
 		ghiJSON(w, http.StatusNotFound, map[string]any{
 			"ok":  false,
@@ -240,10 +286,17 @@ func (a *apiServer) xuLyNuoc(w http.ResponseWriter, r *http.Request) {
 		}
 		return ds[i].CC < ds[j].CC
 	})
+	// 02/01r7 · #180: trả thêm tổng số IP (vpn + tor) và danh sách lựa chọn nhanh.
+	tong := 0
+	for _, x := range ds {
+		tong += x.VPN + x.Tor
+	}
 	ghiJSON(w, http.StatusOK, map[string]any{
 		"ok":   true,
 		"t":    t,
 		"nuoc": ds,
+		"tong": tong,
+		"chon": []string{ccRoblox, ccNgauNhien},
 	})
 }
 
@@ -350,6 +403,44 @@ func (a *apiServer) xuLyTat(w http.ResponseWriter) {
 	if a.onTat != nil {
 		go a.onTat()
 	}
+}
+
+// xuLyDS xuất danh sách máy VPN Gate gọn cho máy chủ bạn (02/01r7 · #180).
+func (a *apiServer) xuLyDS(w http.ResponseWriter) {
+	may := a.layDS()
+	if may == nil {
+		may = []any{}
+	}
+	ghiJSON(w, http.StatusOK, map[string]any{
+		"ok":  true,
+		"v":   1,
+		"t":   time.Now().Unix(),
+		"may": may,
+	})
+}
+
+// xuLyGop nhận danh sách máy VPN Gate từ máy chủ bạn, thân tối đa 2 MB (02/01r7 · #180).
+func (a *apiServer) xuLyGop(w http.ResponseWriter, r *http.Request) {
+	defer r.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(r.Body, apiMaxBodyGop+1))
+	if err != nil || len(b) > apiMaxBodyGop || len(bytes.TrimSpace(b)) == 0 {
+		ghiLoi(w, http.StatusBadRequest, loiMa("sai_yc", "Dữ liệu không hợp lệ."))
+		return
+	}
+	var req struct {
+		V   int   `json:"v"`
+		May []any `json:"may"`
+	}
+	if err := json.Unmarshal(b, &req); err != nil || req.May == nil || (req.V != 0 && req.V != 1) {
+		ghiLoi(w, http.StatusBadRequest, loiMa("sai_yc", "Dữ liệu không hợp lệ."))
+		return
+	}
+	them, tong := a.nhanDS(req.May)
+	ghiJSON(w, http.StatusOK, map[string]any{
+		"ok":   true,
+		"them": them,
+		"tong": tong,
+	})
 }
 
 func docJSON(r *http.Request, dst any) error {

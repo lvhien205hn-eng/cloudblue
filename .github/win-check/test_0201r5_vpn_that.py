@@ -53,8 +53,8 @@ def tra_khi_tat(luu=None, nuoc=True):
 
 
 class FakeCbVpnCtl:
-    VPN_VER = "02.01a"
-    VPN_CTL = "02/01r5"
+    VPN_VER = "02.01b"
+    VPN_CTL = "02/01r7"
     CONG_SOCKS = 12099
     CONG_API = 12098
 
@@ -202,7 +202,7 @@ ck("real_vpn_all có SER001", "SER001" in rt.real_vpn_all(vpn_f))
 rt.real_vpn_set(vpn_f, "SER001", None)
 ck("real_vpn_set(None) xoá sạch", rt.real_vpn_get(vpn_f, "SER001") is None)
 
-# real_px_apply: ngat=True → conf có "failover": False; ngat=False → không có failover
+# 02/01r7 · #181: real_px_apply không bao giờ ghi "failover": False, kể cả bản lưu cũ còn ngat=True
 captured_confs = []
 fake_bin = os.path.join(tmp_home, "cbproxy-arm64")
 open(fake_bin, "wb").write(b"fakebin")
@@ -226,7 +226,7 @@ ok1, _, _ = rt.real_px_apply(
     {"kind": "socks5", "host": "192.0.2.5", "port": 12099, "user": "SER001", "pass": "pw", "vpn": True, "ngat": True},
     tmp_home, bin_path=fake_bin, bin_md5="00000000000000000000000000000000",
 )
-ck("real_px_apply(ngat=True) ghi failover=False vào conf.json", ok1 and captured_confs[-1].get("failover") is False, captured_confs[-1])
+ck("real_px_apply(bản cũ ngat=True) không ghi failover=False", ok1 and "failover" not in captured_confs[-1], captured_confs[-1])
 
 ok2, _, _ = rt.real_px_apply(
     fake_sh_apply, fake_push,
@@ -408,7 +408,7 @@ st, j = req("POST", f"/cpapi/{REAL_PID}/vpn", body={"do": "dat", "cc": "JP", "xo
 ck("POST /vpn dat trả job", st == 200 and "job" in j, (st, j))
 jr = wait_job(j["job"])
 ck("Job dat xong với câu báo tiếng Việt đúng nước & ms", jr.get("ok") and "Nhật Bản" in jr.get("msg", "") and "85 ms" in jr.get("msg", ""), jr)
-ck("dat đẩy cbproxy với ngat=True", len(apply_calls) == 1 and apply_calls[-1].get("ngat") is True and apply_calls[-1].get("vpn") is True, apply_calls)
+ck("dat với ngat=True của app cũ → đẩy cbproxy không ngắt mạng", len(apply_calls) == 1 and not apply_calls[-1].get("ngat") and apply_calls[-1].get("vpn") is True, apply_calls)
 saved_vpn = cp.realtools.real_vpn_get(cp.REAL_VPN_F, SERIAL)
 ck("dat cất proxy_khach vào real-vpn.json", saved_vpn and saved_vpn.get("proxy_khach") == cust_px, saved_vpn)
 
@@ -426,10 +426,17 @@ st, j = req("POST", f"/cpapi/{REAL_PID}/vpn", body={"do": "doi"})
 jr = wait_job(j["job"])
 ck("doi chỉ gọi /doi và không đẩy lại cbproxy", jr.get("ok") and any(p == "/doi" for _, p, _ in fake_vpn.goi_calls) and len(apply_calls) == 0, (jr, fake_vpn.goi_calls))
 
-# 3g. cai returns 200 immediately; changing ngat pushes cbproxy again
+# 3g. cai trả 200 ngay; máy còn giữ ngat=True của bản cũ → gỡ và đẩy lại cbproxy
+_cu_v = dict(cp.realtools.real_vpn_get(cp.REAL_VPN_F, SERIAL), ngat=True)
+cp.realtools.real_vpn_set(cp.REAL_VPN_F, SERIAL, _cu_v)
+cp.realtools.real_px_store_set(cp.REAL_PROXY_F, SERIAL, dict(cp.realtools.real_px_store_get(cp.REAL_PROXY_F, SERIAL), ngat=True))
 apply_calls.clear()
 st, j = req("POST", f"/cpapi/{REAL_PID}/vpn", body={"do": "cai", "xoay": "phien", "phut": 30, "ngat": False})
-ck("cai trả 200 ngay và đẩy lại khi ngat đổi", st == 200 and j.get("xoay") == "phien" and len(apply_calls) == 1 and apply_calls[-1].get("ngat") is False, (st, j, apply_calls))
+ck("cai trả 200 ngay, gỡ ngat của bản cũ và đẩy lại", st == 200 and j.get("xoay") == "phien" and len(apply_calls) == 1 and apply_calls[-1].get("ngat") is False
+   and cp.realtools.real_vpn_get(cp.REAL_VPN_F, SERIAL).get("ngat") is False, (st, j, apply_calls))
+apply_calls.clear()
+st, j = req("POST", f"/cpapi/{REAL_PID}/vpn", body={"do": "cai", "xoay": "phien", "phut": 30, "ngat": True})
+ck("cai với ngat=True của app cũ → bỏ qua, không đẩy lại", st == 200 and j.get("ngat") is False and len(apply_calls) == 0, (st, j, apply_calls))
 
 # 3h. act == "proxy" interaction while VPN is on
 st, j = req("GET", f"/cpapi/{REAL_PID}/proxy")
@@ -502,7 +509,8 @@ try:
     seen_devs = {SER_VPN: {"state": "device"}, SER_PX: {"state": "device"}}
     dm.real_vpn_watch_tick(seen=seen_devs, now=1000.0)
     ck("vòng canh gọi cbvpnctl.canh(can=True, lan_ip)", fake_vpn.canh_calls == [(True, "192.0.2.5")], fake_vpn.canh_calls)
-    ck("vòng canh gọi POST /dat khi cbvpn chưa có máy", any(p == "/dat" and b["may"] == SER_VPN for _, p, b in fake_vpn.goi_calls), fake_vpn.goi_calls)
+    ck("vòng canh gọi POST /dat khi cbvpn chưa có máy (bản lưu cũ ngat=True → gửi false)",
+       any(p == "/dat" and b["may"] == SER_VPN and b.get("ngat") is False for _, p, b in fake_vpn.goi_calls), fake_vpn.goi_calls)
     ck("vòng canh bật lại cả máy VPN lẫn máy proxy riêng sau khởi động lại",
        {s for s, _ in dm_applied} == {SER_VPN, SER_PX}, dm_applied)
 
@@ -660,8 +668,8 @@ finally:
 # ---------------------------------------------------------------------------
 print("== 5) sua-may-that.py ==", flush=True)
 smt_src = open(os.path.join(ROOT, "realphone", "sua-may-that.py"), encoding="utf-8").read()
-ck('sua-may-that.py có ("windows/cbvpnctl.py", "cbvpnctl.py", \'VPN_CTL = "02/01r5"\', None) trong FILES',
-   '("windows/cbvpnctl.py", "cbvpnctl.py", \'VPN_CTL = "02/01r5"\', None)' in smt_src)
+ck('sua-may-that.py có ("windows/cbvpnctl.py", "cbvpnctl.py", \'VPN_CTL = "02/01r7"\', None) trong FILES',
+   '("windows/cbvpnctl.py", "cbvpnctl.py", \'VPN_CTL = "02/01r7"\', None)' in smt_src)
 ck('sua-may-that.py có "cbvpnctl.py": "cpapi.py" trong NEW_WITH',
    '"cbvpnctl.py": "cpapi.py"' in smt_src)
 

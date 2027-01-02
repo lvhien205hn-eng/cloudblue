@@ -647,3 +647,6 @@ func TestTorLamNongDiaChiRaVaDungTatCa(t *testing.T) {
 		t.Fatalf("IP không hợp lệ không được ghi OutboundBindAddress:\n%s", string(frRC))
 	}
 }
+
+func (n *nguonTraTorGia) ThuTu(ma, boNuoc string) []string           { return nil }
+func (n *nguonTraTorGia) GhiTrang(tt TTLoiRa, trang string, ok bool) {}

@@ -85,7 +85,7 @@ except Exception: GJ = None
 try: import pcvpn                                                                # noqa: E402
 except Exception: pcvpn = None
 
-AGENT_VER = "02.01a"
+AGENT_VER = "02.01b"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 if pcvpn is not None:
     try: pcvpn.gan_card(BASE)

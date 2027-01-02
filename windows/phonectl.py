@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010102 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -7807,7 +7807,7 @@ def _px_apply(p, quiet=False):
     import tempfile
     binp = _px_local()
     conf = {"kind": px.get("kind") or "auto", "host": px["host"], "ips": ips, "port": int(px["port"]), "user": px.get("user") or "", "pass": px.get("pass") or ""}
-    if px.get("ngat"): conf["failover"] = False
+    # 02/01r7 · #181: bỏ chế độ « rớt VPN thì ngắt mạng » — cbproxy luôn tự về mạng thường khi proxy / VPN rớt
     fd, cf = tempfile.mkstemp(suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as f: json.dump(conf, f)
     # 1 lần chạy root duy nhất (máy KernelSU: mỗi lần = adbd khởi động lại 2 lần) — file cbproxy luôn đẩy kèm (2,8MB qua adb nội bộ, < 1 giây),
@@ -7891,7 +7891,7 @@ def _vpn_ensure_server(p):
                 return
             vc.goi(HOME, "POST", "/dat", {
                 "may": name, "mk": v_now.get("mk") or "", "cc": v_now.get("cc") or "",
-                "xoay": v_now.get("xoay") or "giu", "phut": int(v_now.get("phut") or 30), "ngat": bool(v_now.get("ngat")),
+                "xoay": v_now.get("xoay") or "giu", "phut": int(v_now.get("phut") or 30), "ngat": False,
             }, timeout=50)
     except Exception:
         pass
@@ -7991,19 +7991,17 @@ def cmd_vpn(a):
         try: phut = int(req.get("phut") if req.get("phut") is not None else 30)
         except (TypeError, ValueError): phut = 30
         phut = max(5, min(240, phut))
-        ngat = bool(req.get("ngat"))
         ok_s, err_s = vc.san_sang(HOME)
         if not ok_s:
             print("VPN_FAIL " + (vc.sach_loi(err_s) if hasattr(vc, "sach_loi") else str(err_s or "Công cụ đổi IP chưa sẵn sàng."))); sys.exit(1)
         cur_v = p0.get("vpn") if isinstance(p0.get("vpn"), dict) else {}
         mk = str(cur_v.get("mk") or "") or vc.mk_moi()
         res = vc.goi(HOME, "POST", "/dat", {
-            "may": name, "mk": mk, "cc": cc, "xoay": xoay, "phut": phut, "ngat": ngat,
+            "may": name, "mk": mk, "cc": cc, "xoay": xoay, "phut": phut, "ngat": False,      # 02/01r7 · #181: không bao giờ ngắt mạng của máy
         }, timeout=50)
         if not res.get("ok"):
             print("VPN_FAIL " + vc.cau_loi(res, cc=cc)); sys.exit(1)
         new_px = vc.px_cho(name, mk, "10.0.2.2")
-        if ngat: new_px["ngat"] = True
         same_px = [False]
         def _sua_dat(p):
             old_px = p.get("proxy") if isinstance(p.get("proxy"), dict) else None
@@ -8013,11 +8011,11 @@ def cmd_vpn(a):
                 and int(old_px.get("port") or 0) == int(new_px["port"])
                 and old_px.get("user") == new_px["user"]
                 and old_px.get("pass") == new_px["pass"]
-                and bool(old_px.get("ngat")) == bool(new_px.get("ngat"))
+                and not old_px.get("ngat")
             )
             if old_px and not old_px.get("vpn"):
                 p["proxy_khach"] = old_px
-            p["vpn"] = {"cc": cc, "xoay": xoay, "phut": phut, "ngat": ngat, "mk": mk}
+            p["vpn"] = {"cc": cc, "xoay": xoay, "phut": phut, "ngat": False, "mk": mk}
             p["proxy"] = new_px
         p_new = _vpn_ghi(name, _sua_dat)
         if not p_new:
@@ -8030,8 +8028,10 @@ def cmd_vpn(a):
                 print("VPN_FAIL " + _vpn_px_err(vc, msg_a)); sys.exit(1)
         may = res.get("may") if isinstance(res.get("may"), dict) else {}
         ms = int(may.get("ms") or 0)
-        tn = vc.ten_nuoc(cc)
-        print(f"VPN_OK Đã đổi sang IP {tn} · {ms} ms" if ms else f"VPN_OK Đã đổi sang IP {tn}")
+        # 02/01r7 · #180: câu báo dùng nước thật trong res["may"]["cc"], với XR thêm "(vào được web Roblox)"
+        tn = vc.ten_chon(may, cc) if hasattr(vc, "ten_chon") else vc.ten_nuoc(str(may.get("cc") or cc))
+        duoi = " (vào được web Roblox)" if (cc == "XR" or str(may.get("chon") or "").upper() == "XR") else ""
+        print(f"VPN_OK Đã đổi sang IP {tn} · {ms} ms{duoi}" if ms else f"VPN_OK Đã đổi sang IP {tn}{duoi}")
         return
     if act == "tat":
         vc.bo(HOME, name)
@@ -8063,10 +8063,12 @@ def cmd_vpn(a):
             vc.bo(HOME, name)
             print("VPN_FAIL Máy không còn tồn tại."); sys.exit(1)
         may = res.get("may") if isinstance(res.get("may"), dict) else {}
-        cc = str(may.get("cc") or (p_new.get("vpn") or {}).get("cc") or "")
+        cc_luu = str((p_new.get("vpn") or {}).get("cc") or "").strip().upper()
         ms = int(may.get("ms") or 0)
-        tn = vc.ten_nuoc(cc)
-        print(f"VPN_OK Đã đổi sang IP {tn} mới · {ms} ms" if ms else f"VPN_OK Đã đổi sang IP {tn} mới")
+        # 02/01r7 · #180: câu báo dùng nước thật trong res["may"]["cc"], với XR thêm "(vào được web Roblox)"
+        tn = vc.ten_chon(may, cc_luu) if hasattr(vc, "ten_chon") else vc.ten_nuoc(str(may.get("cc") or cc_luu))
+        duoi = " (vào được web Roblox)" if (cc_luu == "XR" or str(may.get("chon") or "").upper() == "XR") else ""
+        print(f"VPN_OK Đã đổi sang IP {tn} mới · {ms} ms{duoi}" if ms else f"VPN_OK Đã đổi sang IP {tn} mới{duoi}")
         return
     if act == "cai":
         cur_v0 = p0.get("vpn")
@@ -8078,8 +8080,7 @@ def cmd_vpn(a):
         try: phut = int(req.get("phut") if req.get("phut") is not None else cur_v0.get("phut") or 30)
         except (TypeError, ValueError): phut = 30
         phut = max(5, min(240, phut))
-        ngat = bool(req.get("ngat") if "ngat" in req else cur_v0.get("ngat"))
-        res = vc.goi(HOME, "POST", "/cai", {"may": name, "xoay": xoay, "phut": phut, "ngat": ngat}, timeout=20)
+        res = vc.goi(HOME, "POST", "/cai", {"may": name, "xoay": xoay, "phut": phut, "ngat": False}, timeout=20)
         if not res.get("ok"):
             print("VPN_FAIL " + vc.cau_loi(res, mac_dinh="Chưa lưu được cài đặt đổi IP, thử lại sau.")); sys.exit(1)
         ngat_doi = [False]
@@ -8087,11 +8088,10 @@ def cmd_vpn(a):
             cv = p.get("vpn")
             if not isinstance(cv, dict):
                 return
-            ngat_doi[0] = bool(cv.get("ngat")) != ngat
-            cv["xoay"] = xoay; cv["phut"] = phut; cv["ngat"] = ngat
-            if isinstance(p.get("proxy"), dict) and p["proxy"].get("vpn"):
-                if ngat: p["proxy"]["ngat"] = True
-                else: p["proxy"].pop("ngat", None)
+            px_v = p["proxy"] if isinstance(p.get("proxy"), dict) and p["proxy"].get("vpn") else {}
+            ngat_doi[0] = bool(cv.get("ngat") or px_v.get("ngat"))      # 02/01r7 · #181: máy còn giữ chế độ ngắt mạng của bản cũ → gỡ và áp lại
+            cv["xoay"] = xoay; cv["phut"] = phut; cv["ngat"] = False
+            px_v.pop("ngat", None)
         p_new = _vpn_ghi(name, _sua_cai)
         if not p_new:
             vc.bo(HOME, name)

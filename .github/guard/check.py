@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 GEN0 = 2026120301                                   # đời đầu tiên có số đời — mọi file dưới đây phải ≥
 MUST = {
     # === CLOUD PHONE (tách biệt hoàn toàn khỏi Máy Thật — 15/12g · #192) ===
-    "cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def vpn_feature_on("),
+    "cpapi.py": ("def vpnds_get(", "def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def vpn_feature_on("),
     "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _q_mine(", "def _is_real_node_row(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all("),
     "windows/bluestream.py": ("sess.last_rx = time.time()", "def rtc_ev(", "def rtc_mob(", "def rtc_capk(", "if time.time() - self.last_rx <= 15:", "def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "def hr_us(", "class PtsMap", "class TsGrid", "def _rtc_fall_mem(", "DIMS_UP_LAG_S = ", "def cmd_jar_ok(", "def _ask_key(", "RTC_RS_CUT = ", "def over_next(", "self._over_tick(n, key, bool(fm))", "class NemuSource", "def nemu_lib(", "def nemu_acquire(", "def _rtc_step(", "def _seam_start("),
     "windows/panel.py": ("def ask_identity(", "def handoff_admin("),
@@ -31,10 +31,10 @@ MUST = {
     "windows/vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
     "windows/vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
     "windows/maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
-    "windows/cbvpnctl.py": ("CBVPN_FILE = (", "def san_sang(", "def _giai_nen_an_toan(", "def _tai_file("),
+    "windows/cbvpnctl.py": ("def kiem_vpnds(", "CBVPN_FILE = (", "def san_sang(", "def _giai_nen_an_toan(", "def _tai_file("),
     "windows/sua-tat-ca.py": ("def node_fix(", "def relay_step(", "MUST = {", "def gen_of(", "cloudblue-sua-tat-ca", "def handoff_real_server(", "def cleanup_stray_real_files(", "def procs_unknown(", "def dedupe_cloudphoned("),
     # === CLOUD THẬT / MÁY THẬT (thư mục realphone/ + windows/real*.py — độc lập 100%) ===
-    "realphone/real_api.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def _macro_wake_real(", "def _macro_input(", "def real_keep_apps_one(", "cloudblue-sua-may-that"),
+    "realphone/real_api.py": ("def vpnds_get(", "def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def _macro_wake_real(", "def _macro_input(", "def real_keep_apps_one(", "cloudblue-sua-may-that"),
     "realphone/real_block.py": ("def normalize_cfg(", "def check_package(", "def scan_and_remove(", "def keep_and_reenable_apps("),
     "realphone/real_daemon.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def real_do_pif(", "def real_files_apk(", "def _is_real_node_row(", "def real_keep_idle_ok(", "cloudblue-sua-may-that"),
     "realphone/real_stream.py": ("sess.last_rx = time.time()", "def rtc_ev(", "def rtc_mob(", "def rtc_capk(", "if time.time() - self.last_rx <= 15:", "def phones_local(", "def node_parked(", "REAL_RECENTS_HEAL_SH", "def recents(", "def real_touch_screen(", "def resolve_real_lan_target(", "def hr_us(", "class PtsMap", "class TsGrid", "def _rtc_fall_mem(", "DIMS_UP_LAG_S = ", "RTC_RS_CUT = "),

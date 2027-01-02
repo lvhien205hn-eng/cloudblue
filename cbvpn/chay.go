@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"math/rand"
 	"net"
 	"net/http"
 	"net/netip"
@@ -37,13 +38,20 @@ type Conf struct {
 	NghiPhut int      `json:"nghi_phut"`
 	MoLan    bool     `json:"mo_lan"`
 	Tun      bool     `json:"tun"`
+	Luon     bool     `json:"luon"` // 02/01r7 · #180: chạy nền trên máy chủ, không tự thoát khi rảnh
 }
 
 // sauKhiChay dành cho chế độ card mạng (tun): khác nil thì gọi 1 lần sau khi API + KhoiPhuc đã chạy;
 // hàm dung trả về (nếu khác nil) được gọi khi tắt, TRƯỚC ql.Close().
 var sauKhiChay func(ctx context.Context, c Conf, ql *QuanLy, log func(string, ...any)) (dung func())
 
-var chuKyThuLaiSocks = 15 * time.Second
+var (
+	chuKyThuLaiSocks = 15 * time.Second
+	chayChuKyBan     = 20 * time.Minute // 02/01r7 · #180: chu kỳ làm mới khi đang có khách (luon=true)
+	chayChuKyRanh    = 60 * time.Minute // chu kỳ làm mới khi rảnh (luon=true)
+	chayHanKhach     = 30 * time.Minute // khoảng thời gian coi là có khách vừa gọi API
+	chayDonViNghi    = time.Minute      // đơn vị của nghi_phut (để bài kiểm thu ngắn thời gian)
+)
 
 func laLoopbackAddr(addr string) bool {
 	h, _, err := net.SplitHostPort(strings.TrimSpace(addr))
@@ -245,13 +253,17 @@ func chayVoiNK(ctx context.Context, c Conf, ng Nguon, nk *nhatKy) error {
 	var dangTai int32
 	taiDauXong := make(chan struct{})
 	var taiDauOnce sync.Once
-	lamMoiNgam := func(ep bool) {
+	lamMoiNgam := func(ep bool, soGuong int) {
 		if !atomic.CompareAndSwapInt32(&dangTai, 0, 1) {
 			return
 		}
 		go func() {
 			defer atomic.StoreInt32(&dangTai, 0)
-			tctx, tcancel := context.WithTimeout(runCtx, 30*time.Second)
+			han := vgHanLuotDu + 5*time.Second
+			if han < 30*time.Second {
+				han = 30 * time.Second
+			}
+			tctx, tcancel := context.WithTimeout(vgVoiSoGuong(runCtx, soGuong), han)
 			ng.LamMoi(tctx, ep)
 			tcancel()
 			atomic.StoreInt64(&lucTai, time.Now().Unix())
@@ -300,18 +312,32 @@ func chayVoiNK(ctx context.Context, c Conf, ng Nguon, nk *nhatKy) error {
 		be,
 		ng,
 		func() { cancel() },
-		func() { lamMoiNgam(false) },
+		func() { lamMoiNgam(false, 2) },
 		func() int64 { return atomic.LoadInt64(&lucTai) },
 	)
 	api.layNghe = socks.Nghe
 	api.taiDauXong = taiDauXong
+	// 02/01r7 · #180: gắn chia sẻ danh sách /ds và /gop nếu nguồn có kho VPN Gate.
+	if nt, ok := ng.(*nguonThat); ok && nt.ds != nil {
+		ds := nt.ds
+		api.layDS = func() []any {
+			return ds.xuatGon(time.Now())
+		}
+		api.nhanDS = func(rows []any) (int, int) {
+			them := ds.gopGon(rows, time.Now())
+			ds.mu.Lock()
+			tong := len(ds.may)
+			ds.mu.Unlock()
+			return them, tong
+		}
+	}
 	srv := api.httpServer()
 
 	// Khôi phục danh sách máy từ may.json và làm mới danh sách nước lúc bật.
 	if err := ql.KhoiPhuc(); err != nil {
 		nk.Log("lỗi đọc may.json: %v", err)
 	}
-	lamMoiNgam(false)
+	lamMoiNgam(false, 2)
 
 	for _, ln := range socksLns {
 		l := ln
@@ -362,32 +388,67 @@ func chayVoiNK(ctx context.Context, c Conf, ng Nguon, nk *nhatKy) error {
 		dungSau = hook(runCtx, c, ql, nk.Log)
 	}
 
-	// Vòng làm mới định kỳ 30 phút khi có máy đang bật.
-	go func() {
-		tk := time.NewTicker(30 * time.Minute)
-		defer tk.Stop()
-		for {
-			select {
-			case <-runCtx.Done():
-				return
-			case <-tk.C:
-				if ql.SoMay() > 0 {
-					lamMoiNgam(false)
+	// Vòng làm mới định kỳ: luon=true (máy chủ) chạy nền theo tải có lắc ±10 %; luon=false giữ như cũ (02/01r7 · #180).
+	if c.Luon {
+		chuKyBan, chuKyRanh, hanKhach := chayChuKyBan, chayChuKyRanh, chayHanKhach // chụp 1 lần lúc bật, vòng nền không đọc biến chung nữa
+		go func() {
+			rng := rand.New(rand.NewSource(time.Now().UnixNano()))
+			lac := func(d time.Duration) time.Duration {
+				k := time.Duration(float64(d) * (0.9 + rng.Float64()*0.2))
+				if k < time.Millisecond {
+					k = time.Millisecond
+				}
+				return k
+			}
+			dangBan := func() bool {
+				return ql.SoMay() > 0 || time.Since(api.lanKhachCuoi()) <= hanKhach
+			}
+			for {
+				chuKy := chuKyRanh
+				if dangBan() {
+					chuKy = chuKyBan
+				}
+				tm := time.NewTimer(lac(chuKy))
+				select {
+				case <-runCtx.Done():
+					tm.Stop()
+					return
+				case <-tm.C:
+					soGuong := 1
+					if dangBan() {
+						soGuong = 2
+					}
+					lamMoiNgam(true, soGuong)
 				}
 			}
-		}
-	}()
+		}()
+	} else {
+		go func() {
+			tk := time.NewTicker(30 * time.Minute)
+			defer tk.Stop()
+			for {
+				select {
+				case <-runCtx.Done():
+					return
+				case <-tk.C:
+					if ql.SoMay() > 0 {
+						lamMoiNgam(false, 2)
+					}
+				}
+			}
+		}()
+	}
 
-	// Vòng tự thoát khi rảnh theo nghi_phut.
-	if c.NghiPhut > 0 {
-		han := time.Duration(c.NghiPhut) * time.Minute
+	// Vòng tự thoát khi rảnh theo nghi_phut (luon=true không bao giờ tự thoát).
+	if c.NghiPhut > 0 && !c.Luon {
+		han := time.Duration(c.NghiPhut) * chayDonViNghi
 		go func() {
 			buoc := 15 * time.Second
 			if han/2 < buoc {
 				buoc = han / 2
 			}
-			if buoc < 100*time.Millisecond {
-				buoc = 100 * time.Millisecond
+			if buoc < 20*time.Millisecond {
+				buoc = 20 * time.Millisecond
 			}
 			tk := time.NewTicker(buoc)
 			defer tk.Stop()
@@ -432,6 +493,18 @@ func chayVoiNK(ctx context.Context, c Conf, ng Nguon, nk *nhatKy) error {
 	return retErr
 }
 
+// nguonConfTu lấy phần cấu hình dành cho nguồn đường ra (tách riêng để bài kiểm soát được là không rơi trường nào).
+func nguonConfTu(c Conf) NguonConf {
+	return NguonConf{
+		Dir:      c.Dir,
+		Tor:      c.Tor,
+		VPNGate:  c.VPNGate,
+		TorOn:    c.TorOn,
+		ToiDaTor: c.ToiDaTor,
+		Luon:     c.Luon,
+	}
+}
+
 func lenhChay(args []string) {
 	f := flag.NewFlagSet("chay", flag.ExitOnError)
 	confPath := f.String("c", "conf.json", "tệp cấu hình JSON")
@@ -445,13 +518,7 @@ func lenhChay(args []string) {
 
 	nk := nhatKyMoi(c.Dir)
 	defer nk.Close()
-	ng := nguonMoi(NguonConf{
-		Dir:      c.Dir,
-		Tor:      c.Tor,
-		VPNGate:  c.VPNGate,
-		TorOn:    c.TorOn,
-		ToiDaTor: c.ToiDaTor,
-	}, nk.Log)
+	ng := nguonMoi(nguonConfTu(c), nk.Log)
 	defer ng.Close()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

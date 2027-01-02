@@ -105,7 +105,7 @@ func TestVgDanhSachGopLuuDocVaHong(t *testing.T) {
 	ds.may["198.51.100.1"].CCThat = "KR"
 	ds.may["198.51.100.1"].ThanhCong = now.Unix()
 	ds.may["198.51.100.1"].MsThat = 35
-	ds.may["198.51.100.2"].ThayLuc = now.Add(-25 * time.Hour).Unix() // quá 24 giờ
+	ds.may["198.51.100.2"].ThayLuc = now.Add(-vgHanGiuMay - time.Hour).Unix() // quá hạn giữ máy (02/01r7 · #180)
 	ds.mu.Unlock()
 
 	// Gộp lại: máy .1 giữ nguyên CCThat/ThanhCong/MsThat, máy .2 bị xoá vì quá 24h, thêm máy .3.
@@ -493,6 +493,7 @@ func TestDoMbps(t *testing.T) {
 
 func TestDuaVPNDuPhongVaTorVaCtxHetHan(t *testing.T) {
 	cuMo := vgMo
+	cuGian := vgGianLuu
 	cuTach := ngTachDua
 	cuChoDP := ngChoDuPhong
 	cuTrace := torTraceURL
@@ -501,6 +502,7 @@ func TestDuaVPNDuPhongVaTorVaCtxHetHan(t *testing.T) {
 	cuChoVong := torChoVongThem
 	defer func() {
 		vgMo = cuMo
+		vgGianLuu = cuGian
 		ngTachDua = cuTach
 		ngChoDuPhong = cuChoDP
 		torTraceURL = cuTrace
@@ -509,6 +511,7 @@ func TestDuaVPNDuPhongVaTorVaCtxHetHan(t *testing.T) {
 		torChoVongThem = cuChoVong
 	}()
 
+	vgGianLuu = 0
 	ngTachDua = 20 * time.Millisecond
 	ngChoDuPhong = 400 * time.Millisecond
 

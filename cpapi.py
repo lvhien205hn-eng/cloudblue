@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# cb-gen: 2026123001 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
 #    chụp màn hình, mở link, quản lý ứng dụng, khởi động lại máy.
 # Cloudflare tunnel: phone.cloudblue.vn → http://localhost:8010   (KHÔNG trỏ thẳng 8000 nữa)
 # Cấu hình đọc chung ~/cloudphone.conf (SUPABASE_URL, SUPABASE_SERVICE_KEY, PUBLIC_BASE).
-import base64, concurrent.futures, struct, zlib, hashlib, hmac, http.client, ipaddress, json, os, re, secrets, shlex, shutil, socket
+import base64, concurrent.futures, gzip, struct, zlib, hashlib, hmac, http.client, ipaddress, json, os, re, secrets, shlex, shutil, socket
 import subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 SHOTS = {}          # (cổng, cỡ) → (lúc chụp, ảnh, loại) — ảnh màn hình nhỏ cho danh sách máy
@@ -403,6 +403,8 @@ _vpn_cfg_cache = {"t": 0.0, "v": True, "thu": ()}
 _vpn_cfg_lock = threading.Lock()
 VPN_CFG_CACHE_S = 60
 _vpn_boot_t = [0.0]
+_vpnds_cache = {"t": 0.0, "raw": None, "gz": None}   # 02/01r7 · #180: nhớ đệm /cpapi/vpnds 60 giây
+_vpnds_lock = threading.Lock()
 
 
 def _vpn_ma_thu(raw):
@@ -3970,6 +3972,40 @@ class H(BaseHTTPRequestHandler):
         except Exception: pass
         log(f"chuyển máy: đã gửi {parts[2]} của {mk.get('name')} từ {off} ({sent // 1048576} MB, {time.time() - t0:.0f}s{', nén' if z else ''})")
 
+    def vpnds_get(self):
+        """02/01r7 · #180: GET /cpapi/vpnds — chia sẻ danh sách IP VPN giữa các máy chủ (ký HMAC-SHA256, đệm 60 giây, hỗ trợ gzip)."""
+        if self.command != "GET":
+            return self.send_json(405, {"error": "Chỉ GET."})
+        if not cbvpnctl or not hasattr(cbvpnctl, "kiem_vpnds"):
+            return self.send_json(503, {"error": "Dịch vụ đổi IP chưa sẵn sàng."})
+        t_hdr = self.headers.get("X-Cb-T") or ""
+        k_hdr = self.headers.get("X-Cb-K") or ""
+        if not cbvpnctl.kiem_vpnds(KEY, t_hdr, k_hdr):
+            return self.send_json(403, {"error": "Không được phép."})
+        with _vpnds_lock:
+            now = time.time()
+            raw, gz = _vpnds_cache["raw"], _vpnds_cache["gz"]
+            if raw is None or (now - _vpnds_cache["t"]) >= 60:
+                res = cbvpnctl.goi(HOME, "GET", "/ds", timeout=10)
+                if not isinstance(res, dict) or not res.get("ok"):
+                    return self.send_json(503, {"error": "Dịch vụ đổi IP chưa chạy."})
+                raw = json.dumps(res, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                gz = gzip.compress(raw, compresslevel=6)
+                _vpnds_cache["raw"] = raw
+                _vpnds_cache["gz"] = gz
+                _vpnds_cache["t"] = now
+        use_gz = "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+        body = gz if use_gz else raw
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Vary", "Accept-Encoding")
+        if use_gz:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     # ---------- API ----------
     def api(self):
         try:
@@ -3990,6 +4026,8 @@ class H(BaseHTTPRequestHandler):
             return self.send_json(403, {"error": "Nguồn không được phép."})
         if parts[:1] == ["move"]:                                 # 27/11n · máy chủ khác tải ổ dữ liệu máy đang chuyển (mã riêng từng lượt, không qua đăng nhập)
             return self.move_get(parts, q)
+        if parts == ["vpnds"]:                                    # 02/01r7 · #180: chia sẻ danh sách VPN giữa các máy chủ (ký HMAC, không qua đăng nhập khách)
+            return self.vpnds_get()
         tok = (self.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
         me = whoami(tok)
         if not me: return self.send_json(401, {"error": "Phiên đăng nhập hết hạn — tải lại trang và đăng nhập lại."})
@@ -5272,13 +5310,20 @@ class H(BaseHTTPRequestHandler):
                         _vpn_boot_t[0] = time.time()
                         threading.Thread(target=cbvpnctl.san_sang, args=(HOME,), daemon=True).start()
                     if luu and luu.get("cc"):
-                        out_v = {"ok": True, "on": True, "cc": str(luu.get("cc") or ""), "ip": "", "loai": "", "ms": 0, "tu": 0,
+                        luu_cc = str(luu.get("cc") or "").strip().upper()
+                        la_db = luu_cc in ("XR", "XA")       # 02/01r7 · #180: lưu mã đặc biệt khi cbvpn chưa chạy
+                        out_v = {"ok": True, "on": True, "cc": "" if la_db else str(luu.get("cc") or ""), "ip": "", "loai": "", "ms": 0, "tu": 0,
                                  "trang": "noi", "loi": "", "xoay": str(luu.get("xoay") or "giu"), "phut": int(luu.get("phut") or 30),
-                                 "ngat": bool(luu.get("ngat")), "ke": 0, "bat": bat}
+                                 "ngat": False, "ke": 0, "bat": bat}
+                        if la_db:
+                            out_v["chon"] = luu_cc
                     else:
                         out_v = {"ok": True, "on": False, "cc": "", "ip": "", "loai": "", "ms": 0, "tu": 0,
                                  "trang": "tat", "loi": "", "xoay": "giu", "phut": 30, "ngat": False, "ke": 0, "bat": bat}
-                    if want_nuoc: out_v["nuoc"] = []
+                    if want_nuoc:
+                        out_v["nuoc"] = []
+                        out_v["tong"] = 0
+                        out_v["chon_nhanh"] = []
                     if bat: out_v["dang_bat"] = True
                     return self.send_json(200, out_v)
                 out_v = cbvpnctl.trang(HOME, cont, luu=luu, nuoc=want_nuoc)
@@ -5302,7 +5347,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send_json(400, {"error": "Chế độ xoay IP không hợp lệ."})
                 try: phut = int(b.get("phut") if b.get("phut") is not None else 30)
                 except (TypeError, ValueError): return self.send_json(400, {"error": "Thời gian xoay không hợp lệ."})
-                payload.update({"cc": cc, "xoay": xoay, "phut": max(5, min(240, phut)), "ngat": bool(b.get("ngat"))})
+                payload.update({"cc": cc, "xoay": xoay, "phut": max(5, min(240, phut)), "ngat": False})      # 02/01r7 · #181: bỏ « rớt VPN thì ngắt mạng »
             elif mode == "cai":
                 if "xoay" in b:
                     xoay = str(b.get("xoay") or "").strip().lower()
@@ -5312,8 +5357,7 @@ class H(BaseHTTPRequestHandler):
                 if "phut" in b:
                     try: payload["phut"] = max(5, min(240, int(b.get("phut"))))
                     except (TypeError, ValueError): return self.send_json(400, {"error": "Thời gian xoay không hợp lệ."})
-                if "ngat" in b:
-                    payload["ngat"] = bool(b.get("ngat"))
+                payload["ngat"] = False                      # 02/01r7 · #181: app cũ còn gửi thì bỏ qua
             if pid in _pxbusy:
                 return self.send_json(409, {"error": "Đang xử lý đổi IP / proxy cho máy này, đợi vài giây."})
             pc_ = os.path.join(HOME, "phonectl.py")
@@ -5347,8 +5391,9 @@ class H(BaseHTTPRequestHandler):
                             may = res.get("may") if isinstance(res.get("may"), dict) else {}
                             c_ = str(may.get("cc") or "")
                             ms = int(may.get("ms") or 0)
-                            tn = cbvpnctl.ten_nuoc(c_)
-                            return f"Đã đổi sang IP {tn} mới · {ms} ms" if ms else f"Đã đổi sang IP {tn} mới"
+                            tn = cbvpnctl.ten_chon(may, c_) if hasattr(cbvpnctl, "ten_chon") else cbvpnctl.ten_nuoc(c_)
+                            duoi = " (vào được web Roblox)" if str(may.get("chon") or "").upper() == "XR" else ""
+                            return f"Đã đổi sang IP {tn} mới · {ms} ms{duoi}" if ms else f"Đã đổi sang IP {tn} mới{duoi}"
                         msg_e = (cbvpnctl.cau_loi(res, mac_dinh="Chưa đổi được IP mới, thử lại sau ít phút.")
                                  if hasattr(cbvpnctl, "cau_loi") else str(res.get("loi") or "Chưa đổi được IP mới."))
                         raise RuntimeError(msg_e)
@@ -5357,7 +5402,15 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(200, {"job": jid})
             def work_vpn(j):
                 try:
-                    JOBS[j]["msg"] = (f"Đang nối {cbvpnctl.ten_nuoc(cc)} (~5–30 giây)…" if mode == "dat" else "Đang tắt đổi IP…")
+                    if mode == "dat":                        # 02/01r7 · #180: câu báo đang nối cho XR / XA
+                        if cc == "XR":
+                            JOBS[j]["msg"] = "Đang tìm IP vào được web Roblox (~5–30 giây)…"
+                        elif cc == "XA":
+                            JOBS[j]["msg"] = "Đang nối một nước ngẫu nhiên (~5–30 giây)…"
+                        else:
+                            JOBS[j]["msg"] = f"Đang nối {cbvpnctl.ten_nuoc(cc)} (~5–30 giây)…"
+                    else:
+                        JOBS[j]["msg"] = "Đang tắt đổi IP…"
                     r = subprocess.run([sys.executable, pc_, "vpn", cont, "--stdin"], input=json.dumps(payload) + "\n",
                                        capture_output=True, text=True, timeout=PCTL_LONG)
                     line = next((l for l in reversed((r.stdout or "").splitlines()) if l.startswith(("VPN_OK", "VPN_FAIL"))), "")

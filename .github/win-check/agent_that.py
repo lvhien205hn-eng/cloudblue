@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Thử THẬT trên Windows (GitHub Actions, quyền Admin): dựng máy khách 23.12a, tự cập nhật
-   lên 02.01a đúng đường máy khách đi, selfcheck, pcvpn + gan_card + canh, rồi pcagent run thật."""
+   lên 02.01b đúng đường máy khách đi, selfcheck, pcvpn + gan_card + canh, rồi pcagent run thật."""
 import io, json, os, queue, re, shutil, subprocess, sys, tarfile, tempfile, threading, time, urllib.request, zipfile
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -140,7 +140,7 @@ def main():
 
         # B. Cập nhật đúng đường máy khách đi (pcagent CŨ gọi ag.update(m))
         mf = json.load(open(os.path.join("winpc", "manifest.json"), encoding="utf-8"))
-        sha = run(["git", "rev-parse", "origin/main"], timeout=30).stdout.decode().strip() or run(["git", "rev-parse", "HEAD"], timeout=30).stdout.decode().strip()
+        sha = run(["git", "rev-parse", "HEAD"], timeout=30).stdout.decode().strip()      # thử ĐÚNG bản của nhánh đang chạy (chưa gộp vào main cũng thử được)
         m_upd = {"ver": mf["ver"], "files": mf["files"], "linux": mf.get("linux"), "media": mf.get("media"), "base": RAW_BASE + sha + "/winpc"}
         upd_drv = os.path.join(tmp_dir, "upd_drv.py")
         open(upd_drv, "w", encoding="utf-8").write(
@@ -154,10 +154,14 @@ def main():
         app_txt = open(app_p, encoding="utf-8").read().strip() if os.path.isfile(app_p) else ""
         mv = re.search(r'(?m)^AGENT_VER\s*=\s*"([^"]+)"', open(os.path.join(BASE, "agent", "pcagent.py"), encoding="utf-8", errors="replace").read())
         new_ver = mv.group(1) if mv else ""
-        ok_b = u_res == "02.01a" and app_txt == "02.01a" and new_ver == "02.01a" and os.path.isfile(os.path.join(BASE, "agent", "pcvpn.py"))
-        ck("B. Tự cập nhật 23.12a → 02.01a", ok_b, "res=%s · applied=%s · ver=%s" % (u_res, app_txt, new_ver))
+        ok_b = u_res == "02.01b" and app_txt == "02.01b" and new_ver == "02.01b" and os.path.isfile(os.path.join(BASE, "agent", "pcvpn.py"))
+        ck("B. Tự cập nhật 23.12a → 02.01b", ok_b, "res=%s · applied=%s · ver=%s" % (u_res, app_txt, new_ver))
         if not ok_b:
             print("---- upd_drv:\n" + che_txt(u_out + "\n" + (ru.stderr or b"").decode("utf-8", "replace"))[-2000:], flush=True); dump_log(60)
+        # pcvpn tải cbvpn.exe từ nhánh main; đang thử nhánh khác thì trỏ về đúng commit này (chỉ trong máy thử), mã kiểm ghim vẫn giữ nguyên
+        pv = os.path.join(BASE, "agent", "pcvpn.py"); ts = open(pv, encoding="utf-8", newline="").read(); goc = RAW_BASE + "main/windows/"
+        ck("B2. pcvpn tải tệp từ nhánh main", ts.count(goc) == 1)
+        open(pv, "w", encoding="utf-8", newline="").write(ts.replace(goc, RAW_BASE + sha + "/windows/"))
 
         # C. Tiến trình MỚI: selfcheck
         r_ag = run([PY, "-I", "-B", os.path.join(BASE, "agent", "pcagent.py"), "selfcheck"], timeout=120)

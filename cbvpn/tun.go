@@ -376,13 +376,6 @@ func (ts *tunStack) locUDP(id stack.TransportEndpointID) (boQua, tuChoi bool) {
 	if tunMangRieng(dstIP) {
 		return false, false
 	}
-	// Nếu không có đường UDP (đang tắt / dùng Tor) và ngat=true → từ chối bằng ICMP unreachable ngay.
-	if ts.ql != nil {
-		tt := ts.ql.TTMay(ts.tenMay)
-		if tt.Ngat && (tt.Trang != "dang" || tt.Loai == "tor") {
-			return false, true
-		}
-	}
 	return false, false
 }
 
@@ -463,9 +456,6 @@ func (ts *tunStack) phienUDPThuong(c net.Conn, ap netip.AddrPort) {
 	}
 	if err != nil {
 		if errors.Is(err, errKhongUDP) || errors.Is(err, errKhongDuong) {
-			if !noiBo && ts.ql.TTMay(ts.tenMay).Ngat {
-				return
-			}
 			dctx, cancel := context.WithTimeout(ts.ctx, 5*time.Second)
 			up, err = goiNgoai(dctx, "udp4", ap.String())
 			cancel()

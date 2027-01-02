@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -31,7 +33,12 @@ const (
 	ngByteToiThieuDo = 32 * 1024
 	ngToiDaKiemNgam  = 24
 	ngSongKiemNgam   = 2
+	ngToiDaKiemRanh  = 8
+	ngSongKiemRanh   = 1
 	ngNguongItMay    = 6
+	ngHanRbx         = 72 * time.Hour
+	ngHanKiemRanhCu  = 12 * time.Hour
+	ngByteDocRbx     = 256 * 1024
 )
 
 var (
@@ -51,8 +58,23 @@ var (
 	ngHanDoCu       = 6 * time.Hour
 	ngHanHoiNuoc    = 10 * time.Minute
 	ngGianKiemNgam  = 15 * time.Minute
+	ngGianKiemRanh  = 15 * time.Minute // 02/01r7 · #180: chu kỳ nhịp rảnh khi Luon=true
 	ngHanKiemMay    = 20 * time.Second
+	ngHanThuRbx     = 8 * time.Second
 	ngSpeedURL      = "https://speed.cloudflare.com/__down"
+	ngRbxURL        = "https://www.roblox.com/login" // 02/01r7 · #180: biến để bài kiểm thay
+	// ngRbxMacDinh: kết quả đo sẵn hôm nay khi chưa có số đo thật của nước đó (02/01r7 · #180).
+	ngRbxMacDinh = map[string]int{
+		"AT": 1, "AU": 1, "BA": 1, "BG": 1, "CA": 1, "CH": 1, "CL": 1, "CR": 1,
+		"CZ": 1, "DE": 1, "DK": 1, "ES": 1, "FI": 1, "FR": 1, "GB": 1, "HK": 1,
+		"HR": 1, "HU": 1, "ID": 1, "IS": 1, "IT": 1, "JP": 1, "KR": 1, "LT": 1,
+		"MD": 1, "MX": 1, "MY": 1, "NL": 1, "NO": 1, "NZ": 1, "PE": 1, "PL": 1,
+		"RO": 1, "RS": 1, "SE": 1, "SG": 1, "TH": 1, "TW": 1, "UA": 1, "US": 1,
+		"VG": 1, "ZA": 1, "IN": 1, "UZ": 1, "GD": 1, "RU": 1,
+		"VN": -1,
+	}
+	ngTorGanRbx = []string{"SG", "HK", "TW", "JP", "ID", "MY"}
+	ngTorPhuRbx = []string{"US", "DE", "NL"}
 	// ngMangThuong: mạng thường của máy này có đang chạy không (để không đổ oan cho đường VPN); test có thể thay.
 	ngMangThuong = func() bool {
 		c, huy := context.WithTimeout(context.Background(), 3*time.Second)
@@ -74,6 +96,12 @@ type NguonConf struct {
 	Dir, Tor       string
 	VPNGate, TorOn bool
 	ToiDaTor       int
+	Luon           bool // 02/01r7 · #180: bật nhịp kiểm ngầm lúc rảnh
+}
+
+type rbxTorKQ struct {
+	ok  bool
+	luc time.Time
 }
 
 type nguonThat struct {
@@ -92,6 +120,7 @@ type nguonThat struct {
 	hoiNuocCuoi    time.Time
 	dangKiem       bool
 	kiemTuDongCuoi time.Time
+	rbxTor         map[string]rbxTorKQ
 }
 
 var _ Nguon = (*nguonThat)(nil)
@@ -107,6 +136,7 @@ func nguonMoi(c NguonConf, log func(string, ...any)) *nguonThat {
 		bgCtx:    bgCtx,
 		bgCancel: bgCancel,
 		rng:      rand.New(rand.NewSource(time.Now().UnixNano())),
+		rbxTor:   make(map[string]rbxTorKQ),
 	}
 	if c.VPNGate {
 		n.ds = vgDanhSachMoi(c.Dir, log)
@@ -114,6 +144,9 @@ func nguonMoi(c NguonConf, log func(string, ...any)) *nguonThat {
 	n.tor = torQuanLyMoi(c.Tor, c.Dir, c.TorOn, c.ToiDaTor, log)
 	if n.tor != nil && n.tor.dangBat() {
 		n.chayNgam(n.tor.lamNong)
+	}
+	if c.Luon && n.ds != nil {
+		n.chayNgam(n.vongKiemRanh)
 	}
 	return n
 }
@@ -137,9 +170,278 @@ func (n *nguonThat) LamMoi(ctx context.Context, ep bool) {
 		n.ds.lamMoi(ctx, ep)
 	}
 	if n.tor != nil && n.tor.dangBat() {
-		go n.tor.lamMoiNut(ctx, ep)
+		// Bảng IP Tor tải ngầm với hạn giờ riêng: ctx của lượt này bị huỷ ngay khi hàm trả về. Không theo ep —
+		// máy chủ của Tor chỉ cần hỏi lại sau mỗi torChuKyCapNhat (12 giờ), dù lõi làm mới VPN Gate dày hơn.
+		n.chayNgam(func(nen context.Context) {
+			c, huy := context.WithTimeout(nen, torHanTaiNut)
+			defer huy()
+			n.tor.lamMoiNut(c, false)
+		})
 		n.chayNgam(n.tor.lamNong)
 	}
+}
+
+// ngTenMienRbxHopLe kiểm tra tên miền cuối cùng sau chuyển hướng vẫn thuộc roblox.com (hoặc đúng máy chủ kiểm thử khi bài kiểm đổi ngRbxURL). 02/01r7 · #180
+func ngTenMienRbxHopLe(goc, cuoi *url.URL) bool {
+	if cuoi == nil {
+		return false
+	}
+	hCuoi := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(cuoi.Hostname())), ".")
+	if hCuoi == "" {
+		return false
+	}
+	if hCuoi == "roblox.com" || strings.HasSuffix(hCuoi, ".roblox.com") {
+		return true
+	}
+	if goc != nil {
+		hGoc := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(goc.Hostname())), ".")
+		if hGoc != "" && hGoc != "roblox.com" && !strings.HasSuffix(hGoc, ".roblox.com") {
+			return strings.EqualFold(cuoi.Host, goc.Host)
+		}
+	}
+	return false
+}
+
+// thuRoblox kiểm tra đường ra qua cl có mở được trang đăng nhập web Roblox hay không (chỉ GET, không đăng nhập). 02/01r7 · #180
+func thuRoblox(ctx context.Context, cl *http.Client) bool {
+	if cl == nil || ngRbxURL == "" {
+		return false
+	}
+	origURL, err := url.Parse(ngRbxURL)
+	if err != nil {
+		return false
+	}
+	c, cancel := context.WithTimeout(ctx, ngHanThuRbx)
+	defer cancel()
+	rq, err := http.NewRequestWithContext(c, "GET", ngRbxURL, nil)
+	if err != nil {
+		return false
+	}
+	rq.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+	rq.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	r, err := cl.Do(rq)
+	if err != nil {
+		return false
+	}
+	defer r.Body.Close()
+	if r.StatusCode != http.StatusOK {
+		return false
+	}
+	if r.Request == nil || !ngTenMienRbxHopLe(origURL, r.Request.URL) {
+		return false
+	}
+	b, err := io.ReadAll(io.LimitReader(r.Body, ngByteDocRbx))
+	if err != nil {
+		return false
+	}
+	return bytes.Contains(bytes.ToLower(b), []byte("roblox"))
+}
+
+// ThuTu: xem Nguon.ThuTu (kieu.go). 02/01r7 · #180
+func (n *nguonThat) ThuTu(ma, boNuoc string) []string {
+	ma = strings.ToUpper(strings.TrimSpace(ma))
+	boNuoc = strings.ToUpper(strings.TrimSpace(boNuoc))
+	ds, rbx1Tin := n.dsNuoc(false)
+	if len(ds) == 0 {
+		return nil
+	}
+
+	switch ma {
+	case ccRoblox:
+		type ungVienNhanh struct {
+			cc   string
+			diem float64
+		}
+		var nhanh []ungVienNhanh
+		torMap := make(map[string]NuocTT)
+
+		n.mu.Lock()
+		for _, x := range ds {
+			if x.CC == "VN" || x.Rbx == -1 || (boNuoc != "" && x.CC == boNuoc) {
+				continue
+			}
+			if x.Loai == "nhanh" {
+				soRbx1 := rbx1Tin[x.CC]
+				ms := x.Ms
+				if ms <= 0 {
+					ms = 150
+				}
+				base := 0.5 + 0.3*float64(x.VPN)
+				if soRbx1 > 0 {
+					base = 1.0 + float64(soRbx1)*3.0 + 0.5*float64(x.VPN)
+				}
+				diem := base * 100.0 / float64(ms+40)
+				// Lắc nhẹ để không dồn toàn bộ khách vào cùng 1 nước.
+				diem *= 0.75 + 0.5*n.rng.Float64()
+				nhanh = append(nhanh, ungVienNhanh{cc: x.CC, diem: diem})
+			} else if x.Tor >= 1 {
+				torMap[x.CC] = x
+			}
+		}
+		n.mu.Unlock()
+
+		sort.Slice(nhanh, func(i, j int) bool {
+			if nhanh[i].diem != nhanh[j].diem {
+				return nhanh[i].diem > nhanh[j].diem
+			}
+			return nhanh[i].cc < nhanh[j].cc
+		})
+
+		const toiDaXR = 6
+		out := make([]string, 0, toiDaXR)
+		daCo := make(map[string]bool, toiDaXR)
+		them := func(cc string) {
+			if len(out) >= toiDaXR || daCo[cc] {
+				return
+			}
+			daCo[cc] = true
+			out = append(out, cc)
+		}
+		for _, u := range nhanh {
+			them(u.cc)
+		}
+		for _, cc := range ngTorGanRbx {
+			if _, ok := torMap[cc]; ok {
+				them(cc)
+			}
+		}
+		for _, cc := range ngTorPhuRbx {
+			if _, ok := torMap[cc]; ok {
+				them(cc)
+			}
+		}
+		if len(out) < toiDaXR {
+			var conLai []NuocTT
+			for cc, x := range torMap {
+				if !daCo[cc] {
+					conLai = append(conLai, x)
+				}
+			}
+			sort.Slice(conLai, func(i, j int) bool {
+				if conLai[i].Tor != conLai[j].Tor {
+					return conLai[i].Tor > conLai[j].Tor
+				}
+				return conLai[i].CC < conLai[j].CC
+			})
+			for _, x := range conLai {
+				them(x.CC)
+			}
+		}
+		return out
+
+	case ccNgauNhien:
+		var nhanh, conLai []string
+		for _, x := range ds {
+			if x.CC == "VN" || (boNuoc != "" && x.CC == boNuoc) {
+				continue
+			}
+			if x.VPN+x.Tor < 2 {
+				continue
+			}
+			if x.Loai == "nhanh" {
+				nhanh = append(nhanh, x.CC)
+			} else {
+				conLai = append(conLai, x.CC)
+			}
+		}
+		const toiDaXA = 5
+		out := make([]string, 0, toiDaXA)
+		n.mu.Lock()
+		n.rng.Shuffle(len(nhanh), func(i, j int) { nhanh[i], nhanh[j] = nhanh[j], nhanh[i] })
+		n.rng.Shuffle(len(conLai), func(i, j int) { conLai[i], conLai[j] = conLai[j], conLai[i] })
+		for len(out) < toiDaXA && (len(nhanh) > 0 || len(conLai) > 0) {
+			chonNhanh := false
+			if len(nhanh) > 0 && len(conLai) > 0 {
+				chonNhanh = n.rng.Float64() < 0.6
+			} else {
+				chonNhanh = len(nhanh) > 0
+			}
+			if chonNhanh {
+				out = append(out, nhanh[0])
+				nhanh = nhanh[1:]
+			} else {
+				out = append(out, conLai[0])
+				conLai = conLai[1:]
+			}
+		}
+		n.mu.Unlock()
+		return out
+	}
+	return nil
+}
+
+// GhiTrang: xem Nguon.GhiTrang (kieu.go). 02/01r7 · #180
+func (n *nguonThat) GhiTrang(tt TTLoiRa, trang string, ok bool) {
+	if trang != "rbx" {
+		return
+	}
+	now := time.Now()
+	switch tt.Loai {
+	case "vpn":
+		if n.ds == nil {
+			return
+		}
+		ipMay := strings.TrimPrefix(tt.Ten, "vpn:")
+		val := -1
+		if ok {
+			val = 1
+		}
+		doi := false
+		n.ds.mu.Lock()
+		m := n.ds.may[ipMay]
+		if m == nil && tt.IP != "" {
+			for _, cand := range n.ds.may {
+				if cand.IPRa == tt.IP || cand.IP == tt.IP {
+					m = cand
+					break
+				}
+			}
+		}
+		if m != nil {
+			m.Rbx = val
+			m.RbxLuc = now.Unix()
+			doi = true
+		}
+		n.ds.mu.Unlock()
+		if doi {
+			go func() { _ = n.ds.luuTep() }()
+		}
+	case "tor":
+		cc := strings.ToUpper(strings.TrimSpace(tt.CC))
+		if cc == "" && strings.HasPrefix(tt.Ten, "tor:") {
+			cc = strings.ToUpper(strings.TrimSpace(strings.TrimPrefix(tt.Ten, "tor:")))
+		}
+		if len(cc) != 2 {
+			return
+		}
+		n.mu.Lock()
+		if n.rbxTor == nil {
+			n.rbxTor = make(map[string]rbxTorKQ)
+		}
+		n.rbxTor[cc] = rbxTorKQ{ok: ok, luc: now}
+		n.mu.Unlock()
+	}
+}
+
+// RbxMoiDat cho biết máy VPN của đường ra tt đã thử đạt web Roblox trong khoảng han gần đây hay chưa (02/01r7 · #180).
+func (n *nguonThat) RbxMoiDat(tt TTLoiRa, han time.Duration) bool {
+	if tt.Loai != "vpn" || n.ds == nil || han <= 0 {
+		return false
+	}
+	ipMay := strings.TrimPrefix(tt.Ten, "vpn:")
+	now := time.Now()
+	n.ds.mu.Lock()
+	defer n.ds.mu.Unlock()
+	m := n.ds.may[ipMay]
+	if m == nil && tt.IP != "" {
+		for _, cand := range n.ds.may {
+			if cand.IPRa == tt.IP || cand.IP == tt.IP {
+				m = cand
+				break
+			}
+		}
+	}
+	return m != nil && m.Rbx == 1 && m.RbxLuc > 0 && now.Sub(time.Unix(m.RbxLuc, 0)) < han
 }
 
 func (n *nguonThat) Close() {
@@ -265,6 +567,12 @@ func ngTrungVi(arr []float64) float64 {
 }
 
 func (n *nguonThat) Nuoc() []NuocTT {
+	ds, _ := n.dsNuoc(true)
+	return ds
+}
+
+// dsNuoc tổng hợp danh sách nước; ghiHoi=true dùng cho Nuoc() để kích nhịp kiểm ngầm khi có khách hỏi. 02/01r7 · #180
+func (n *nguonThat) dsNuoc(ghiHoi bool) ([]NuocTT, map[string]int) {
 	type tongHop struct {
 		vpnRanh  int
 		vpnNhanh int
@@ -273,6 +581,9 @@ func (n *nguonThat) Nuoc() []NuocTT {
 		mbpsDo   []float64
 		pingList int
 		mbpsList float64
+		rbx1     int
+		rbx1Tin  int
+		rbxThu   int
 	}
 	gop := make(map[string]*tongHop)
 	lay := func(cc string) *tongHop {
@@ -295,39 +606,55 @@ func (n *nguonThat) Nuoc() []NuocTT {
 				continue
 			}
 			t := lay(cc)
-			if !now.Before(m.phatDen) {
+			tin := m.conTinDuoc(now)
+			if m.Rbx != 0 && m.RbxLuc > 0 && now.Sub(time.Unix(m.RbxLuc, 0)) < ngHanRbx {
+				t.rbxThu++
+				if m.Rbx == 1 {
+					t.rbx1++
+					if tin {
+						t.rbx1Tin++
+					}
+				}
+			}
+			if tin {
 				t.vpnRanh++
 				if m.MbpsThat <= 0 || m.MbpsThat >= ngMbpsChap {
 					t.vpnNhanh++
 				}
-			}
-			if m.MsThat > 0 && (t.msThat == 0 || m.MsThat < t.msThat) {
-				t.msThat = m.MsThat
-			}
-			if m.MbpsThat > 0 {
-				t.mbpsDo = append(t.mbpsDo, m.MbpsThat)
-			}
-			if m.Ping > 0 && (t.pingList == 0 || m.Ping < t.pingList) {
-				t.pingList = m.Ping
-			}
-			mb := m.Mbps
-			if mb > ngTranMbps {
-				mb = ngTranMbps
-			}
-			if mb > t.mbpsList {
-				t.mbpsList = mb
+				if m.MsThat > 0 && (t.msThat == 0 || m.MsThat < t.msThat) {
+					t.msThat = m.MsThat
+				}
+				if m.MbpsThat > 0 {
+					t.mbpsDo = append(t.mbpsDo, m.MbpsThat)
+				}
+				if m.Ping > 0 && (t.pingList == 0 || m.Ping < t.pingList) {
+					t.pingList = m.Ping
+				}
+				mb := m.Mbps
+				if mb > ngTranMbps {
+					mb = ngTranMbps
+				}
+				if mb > t.mbpsList {
+					t.mbpsList = mb
+				}
 			}
 		}
 		n.ds.mu.Unlock()
 	}
 
-	// Ghi mốc có khách vừa hỏi danh sách và tự gọi kiểm ngầm giãn >= 15 phút.
+	// Chụp kết quả kiểm Roblox qua Tor và (nếu ghiHoi) ghi mốc khách hỏi để kích kiểm ngầm giãn >= 15 phút.
 	kichKiem := false
 	n.mu.Lock()
-	n.hoiNuocCuoi = now
-	if coMayVPN && !n.dong && !n.dangKiem && (n.kiemTuDongCuoi.IsZero() || now.Sub(n.kiemTuDongCuoi) >= ngGianKiemNgam) {
-		n.kiemTuDongCuoi = now
-		kichKiem = true
+	rbxTorSnap := make(map[string]rbxTorKQ, len(n.rbxTor))
+	for cc, kq := range n.rbxTor {
+		rbxTorSnap[cc] = kq
+	}
+	if ghiHoi {
+		n.hoiNuocCuoi = now
+		if coMayVPN && !n.dong && !n.dangKiem && (n.kiemTuDongCuoi.IsZero() || now.Sub(n.kiemTuDongCuoi) >= ngGianKiemNgam) {
+			n.kiemTuDongCuoi = now
+			kichKiem = true
+		}
 	}
 	n.mu.Unlock()
 	if kichKiem {
@@ -336,15 +663,16 @@ func (n *nguonThat) Nuoc() []NuocTT {
 
 	if n.tor != nil && n.tor.dangBat() {
 		for cc, so := range n.tor.bangNuoc() {
-			if so >= 2 {
+			if so >= 1 {
 				lay(cc).tor = so
 			}
 		}
 	}
 
 	out := make([]NuocTT, 0, len(gop))
+	rbx1Map := make(map[string]int, len(gop))
 	for cc, t := range gop {
-		if t.vpnRanh == 0 && t.tor < 2 {
+		if t.vpnRanh == 0 && t.tor < 1 {
 			continue
 		}
 		loai := "cham"
@@ -364,6 +692,23 @@ func (n *nguonThat) Nuoc() []NuocTT {
 		if mbps > 0 {
 			mbps = math.Round(mbps*10) / 10
 		}
+		rbx := 0
+		if t.rbx1 > 0 {
+			rbx = 1
+		} else if t.rbxThu >= 2 {
+			rbx = -1
+		} else if kq, ok := rbxTorSnap[cc]; ok && now.Sub(kq.luc) < ngHanRbx {
+			if kq.ok {
+				rbx = 1
+			} else {
+				rbx = -1
+			}
+		} else if v, ok := ngRbxMacDinh[cc]; ok {
+			rbx = v
+		}
+		if t.rbx1Tin > 0 {
+			rbx1Map[cc] = t.rbx1Tin
+		}
 		out = append(out, NuocTT{
 			CC:   cc,
 			Loai: loai,
@@ -371,6 +716,7 @@ func (n *nguonThat) Nuoc() []NuocTT {
 			Tor:  t.tor,
 			Ms:   ms,
 			Mbps: mbps,
+			Rbx:  rbx,
 		})
 	}
 
@@ -395,7 +741,7 @@ func (n *nguonThat) Nuoc() []NuocTT {
 		}
 		return out[i].CC < out[j].CC
 	})
-	return out
+	return out, rbx1Map
 }
 
 // KiemNgam kiểm thử ngầm các máy VPN chưa biết kết quả trong 6 giờ để khách không bấm trúng máy chết.
@@ -483,6 +829,20 @@ func (n *nguonThat) KiemNgam(ctx context.Context) {
 		ungVien = ungVien[:ngToiDaKiemNgam]
 	}
 
+	n.kiemDanhSach(kCtx, ungVien, ngSongKiemNgam)
+}
+
+// kiemDanhSach chạy kiểm thử danh sách máy VPN với soLuong luồng song song, thử luôn web Roblox trên chính đường đang mở (02/01r7 · #180).
+func (n *nguonThat) kiemDanhSach(kCtx context.Context, ungVien []*vgMuc, soLuong int) {
+	if len(ungVien) == 0 || kCtx.Err() != nil {
+		return
+	}
+	if soLuong <= 0 {
+		soLuong = 1
+	}
+	if soLuong > len(ungVien) {
+		soLuong = len(ungVien)
+	}
 	ch := make(chan *vgMuc, len(ungVien))
 	for _, m := range ungVien {
 		ch <- m
@@ -490,7 +850,7 @@ func (n *nguonThat) KiemNgam(ctx context.Context) {
 	close(ch)
 
 	var wg sync.WaitGroup
-	for w := 0; w < ngSongKiemNgam; w++ {
+	for w := 0; w < soLuong; w++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -517,19 +877,162 @@ func (n *nguonThat) KiemNgam(ctx context.Context) {
 					continue
 				}
 				tt := lr.TT()
-				lr.Close()
 				loc := strings.ToUpper(strings.TrimSpace(tt.CC))
 				if tt.IP == "" {
+					lr.Close()
 					n.phatMay(m, errors.New("không lấy được IP ra"))
-				} else if loc != "" && loc != ccGoc {
+					continue
+				}
+				nuocThat := loc
+				if nuocThat == "" {
+					nuocThat = ccGoc
+				}
+				rbx := 0
+				if nuocThat == "VN" {
+					rbx = -1
+				} else if kCtx.Err() == nil {
+					cl := httpVia(lr.Dial)
+					okRbx := thuRoblox(kCtx, cl)
+					cl.CloseIdleConnections()
+					if kCtx.Err() == nil {
+						if okRbx {
+							rbx = 1
+						} else {
+							rbx = -1
+						}
+					}
+				}
+				lr.Close()
+				if loc != "" && loc != ccGoc {
 					n.ghiNuocThat(m, tt.IP, loc)
+					if rbx != 0 {
+						n.ghiRbxMay(m, rbx, true)
+					}
 				} else {
+					if rbx != 0 {
+						n.ghiRbxMay(m, rbx, false)
+					}
 					n.ghiThanhCong(m, tt)
 				}
 			}
 		}()
 	}
 	wg.Wait()
+}
+
+// vongKiemRanh chạy nhịp kiểm ngầm lúc rảnh khi NguonConf.Luon = true: mỗi 15 phút (±20%) kiểm 8 máy, 1 luồng (02/01r7 · #180).
+func (n *nguonThat) vongKiemRanh(ctx context.Context) {
+	for {
+		n.mu.Lock()
+		heSo := 0.8 + 0.4*n.rng.Float64()
+		n.mu.Unlock()
+		cho := time.Duration(float64(ngGianKiemRanh) * heSo)
+		if cho <= 0 {
+			cho = time.Millisecond
+		}
+		tm := time.NewTimer(cho)
+		select {
+		case <-ctx.Done():
+			tm.Stop()
+			return
+		case <-tm.C:
+		}
+		n.kiemRanh(ctx)
+	}
+}
+
+// kiemRanh kiểm tối đa 8 máy theo 1 luồng: ưu tiên máy chưa từng kiểm, rồi máy có kết quả quá 12 giờ; bỏ qua máy vừa kiểm trong 6 giờ (02/01r7 · #180).
+func (n *nguonThat) kiemRanh(ctx context.Context) {
+	if n.ds == nil || ctx.Err() != nil {
+		return
+	}
+	now := time.Now()
+	n.mu.Lock()
+	if n.dong || n.dangKiem || (!n.hoiNuocCuoi.IsZero() && now.Sub(n.hoiNuocCuoi) <= ngHanHoiNuoc) {
+		n.mu.Unlock()
+		return
+	}
+	n.dangKiem = true
+	n.mu.Unlock()
+
+	defer func() {
+		n.mu.Lock()
+		n.dangKiem = false
+		n.mu.Unlock()
+	}()
+
+	kCtx, kCancel := context.WithCancel(ctx)
+	defer kCancel()
+	go func() {
+		select {
+		case <-n.bgCtx.Done():
+			kCancel()
+		case <-kCtx.Done():
+		}
+	}()
+
+	var chuaKiem, cuHon12h []*vgMuc
+	n.ds.mu.Lock()
+	for _, m := range n.ds.may {
+		cc := m.nuocHieuLuc()
+		if len(cc) != 2 {
+			continue
+		}
+		if now.Before(m.phatDen) {
+			continue
+		}
+		if m.ThanhCong > 0 && now.Sub(time.Unix(m.ThanhCong, 0)) < ngHanDoCu {
+			continue
+		}
+		if m.DoMbpsLuc > 0 && now.Sub(time.Unix(m.DoMbpsLuc, 0)) < ngHanDoCu {
+			continue
+		}
+		lanCuoi := m.ThanhCong
+		if m.RbxLuc > lanCuoi {
+			lanCuoi = m.RbxLuc
+		}
+		if m.DoMbpsLuc > lanCuoi {
+			lanCuoi = m.DoMbpsLuc
+		}
+		if lanCuoi == 0 {
+			chuaKiem = append(chuaKiem, m)
+		} else if now.Sub(time.Unix(lanCuoi, 0)) >= ngHanKiemRanhCu {
+			cuHon12h = append(cuHon12h, m)
+		}
+	}
+	n.ds.mu.Unlock()
+
+	if len(chuaKiem) == 0 && len(cuHon12h) == 0 {
+		return
+	}
+
+	n.mu.Lock()
+	chuaKiem = ngXaoTrongSo(chuaKiem, n.rng)
+	cuHon12h = ngXaoTrongSo(cuHon12h, n.rng)
+	n.mu.Unlock()
+
+	ungVien := make([]*vgMuc, 0, len(chuaKiem)+len(cuHon12h))
+	ungVien = append(ungVien, chuaKiem...)
+	ungVien = append(ungVien, cuHon12h...)
+	if len(ungVien) > ngToiDaKiemRanh {
+		ungVien = ungVien[:ngToiDaKiemRanh]
+	}
+
+	n.kiemDanhSach(kCtx, ungVien, ngSongKiemRanh)
+}
+
+func (n *nguonThat) ghiRbxMay(m *vgMuc, rbx int, luu bool) {
+	if n.ds == nil || m == nil || rbx == 0 {
+		return
+	}
+	now := time.Now().Unix()
+	n.ds.mu.Lock()
+	m.Rbx = rbx
+	m.RbxLuc = now
+	n.ds.mu.Unlock()
+	if luu {
+		go func() { _ = n.ds.luuTep() }()
+	}
 }
 
 func ngMaNuocHopLe(cc string) bool {
@@ -759,6 +1262,25 @@ func (n *nguonThat) Mo(ctx context.Context, cc string, tranh map[string]bool) (L
 	}
 
 	ungVien, coBiTranh, coTrongVPN := n.ngXepUngVien(cc, tranh)
+	if chiRbx(ctx) && len(ungVien) > 1 && n.ds != nil {
+		// 02/01r7 · #180: khi chọn XR, ưu tiên máy đã đạt Roblox lên đầu, đẩy máy đã hỏng Roblox xuống cuối.
+		nowRbx := time.Now()
+		n.ds.mu.Lock()
+		hangRbx := make(map[*vgMuc]int, len(ungVien))
+		for _, m := range ungVien {
+			if m.Rbx == 1 && m.RbxLuc > 0 && nowRbx.Sub(time.Unix(m.RbxLuc, 0)) < ngHanRbx {
+				hangRbx[m] = 0
+			} else if m.Rbx == -1 && m.RbxLuc > 0 && nowRbx.Sub(time.Unix(m.RbxLuc, 0)) < ngHanRbx {
+				hangRbx[m] = 2
+			} else {
+				hangRbx[m] = 1
+			}
+		}
+		n.ds.mu.Unlock()
+		sort.SliceStable(ungVien, func(i, j int) bool {
+			return hangRbx[ungVien[i]] < hangRbx[ungVien[j]]
+		})
+	}
 	if len(ungVien) > ngToiDaThuVPN {
 		ungVien = ungVien[:ngToiDaThuVPN]
 	}

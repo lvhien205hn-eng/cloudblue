@@ -54,7 +54,7 @@ def load_mod(name, relpath):
 class FakeCbvpn:
     def __init__(self, khoa):
         self.khoa = khoa
-        self.ver = "02.01a"
+        self.ver = "02.01b"
         self.mays = {}
         self.calls = []
         self.nuoc = [
@@ -463,12 +463,24 @@ def main():
                           json.dumps({"do": "doi"}) + "\n")
         ck("doi thành công và không đẩy lại vào máy", rc == 0 and "VPN_OK" in out and len(apply_calls) == 1, (rc, out, len(apply_calls)))
 
-        # cai đổi ngat False -> True -> PHẢI gọi _px_apply lại với ngat=True
+        # 02/01r7 · #181: app cũ gửi ngat=True -> bỏ qua, không đẩy lại vào máy, lưu False
         rc, out = run_cmd(pc.cmd_vpn, types.SimpleNamespace(name="cp_1", get=False, gon=False, stdin=True),
                           json.dumps({"do": "cai", "xoay": "phut", "phut": 20, "ngat": True}) + "\n")
-        ck("cai đổi ngat -> đẩy lại vào máy với ngat=True", rc == 0 and len(apply_calls) == 2 and apply_calls[-1].get("ngat") is True, (rc, out, apply_calls))
+        st_cai = pc.load()["phones"][0]
+        ck("cai với ngat=True của app cũ -> bỏ qua, không ngắt mạng, không đẩy lại",
+           rc == 0 and len(apply_calls) == 1 and st_cai["vpn"].get("ngat") is False and not st_cai["proxy"].get("ngat"), (rc, out, apply_calls, st_cai))
 
-        # kiểm _px_apply thật ghi "failover": false khi ngat=True
+        # máy còn giữ ngat=True từ bản cũ -> lần cai kế tiếp gỡ và áp lại vào máy
+        st_cu = pc.load(); st_cu["phones"][0]["vpn"]["ngat"] = True; st_cu["phones"][0]["proxy"]["ngat"] = True
+        with open(pc.STATE, "w", encoding="utf-8") as f:
+            json.dump(st_cu, f)
+        rc, out = run_cmd(pc.cmd_vpn, types.SimpleNamespace(name="cp_1", get=False, gon=False, stdin=True),
+                          json.dumps({"do": "cai", "xoay": "phut", "phut": 20}) + "\n")
+        st_cai = pc.load()["phones"][0]
+        ck("máy giữ ngat=True của bản cũ -> cai gỡ và áp lại, không còn ngat",
+           rc == 0 and len(apply_calls) == 2 and not apply_calls[-1].get("ngat") and st_cai["vpn"].get("ngat") is False and "ngat" not in st_cai["proxy"], (rc, out, apply_calls, st_cai))
+
+        # _px_apply thật không bao giờ ghi "failover": false, kể cả bản lưu cũ còn ngat=True
         captured_conf = {}
         orig_px_local, orig_px_root = pc._px_local, pc._px_root
         pc._px_local = lambda: __file__
@@ -478,9 +490,10 @@ def main():
                     captured_conf.update(json.load(open(src, encoding="utf-8")))
             return '{"ok":true,"state":{"mode":"proxy","ip":"203.0.113.20","ms":92}}\nPX_END\n'
         pc._px_root = fake_px_root
-        ok_a, _, _ = orig_px_apply(pc.load()["phones"][0], quiet=True)
+        p_cu = json.loads(json.dumps(pc.load()["phones"][0])); p_cu["proxy"]["ngat"] = True
+        ok_a, _, _ = orig_px_apply(p_cu, quiet=True)
         pc._px_local, pc._px_root = orig_px_local, orig_px_root
-        ck("ngat=True -> conf cbproxy có failover=False", ok_a and captured_conf.get("failover") is False, captured_conf)
+        ck("conf cbproxy không bao giờ có failover=False (VPN rớt là về mạng thường)", ok_a and captured_conf.get("host") and "failover" not in captured_conf, captured_conf)
 
         # cmd_proxy --get khi đang bật VPN -> set=False, vpn=True, không lộ gì khác
         rc, out = run_cmd(pc.cmd_proxy, types.SimpleNamespace(name="cp_1", get=True, set=False, off=False, again=False, url="", url_stdin=False, kind="auto"))
@@ -673,7 +686,7 @@ def main():
         sua_txt = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read()
         setup_txt = open(os.path.join(ROOT, "windows", "setup.ps1"), encoding="utf-8").read()
         ctl_txt = open(os.path.join(ROOT, "windows", "cbvpnctl.py"), encoding="utf-8").read()
-        ck("cbvpnctl.py có VPN_CTL và cb-gen", 'VPN_CTL = "02/01r5"' in ctl_txt and "cb-gen: 2027010205" in ctl_txt)
+        ck("cbvpnctl.py có VPN_CTL và cb-gen", 'VPN_CTL = "02/01r7"' in ctl_txt and "cb-gen: 2027010207" in ctl_txt)
         ck("sua-tat-ca.py có cbvpnctl.py trong FILES + NEW_WITH", '"windows/cbvpnctl.py"' in sua_txt and '"cbvpnctl.py": "cpapi.py"' in sua_txt)
         ck("setup.ps1 có cbvpnctl.py", '"cbvpnctl.py"' in setup_txt)
 

@@ -745,8 +745,8 @@ func (d *tunBoDieuKhien) buoc300ms() {
 	thuLaiSau := d.thuLaiSau
 	d.mu.Unlock()
 
-	// B. on=true và (trang=="dang" hoặc ngat=true hoặc card đang mở) → card phải mở; on=false → đóng card.
-	canMo := tt.On && (tt.Trang == "dang" || tt.Ngat || dangMo)
+	// B. on=true và (trang=="dang" hoặc card đang mở) → card phải mở; on=false → đóng card.
+	canMo := tt.On && (tt.Trang == "dang" || dangMo)
 
 	if canMo && !dangMo {
 		if !thuLaiSau.IsZero() && time.Now().Before(thuLaiSau) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010206 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -5057,6 +5057,30 @@ def real_vpn_watch_tick(seen=None, now=None):
             vpn.canh(HOME, can, lan_ip)
         except Exception as e:
             print("   máy thật: lỗi cbvpnctl.canh:", e)
+        if hasattr(vpn, "chia_se_tu_dong"):          # 02/01r7 · #180: máy chủ máy thật cũng chia sẻ danh sách VPN mỗi ~20 phút (dùng chung chia_se.json)
+            try:
+                vpn_bat = True
+                if _clean.get("site_t", 0) > 0 and isinstance(_clean.get("site"), dict):
+                    raw_v = _clean["site"].get("vpn")
+                    if raw_v is False:
+                        vpn_bat = False
+                    elif isinstance(raw_v, dict) and "on" in raw_v:
+                        v0 = raw_v.get("on")
+                        vpn_bat = v0 if isinstance(v0, bool) else (v0 != 0 if isinstance(v0, (int, float)) else str(v0).strip().lower() not in ("false", "0", "off", "no"))
+                ban_c = _rl.setdefault("vpn_ban", {"t": 0.0, "ban": []})
+                def _lay_ban_real():
+                    if ban_c["t"] > 0 and (t_now - ban_c["t"]) < 43200:
+                        return ban_c["ban"]
+                    try:
+                        rows = sb("GET", "cloud_nodes?select=id") or []
+                        ban_c["ban"] = vpn.ban_tu_nodes(rows, NODE_ID)
+                        ban_c["t"] = t_now
+                    except Exception:
+                        pass
+                    return ban_c["ban"]
+                vpn.chia_se_tu_dong(HOME, KEY, _lay_ban_real, NODE_ID, bat=vpn_bat, now=t_now)
+            except Exception:
+                pass
     re_t = _rl.setdefault("vpn_re_t", {})
     for sr, info in (seen or {}).items():
         if not isinstance(info, dict) or info.get("state") != "device":
@@ -5089,7 +5113,7 @@ def real_vpn_watch_tick(seen=None, now=None):
                 host_use = lan_now or (px_saved or {}).get("host") or ""
                 if host_use:
                     px_new = dict(vpn.px_cho(sr, luu.get("mk") or "", host_use))
-                    px_new["ngat"] = bool(luu.get("ngat"))
+                    px_new["ngat"] = False               # 02/01r7 · #181: không bao giờ ngắt mạng của máy
                     _rt.real_px_store_set(REAL_PROXY_F, sr, px_new)
                     px_saved = px_new
             if vpn is not None:
@@ -5103,7 +5127,7 @@ def real_vpn_watch_tick(seen=None, now=None):
                             "cc": luu.get("cc") or "",
                             "xoay": luu.get("xoay") or "giu",
                             "phut": int(luu.get("phut") or 30),
-                            "ngat": bool(luu.get("ngat")),
+                            "ngat": False,
                         })
                 except Exception as e:
                     print(f"[máy thật] {sr}: lỗi khôi phục VPN ở cbvpn:", e)
