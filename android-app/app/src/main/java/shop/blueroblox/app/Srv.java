@@ -172,7 +172,7 @@ final class Srv {
             {"Đã phóng to (.+) ra toàn màn\\.", "{1} is full screen again.", ""},
             {"Đã phóng to (.+) hết màn\\. .*", "{1} now fills the screen. For true full screen, tap ▭ on the window's title bar.", ""},
             {"Đã mở lại (.+) ngay trong cửa sổ — game vẽ vừa khung \\(game vừa khởi động lại, vào lại trận nếu cần\\)\\.", "Reopened {1} inside its window — the game now fits (it just restarted; rejoin your match if needed).", ""},
-            {"Chưa có tab nhỏ nào đang hiện — thu nhỏ app \\(VD Roblox\\) trước rồi bấm Mở lại vừa khung\\.", "No small tab is showing — minimize an app (e.g. Roblox) first, then tap Refit to window.", ""},
+            {"Chưa có tab nhỏ nào đang hiện — thu nhỏ app \\(VD [^)]+\\) trước rồi bấm Mở lại vừa khung\\.", "No small tab is showing — minimize an app (e.g. a game) first, then tap Refit to window.", ""},
             // 23/11d–e · game vừa khung thật (mở lại ngay trong tab) · xoay màn thật
             {"Đã thu nhỏ (.+) \\(bản clone\\) \\((\\d+) tab nhỏ\\) — game đã mở lại để vẽ vừa cửa sổ\\. Máy chuyển sang màn rộng (\\d+) dp.*", "Minimized {1} (clone) ({2} small tabs) — the game reopened so it fits its window. The phone switched to a wide {3} dp screen so tabs have room — tap Normal portrait to undo.", ""},
             {"Đã thu nhỏ (.+) \\((\\d+) tab nhỏ\\) — game đã mở lại để vẽ vừa cửa sổ\\. Máy chuyển sang màn rộng (\\d+) dp.*", "Minimized {1} ({2} small tabs) — the game reopened so it fits its window. The phone switched to a wide {3} dp screen so tabs have room — tap Normal portrait to undo.", ""},
@@ -203,12 +203,12 @@ final class Srv {
             {"Cửa sổ (.+) đã nhỏ hơn \\((\\d+)×(\\d+)\\)\\. Bấm tiếp để nhỏ nữa\\.", "The {1} window is smaller ({2}×{3}). Tap again to shrink it more.", ""},
             {"Cửa sổ đã to nhất rồi \\(hết màn\\) — muốn to nữa bấm Phóng to tab\\.", "The window already fills the screen — tap Maximize tab to go bigger.", ""},
             {"Cửa sổ đã nhỏ nhất rồi \\(Android không cho nhỏ hơn\\) — .*", "The window is already as small as Android allows — tap 🖥 Wide landscape to fit more tabs.", ""},
-            {"Chưa có tab nhỏ nào đang hiện — thu nhỏ app \\(VD Roblox\\) trước rồi bấm Cửa sổ to hơn / nhỏ hơn\\.", "No small tab is showing — minimize an app (e.g. Roblox) first, then tap Bigger / Smaller window.", ""},
+            {"Chưa có tab nhỏ nào đang hiện — thu nhỏ app \\(VD [^)]+\\) trước rồi bấm Cửa sổ to hơn / nhỏ hơn\\.", "No small tab is showing — minimize an app (e.g. a game) first, then tap Bigger / Smaller window.", ""},
             {"Đã bật màn NGANG RỘNG \\((\\d+) dp\\) — màn chính nằm ngang, chứa được nhiều tab hơn\\..*", "Wide landscape is on ({1} dp) — the home screen is landscape and fits more tabs.", ""},
             {"Đã đặt màn rộng \\((\\d+) dp\\) \\+ khoá ngang — .*", "Wide screen set ({1} dp) + landscape lock — this phone's home screen doesn't rotate; landscape apps / games still show landscape.", ""},
             {"Đã trả màn DỌC như cũ \\((\\d+) dp\\)\\..*", "Back to the normal portrait screen ({1} dp).", ""},
             {"Chưa mở lại được (.+) trong cửa sổ — thử lại, hoặc mở app rồi bấm Thu nhỏ tab\\.", "Couldn't reopen {1} in its window — try again, or open the app and tap Minimize tab.", ""},
-            {"Chưa có app nào đang mở toàn màn — .*", "No app is open full screen — open an app (e.g. Roblox), then tap Minimize tab.", ""},
+            {"Chưa có app nào đang mở toàn màn — .*", "No app is open full screen — open an app (e.g. a game), then tap Minimize tab.", ""},
             {"Các tab đang là cửa sổ nhỏ rồi — .*", "Your tabs are already small windows — open another tab (e.g. a clone), then tap Minimize tab.", ""},
             {"Máy chưa bật được cửa sổ nhỏ — .*", "Small windows aren't on yet on this phone — tap ⚡ Restart once, then try again.", ""},
             {"Chưa có tab nhỏ nào — .*", "No small tabs yet — open an app and tap Minimize tab first.", ""},
@@ -322,18 +322,20 @@ final class Srv {
             {"Giả lập trên máy chủ này là bản cũ, chưa có mục đổi thiết bị — báo hỗ trợ để cập nhật\\.", "The emulator on this server is an older version without Change device info — please contact support.", ""},
             {"Máy đang tạm dừng — bật máy lên rồi mới đổi thông tin máy\\.", "The phone is paused — start it first before changing device info.", ""},
             {"Máy đang tạm dừng — bật máy lên rồi mới đổi thiết bị\\.", "The phone is paused — start it first before changing device info.", ""},
-            // 02/01r7 · #173–#181 · Thay đổi IP máy
-            {"Đang tìm IP vào được web Roblox \\(~5–30 giây\\)…", "Finding an IP that opens Roblox web (~5–30 s)…", ""},
+            // 02/01r7 · #173–#181, #183 · Thay đổi IP máy
+            {"Đang tìm IP tốt nhất \\(~5–30 giây\\)…", "Finding the best IP (~5–30 s)…", ""},
+            {"Đang tìm IP vào được web Roblox \\(~5–30 giây\\)…", "Finding the best IP (~5–30 s)…", ""},
             {"Đang nối một nước ngẫu nhiên \\(~5–30 giây\\)…", "Connecting to a random country (~5–30 s)…", ""},
             {"Đang nối .+ \\(~5–30 giây\\)…", "Connecting (~5–30 s)…", ""},
             {"Đang đổi sang IP mới \\(~5–30 giây\\)…", "Changing to a new IP (~5–30 s)…", ""},
             {"Đang khởi động công cụ đổi IP…", "Starting the IP tool…", ""},
             {"Đang tắt (?:đổi IP|Thay đổi IP máy)…", "Turning it off…", ""},
-            {"Đã đổi sang IP .+ · (\\d+) ms(?: \\(vào được web Roblox\\))?", "IP changed · {1} ms", ""},
+            {"Đã đổi sang IP .+ · (\\d+) ms(?: \\(vào được web [^)]+\\))?", "IP changed · {1} ms", ""},
             {"Đã tắt (?:— máy dùng lại IP thường|Thay đổi IP máy — máy đi mạng thường)\\.", "Turned off, using normal IP.", ""},
             {"Đã tắt Thay đổi IP máy và khôi phục proxy riêng của máy\\.", "Turned off. The phone's own proxy is back on.", ""},
             {"Đã lưu cài đặt đổi IP\\.", "Settings saved.", ""},
-            {"Chưa tìm được IP vào web Roblox, thử lại sau ít phút\\.", "Couldn't find an IP that opens Roblox web. Try again in a few minutes.", ""},
+            {"Chưa tìm được IP phù hợp, thử lại sau ít phút\\.", "No suitable IP found yet. Try again in a few minutes.", ""},
+            {"Chưa tìm được IP vào web Roblox, thử lại sau ít phút\\.", "No suitable IP found yet. Try again in a few minutes.", ""},
             {"Chưa nối được, thử lại giúp mình\\.", "Couldn't connect. Please try again.", ""},
             {"Nối lâu quá, thử lại giúp mình\\.", "It took too long. Please try again.", ""},
             {"Chưa nối được sang .+, thử lại hoặc chọn nước khác\\.", "Couldn't connect to that country. Try again or pick another one.", ""},
@@ -354,6 +356,29 @@ final class Srv {
     };
     private static Pattern[] pat;
     private static final Pattern VN = Pattern.compile("[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    // #183 · làm sạch câu máy chủ đời cũ của hộp Thay đổi IP máy (Việt + Anh)
+    private static final Pattern VP_TAIL_VI = Pattern.compile("\\s*\\(vào được web [^)]*\\)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern VP_FIND_VI_P = Pattern.compile("Đang tìm IP vào được web [^\n(…]+?(\\s*\\([^)]*\\))", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern VP_FIND_VI = Pattern.compile("Đang tìm IP vào được web [^\n…]+", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern VP_NONE_VI = Pattern.compile("Chưa tìm được IP vào(?: được)? web [^,\n]+,\\s*thử lại sau ít phút\\.?", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern VP_TAIL_EN = Pattern.compile("\\s*\\(opens [^)]*web[^)]*\\)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern VP_FIND_EN_P = Pattern.compile("Finding an IP that opens [^\n(…]+?(\\s*\\([^)]*\\))", Pattern.CASE_INSENSITIVE);
+    private static final Pattern VP_FIND_EN = Pattern.compile("Finding an IP that opens [^\n…]+", Pattern.CASE_INSENSITIVE);
+    private static final Pattern VP_NONE_EN = Pattern.compile("Couldn't find an IP that opens [^\n.]*\\.\\s*Try again in a few minutes\\.?", Pattern.CASE_INSENSITIVE);
+
+    /** #183 · Làm sạch câu máy chủ đời cũ của hộp Thay đổi IP máy trước khi hiện cho khách (hàm tĩnh thuần, không cần Android). */
+    static String cleanVp(String s) {
+        if (s == null || s.isEmpty()) return s;
+        String t = VP_TAIL_VI.matcher(s).replaceAll("");
+        t = VP_FIND_VI_P.matcher(t).replaceAll("Đang tìm IP tốt nhất$1");
+        t = VP_FIND_VI.matcher(t).replaceAll("Đang tìm IP tốt nhất");
+        t = VP_NONE_VI.matcher(t).replaceAll("Chưa tìm được IP phù hợp, thử lại sau ít phút.");
+        t = VP_TAIL_EN.matcher(t).replaceAll("");
+        t = VP_FIND_EN_P.matcher(t).replaceAll("Finding the best IP$1");
+        t = VP_FIND_EN.matcher(t).replaceAll("Finding the best IP");
+        t = VP_NONE_EN.matcher(t).replaceAll("No suitable IP found yet. Try again in a few minutes.");
+        return t;
+    }
 
     private static synchronized Pattern[] pats() {
         if (pat == null) {
