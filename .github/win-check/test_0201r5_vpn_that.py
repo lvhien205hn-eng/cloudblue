@@ -53,7 +53,7 @@ def tra_khi_tat(luu=None, nuoc=True):
 
 
 class FakeCbVpnCtl:
-    VPN_VER = "02.01c"
+    VPN_VER = "03.01a"
     VPN_CTL = "02/01r9"
     CONG_SOCKS = 12099
     CONG_API = 12098

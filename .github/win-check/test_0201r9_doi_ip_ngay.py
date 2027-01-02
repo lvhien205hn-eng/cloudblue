@@ -145,11 +145,15 @@ def main():
         # ------------------------------------------------------------------
         print("== B) Đồng bộ bản phát hành và số đời cb-gen ==", flush=True)
 
-        m_cp = re.fullmatch(r"(\d{2}/\d{2})r(\d+)", str(sua_cp.VER or ""))
-        m_mt = re.fullmatch(r"(\d{2}/\d{2})r(\d+)", str(sua_mt.VER or ""))
+        def _ver_key(v):
+            m = re.fullmatch(r"(\d{2})/(\d{2})r(\d+)", str(v or ""))
+            return (int(m.group(2)), int(m.group(1)), int(m.group(3))) if m else None
+
+        k_cp = _ver_key(sua_cp.VER)
+        k_mt = _ver_key(sua_mt.VER)
         ck(
-            "B1. sua-may-that.py cùng ngày và bản r ≥ sua-tat-ca.py",
-            bool(m_cp and m_mt and m_cp.group(1) == m_mt.group(1) and int(m_mt.group(2)) >= int(m_cp.group(2))),
+            "B1. sua-may-that.py cùng bản hoặc đi trước sua-tat-ca.py",
+            bool(k_cp and k_mt and k_mt >= k_cp),
             (sua_cp.VER, sua_mt.VER),
         )
 

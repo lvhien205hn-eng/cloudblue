@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010208 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -2239,7 +2239,7 @@ def first_step(t_now, me_ver, rows, get=None, spawn=None):
     data, ver = sua_fetch(get)
     if ver == me_ver: return "none"
     for r in live:                                       # đã có máy chủ chạy / đang thử / thử hỏng bản này → để luật tự theo lo (chạy ổn đủ lâu mới theo)
-        if r.get("id") == NODE_ID: continue
+        if r.get("id") == NODE_ID or _is_real_node_row(r): continue   # 03/01r1
         sw = (r.get("metrics") or {}).get("sw") or {}
         if sw.get("ver") == ver or (isinstance(sw.get("last"), dict) and sw["last"].get("ver") == ver): return "none"
     r = follow_go(data, ver, spawn, f"GitHub có bản mới {ver} (máy này: {me_ver or '?'}), chưa máy chủ nào chạy — máy này ít khách nhất nên "

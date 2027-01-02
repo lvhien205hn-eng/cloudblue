@@ -54,6 +54,10 @@ var (
 	ngMbpsRatCham   = 0.1 // hết giờ đo mà chưa tải nổi 32 KB (khác với 0 = trang đo không trả lời đúng, chưa rõ nhanh chậm)
 	ngChoDuPhong    = 6 * time.Second
 	ngHanTorDuPhong = 20 * time.Second
+	ngHanNoiMay     = 8 * time.Second // 03/01r1: hạn riêng bắt tay 1 máy VPN
+	ngHanHoiIP      = 6 * time.Second // 03/01r1: hạn riêng hỏi IP ra qua đường vừa nối
+	ngTreTorDua     = 4 * time.Second // 03/01r1: quá mốc này chưa có VPN đạt thì mở Tor song song
+	ngHanNghiChet   = 5 * time.Second // 03/01r1: máy VPN chạy chừng này chưa xong mà cuộc đua dừng → phạt
 	ngHanDoMbps     = 2500 * time.Millisecond
 	ngHanDoCu       = 6 * time.Hour
 	ngHanHoiNuoc    = 10 * time.Minute
@@ -89,6 +93,11 @@ var (
 	}
 	// vgMo mở 1 máy VPN Gate và kiểm tra IP/nước/trễ/tốc độ; test có thể thay biến này.
 	vgMo = vgMoThat
+	// 03/01r1: móc gọi Tor để bài kiểm thay được mà không cần chạy tiến trình Tor thật.
+	torCoNuoc = func(q *torQuanLy, cc string) bool { return q.coNuoc(cc) }
+	torMo     = func(q *torQuanLy, ctx context.Context, cc string, tranh map[string]bool) (LoiRa, error) {
+		return q.mo(ctx, cc, tranh)
+	}
 )
 
 // NguonConf = cấu hình cho nguồn đường ra (VPN Gate + Tor).
@@ -1285,21 +1294,34 @@ func (n *nguonThat) Mo(ctx context.Context, cc string, tranh map[string]bool) (L
 		ungVien = ungVien[:ngToiDaThuVPN]
 	}
 
-	// Đua các máy VPN.
+	// 03/01r1: nước có nút Tor và không đòi chỉ-nhanh → đua Tor song song sau ngTreTorDua.
+	coTor := !chiNhanh(ctx) && n.tor != nil && torCoNuoc(n.tor, cc)
+
+	// Đua các máy VPN (và mở Tor song song sau ngTreTorDua nếu coTor).
 	tatCaLoiNhanh := len(ungVien) > 0
 	var duPhong LoiRa
+	torDaChay := false
+	var loiTor error
 	if len(ungVien) > 0 {
-		lr, datNguong, biTranhKhiMo, loiNhanh := n.duaVPN(ctx, cc, ungVien, tranh)
-		if lr != nil && datNguong {
-			return lr, nil
+		kq := n.duaVPN(ctx, cc, ungVien, tranh, coTor)
+		if kq.lr != nil && kq.datNguong {
+			return kq.lr, nil
 		}
-		if lr != nil {
-			duPhong = lr
+		if kq.lr != nil {
+			duPhong = kq.lr
 		}
-		if biTranhKhiMo {
+		if kq.coBiTranh {
 			coBiTranh = true
 		}
-		tatCaLoiNhanh = loiNhanh
+		tatCaLoiNhanh = kq.tatCaLoiNhanh
+		torDaChay = kq.torDaChay
+		loiTor = kq.loiTor
+		if loiTor != nil {
+			var lm *LoiMa
+			if errors.As(loiTor, &lm) && lm.Ma == "het_ip_moi" {
+				coBiTranh = true
+			}
+		}
 	} else {
 		tatCaLoiNhanh = false
 	}
@@ -1318,14 +1340,14 @@ func (n *nguonThat) Mo(ctx context.Context, cc string, tranh map[string]bool) (L
 		return nil, loiMa("het_may", "Nước này đang hết máy rảnh, thử lại sau ít phút hoặc chọn nước khác.")
 	}
 
-	// Nếu chỉ có dự phòng: ctx khách hết hạn thì trả dự phòng ngay; ngược lại có Tor thì thử Tor (<= 20s) trước.
+	// Nếu chỉ có dự phòng: ctx khách hết hạn thì trả dự phòng ngay; ngược lại có Tor mà chưa thử thì thử Tor (<= 20s) trước.
 	if duPhong != nil {
 		if ctx.Err() != nil {
 			return duPhong, nil
 		}
-		if n.tor != nil && n.tor.coNuoc(cc) {
+		if coTor && !torDaChay {
 			cTor, huyTor := context.WithTimeout(ctx, ngHanTorDuPhong)
-			torLR, err := n.tor.mo(cTor, cc, tranh)
+			torLR, err := torMo(n.tor, cTor, cc, tranh)
 			huyTor()
 			if err == nil && torLR != nil {
 				if torLR.TT().Mbps >= duPhong.TT().Mbps {
@@ -1342,12 +1364,10 @@ func (n *nguonThat) Mo(ctx context.Context, cc string, tranh map[string]bool) (L
 		return nil, loiMa("qua_gio", "Nối lâu quá, thử lại giúp mình.")
 	}
 
-	// Dự phòng sang Tor nếu bật và có nút ra cho nước này.
-	coTor := n.tor != nil && n.tor.coNuoc(cc)
-	var loiTor error
-	if coTor {
-		lr, err := n.tor.mo(ctx, cc, tranh)
-		if err == nil {
+	// Dự phòng sang Tor nếu bật, có nút ra và chưa mở Tor trong lúc đua VPN.
+	if coTor && !torDaChay {
+		lr, err := torMo(n.tor, ctx, cc, tranh)
+		if err == nil && lr != nil {
 			return lr, nil
 		}
 		loiTor = err
@@ -1384,7 +1404,17 @@ func (n *nguonThat) Mo(ctx context.Context, cc string, tranh map[string]bool) (L
 	return nil, loiMa("het_may", "Nước này đang hết máy rảnh, thử lại sau ít phút hoặc chọn nước khác.")
 }
 
-func (n *nguonThat) duaVPN(ctx context.Context, cc string, ungVien []*vgMuc, tranh map[string]bool) (LoiRa, bool, bool, bool) {
+// ketQuaDua gom kết quả của một lượt đua VPN (và Tor song song nếu có). 03/01r1
+type ketQuaDua struct {
+	lr            LoiRa
+	datNguong     bool
+	coBiTranh     bool
+	tatCaLoiNhanh bool
+	torDaChay     bool
+	loiTor        error
+}
+
+func (n *nguonThat) duaVPN(ctx context.Context, cc string, ungVien []*vgMuc, tranh map[string]bool, coTorDua bool) ketQuaDua {
 	duaCtx, huyDua := context.WithCancel(ctx)
 	defer huyDua()
 
@@ -1396,7 +1426,7 @@ func (n *nguonThat) duaVPN(ctx context.Context, cc string, ungVien []*vgMuc, tra
 	}
 	ch := make(chan kq, len(ungVien))
 
-	dangChay := 0
+	dangChay := make(map[*vgMuc]time.Time)
 	keTiep := 0
 	batDau := func() {
 		if keTiep >= len(ungVien) {
@@ -1404,7 +1434,7 @@ func (n *nguonThat) duaVPN(ctx context.Context, cc string, ungVien []*vgMuc, tra
 		}
 		m := ungVien[keTiep]
 		keTiep++
-		dangChay++
+		dangChay[m] = time.Now()
 		var cp vgMuc
 		if n.ds != nil {
 			n.ds.mu.Lock()
@@ -1434,6 +1464,83 @@ func (n *nguonThat) duaVPN(ctx context.Context, cc string, ungVien []*vgMuc, tra
 		}(conLai)
 	}
 
+	// 03/01r1: phạt máy VPN còn treo quá ngHanNghiChet khi dừng cuộc đua, huỷ và xả các máy còn chạy.
+	dungVPN := func() {
+		if ngHanNghiChet > 0 {
+			now := time.Now()
+			for m, luc := range dangChay {
+				if now.Sub(luc) >= ngHanNghiChet {
+					n.phatMay(m, errors.New("không trả lời"))
+				}
+			}
+		}
+		huyDua()
+		xaConLai(len(dangChay))
+		for m := range dangChay {
+			delete(dangChay, m)
+		}
+	}
+
+	// 03/01r1: chạy đua Tor song song sau ngTreTorDua khi nước có nút Tor.
+	type kqTor struct {
+		lr  LoiRa
+		err error
+	}
+	var treTor *time.Timer
+	var treTorCh <-chan time.Time
+	if coTorDua {
+		treTor = time.NewTimer(ngTreTorDua)
+		treTorCh = treTor.C
+	}
+	defer func() {
+		if treTor != nil {
+			treTor.Stop()
+		}
+	}()
+
+	var torCh chan kqTor
+	var torHuy context.CancelFunc
+	torDangChay := false
+	torDaChay := false
+	var torBatDau time.Time
+	var loiTor error
+
+	moTorSongSong := func() {
+		if torDaChay || !coTorDua {
+			return
+		}
+		torDaChay = true
+		torDangChay = true
+		torBatDau = time.Now()
+		var c context.Context
+		c, torHuy = context.WithCancel(ctx)
+		out := make(chan kqTor, 1)
+		torCh = out
+		go func(tctx context.Context, dst chan<- kqTor) {
+			lr, err := torMo(n.tor, tctx, cc, tranh)
+			dst <- kqTor{lr: lr, err: err}
+		}(c, out)
+	}
+
+	xaTor := func() {
+		if torHuy != nil {
+			torHuy()
+			torHuy = nil
+		}
+		if !torDangChay {
+			return
+		}
+		torDangChay = false
+		cKQ := torCh
+		torCh = nil
+		go func() {
+			r := <-cKQ
+			if r.lr != nil {
+				r.lr.Close()
+			}
+		}()
+	}
+
 	batDau()
 	tk := time.NewTicker(ngTachDua)
 	defer tk.Stop()
@@ -1448,28 +1555,103 @@ func (n *nguonThat) duaVPN(ctx context.Context, cc string, ungVien []*vgMuc, tra
 		}
 	}()
 
+	// 03/01r1: khi đã có dự phòng và Tor đang chạy dở thì chờ tiếp Tor trong phần còn lại của ngHanTorDuPhong.
+	choTorDuPhong := func() LoiRa {
+		if ctx.Err() != nil {
+			xaTor()
+			return duPhong
+		}
+		han := ngHanTorDuPhong - time.Since(torBatDau)
+		if han <= 0 {
+			xaTor()
+			return duPhong
+		}
+		tm := time.NewTimer(han)
+		defer tm.Stop()
+		select {
+		case <-ctx.Done():
+			xaTor()
+			return duPhong
+		case <-tm.C:
+			xaTor()
+			return duPhong
+		case r := <-torCh:
+			torDangChay = false
+			torCh = nil
+			if torHuy != nil {
+				torHuy()
+				torHuy = nil
+			}
+			if r.err == nil && r.lr != nil {
+				if r.lr.TT().Mbps >= duPhong.TT().Mbps {
+					duPhong.Close()
+					return r.lr
+				}
+				r.lr.Close()
+			}
+			return duPhong
+		}
+	}
+
 	coBiTranh := false
 	tatCaLoiNhanh := true
 
-	for dangChay > 0 || keTiep < len(ungVien) {
+	for len(dangChay) > 0 || keTiep < len(ungVien) {
 		select {
 		case <-ctx.Done():
-			huyDua()
-			xaConLai(dangChay)
-			if duPhong != nil {
-				return duPhong, false, coBiTranh, false
+			dungVPN()
+			xaTor()
+			return ketQuaDua{
+				lr:        duPhong,
+				coBiTranh: coBiTranh,
+				torDaChay: torDaChay,
+				loiTor:    loiTor,
 			}
-			return nil, false, coBiTranh, false
+		case <-treTorCh:
+			treTorCh = nil
+			moTorSongSong()
+		case r := <-torCh:
+			torDangChay = false
+			torCh = nil
+			if torHuy != nil {
+				torHuy()
+				torHuy = nil
+			}
+			if r.err == nil && r.lr != nil {
+				if ctx.Err() != nil {
+					r.lr.Close()
+					dungVPN()
+					return ketQuaDua{
+						lr:        duPhong,
+						coBiTranh: coBiTranh,
+						torDaChay: torDaChay,
+						loiTor:    loiTor,
+					}
+				}
+				dungVPN()
+				if duPhong != nil {
+					if r.lr.TT().Mbps >= duPhong.TT().Mbps {
+						duPhong.Close()
+						return ketQuaDua{lr: r.lr, datNguong: true, coBiTranh: coBiTranh, torDaChay: true}
+					}
+					r.lr.Close()
+					return ketQuaDua{lr: duPhong, datNguong: true, coBiTranh: coBiTranh, torDaChay: true}
+				}
+				return ketQuaDua{lr: r.lr, datNguong: true, coBiTranh: coBiTranh, torDaChay: true}
+			}
+			loiTor = r.err
 		case <-hanDuPhongCh:
-			huyDua()
-			xaConLai(dangChay)
-			return duPhong, false, coBiTranh, false
+			dungVPN()
+			if torDangChay {
+				return ketQuaDua{lr: choTorDuPhong(), datNguong: true, coBiTranh: coBiTranh, torDaChay: true}
+			}
+			return ketQuaDua{lr: duPhong, coBiTranh: coBiTranh, torDaChay: torDaChay, loiTor: loiTor}
 		case <-tk.C:
-			if dangChay < ngToiDaDua && keTiep < len(ungVien) {
+			if len(dangChay) < ngToiDaDua && keTiep < len(ungVien) {
 				batDau()
 			}
 		case r := <-ch:
-			dangChay--
+			delete(dangChay, r.m)
 			if r.err != nil {
 				if duaCtx.Err() == nil {
 					n.phatMay(r.m, r.err)
@@ -1498,9 +1680,9 @@ func (n *nguonThat) duaVPN(ctx context.Context, cc string, ungVien []*vgMuc, tra
 							duPhong.Close()
 							duPhong = nil
 						}
-						huyDua()
-						xaConLai(dangChay)
-						return r.lr, true, coBiTranh, false
+						dungVPN()
+						xaTor()
+						return ketQuaDua{lr: r.lr, datNguong: true, coBiTranh: coBiTranh, torDaChay: torDaChay}
 					}
 					// Máy chậm (0 < Mbps < ngMbpsChap): giữ làm dự phòng tốt nhất và đua thêm tối đa ngChoDuPhong.
 					if duPhong == nil {
@@ -1520,15 +1702,41 @@ func (n *nguonThat) duaVPN(ctx context.Context, cc string, ungVien []*vgMuc, tra
 				}
 			}
 			// Một máy vừa xong mà chưa có máy đạt ngưỡng → bù ngay máy kế nếu chưa đạt tối đa 4.
-			if dangChay < ngToiDaDua && keTiep < len(ungVien) {
+			if len(dangChay) < ngToiDaDua && keTiep < len(ungVien) {
 				batDau()
 			}
 		}
 	}
 	if duPhong != nil {
-		return duPhong, false, coBiTranh, false
+		if torDangChay {
+			return ketQuaDua{lr: choTorDuPhong(), datNguong: true, coBiTranh: coBiTranh, torDaChay: true}
+		}
+		return ketQuaDua{lr: duPhong, coBiTranh: coBiTranh, torDaChay: torDaChay, loiTor: loiTor}
 	}
-	return nil, false, coBiTranh, tatCaLoiNhanh
+	if torDangChay {
+		// 03/01r1: VPN đã hết máy nhưng Tor đang chạy → chờ tiếp Tor đang chạy trong hạn ctx khách.
+		select {
+		case <-ctx.Done():
+			xaTor()
+			return ketQuaDua{coBiTranh: coBiTranh, tatCaLoiNhanh: tatCaLoiNhanh, torDaChay: true, loiTor: loiTor}
+		case r := <-torCh:
+			torDangChay = false
+			torCh = nil
+			if torHuy != nil {
+				torHuy()
+				torHuy = nil
+			}
+			if r.err == nil && r.lr != nil {
+				if ctx.Err() != nil {
+					r.lr.Close()
+					return ketQuaDua{coBiTranh: coBiTranh, tatCaLoiNhanh: tatCaLoiNhanh, torDaChay: true, loiTor: loiTor}
+				}
+				return ketQuaDua{lr: r.lr, datNguong: true, coBiTranh: coBiTranh, torDaChay: true}
+			}
+			return ketQuaDua{coBiTranh: coBiTranh, tatCaLoiNhanh: tatCaLoiNhanh, torDaChay: true, loiTor: r.err}
+		}
+	}
+	return ketQuaDua{coBiTranh: coBiTranh, tatCaLoiNhanh: tatCaLoiNhanh, torDaChay: torDaChay, loiTor: loiTor}
 }
 
 // vgMoThat mở kết nối OpenVPN thật và kiểm IP/nước/trễ/tốc độ qua Cloudflare.
@@ -1536,12 +1744,17 @@ func vgMoThat(ctx context.Context, m *vgMuc) (LoiRa, error) {
 	if m == nil || m.conf == nil {
 		return nil, errors.New("thiếu cấu hình VPN")
 	}
-	h, err := moHam(ctx, m.conf)
+	// 03/01r1: đặt hạn riêng cho bước bắt tay và từng lượt hỏi IP; dialOvpn đã dừng ovSauHuy trước khi trả nên huỷ ctx con không làm rớt đường.
+	cNoi, huyNoi := context.WithTimeout(ctx, ngHanNoiMay)
+	h, err := moHam(cNoi, m.conf)
+	huyNoi()
 	if err != nil {
 		return nil, err
 	}
 	cl := httpVia(h.net.Dial)
-	ip, loc, err := traceVia(ctx, cl)
+	cIP1, huyIP1 := context.WithTimeout(ctx, ngHanHoiIP)
+	ip, loc, err := traceVia(cIP1, cl)
+	huyIP1()
 	if err != nil {
 		cl.CloseIdleConnections()
 		h.Close()
@@ -1549,7 +1762,10 @@ func vgMoThat(ctx context.Context, m *vgMuc) (LoiRa, error) {
 	}
 	var ms int
 	t1 := time.Now()
-	if _, _, err2 := traceVia(ctx, cl); err2 == nil {
+	cIP2, huyIP2 := context.WithTimeout(ctx, ngHanHoiIP)
+	_, _, err2 := traceVia(cIP2, cl)
+	huyIP2()
+	if err2 == nil {
 		ms = int(time.Since(t1).Milliseconds())
 	}
 

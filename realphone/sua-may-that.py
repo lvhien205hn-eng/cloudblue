@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010210 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        02/01r3 — 🧹 #170/#171 máy có game cấm ADB: xoá sạch dấu ADB còn lại trong bộ nhớ (persist.adb.tcp.port, persist.sys.usb.config, development_settings_enabled) bằng resetprop -n, giữ nguyên trên đĩa để khởi động lại vẫn nối được cổng 5555 (cbguard 02.01r1); tắt phần giấu sâu qua settings.data.real_adb_off.sach = 0.
@@ -529,7 +529,9 @@ _ssl_ca_extra()
 #                 Máy thật trống đang ngủ sâu mà admin mở xem: gỡ lệnh ép ngủ (trước chỉ bật màn nên đồng hồ, báo thức, mạng nền đứng yên suốt lúc xem). #185
 #        02/01r10 — ⏰ Máy thật trống mở xem là đồng hồ, báo thức, mạng nền chạy ngay: luồng canh riêng 3 giây gỡ lệnh ép ngủ sâu (r9 để ở cuối vòng chính nên hơn 5 phút vẫn chưa tới lượt).
 #                 Chỉ máy chủ điện thoại thật; không khởi động lại bộ phát hình, không đụng máy khách đang thuê. #185
-VER = "02/01r10"
+#        03/01r1 — 🌐 THAY ĐỔI IP MÁY: nước ít máy mà máy đó không trả lời thì bỏ sau 8 giây (trước chờ 45 giây) và loại khỏi danh sách; nước chậm mở Tor song song nên nhanh hơn (cbvpn 03.01a). #184 #185
+#                 Bản mới tự bắt đầu ở máy chủ thử trước, không còn bị máy chủ điện thoại thật chặn.
+VER = "03/01r1"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")

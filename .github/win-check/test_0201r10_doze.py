@@ -329,8 +329,8 @@ def main():
         gen_s = int(m_gen_s.group(1)) if m_gen_s else 0
         must_d = sua.MUST.get("cloudphoned.py", ())
         ck(
-            '8a. sua-may-that.py VER == "02/01r10", cb-gen ≥ 2027010210, MUST có "def real_undoze_tick("',
-            sua.VER == "02/01r10"
+            '8a. sua-may-that.py VER in ("02/01r10", "03/01r1"), cb-gen ≥ 2027010210, MUST có "def real_undoze_tick("',
+            sua.VER in ("02/01r10", "03/01r1")
             and gen_s >= 2027010210
             and "def real_undoze_tick(" in must_d
             and all(mk in daemon_src for mk in must_d),
