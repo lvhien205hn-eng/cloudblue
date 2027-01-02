@@ -32,6 +32,11 @@ jobs:
         if: matrix.exe == 'cbvpn.exe'
         working-directory: cbvpn
         run: go vet ./... ; go test ./... -count=1
+      - name: Bộ thử (bản 2012)
+        if: matrix.exe != 'cbvpn.exe'
+        shell: bash
+        working-directory: cbvpn
+        run: GOTOOLCHAIN=local "$GO120" test -modfile=go.legacy.mod -mod=mod -tags cu ./... -count=1
       - name: Dựng
         shell: bash
         run: python cbvpn/dung.py --ra ban --go120 "$GO120"
@@ -43,8 +48,11 @@ jobs:
           echo "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51  w.zip" | sha256sum -c
           curl -fsSL --retry 3 -o t.tgz https://archive.torproject.org/tor-package-archive/torbrowser/16.0.4/tor-expert-bundle-windows-x86_64-16.0.4.tar.gz
           echo "a604c095282582fb7a466a47c945715f0ea148cbe8bbfe71a070970c702dbbd9  t.tgz" | sha256sum -c
-          mkdir -p w ban/tor && (cd w && unzip -q ../w.zip) && cp w/wintun/bin/amd64/wintun.dll ban/
+          mkdir -p w ban/tor
+          python -m zipfile -e w.zip w
+          cp w/wintun/bin/amd64/wintun.dll ban/
           tar -xzf t.tgz -C ban/tor
+          test -s ban/wintun.dll -a -s ban/tor/tor/tor.exe
           ls -la ban ban/tor ban/tor/*
       - name: Thử thật (${{ matrix.exe }})
         shell: bash
