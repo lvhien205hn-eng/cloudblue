@@ -337,7 +337,7 @@
   }
   function qdTiers(key) { return qdOn() ? qdRawTiers(key) : []; }
   function xsPctAll() {
-    if (S.site.xmas_sale !== true || !(Number(S.site.xmas_sale_v) >= 91)) return 0;
+    if (!S.site || S.site.xmas_sale !== true || !(Number(S.site.xmas_sale_v) >= 91)) return 0;
     const u = S.site.xmas_sale_until;
     if (typeof u === "string" && /^\d{4}-\d{2}-\d{2}$/.test(u) && Date.now() > Date.parse(u + "T23:59:59+07:00")) return 0;
     const r = S.site.xmas_sale_pct == null ? "" : String(S.site.xmas_sale_pct);
@@ -348,6 +348,27 @@
   function xsApply(v, key) {
     const s = Math.max(0, Math.round(N(v))), p = xsPctAll();
     return p > 0 ? Math.floor(s * (100 - p) / 100) : s;
+  }
+  // 02/01 · #172: SQL v128 (xmas_sale_renew_v >= 128) — gia hạn / nâng cấp / mua thêm bộ nhớ / gói test cũng được giảm
+  function xsNy() { return !!(S.site && S.site.xmas_sale_by === "tet"); }
+  function xsEmo() { return xsNy() ? "🎉" : "🎄"; }
+  function xsSaleTxt(p) { return xsNy() ? L(`Giảm giá năm mới ${p}%`, `New Year sale ${p}% off`) : L(`Giảm giá Noel ${p}%`, `Christmas sale ${p}% off`); }
+  function xsRnOn() { return !!(S.site && Number(S.site.xmas_sale_renew_v) >= 128); }
+  function xsRnPct(key) { return xsRnOn() ? xsPctAll() : 0; }
+  function xsRn(v, key) {
+    const s = Math.max(0, Math.round(N(v))), p = xsRnPct(key);
+    return p > 0 ? Math.floor(s * (100 - p) / 100) : s;
+  }
+  function xsOldHtml(oldV, newV) {
+    return oldV > newV ? `<s class="cba-oldp">${esc(vnd(oldV))}</s> ${esc(vnd(newV))}` : esc(vnd(newV));
+  }
+  function xsRnPriceHtml(v, key) {
+    const base = Math.max(0, Math.round(N(v))), pay = xsRn(base, key);
+    return xsOldHtml(base, pay);
+  }
+  function xsSaleRow(saved, pct) {
+    if (!(saved > 0 && pct > 0)) return "";
+    return `<div class="cba-sum"><span>${xsEmo()} ${esc(xsSaleTxt(pct))}</span><span style="color:var(--ok)">−${esc(vnd(saved))}</span></div>`;
   }
   function qdPct(key, qty) {
     const n = Math.floor(N(qty));
@@ -897,6 +918,7 @@ body:not([data-view="v-list"]) #cba-nav{display:none!important}
 .cba-sum{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .cba-sum:last-child{border-bottom:0}
 .cba-sum b{color:var(--money);font-size:16px}
+.cba-oldp{opacity:.62;font-weight:500;font-size:.88em;margin-right:3px;text-decoration:line-through}
 
 .cba-qrbox{display:flex;flex-direction:column;align-items:center;padding:14px;background:#fff;border-radius:14px;margin:10px 0;color:#0a1a3a}
 .cba-qrbox>*+*{margin-top:8px}
@@ -1597,6 +1619,7 @@ body.cba-lock{overflow:hidden!important}
     // M2 · idx:11474 + Android MainActivity:1471: tính theo ram/cpu ĐANG CHẠY
     const pRam = N(p.ram);
     const pCpu = N(p.cpu);
+    const rawPerDay = cpPerDay(N(p.ram), N(p.cpu));
     const perDay = cv(cpPerDay(N(p.ram), N(p.cpu)));
     let days = Math.min(30, maxD);
     let promoCode = "", promoRes = null, promoKey = "", useBlue = false;
@@ -1605,9 +1628,12 @@ body.cba-lock{overflow:hidden!important}
     const body = openSheet(L("Gia hạn máy", "Renew phone"), "");
     function draw() {
       const okD = days >= 1 && days <= maxD;
-      const baseCost = okD ? perDay * days : 0;
-      const afterPromo = (promoRes && promoRes.ok && promoRes.kind === "discount" && promoRes.use_promo && promoRes.price != null) ? N(promoRes.price) : baseCost;
-      const disc = Math.max(0, baseCost - afterPromo);
+      const baseCost = okD ? cv(rawPerDay * days) : 0;
+      const salePct = okD ? xsRnPct("cp") : 0;
+      const saleCost = okD ? xsRn(baseCost, "cp") : 0;
+      const saleSaved = Math.max(0, baseCost - saleCost);
+      const afterPromo = (promoRes && promoRes.ok && promoRes.kind === "discount" && promoRes.use_promo && promoRes.price != null) ? N(promoRes.price) : saleCost;
+      const disc = Math.max(0, saleCost - afterPromo);
       const blueUsed = blueCalc(afterPromo, useBlue);
       const pay = Math.max(0, afterPromo - blueUsed);
       const bal = N(S.profile && S.profile.balance);
@@ -1615,7 +1641,7 @@ body.cba-lock{overflow:hidden!important}
       const missing = Math.max(0, pay - bal);
       const topNeed = Math.max(N(S.site.minTop) || 10000, Math.ceil(missing / 1000) * 1000);
 
-      body.innerHTML = `<div class="cba-muted" style="margin-bottom:8px">📱 <b>${esc(p.name || "Phone")}</b> · ${esc(pRam)}GB · ${esc(pCpu)} ${esc(L("nhân", "cores"))} · ${esc(vnd(perDay))}/${esc(L("ngày", "day"))}</div>
+      body.innerHTML = `<div class="cba-muted" style="margin-bottom:8px">📱 <b>${esc(p.name || "Phone")}</b> · ${esc(pRam)}GB · ${esc(pCpu)} ${esc(L("nhân", "cores"))} · ${xsRnPriceHtml(perDay, "cp")}/${esc(L("ngày", "day"))}</div>
         <div class="cba-chips">${chips.map(d => `<button type="button" class="cba-chip${d === days ? " on" : ""}" data-rd="${d}">${d} ${esc(L("ngày", "days"))}</button>`).join("")}</div>
         <input type="number" inputmode="numeric" min="1" max="${maxD}" class="cba-in" id="cba-rn-days" value="${days}" placeholder="${esc(L("Số ngày (1–" + maxD + ")", "Days (1–" + maxD + ")"))}">
         <div class="cba-inrow" style="margin-top:10px">
@@ -1629,6 +1655,7 @@ body.cba-lock{overflow:hidden!important}
         </label>` : ""}
         <div class="cba-card" style="margin-top:10px">
           <div class="cba-sum"><span>${esc(L("Giá gốc", "Price"))}</span><span>${esc(vnd(baseCost))}</span></div>
+          ${xsSaleRow(saleSaved, salePct)}
           ${disc > 0 ? `<div class="cba-sum"><span>${esc(L("Giảm giá", "Discount"))}</span><span style="color:var(--ok)">−${esc(vnd(disc))}</span></div>` : ""}
           ${blueUsed > 0 ? `<div class="cba-sum"><span>💎 Blue</span><span style="color:var(--ok)">−${esc(vnd(blueUsed))}</span></div>` : ""}
           <div class="cba-sum"><span>${esc(L("Thanh toán", "Total"))}</span><b>${esc(vnd(pay))}</b></div>
@@ -1678,7 +1705,7 @@ body.cba-lock{overflow:hidden!important}
           redraw: draw, errId: "cba-rn-err"
         });
         if (!pm.ok) return;
-        const ap = (pm.res && pm.res.ok && pm.res.kind === "discount" && pm.res.use_promo && pm.res.price != null) ? N(pm.res.price) : baseCost;
+        const ap = (pm.res && pm.res.ok && pm.res.kind === "discount" && pm.res.use_promo && pm.res.price != null) ? N(pm.res.price) : saleCost;
         const bu = blueCalc(ap, useBlue);
         const r = await rpc("cloudphone_renew", Object.assign({ p_id: p.id, p_days: days },
           pm.useCode ? { p_promo: pm.useCode } : {},
@@ -1709,8 +1736,11 @@ body.cba-lock{overflow:hidden!important}
       const u = dpPrice(md, days, cfg);
       const okD = days >= 1 && days <= maxD && !u.err;
       const baseCost = okD ? cv(u.total) : 0;
-      const afterPromo = (promoRes && promoRes.ok && promoRes.kind === "discount" && promoRes.use_promo && promoRes.price != null) ? N(promoRes.price) : baseCost;
-      const disc = Math.max(0, baseCost - afterPromo);
+      const salePct = okD ? xsRnPct("real") : 0;
+      const saleCost = okD ? xsRn(baseCost, "real") : 0;
+      const saleSaved = Math.max(0, baseCost - saleCost);
+      const afterPromo = (promoRes && promoRes.ok && promoRes.kind === "discount" && promoRes.use_promo && promoRes.price != null) ? N(promoRes.price) : saleCost;
+      const disc = Math.max(0, saleCost - afterPromo);
       const blueUsed = blueCalc(afterPromo, useBlue);
       const pay = Math.max(0, afterPromo - blueUsed);
       const bal = N(S.profile && S.profile.balance);
@@ -1729,7 +1759,9 @@ body.cba-lock{overflow:hidden!important}
           <span>💎 ${esc(L("Dùng điểm Blue", "Use Blue points"))}</span><input type="checkbox" class="tg" id="cba-rr-blue"${useBlue ? " checked" : ""}>
         </label>` : ""}
         <div class="cba-card" style="margin-top:10px">
-          ${disc > 0 ? `<div class="cba-sum"><span>${esc(L("Giá gốc", "Price"))}</span><span>${esc(vnd(baseCost))}</span></div><div class="cba-sum"><span>${esc(L("Giảm giá", "Discount"))}</span><span style="color:var(--ok)">−${esc(vnd(disc))}</span></div>` : ""}
+          ${(saleSaved > 0 || disc > 0) ? `<div class="cba-sum"><span>${esc(L("Giá gốc", "Price"))}</span><span>${esc(vnd(baseCost))}</span></div>` : ""}
+          ${xsSaleRow(saleSaved, salePct)}
+          ${disc > 0 ? `<div class="cba-sum"><span>${esc(L("Giảm giá", "Discount"))}</span><span style="color:var(--ok)">−${esc(vnd(disc))}</span></div>` : ""}
           ${blueUsed > 0 ? `<div class="cba-sum"><span>💎 Blue</span><span style="color:var(--ok)">−${esc(vnd(blueUsed))}</span></div>` : ""}
           <div class="cba-sum"><span>${esc(L("Thanh toán", "Total"))}</span><b>${esc(vnd(pay))}</b></div>
           <div class="cba-sum"><span>${esc(L("Số dư sau khi trả", "Balance after"))}</span><span style="color:${bal - pay < 0 ? "var(--bad)" : "var(--ok)"}">${esc(vnd(bal - pay))}</span></div>
@@ -1773,7 +1805,7 @@ body.cba-lock{overflow:hidden!important}
           redraw: draw, errId: "cba-rr-err"
         });
         if (!pm.ok) return;
-        const ap = (pm.res && pm.res.ok && pm.res.kind === "discount" && pm.res.use_promo && pm.res.price != null) ? N(pm.res.price) : baseCost;
+        const ap = (pm.res && pm.res.ok && pm.res.kind === "discount" && pm.res.use_promo && pm.res.price != null) ? N(pm.res.price) : saleCost;
         const bu = blueCalc(ap, useBlue);
         const r = await rpc("realphone_renew", Object.assign({ p_id: p.id, p_days: days },
           pm.useCode ? { p_promo: pm.useCode } : {},
@@ -1805,10 +1837,14 @@ body.cba-lock{overflow:hidden!important}
 
     const body = openSheet(L("Nâng cấp RAM / CPU", "Upgrade RAM / CPU"), "");
     // Fallback idx:15916 nếu cloudphone_upgrade_quote chưa có trên SQL
-    function fallbackQuote() {
+    // Lưu ý v128: cloudphone_upgrade_quote trên máy chủ trả số ĐÃ giảm — chỉ nhánh dự phòng mới nhân xsRn
+    function fallbackBase() {
       const left = Math.max(0, (Date.parse(p.expires_at || "") - Date.now()) / 864e5);
       const raw = ((nr - R0) * N(S.pricing.price_ram_gb_day) + (nc - C0) * N(S.pricing.price_cpu_day)) * left;
       return Math.ceil(Math.round(raw) * (100 - ctvPct()) / 100);
+    }
+    function fallbackQuote() {
+      return xsRn(fallbackBase(), "cp");
     }
     async function fetchQuote() {
       quoteErr = "";
@@ -1833,6 +1869,9 @@ body.cba-lock{overflow:hidden!important}
 
     function draw() {
       const same = nr === R0 && nc === C0;
+      const salePct = (!same && !quoteErr) ? xsRnPct("cp") : 0;
+      const baseQuote = (salePct > 0 && !same && !quoteErr && !quoteBusy) ? fallbackBase() : quote;
+      const saleSaved = (salePct > 0 && !quoteBusy && baseQuote > quote) ? (baseQuote - quote) : 0;
       const pay = (!same && !quoteErr && promoRes && promoRes.ok && promoRes.kind === "discount" && promoRes.use_promo && promoRes.price != null) ? N(promoRes.price) : quote;
       const disc = Math.max(0, quote - pay);
       const bal = N(S.profile && S.profile.balance);
@@ -1850,8 +1889,10 @@ body.cba-lock{overflow:hidden!important}
         </div>
         <div class="${promoRes ? (promoRes.ok ? "cba-ok" : "cba-err") : "cba-muted"}" style="min-height:0">${promoRes ? (promoRes.ok ? esc(L("✓ Giảm ", "✓ Discount ") + vnd(disc)) : esc(fmtErr(promoRes.err || "PROMO_INVALID"))) : ""}</div>
         <div class="cba-card" style="margin-top:10px">
-          ${disc > 0 ? `<div class="cba-sum"><span>${esc(L("Giá gốc", "Price"))}</span><span>${esc(vnd(quote))}</span></div><div class="cba-sum"><span>${esc(L("Giảm giá", "Discount"))}</span><span style="color:var(--ok)">−${esc(vnd(disc))}</span></div>` : ""}
-          <div class="cba-sum"><span>${esc(L("Trả thêm cho hạn còn lại", "Upgrade cost"))}</span><b>${same || quoteErr ? "—" : quoteBusy ? "…" : esc(vnd(pay))}</b></div>
+          ${(saleSaved > 0 || disc > 0) ? `<div class="cba-sum"><span>${esc(L("Giá gốc", "Price"))}</span><span>${esc(vnd(saleSaved > 0 ? baseQuote : quote))}</span></div>` : ""}
+          ${xsSaleRow(saleSaved, salePct)}
+          ${disc > 0 ? `<div class="cba-sum"><span>${esc(L("Giảm giá", "Discount"))}</span><span style="color:var(--ok)">−${esc(vnd(disc))}</span></div>` : ""}
+          <div class="cba-sum"><span>${esc(L("Trả thêm cho hạn còn lại", "Upgrade cost"))}</span><b>${same || quoteErr ? "—" : quoteBusy ? "…" : (saleSaved > 0 && disc === 0 ? xsOldHtml(baseQuote, pay) : esc(vnd(pay)))}</b></div>
           <div class="cba-sum"><span>${esc(L("Số dư hiện tại", "Balance"))}</span><span>${esc(vnd(bal))}</span></div>
         </div>
         <div class="cba-warn-box">⚠️ ${esc(L("Máy sẽ tự khởi động lại khoảng 1–3 phút để áp dụng cấu hình mới (dữ liệu và app được giữ nguyên).", "The phone will restart (1–3 min) to apply the new config (data is kept)."))}</div>
@@ -2101,25 +2142,30 @@ body.cba-lock{overflow:hidden!important}
   /* ---- Mua thêm bộ nhớ ---- */
   async function openDiskSheet(p) {
     if (!cpDiskAllowed(p)) return toast(L("Máy này không mua thêm bộ nhớ được.", "Extra storage unavailable."));
-    await loadProfile(true);
+    await Promise.all([loadConfig(false), loadProfile(true)]);
     const pk = cpDiskPkgs(), maxGb = N(S.pricing.disk_max_gb) || 64;
     const valid = pk.filter(x => cpDiskAfter(p, x.gb) <= maxGb);
     let sel = valid.length ? valid[0].gb : 0;
     const body = openSheet("💾 " + L("Mua thêm bộ nhớ", "Buy extra storage"), "");
     function draw() {
       const item = pk.find(x => x.gb === sel);
-      const pay = item ? Math.round(item.price * (100 - ctvPct()) / 100) : 0;
+      const baseCost = item ? cv(item.price) : 0;
+      const salePct = item ? xsRnPct("cp") : 0;
+      const pay = item ? xsRn(baseCost, "cp") : 0;
+      const saleSaved = Math.max(0, baseCost - pay);
       const bal = N(S.profile && S.profile.balance);
       const missing = Math.max(0, pay - bal);
       const topNeed = Math.max(N(S.site.minTop) || 10000, Math.ceil(missing / 1000) * 1000);
       body.innerHTML = `<div class="cba-muted" style="margin-bottom:8px">📱 <b>${esc(p.name)}</b> · ${esc(L("Hiện tại", "Current"))}: <b>${p.disk_gb ? esc(p.disk_gb) + "GB" : esc(L("mặc định", "default"))}</b>${N(p.disk_extra) > 0 ? " · " + esc(L("đã mua thêm ", "bought ")) + N(p.disk_extra) + "GB" : ""}</div>
         <div class="cba-chips">${pk.map(x => {
           const over = cpDiskAfter(p, x.gb) > maxGb;
-          const pr = Math.round(x.price * (100 - ctvPct()) / 100);
-          return `<button type="button" class="cba-chip${sel === x.gb ? " on" : ""}" data-dk="${x.gb}"${over ? " disabled" : ""}>+${x.gb}GB · ${esc(vnd(pr))}</button>`;
+          const pr = cv(x.price);
+          return `<button type="button" class="cba-chip${sel === x.gb ? " on" : ""}" data-dk="${x.gb}"${over ? " disabled" : ""}>+${x.gb}GB · ${xsRnPriceHtml(pr, "cp")}</button>`;
         }).join("")}</div>
         <div class="cba-card">
           <div class="cba-sum"><span>${esc(L("Bộ nhớ sau khi mua", "Storage after"))}</span><b>${sel ? cpDiskAfter(p, sel) + "GB" : "—"}</b></div>
+          ${saleSaved > 0 ? `<div class="cba-sum"><span>${esc(L("Giá gốc", "Price"))}</span><span>${esc(vnd(baseCost))}</span></div>` : ""}
+          ${xsSaleRow(saleSaved, salePct)}
           <div class="cba-sum"><span>${esc(L("Thanh toán", "Total"))}</span><b>${esc(vnd(pay))}</b></div>
         </div>
         <div class="cba-err" id="cba-dk-err"></div>
@@ -2228,15 +2274,25 @@ body.cba-lock{overflow:hidden!important}
     const prod = await ensurePcProduct();
     const plans = A(prod && prod.plans).filter(x => N(x.days) > 0).sort((a, b) => N(a.days) - N(b.days));
     if (!plans.length) { body.innerHTML = `<div class="cba-err">${esc(L("Chưa tải được bảng giá VPS GPU.", "GPU VPS pricing unavailable."))}</div>`; return; }
+    const xk = "prod:" + ((prod && prod.id) || "");
     let days = N(plans[0].days);
     function draw() {
       const pl = plans.find(x => N(x.days) === days) || plans[0];
-      const pay = cv(pl.price), bal = N(S.profile && S.profile.balance);
+      const baseCost = cv(pl.price);
+      const salePct = xsRnPct(xk);
+      const pay = xsRn(baseCost, xk);
+      const saleSaved = Math.max(0, baseCost - pay);
+      const bal = N(S.profile && S.profile.balance);
       const missing = Math.max(0, pay - bal);
       const topNeed = Math.max(N(S.site.minTop) || 10000, Math.ceil(missing / 1000) * 1000);
       body.innerHTML = `<div class="cba-muted" style="margin-bottom:8px">🖥 <b>${esc(it.label || O(it.pc).name || "VPS GPU")}</b></div>
-        <div class="cba-chips">${plans.map(x => `<button type="button" class="cba-chip${N(x.days) === days ? " on" : ""}" data-prd="${N(x.days)}">+${N(x.days)} ${esc(L("ngày", "days"))} · ${esc(vnd(cv(x.price)))}</button>`).join("")}</div>
-        <div class="cba-card"><div class="cba-sum"><span>${esc(L("Thanh toán", "Total"))}</span><b>${esc(vnd(pay))}</b></div><div class="cba-sum"><span>${esc(L("Số dư", "Balance"))}</span><span>${esc(vnd(bal))}</span></div></div>
+        <div class="cba-chips">${plans.map(x => `<button type="button" class="cba-chip${N(x.days) === days ? " on" : ""}" data-prd="${N(x.days)}">+${N(x.days)} ${esc(L("ngày", "days"))} · ${xsRnPriceHtml(cv(x.price), xk)}</button>`).join("")}</div>
+        <div class="cba-card">
+          ${saleSaved > 0 ? `<div class="cba-sum"><span>${esc(L("Giá gốc", "Price"))}</span><span>${esc(vnd(baseCost))}</span></div>` : ""}
+          ${xsSaleRow(saleSaved, salePct)}
+          <div class="cba-sum"><span>${esc(L("Thanh toán", "Total"))}</span><b>${esc(vnd(pay))}</b></div>
+          <div class="cba-sum"><span>${esc(L("Số dư", "Balance"))}</span><span>${esc(vnd(bal))}</span></div>
+        </div>
         <div class="cba-err" id="cba-pr-err"></div>
         ${missing > 0
           ? `<button type="button" class="cba-btn warn wide" id="cba-pr-top">💳 ${esc(L("Nạp thêm ", "Top up ") + vnd(topNeed))}</button>`
@@ -2337,12 +2393,21 @@ body.cba-lock{overflow:hidden!important}
     const body = openSheet(L("Gia hạn VPS NVMe", "Renew NVMe VPS"), "");
     function draw() {
       const pl = prices.find(x => N(x.days) === days) || prices[0];
-      const pay = N(pl.price), bal = N(S.profile && S.profile.balance);
+      const baseCost = cv(pl.price);
+      const salePct = xsRnPct("vm");
+      const pay = xsRn(baseCost, "vm");
+      const saleSaved = Math.max(0, baseCost - pay);
+      const bal = N(S.profile && S.profile.balance);
       const missing = Math.max(0, pay - bal);
       const topNeed = Math.max(N(S.site.minTop) || 10000, Math.ceil(missing / 1000) * 1000);
-      body.innerHTML = `<div class="cba-chips">${prices.map(x => `<button type="button" class="cba-chip${N(x.days) === days ? " on" : ""}" data-vrd="${N(x.days)}">+${N(x.days)} ${esc(L("ngày", "days"))} · ${esc(vnd(x.price))}</button>`).join("")}</div>
+      body.innerHTML = `<div class="cba-chips">${prices.map(x => `<button type="button" class="cba-chip${N(x.days) === days ? " on" : ""}" data-vrd="${N(x.days)}">+${N(x.days)} ${esc(L("ngày", "days"))} · ${xsRnPriceHtml(cv(x.price), "vm")}</button>`).join("")}</div>
         <input type="text" class="cba-in" id="cba-vr-promo" maxlength="40" value="${esc(promo)}" placeholder="${esc(L("Mã giảm giá (nếu có)", "Promo code (optional)"))}">
-        <div class="cba-card" style="margin-top:10px"><div class="cba-sum"><span>${esc(L("Tổng", "Total"))}</span><b>${esc(vnd(pay))}</b></div><div class="cba-sum"><span>${esc(L("Số dư", "Balance"))}</span><span>${esc(vnd(bal))}</span></div></div>
+        <div class="cba-card" style="margin-top:10px">
+          ${saleSaved > 0 ? `<div class="cba-sum"><span>${esc(L("Giá gốc", "Price"))}</span><span>${esc(vnd(baseCost))}</span></div>` : ""}
+          ${xsSaleRow(saleSaved, salePct)}
+          <div class="cba-sum"><span>${esc(L("Tổng", "Total"))}</span><b>${esc(vnd(pay))}</b></div>
+          <div class="cba-sum"><span>${esc(L("Số dư", "Balance"))}</span><span>${esc(vnd(bal))}</span></div>
+        </div>
         <div class="cba-err" id="cba-vr-err"></div>
         ${!promo && missing > 0
           ? `<button type="button" class="cba-btn warn wide" id="cba-vr-top">💳 ${esc(L("Nạp thêm ", "Top up ") + vnd(topNeed))}</button>`
@@ -2403,7 +2468,7 @@ body.cba-lock{overflow:hidden!important}
   }
 
   async function openUpgradeVm(v) {
-    await loadProfile(true);
+    await Promise.all([loadConfig(false), loadProfile(true)]);
     const c0 = N(v.cores), r0 = Math.max(1, Math.ceil(N(v.ram_mb) / 1024)), d0 = N(v.disk_gb);
     let cores = c0, ram = r0, disk = d0, quote = null, errTxt = "", busyQ = false, qSeq = 0;
     const body = openSheet("⬆ " + L("Nâng cấp VPS NVMe", "Upgrade NVMe VPS"), "");
@@ -2421,13 +2486,19 @@ body.cba-lock{overflow:hidden!important}
     function draw() {
       const same = cores === c0 && ram === r0 && disk === d0;
       const price = quote ? N(quote.price) : 0;
+      const listPrice = quote && quote.list_price != null ? N(quote.list_price) : price;
+      const salePct = quote && N(quote.sale_pct) > 0 ? N(quote.sale_pct) : (listPrice > price ? xsRnPct("vm") : 0);
+      const saleSaved = Math.max(0, listPrice - price);
       body.innerHTML = `<div class="cba-muted" style="margin-bottom:8px">${esc(L("Hiện tại", "Current"))}: <b>${c0} vCPU · ${r0}GB RAM · ${d0}GB</b></div>
         <div class="cba-list">
           <div class="cba-item"><b>vCPU: ${cores}</b><div><button type="button" class="cba-btn ghost sm" data-vu="c-"${cores <= c0 ? " disabled" : ""}>−</button> <button type="button" class="cba-btn ghost sm" data-vu="c+">+</button></div></div>
           <div class="cba-item"><b>RAM: ${ram} GB</b><div><button type="button" class="cba-btn ghost sm" data-vu="r-"${ram <= r0 ? " disabled" : ""}>−</button> <button type="button" class="cba-btn ghost sm" data-vu="r+">+</button></div></div>
           <div class="cba-item"><b>NVMe: ${disk} GB</b><div><button type="button" class="cba-btn ghost sm" data-vu="d-"${disk <= d0 ? " disabled" : ""}>−</button> <button type="button" class="cba-btn ghost sm" data-vu="d+">+10</button></div></div>
         </div>
-        <div class="cba-card" style="margin-top:10px"><div class="cba-sum"><span>${esc(L("Phải trả", "To pay"))}</span><b>${same ? "—" : busyQ ? "…" : quote ? esc(vnd(price)) : "—"}</b></div></div>
+        <div class="cba-card" style="margin-top:10px">
+          ${!same && !busyQ && quote && saleSaved > 0 ? `<div class="cba-sum"><span>${esc(L("Giá gốc", "Price"))}</span><span>${esc(vnd(listPrice))}</span></div>${xsSaleRow(saleSaved, salePct)}` : ""}
+          <div class="cba-sum"><span>${esc(L("Phải trả", "To pay"))}</span><b>${same ? "—" : busyQ ? "…" : quote ? xsOldHtml(listPrice, price) : "—"}</b></div>
+        </div>
         <div class="cba-err" id="cba-vu-err">${esc(errTxt)}</div>
         <button type="button" class="cba-btn wide" id="cba-vu-go"${same || busyQ || !quote ? " disabled" : ""}>⬆ ${esc(L("Xác nhận nâng cấp", "Confirm upgrade"))}</button>`;
       body.querySelectorAll("[data-vu]").forEach(b => b.addEventListener("click", () => {
@@ -2542,10 +2613,11 @@ body.cba-lock{overflow:hidden!important}
 
     let html = "";
     if (testOn) {
+      const testRaw = Math.max(0, Math.floor(N(tc.price)));
       html += `<div class="cba-card" style="border-color:var(--ok)">
         <div class="cba-row">
           <div><b>🧪 ${esc(tc.name || L("Gói test trải nghiệm", "Test plan"))}</b>
-          <div class="cba-muted">${N(tc.ram)}GB RAM · ${N(tc.cpu)} ${esc(L("nhân", "cores"))} · ${N(tc.days)} ${esc(L("ngày", "days"))} · <b>${esc(vnd(tc.price))}</b></div></div>
+          <div class="cba-muted">${N(tc.ram)}GB RAM · ${N(tc.cpu)} ${esc(L("nhân", "cores"))} · ${N(tc.days)} ${esc(L("ngày", "days"))} · <b>${xsRnPriceHtml(testRaw, "cp")}</b></div></div>
           <button type="button" class="cba-btn sm" data-ract="cp-test">${esc(L("Thuê thử", "Try now"))}</button>
         </div>
       </div>`;
@@ -2638,9 +2710,10 @@ body.cba-lock{overflow:hidden!important}
 
     let html = "";
     if (cat.test && cat.test.on) {
+      const testRaw = Math.max(0, Math.floor(N(cat.test.price)));
       html += `<div class="cba-card" style="border-color:var(--ok)"><div class="cba-row">
         <div><b>🧪 ${esc(L("Thuê thử máy thật", "Real phone trial"))} (${N(cat.test.hours) || 2}h)</b>
-        <div class="cba-muted">${esc(vnd(cat.test.price))}</div></div>
+        <div class="cba-muted">${xsRnPriceHtml(testRaw, "real")}</div></div>
         <button type="button" class="cba-btn sm" data-ract="real-test">${esc(L("Thuê thử", "Try now"))}</button>
       </div></div>`;
     }
@@ -2786,7 +2859,10 @@ body.cba-lock{overflow:hidden!important}
     await Promise.all([loadConfig(false), loadProfile(true)]);
     if (!cpTestLive()) return toast(fmtErr("TEST_OFF"), null, 4000);
     const tc = cpTestCfg();
-    const price = Math.max(0, Math.floor(N(tc.price)));
+    const basePrice = Math.max(0, Math.floor(N(tc.price)));
+    const salePct = xsRnPct("cp");
+    const price = xsRn(basePrice, "cp");
+    const saleSaved = Math.max(0, basePrice - price);
     const bal = N(S.profile && S.profile.balance);
     const missing = Math.max(0, price - bal);
     const topNeed = Math.max(N(S.site.minTop) || 10000, Math.ceil(missing / 1000) * 1000);
@@ -2804,6 +2880,7 @@ body.cba-lock{overflow:hidden!important}
         <div class="cba-muted" style="margin-top:4px">Android ${esc(andVer)} · ${N(tc.ram)}GB RAM · ${N(tc.cpu)} ${esc(L("nhân", "cores"))} · ${N(tc.days)} ${esc(L("ngày", "days"))} · ${fps} FPS</div>
       </div>
       <div class="cba-card">
+        ${saleSaved > 0 ? `<div class="cba-sum"><span>${esc(L("Giá gốc", "Price"))}</span><span>${esc(vnd(basePrice))}</span></div>${xsSaleRow(saleSaved, salePct)}` : ""}
         <div class="cba-sum"><span>${esc(L("Giá gói thử", "Test plan price"))}</span><b>${esc(vnd(price))}</b></div>
         <div class="cba-sum"><span>${esc(L("Số dư hiện tại", "Balance"))}</span><span>${esc(vnd(bal))}</span></div>
         <div class="cba-sum"><span>${esc(L("Số dư sau khi trả", "Balance after"))}</span><span style="color:${bal - price < 0 ? "var(--bad)" : "var(--ok)"}">${esc(vnd(bal - price))}</span></div>
@@ -2831,7 +2908,10 @@ body.cba-lock{overflow:hidden!important}
     const cat = S.realCat;
     if (!cat || !cat.test || !cat.test.on) return toast(fmtErr("REAL_TEST_OFF"), null, 4000);
     const md = A(cat.models).find(m => m && m.id === S.rentReal.model);
-    const price = Math.max(0, Math.floor(N(cat.test.price)));
+    const basePrice = Math.max(0, Math.floor(N(cat.test.price)));
+    const salePct = xsRnPct("real");
+    const price = xsRn(basePrice, "real");
+    const saleSaved = Math.max(0, basePrice - price);
     const hrs = N(cat.test.hours) || 2;
     const bal = N(S.profile && S.profile.balance);
     const missing = Math.max(0, price - bal);
@@ -2843,6 +2923,7 @@ body.cba-lock{overflow:hidden!important}
         <div class="cba-muted" style="margin-top:4px">${esc(L("Thời lượng dùng thử: ", "Trial duration: "))}<b>${hrs} ${esc(L("giờ", "hours"))}</b></div>
       </div>
       <div class="cba-card">
+        ${saleSaved > 0 ? `<div class="cba-sum"><span>${esc(L("Giá gốc", "Price"))}</span><span>${esc(vnd(basePrice))}</span></div>${xsSaleRow(saleSaved, salePct)}` : ""}
         <div class="cba-sum"><span>${esc(L("Giá thuê thử", "Trial price"))}</span><b>${esc(vnd(price))}</b></div>
         <div class="cba-sum"><span>${esc(L("Số dư hiện tại", "Balance"))}</span><span>${esc(vnd(bal))}</span></div>
         <div class="cba-sum"><span>${esc(L("Số dư sau khi trả", "Balance after"))}</span><span style="color:${bal - price < 0 ? "var(--bad)" : "var(--ok)"}">${esc(vnd(bal - price))}</span></div>
