@@ -155,9 +155,15 @@ tmp = tempfile.mkdtemp(prefix="cb_pcvpn_test_")
 orig_files = dict(pcvpn.FILES)
 try:
     print("1. Hằng số & chặn tệp chưa ghim sha256")
-    ck("VPN_VER = 02.01a và wintun.dll có sha256, 3 tệp kia để rỗng",
-       pcvpn.VPN_VER == "02.01a" and len(pcvpn.FILES["wintun.dll"]) == 64
-       and pcvpn.FILES["cbvpn.exe"] == "" and pcvpn.FILES["cbvpn-2012.exe"] == "" and pcvpn.FILES["cbtor.zip"] == "")
+    win_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "windows")
+    sai = []
+    for ten, ghim in sorted(pcvpn.FILES.items()):
+        with open(os.path.join(win_dir, ten), "rb") as fh:
+            if hashlib.sha256(fh.read()).hexdigest() != ghim:
+                sai.append(ten)
+    ck("VPN_VER = 02.01a và sha256 ghim của cả 4 tệp khớp tệp trong kho windows/",
+       pcvpn.VPN_VER == "02.01a" and sorted(pcvpn.FILES) == ["cbtor.zip", "cbvpn-2012.exe", "cbvpn.exe", "wintun.dll"] and not sai, sai)
+    pcvpn.FILES.update({"cbvpn.exe": "", "cbvpn-2012.exe": "", "cbtor.zip": ""})   # từ đây thử cảnh chưa phát hành
     logs = []
     v0 = pcvpn.PcVpn(os.path.join(tmp, "unrel"), logs.append)
     v0.api_port = 1  # không chạy

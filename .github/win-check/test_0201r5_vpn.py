@@ -190,7 +190,18 @@ def main():
         px_ex = cbvpnctl.px_cho("cp_1", "abc", "10.0.2.2")
         ck("px_cho đúng cấu trúc", px_ex == {"kind": "socks5", "host": "10.0.2.2", "port": 12099, "user": "cp_1", "pass": "abc", "vpn": True})
 
+        # sha256 ghim phải đúng tệp đang nằm trong kho windows/ (máy chủ từ chối tệp lệch mã)
+        kho_win = os.path.join(os.path.dirname(os.path.abspath(cbvpnctl.__file__)))
+        lech = []
+        for ten_f, ghim_f in (cbvpnctl.CBVPN_FILE, cbvpnctl.CBTOR_FILE):
+            with open(os.path.join(kho_win, ten_f), "rb") as fh:
+                if hashlib.sha256(fh.read()).hexdigest() != ghim_f:
+                    lech.append(ten_f)
+        ck("sha256 ghim khớp cbvpn.exe + cbtor.zip trong kho", not lech, lech)
+
         # sha256 rỗng -> san_sang trả False với đúng câu báo, canh() không làm gì
+        ghim_that = (cbvpnctl.CBVPN_FILE, cbvpnctl.CBTOR_FILE)
+        cbvpnctl.CBVPN_FILE, cbvpnctl.CBTOR_FILE = ("cbvpn.exe", ""), ("cbtor.zip", "")
         ok_s, msg_s = cbvpnctl.san_sang(home)
         ck("sha256 rỗng -> san_sang trả False + đúng câu báo",
            (not ok_s) and msg_s == "Máy chủ đang cập nhật công cụ đổi IP, thử lại sau ít phút.", (ok_s, msg_s))
@@ -200,6 +211,7 @@ def main():
         cbvpnctl.canh(home, True)
         cbvpnctl._bat_tien_trinh = _orig_bat
         ck("sha256 rỗng -> canh() không bật tiến trình", len(canh_bat) == 0, canh_bat)
+        cbvpnctl.CBVPN_FILE, cbvpnctl.CBTOR_FILE = ghim_that
 
         # zip độc (../x, đường dẫn tuyệt đối, ổ đĩa, quá dung lượng) bị từ chối
         evil_zip = os.path.join(home, "evil.zip")
