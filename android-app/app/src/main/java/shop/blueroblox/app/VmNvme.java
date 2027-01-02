@@ -386,13 +386,22 @@ final class VmNvme {
         final TextView sum = Ui.text(a, "", 14, Ui.FG, true);
         final EditText promo = Ui.input(a, "🏷️ " + Ui.L("Mã giảm giá (nếu có)", "Promo code (optional)"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
         final Runnable paint = () -> {
-            for (TextView t : chips) Ui.setChip(t, (Integer) t.getTag() == pick[0]);
+            // 02/01 · #172: SQL v128 — gia hạn VPS NVMe qua đợt giảm giá (nhãn nút, dòng tổng và kiểm số dư)
+            for (int i = 0; i < chips.size(); i++) {
+                TextView t = chips.get(i);
+                long[] x = pl.get(i);
+                t.setText("+" + x[0] + Ui.L(" ngày", " days") + "\n" + Ui.vnd(QtyDisc.rn(a.ctv(x[1]), "vm")));
+                Ui.setChip(t, (Integer) t.getTag() == pick[0]);
+            }
             long p = 0; for (long[] x : pl) if (x[0] == pick[0]) p = x[1];
-            double t0 = a.ctv(p), bal = a.prof.optDouble("balance", 0);
-            sum.setText(Ui.L("Thêm ", "Add ") + pick[0] + Ui.L(" ngày · ", " days · ") + Ui.vnd(t0) + Ui.L("  ·  số dư ", "  ·  balance ") + Ui.vnd(bal));
+            double raw0 = a.ctv(p), t0 = QtyDisc.rn(raw0, "vm"), bal = a.prof.optDouble("balance", 0);
+            String rnSav = QtyDisc.rnSave(raw0, t0, "vm");
+            sum.setText(Ui.L("Thêm ", "Add ") + pick[0] + Ui.L(" ngày · ", " days · ") + Ui.vnd(t0)
+                    + (rnSav.isEmpty() ? "" : "  ·  " + rnSav)
+                    + Ui.L("  ·  số dư ", "  ·  balance ") + Ui.vnd(bal));
         };
         for (long[] x : pl) {
-            TextView t = Ui.chip(a, "+" + x[0] + Ui.L(" ngày", " days") + "\n" + Ui.vnd(a.ctv(x[1])), x[0] == pick[0]);
+            TextView t = Ui.chip(a, "+" + x[0] + Ui.L(" ngày", " days") + "\n" + Ui.vnd(QtyDisc.rn(a.ctv(x[1]), "vm")), x[0] == pick[0]);
             t.setTag((int) x[0]);
             t.setOnClickListener(q -> { pick[0] = (Integer) q.getTag(); paint.run(); });
             chips.add(t);
@@ -407,7 +416,7 @@ final class VmNvme {
         final Dialog d = Ui.sheet(a, "⏱ " + Ui.L("Gia hạn ", "Renew ") + name(v), box);
         go.setOnClickListener(x -> {
             long p = 0; for (long[] y : pl) if (y[0] == pick[0]) p = y[1];
-            double t0 = a.ctv(p), bal = a.prof.optDouble("balance", 0);
+            double t0 = QtyDisc.rn(a.ctv(p), "vm"), bal = a.prof.optDouble("balance", 0);
             final String code = promo.getText().toString().trim().replaceAll("[^A-Za-z0-9_-]", "");
             if (code.isEmpty() && bal < t0) { d.dismiss(); a.openTopup(t0 - bal); return; }
             go.setEnabled(false);
@@ -422,6 +431,7 @@ final class VmNvme {
             }, m -> { go.setEnabled(true); Ui.toast(a, err(m)); });
         });
         d.show();
+        if (System.currentTimeMillis() - QtyDisc.at > 60_000L) QtyDisc.load(() -> { if (!a.isFinishing() && d.isShowing()) paint.run(); });
     }
 
     // ---- ô số − / + (vCPU · RAM · ổ)
@@ -491,8 +501,15 @@ final class VmNvme {
                 Api.bg(() -> Api.rpc("vm_my_upgrade", new JSONObject().put("p_id", v.optLong("id")).put("p_cores", w0).put("p_ram_gb", w1).put("p_disk_gb", w2).put("p_dry", true)), r -> {
                     if (q != seq[0]) return;
                     JSONObject o = r instanceof JSONObject ? (JSONObject) r : new JSONObject();
+                    // 02/01 · #172: SQL v128 — price từ vm_my_upgrade p_dry ĐÃ giảm sẵn (không giảm lần 2); list_price > price thì hiện thêm giá gốc
                     price[0] = o.optLong("price");
+                    long lp = o.optLong("list_price", 0);
+                    int sp = o.optInt("sale_pct", 0);
+                    String origTag = price[0] > 0 && lp > price[0]
+                            ? " (" + Ui.L("giá gốc ", "orig. ") + Ui.vnd(lp) + (sp > 0 ? " −" + sp + "%" : "") + ")"
+                            : "";
                     sum.setText(Ui.L("Phải trả: ", "To pay: ") + (price[0] > 0 ? Ui.vnd(price[0]) : Ui.L("0đ — miễn phí", "free"))
+                            + origTag
                             + Ui.L(" (còn " + o.optInt("days_left") + " ngày)", " (" + o.optInt("days_left") + " days left)")
                             + "\n" + (o.optBoolean("restart") ? Ui.L("VPS tự khởi động lại ~1–2 phút", "The VPS restarts (~1–2 min)") : Ui.L("Không cần khởi động lại", "No restart")));
                     go.setEnabled(true); go.setAlpha(1f);

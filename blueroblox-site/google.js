@@ -77,7 +77,8 @@
     let app = null;
     if (cu) app = cu.app;
     else if (q.get("app")) {
-      app = { k: q.get("app"), c: q.get("c") || "", s: q.get("s") || "", p: +q.get("p") || 0 };
+      const pk = q.get("pk");                                                                // 02/01 · #169 + #178: phân biệt bản web / CH Play khi trả về Android
+      app = { k: q.get("app"), c: q.get("c") || "", s: q.get("s") || "", p: +q.get("p") || 0, pk: pk === "play" || pk === "web" ? pk : "" };
       if (!/^(android|pc)$/.test(app.k) || !/^[A-Za-z0-9_-]{43}$/.test(app.c) || !/^[A-Za-z0-9_-]{8,64}$/.test(app.s) || (app.k === "pc" && !(app.p >= 1024 && app.p <= 65535))) return tin(L("Đường dẫn không đúng", "This link isn't valid"), L("Mở lại từ app CloudBlue giúp mình.", "Please open it again from the CloudBlue app."));
     }
     if (!window.crypto || !crypto.subtle) return tin(L("Trình duyệt quá cũ", "Your browser is too old"), L("Hãy dùng email và mật khẩu, hoặc mở bằng Chrome / Safari mới.", "Use your email and password, or a current Chrome / Safari."), [[L("Quay lại", "Go back"), () => veTrang(q.get("ve"))]]);
@@ -167,7 +168,9 @@
     if (!r.ok || typeof r.j !== "string") return baoLoi({ ma: r.ma === 429 ? 429 : 0 }, tt);
     const t = "?code=" + encodeURIComponent(r.j) + "&s=" + encodeURIComponent(tt.app.s);
     if (tt.app.k === "pc") return location.replace("http://127.0.0.1:" + tt.app.p + "/cb" + t);
-    const mo = () => { location.href = "blueroblox://google" + t; };
+    const pk = tt.app.pk === "play" || tt.app.pk === "web" ? tt.app.pk : "";
+    const u = pk && ua.includes("Chrome/") ? "intent://google" + t + "#Intent;scheme=blueroblox;package=" + (pk === "play" ? "vn.cloudblue.app" : "shop.blueroblox.app") + ";end" : "blueroblox://google" + t;
+    const mo = () => { location.href = u; };
     tin(L("Đã đăng nhập", "You're signed in"), L("Bấm nút dưới để về app CloudBlue.", "Tap below to return to the CloudBlue app."), [[L("Mở app CloudBlue", "Open the CloudBlue app"), mo, "chinh"]]); mo();
   }
 

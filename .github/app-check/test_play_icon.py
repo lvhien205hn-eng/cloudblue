@@ -280,23 +280,22 @@ check(
 )
 
 stop_body = extract_method_body(login_src, r"\bvoid\s+onStop\s*\(\s*\)\s*\{")
-apply_pos = stop_body.find("NoelIcon.apply(")
-before_apply = stop_body[:apply_pos] if apply_pos >= 0 else ""
-stop_guards = [
-    ("isFinishing()", lambda s: "isFinishing()" in s),
-    ("isChangingConfigurations()", lambda s: "isChangingConfigurations()" in s),
-    ("webOut", lambda s: re.search(r"\bwebOut\b", s) is not None),
-    ("user", lambda s: re.search(r"\buser\b", s) is not None),
-    ("mail", lambda s: re.search(r"\bmail\b", s) is not None),
-    ("pass", lambda s: re.search(r"\bpass\b", s) is not None),
-    ("pass2", lambda s: re.search(r"\bpass2\b", s) is not None),
-]
-missing_guards = [name for name, fn in stop_guards if not fn(before_apply)]
 check(
-    "LoginActivity.onStop xét isFinishing(), isChangingConfigurations(), webOut và user/mail/pass/pass2 TRƯỚC NoelIcon.apply(",
-    bool(stop_body) and apply_pos >= 0 and not missing_guards,
-    f"apply_pos={apply_pos}, thiếu={missing_guards}",
+    "LoginActivity.onStop giữ biểu tượng khi khách sang trình duyệt (webOut) hoặc đang gõ dở user/mail/pass/pass2, không tự gọi NoelIcon.apply(",
+    "StreamPool.giuLogo = !isFinishing() && (webOut || !trong);" in stop_body
+    and all(f"blank({k})" in stop_body for k in ("user", "mail", "pass", "pass2"))
+    and "NoelIcon.apply(" not in login_src,
+    stop_body[:300],
 )
+# 02/01/2027: vừa đăng nhập xong app văng ra màn chính (đổi biểu tượng lúc app còn ở trước mặt) → đếm từ màn đăng nhập + chờ 2 giây + hỏi lại hệ thống
+pool_txt = rd(os.path.join(os.path.dirname(NOEL_JAVA), "StreamPool.java"))
+check("LoginActivity.onCreate gọi StreamPool.init(this) trước khi có thể mở MainActivity",
+   0 < login_src.find("StreamPool.init(this);") < login_src.find("openMain(); return; }"))
+check("StreamPool chỉ đổi biểu tượng khi startedCount == 0, không bị giữ, và app không còn ở trước mặt khách",
+   "if (app != null && startedCount == 0 && !giuLogo && !dangHien()) NoelIcon.apply(app);" in pool_txt and pool_txt.count("NoelIcon.apply(") == 1)
+_ms = re.search(r"DOI_LOGO_MS = (\d+);", pool_txt)
+check("StreamPool chờ ≥ 1 giây sau khi ra nền và huỷ khi khách mở lại", _ms is not None and int(_ms.group(1)) >= 1000
+   and "MAIN.removeCallbacks(DOI_LOGO);\n                KeepService.stop(app);" in pool_txt.replace("\r\n", "\n"))
 
 pub_body = extract_method_body(api_src, r"\bpublic\s+static\s+Object\s+getPublic\s*\([^)]*\)[^{]*\{")
 check(

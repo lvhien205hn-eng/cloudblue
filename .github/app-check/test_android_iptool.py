@@ -1,0 +1,323 @@
+# -*- coding: utf-8 -*-
+"""02/01 · #173–#177 — Kiểm tĩnh công cụ 🌍 « THAY ĐỔI IP MÁY » trong app Android
+   (IpTool.java · ControlActivity.java · MacroTool.java), đối chiếu nguyên văn với blueroblox-site/play.html.
+   Chạy:  python .github/app-check/test_android_iptool.py [thư mục gốc repo]"""
+import os
+import re
+import sys
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+JAVA = os.path.join(ROOT, "android-app", "app", "src", "main", "java", "shop", "blueroblox", "app")
+PLAY_PATH = os.path.join(ROOT, "blueroblox-site", "play.html")
+
+rd = lambda p: open(p, encoding="utf-8").read().replace("\r\n", "\n")
+
+IP = rd(os.path.join(JAVA, "IpTool.java"))
+CA = rd(os.path.join(JAVA, "ControlActivity.java"))
+MT = rd(os.path.join(JAVA, "MacroTool.java"))
+PLAY = rd(PLAY_PATH)
+
+OK = [0, 0]
+
+
+def ck(name, cond, extra=""):
+    OK[1] += 1
+    if cond:
+        OK[0] += 1
+        print("  ✓", name)
+    else:
+        print("  ✗", name, "→", str(extra)[:400])
+
+
+def brace_balance(src):
+    """Đếm cân bằng dấu { } bỏ qua chuỗi và ghi chú Java."""
+    i, n, bal = 0, len(src), 0
+    while i < n:
+        c = src[i]
+        if c == "/" and i + 1 < n and src[i + 1] == "/":
+            nl = src.find("\n", i)
+            i = n if nl < 0 else nl + 1
+            continue
+        if c == "/" and i + 1 < n and src[i + 1] == "*":
+            end = src.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+            continue
+        if c in ('"', "'"):
+            q = c
+            i += 1
+            while i < n:
+                if src[i] == "\\":
+                    i += 2
+                    continue
+                if src[i] == q:
+                    i += 1
+                    break
+                i += 1
+            continue
+        if c == "{":
+            bal += 1
+        elif c == "}":
+            bal -= 1
+        i += 1
+    return bal
+
+
+def extract_method(src, sig):
+    pos = src.find(sig)
+    if pos < 0:
+        return ""
+    b = src.find("{", pos)
+    if b < 0:
+        return ""
+    depth, i = 0, b
+    while i < len(src):
+        ch = src[i]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return src[pos:i + 1]
+        i += 1
+    return src[pos:]
+
+
+# ---- 1. MacroTool.java ----
+print("1. MacroTool.java — pcRpc giữ mặc định 8 giây + bản có tham số giây")
+ck("pcRpc(JSONObject body) gọi pcRpc(body, 8) (giữ hành vi cũ 8 giây)",
+   bool(re.search(r"private\s+JSONObject\s+pcRpc\s*\(\s*JSONObject\s+body\s*\)\s*\{\s*return\s+pcRpc\s*\(\s*body\s*,\s*8\s*\)\s*;\s*\}", MT)))
+ck("pcRpc(JSONObject body, int giay) là package-private và chờ theo giây",
+   bool(re.search(r"\n\s+JSONObject\s+pcRpc\s*\(\s*JSONObject\s+body\s*,\s*int\s+giay\s*\)", MT))
+   and "TimeUnit.SECONDS" in extract_method(MT, "JSONObject pcRpc(JSONObject body, int giay)"))
+ck("MacroTool.java cân bằng ngoặc nhọn { }", brace_balance(MT) == 0, brace_balance(MT))
+
+
+# ---- 2. ControlActivity.java ----
+print("\n2. ControlActivity.java — mục vpn ở cả điện thoại và PC · ẩn CH Play · dừng hỏi lại")
+items = extract_method(CA, "private Object[][] toolItems()")
+pcp, php = (items.split("} : new Object[][]{", 1) + [""])[:2]
+vpn_entry = '{"vpn", "🌍", Ui.L("Thay đổi IP máy", "Change device IP"), NE, (Runnable) this::ipTool, null}'
+ck("toolItems() nhánh PC có mục vpn cùng nhóm NE", vpn_entry in pcp)
+ck("toolItems() nhánh điện thoại có mục vpn NGAY TRÊN dòng proxy và cùng nhóm NE",
+   vpn_entry in php
+   and bool(re.search(r'\{"vpn",\s*"🌍",\s*Ui\.L\("Thay đổi IP máy",\s*"Change device IP"\),\s*NE,\s*\(Runnable\)\s*this::ipTool,\s*null\}[^\n]*\n\s*\{"proxy",\s*"🌐",\s*"Proxy",\s*NE,', php)))
+
+sh = extract_method(CA, "private boolean toolShown(String k)")
+ck("toolShown() ẩn vpn khi Api.PLAY (bản CH Play) hoặc IpTool.tatVoiKhach(id)",
+   '"vpn".equals(k)' in sh and "Api.PLAY" in sh and "IpTool.tatVoiKhach(id)" in sh)
+ck("toolShown() giữ nguyên dòng ẩn CH Play cũ cho clone/root/rootall/proxy",
+   'Api.PLAY && ("clone".equals(k) || "root".equals(k) || "rootall".equals(k) || "proxy".equals(k))' in sh)
+
+ip_m = extract_method(CA, "private void ipTool()")
+ck("ipTool() tạo IpTool với Host nối id, pc, api, macro.pcRpc, waitJob và alive",
+   "new IpTool(this, new IpTool.Host()" in ip_m
+   and "macro.pcRpc(body, giay)" in ip_m
+   and "if (macro == null)" in ip_m
+   and "waitJob(base, job, null)" in ip_m
+   and "ipTool.open()" in ip_m)
+
+op = extract_method(CA, "protected void onPause()")
+od = extract_method(CA, "protected void onDestroy()")
+ld = extract_method(CA, "private void load()")
+ck("onPause() và onDestroy() dừng hỏi lại / đóng IpTool · load() đóng khi đổi máy",
+   "ipTool.stopTimers()" in op and "ipTool.destroy()" in od and "ipTool.close()" in ld)
+ck("ControlActivity.java cân bằng ngoặc nhọn { }", brace_balance(CA) == 0, brace_balance(CA))
+
+
+# ---- 3. IpTool.java — cấu trúc, quy tắc tatVoiKhach, đường gọi & dừng hẹn giờ ----
+print("\n3. IpTool.java — cấu trúc, tatVoiKhach, đường gọi /vpn & dừng hỏi lại")
+ck("IpTool là final class có interface Host đủ 6 hàm",
+   "final class IpTool" in IP
+   and all(s in IP for s in (
+       "String phoneId();",
+       "boolean isPc();",
+       "String base();",
+       "JSONObject pc(JSONObject body, int giay) throws Exception;",
+       "String job(String base, String job) throws Exception;",
+       "boolean alive();",
+   )))
+
+tvk = extract_method(IP, "static boolean tatVoiKhach(String id)")
+ck("tatVoiKhach(String id) kiểm Api.siteData.opt(\"vpn\"), on === false và mảng thu >= 8 ký tự không phân biệt hoa thường",
+   'Api.siteData' in tvk
+   and 'opt("vpn")' in tvk
+   and "instanceof JSONObject" in tvk
+   and 'Boolean.FALSE.equals(s.opt("on"))' in tvk
+   and 'optJSONArray("thu")' in tvk
+   and ".length() >= 8" in tvk
+   and "startsWith(" in tvk)
+
+
+def py_tat_voi_khach(site_data, pid):
+    """Dịch đúng quy tắc tatVoiKhach của IpTool.java để thử các tình huống biên."""
+    if not isinstance(site_data, dict):
+        return False
+    raw = site_data.get("vpn")
+    if not isinstance(raw, dict):
+        return False
+    if raw.get("on") is not False:
+        return False
+    low_id = "" if pid is None else str(pid).lower()
+    thu = raw.get("thu")
+    if isinstance(thu, list):
+        for item in thu:
+            if item is None:
+                continue
+            x = str(item)
+            if len(x) >= 8 and low_id.startswith(x.lower()):
+                return False
+    return True
+
+
+ck("Thử quy tắc tatVoiKhach trên mọi trường hợp biên (không có vpn / on=true / on=false / thu < 8 / thu >= 8 hoa thường)",
+   py_tat_voi_khach({}, "12345678-aaaa") is False
+   and py_tat_voi_khach({"vpn": "bad"}, "12345678-aaaa") is False
+   and py_tat_voi_khach({"vpn": {"on": True}}, "12345678-aaaa") is False
+   and py_tat_voi_khach({"vpn": {"on": False}}, "12345678-aaaa") is True
+   and py_tat_voi_khach({"vpn": {"on": False, "thu": ["1234567"]}}, "12345678-aaaa") is True
+   and py_tat_voi_khach({"vpn": {"on": False, "thu": ["12345678"]}}, "12345678-aaaa") is False
+   and py_tat_voi_khach({"vpn": {"on": False, "thu": ["ABCDEF12"]}}, "abcdef12-9999") is False
+   and py_tat_voi_khach({"vpn": {"on": False, "thu": ["ABCDEF12"]}}, None) is True)
+
+ck("Gọi API điện thoại GET /vpn, GET /vpn?nuoc=0, POST /vpn và chờ host.job",
+   'Api.cpAt(base, "GET", id + "/vpn" + (noList ? "?nuoc=0" : ""), null)' in IP
+   and 'Api.cpAt(base, "POST", id + "/vpn", body)' in IP
+   and 'host.job(base, j.optString("job"))' in IP)
+
+ck("Gọi API máy PC qua host.pc(..., 70) với do=vpn và v=get|dat|doi|cai|tat",
+   "host.pc(q, 70)" in IP
+   and 'q.put("do", "vpn")' in IP
+   and 'q.put("v", "get")' in IP
+   and all(f'"{k}"' in IP for k in ("dat", "doi", "cai", "tat")))
+
+ck("Hộp xác nhận máy PC lần đầu nhớ cb_vp_pc_ok_<id> trong SharedPreferences",
+   '"cb_vp_pc_ok_"' in IP and "Ui.confirm(" in IP)
+
+ck("Giao diện: Ui.sheet, 5·10·15·30·60 phút, cờ emoji, Locale getDisplayCountry, bỏ dấu NFD, lưới 2/3 cột >=600dp, quy tắc ms>=30 && !act",
+   "Ui.sheet(" in IP
+   and "{5, 10, 15, 30, 60}" in IP
+   and "0x1F1E6" in IP
+   and "new Locale(\"\", c).getDisplayCountry(" in IP
+   and "Normalizer.Form.NFD" in IP
+   and "600f ? 3 : 2" in IP
+   and "ms >= 30 && !act" in IP
+   and "ClipboardManager" in IP
+   and "lastListSig" in IP)
+
+ck("Tự hỏi lại 5s / 3s khi dang_bat, đếm ngược 1s khi có ke, dừng hẳn khi đóng hộp / onPause / onDestroy",
+   "prep ? 3000L : 5000L" in IP
+   and "h.postDelayed(this, 1000L)" in IP
+   and "setOnDismissListener" in IP
+   and "h.removeCallbacks(pollRun)" in IP
+   and "h.removeCallbacks(cdRun)" in IP
+   and "h.removeCallbacksAndMessages(null)" in IP)
+
+ps = extract_method(IP, "private void pollSched()")
+ck("Chịu lỗi mạng tạm thời: có loiN, errTam, loiN < 3, 10000L và pollSched không dừng với lỗi tạm",
+   "private int loiN = 0;" in IP
+   and "private boolean errTam = false;" in IP
+   and "loiN < 3" in IP
+   and "10000L" in ps
+   and "(errMsg != null && !errTam)" in ps
+   and "|| errMsg != null ||" not in ps, ps)
+
+ck("IpTool.java cân bằng ngoặc nhọn { }", brace_balance(IP) == 0, brace_balance(IP))
+
+
+# ---- 4. Đối chiếu lời chữ nguyên văn 2 thứ tiếng với blueroblox-site/play.html ----
+print("\n4. Đối chiếu lời chữ nguyên văn (Việt + Anh) với blueroblox-site/play.html")
+
+vp_start = PLAY.find("function vpNameLang(")
+vp_end = PLAY.find("/* ---------- thông số", vp_start)
+VP_JS = PLAY[vp_start:vp_end] if vp_start >= 0 and vp_end > vp_start else ""
+ck("Đọc được khối hàm vp* trong blueroblox-site/play.html", len(VP_JS) > 5000, len(VP_JS))
+
+# Trích các cặp L("vi", "en") nguyên văn từ VP_JS trong play.html (chuỗi hằng hai nháy)
+PAIRS = [
+    ("🌍 THAY ĐỔI IP MÁY", "🌍 CHANGE DEVICE IP"),
+    ("Chọn nước, máy đổi IP ngay và không mất kết nối",
+     "Pick a country — the phone switches IP immediately without disconnecting"),
+    ("Chọn nước, máy đổi IP ngay và không mất kết nối điều khiển",
+     "Pick a country — the PC switches IP immediately without losing remote control"),
+    ("Tự đổi IP", "Auto IP rotation"),
+    ("Giữ nguyên", "Keep same"),
+    ("Mỗi lần mở máy", "Every session"),
+    ("Theo phút", "Every N min"),
+    ("Đổi sau mỗi (phút)", "Change every (min)"),
+    ("Rớt VPN thì ngắt mạng (không lộ IP thật)", "Block Internet if VPN drops (no real IP leak)"),
+    ("Tắt: VPN rớt thì máy tự dùng mạng thường, không mất mạng",
+     "Off: if VPN drops, the phone falls back to normal network without losing Internet"),
+    ("Tìm nước…", "Search country…"),
+    ("⚡ Nhanh", "⚡ Fast"),
+    ("🌐 Thêm nhiều nước (chậm hơn)", "🌐 More countries (slower)"),
+    ("Không tìm thấy nước phù hợp.", "No matching countries found."),
+    ("Chưa có danh sách nước.", "No countries available yet."),
+    ("Miễn phí. Máy chủ do tình nguyện viên khắp thế giới góp: đừng đăng nhập ngân hàng, ví tiền khi đang bật. Nhóm chậm hơn có thể bị vài trang web chặn. Game dùng UDP vẫn đi mạng thường để không bị lag. Nguồn: VPN Gate (Đại học Tsukuba, Nhật Bản) và mạng Tor.",
+     "Free. Servers are run by volunteers worldwide: do not sign into banks or wallets while on. The slower group may be blocked by some websites. UDP games still use the normal network to avoid lag. Sources: VPN Gate (University of Tsukuba, Japan) and the Tor network."),
+    ("Đang đọc…", "Loading…"),
+    ("Công cụ đang tạm tắt", "This tool is temporarily disabled"),
+    ("Đang chuẩn bị công cụ lần đầu (~1 phút)…", "Preparing the tool for the first time (~1 minute)…"),
+    ("Máy đang dùng IP thường", "Using normal IP"),
+    ("Đang nối ", "Connecting to "),
+    ("Chưa nối được", "Connection failed"),
+    ("đang tự thử lại", "retrying automatically"),
+    ("Nhanh", "Fast"),
+    ("Chậm hơn", "Slower"),
+    ("🔄 Đổi IP ngay", "🔄 Change IP now"),
+    ("Tắt, dùng IP thường", "Turn off, use normal IP"),
+    ("Tự đổi IP sau ", "Auto IP change in "),
+    ("🌍 Đổi IP máy", "🌍 Change PC IP"),
+    ("Mọi phần mềm trong máy sẽ ra mạng bằng IP nước ngoài. Kết nối điều khiển vẫn giữ nguyên. Trang đang mở có thể phải tải lại.",
+     "All apps on this PC will connect through a foreign IP. Remote control stays connected. Open web pages may need to reload."),
+    ("Đổi IP", "Change IP"),
+    ("Máy chưa kết nối, mở lại màn hình rồi thử.",
+     "The PC isn't connected — reopen the screen and try again."),
+    ("Máy trả lời chậm, thử lại.", "The PC responded slowly, please try again."),
+    ("Máy này đang chờ tự cập nhật (trong vài phút tới), hoặc là máy Ubuntu chưa dùng được công cụ này.",
+     "This PC is waiting to auto-update (within a few minutes), or it's an Ubuntu PC which doesn't support this tool yet."),
+    ("Nước này hiện tạm hết máy trống, hãy chọn nước khác hoặc thử lại sau ít phút.",
+     "No servers are available in this country right now — pick another country or try again in a few minutes."),
+    ("Nước này hiện chưa có IP khác, máy vẫn giữ IP hiện tại.",
+     "No other IP is available in this country right now — keeping your current IP."),
+    ("Kết nối quá lâu, hãy thử lại hoặc chọn nước khác.",
+     "Connection timed out — try again or pick another country."),
+    ("Lỗi mạng trên máy chủ, thử lại sau vài giây.",
+     "Server network error — try again in a few seconds."),
+    ("Nước này chưa được hỗ trợ.", "This country isn't supported."),
+    ("Chỉ chủ máy mới xem / đổi được IP của máy này.",
+     "Only the phone's owner can view or change this phone's IP."),
+    ("Máy chủ này chưa cập nhật, thử lại sau ít phút",
+     "This server hasn't been updated yet, try again in a few minutes"),
+    ("Không đọc được trạng thái đổi IP.", "Couldn't read IP status."),
+    ("Không đọc được: ", "Couldn't read it: "),
+    ("Không lưu được: ", "Couldn't save: "),
+    ("Không đổi được IP.", "Couldn't change IP."),
+    ("Đã tắt, máy dùng IP thường.", "Turned off, using normal IP."),
+    ("Đã cập nhật IP.", "IP updated."),
+]
+
+missing_play = []
+missing_java = []
+for vi, en in PAIRS:
+    if f'"{vi}"' not in VP_JS or f'"{en}"' not in VP_JS:
+        missing_play.append((vi, en))
+    if f'"{vi}"' not in IP or f'"{en}"' not in IP:
+        missing_java.append((vi, en))
+
+ck(f"Cả {len(PAIRS)} cặp chuỗi Việt + Anh đều tồn tại nguyên văn trong play.html",
+   not missing_play, missing_play)
+ck(f"Cả {len(PAIRS)} cặp chuỗi Việt + Anh khớp nguyên văn giữa IpTool.java và play.html",
+   not missing_java, missing_java)
+
+# Kiểm câu sao chép bộ nhớ tạm khớp copyOut của play.html
+ck("Câu sao chép IP khớp nguyên văn copyOut() của play.html",
+   '"Đã chép vào bộ nhớ tạm."' in PLAY and '"Copied to clipboard."' in PLAY
+   and '"Đã chép vào bộ nhớ tạm."' in IP and '"Copied to clipboard."' in IP)
+
+print(f"\n{OK[0]}/{OK[1]} đạt")
+sys.exit(0 if OK[0] == OK[1] else 1)

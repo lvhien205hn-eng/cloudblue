@@ -144,7 +144,7 @@ import brstream as _BS
 ck("brstream: TLS an toàn nhiều luồng (Tls qua MemoryBIO) dùng cho cả đường thẳng lẫn đường vòng",
    hasattr(_BS, "Tls") and "Tls(raw, ctx" in open(_BS.__file__, encoding="utf-8").read() and "wrap_socket" not in open(_BS.__file__, encoding="utf-8").read())
 # ---- 22/11 · 🌐 Proxy riêng của máy (thẻ Proxy trong Công cụ — chỉ Cloud Phone)
-ck("Công cụ có thẻ Proxy (sau Root), 8 thẻ chia 2 hàng", [k for k, _ in B.ToolsDlg.TABS][5:7] == ["root", "proxy"] and len(B.ToolsDlg.TABS) == 8)
+ck("Công cụ có thẻ Thay đổi IP máy + Proxy (sau Root), 9 thẻ chia 2 hàng", [k for k, _ in B.ToolsDlg.TABS][5:8] == ["root", "vpn", "proxy"] and len(B.ToolsDlg.TABS) == 9)
 _ps = lambda j: B.px_status(j)
 ck("chưa dùng proxy → 'Chưa dùng proxy'", _ps({"set": False})[0] in ("Chưa dùng proxy", "No proxy"))
 _j = {"set": True, "kind": "auto", "show": "9.8.7.6:1080:khach:••••", "online": True, "state": {"mode": "proxy", "kind": "socks5", "ip": "5.6.7.8", "ms": 80, "alive": True}}

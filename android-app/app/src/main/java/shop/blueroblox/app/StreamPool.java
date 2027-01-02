@@ -1,6 +1,7 @@
 package shop.blueroblox.app;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.Application;
 import android.content.Context;
 import android.os.Bundle;
@@ -78,6 +79,29 @@ final class StreamPool {
         if (!on) closeAll();
     }
 
+    /* 02/01/2027 · Đổi biểu tượng làm Android dọn cả app khỏi màn hình. Trước đây bộ đếm chỉ bắt đầu ở MainActivity nên vừa đăng nhập xong
+       (màn đăng nhập đóng lại) là bị tính « app đã ra nền » → app văng ra màn hình chính đúng lúc khách vừa vào. Giờ: đếm từ màn đăng nhập,
+       chờ app ở nền đủ 2 giây, hỏi lại hệ thống lần nữa rồi mới đổi. */
+    private static final long DOI_LOGO_MS = 2000;
+    /** Khách vừa sang trình duyệt chọn Gmail / đọc chính sách rồi quay lại ngay → lần rời app này không đổi biểu tượng. */
+    static volatile boolean giuLogo = false;
+    private static final Runnable DOI_LOGO = () -> { if (app != null && startedCount == 0 && !giuLogo && !dangHien()) NoelIcon.apply(app); };
+
+    /** Gọi khi app vừa ra nền: 2 giây sau vẫn ở nền thì mới đổi biểu tượng. */
+    static void doiLogoSau() {
+        MAIN.removeCallbacks(DOI_LOGO);
+        MAIN.postDelayed(DOI_LOGO, DOI_LOGO_MS);
+    }
+
+    /** true = app đang có màn hình ở trước mặt khách. */
+    private static boolean dangHien() {
+        try {
+            ActivityManager.RunningAppProcessInfo s = new ActivityManager.RunningAppProcessInfo();
+            ActivityManager.getMyMemoryState(s);
+            return s.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+        } catch (Exception e) { return true; }
+    }
+
     /** 04/12d · Đăng ký 1 lần theo dõi số Activity đang hiện để bật/tắt KeepService khi app ra nền / quay lại. */
     static synchronized void init(Context c) {
         if (c == null) return;
@@ -90,6 +114,7 @@ final class StreamPool {
 
             @Override public void onActivityStarted(Activity a) {
                 startedCount++;
+                MAIN.removeCallbacks(DOI_LOGO);
                 KeepService.stop(app);
                 sweep();
             }
@@ -102,7 +127,7 @@ final class StreamPool {
                 if (startedCount == 0 && !a.isChangingConfigurations()) {
                     sweep();
                     if (size() > 0) KeepService.start(app);
-                    NoelIcon.apply(app);                // 07/12 · 🎄 cả app đã ra nền → đổi logo theo công tắc Noel (không chen lúc đang điều khiển máy)
+                    doiLogoSau();                       // 07/12 · 🎄 cả app đã ra nền → đổi logo theo công tắc Noel / Tết (không chen lúc đang dùng)
                 }
             }
 
