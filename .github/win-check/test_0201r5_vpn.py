@@ -54,7 +54,7 @@ def load_mod(name, relpath):
 class FakeCbvpn:
     def __init__(self, khoa):
         self.khoa = khoa
-        self.ver = "02.01b"
+        self.ver = "02.01c"
         self.mays = {}
         self.calls = []
         self.nuoc = [
@@ -693,7 +693,7 @@ def main():
         sua_txt = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read()
         setup_txt = open(os.path.join(ROOT, "windows", "setup.ps1"), encoding="utf-8").read()
         ctl_txt = open(os.path.join(ROOT, "windows", "cbvpnctl.py"), encoding="utf-8").read()
-        ck("cbvpnctl.py có VPN_CTL và cb-gen", 'VPN_CTL = "02/01r8"' in ctl_txt and "cb-gen: 2027010208" in ctl_txt)
+        ck("cbvpnctl.py có VPN_CTL và cb-gen", 'VPN_CTL = "02/01r9"' in ctl_txt and "cb-gen: 2027010209" in ctl_txt)
         ck("sua-tat-ca.py có cbvpnctl.py trong FILES + NEW_WITH", '"windows/cbvpnctl.py"' in sua_txt and '"cbvpnctl.py": "cpapi.py"' in sua_txt)
         ck("setup.ps1 có cbvpnctl.py", '"cbvpnctl.py"' in setup_txt)
 

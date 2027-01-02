@@ -52,7 +52,7 @@ import (
 )
 
 const (
-	VER       = "02.01a"
+	VER       = "02.01b"
 	MARK      = 0x40000000
 	DEF_LOCAL = 12081
 	PUB_STATE = "/data/local/tmp/cbproxy.json"
@@ -114,6 +114,8 @@ type State struct {
 	DNS     string `json:"dns"`     // "" = không dùng · "qua" = qua cbproxy · "mot_phan" · "khong"
 	DNSQ    int64  `json:"dns_q"`   // số câu hỏi DNS
 	DNSBan  int64  `json:"dns_ban"` // số câu nhà mạng trả địa chỉ sai đã bị thay
+	Cu      int64  `json:"cu"`      // số kết nối cũ đã đóng
+	CuCach  string `json:"cu_cach"` // "diag" | "ipt" | ""
 	Rules   bool   `json:"rules"`
 	Running bool   `json:"running"`
 	Age     int64  `json:"age"`
@@ -332,6 +334,16 @@ type W struct {
 	dnsActive  bool
 	rulesReady atomic.Bool
 	dnsCheckCh chan struct{}
+	bat        sync.Map // khoá: cổng nguồn uint16 của kết nối app cbproxy đang giữ
+	thang      sync.Map // khoá: *thangItem kết nối đi thẳng qua cbproxy (khi dns=true)
+	cuChay     atomic.Bool
+	thangChay  atomic.Bool
+	stopCh     chan struct{}
+	stopOnce   sync.Once
+	logf       func(string, ...interface{})
+	cuIptMu    sync.Mutex
+	cuIptRules [][]string
+	cuIptTimer *time.Timer
 }
 
 func (w *W) Kind() string {
@@ -460,9 +472,10 @@ func (w *W) doProbe() {
 	ip, kind, ms, err := probe(w.conf, w.kinds())
 	now := time.Now().Unix()
 	w.mu.Lock()
+	var wasDirect bool
 	if err == nil {
 		w.kind.Store(kind)
-		w.direct.Store(false)
+		wasDirect = w.direct.Swap(false)
 		w.fails.Store(0)
 		w.lastOK.Store(now)
 		w.st.Mode, w.st.Kind, w.st.OkAt, w.st.Err = "proxy", kind, now, ""
@@ -475,6 +488,12 @@ func (w *W) doProbe() {
 	}
 	w.mu.Unlock()
 	w.syncDNS(false)
+	if err != nil {
+		w.xoaCuIpt()
+	} else if wasDirect && w.conf.dns() && w.rulesReady.Load() {
+		go w.dongThang()
+		go w.dongCu()
+	}
 }
 
 func (w *W) connFail(err error) {
@@ -487,6 +506,7 @@ func (w *W) connFail(err error) {
 		w.st.Mode, w.st.FailAt, w.st.Err = "direct", time.Now().Unix(), err.Error()
 		w.mu.Unlock()
 		go w.syncDNS(false)
+		go w.xoaCuIpt()
 		select {
 		case w.wake <- struct{}{}:
 		default:
@@ -501,6 +521,12 @@ func isFakeDst(ip net.IP) bool {
 
 func (w *W) handle(c net.Conn) {
 	defer c.Close()
+	if ra, ok := c.RemoteAddr().(*net.TCPAddr); ok && ra.Port > 0 && ra.Port <= 65535 {
+		sp := uint16(ra.Port)
+		tok := new(byte)
+		w.bat.Store(sp, tok)
+		defer w.bat.CompareAndDelete(sp, tok)
+	}
 	atomic.AddInt64(&w.st.Conns, 1)
 	dst, err := origDst(c)
 	if err != nil {
@@ -512,6 +538,7 @@ func (w *W) handle(c net.Conn) {
 	fake := isFakeDst(dst.IP) && (dst.Port == 80 || dst.Port == 443)
 	var up net.Conn
 	var pre []byte
+	wentDirect := false
 	if fake {
 		if !w.direct.Load() {
 			var host string
@@ -539,6 +566,7 @@ func (w *W) handle(c net.Conn) {
 			if err != nil {
 				return
 			}
+			wentDirect = true
 			atomic.AddInt64(&w.st.Direct, 1)
 		}
 	} else {
@@ -575,6 +603,7 @@ func (w *W) handle(c net.Conn) {
 			if err != nil {
 				return
 			}
+			wentDirect = true
 			atomic.AddInt64(&w.st.Direct, 1)
 		}
 	}
@@ -583,6 +612,18 @@ func (w *W) handle(c net.Conn) {
 		if _, err := up.Write(pre); err != nil {
 			return
 		}
+	}
+	if wentDirect && w.conf.dns() {
+		now := time.Now().UnixNano()
+		ti := &thangItem{c: c, up: up, mo: now}
+		if len(pre) > 0 {
+			ti.gui.Store(now)
+			ti.chieu.Store(1)
+		}
+		w.thang.Store(ti, struct{}{})
+		defer w.thang.Delete(ti)
+		c = &thangConn{Conn: c, ts: &ti.gui, chieu: &ti.chieu, dir: 1}
+		up = &thangConn{Conn: up, ts: &ti.nhan, chieu: &ti.chieu, dir: 2}
 	}
 	relay(c, up)
 }
@@ -978,6 +1019,7 @@ func (w *W) save() {
 	w.mu.Unlock()
 	s.Conns, s.Via, s.Direct, s.Refused = atomic.LoadInt64(&w.st.Conns), atomic.LoadInt64(&w.st.Via), atomic.LoadInt64(&w.st.Direct), atomic.LoadInt64(&w.st.Refused)
 	s.Sniffed = atomic.LoadInt64(&w.st.Sniffed)
+	s.Cu = atomic.LoadInt64(&w.st.Cu)
 	if w.dns != nil {
 		s.DNSQ, s.DNSBan = w.dns.q.Load(), w.dns.ban.Load()
 	}
@@ -1143,6 +1185,451 @@ func (w *W) dnsCheckLoop() {
 	}
 }
 
+// ------------------------------------------------------------------ đóng kết nối cũ (02.01b, chỉ khi conf.dns() == true)
+type thangItem struct {
+	c     net.Conn
+	up    net.Conn
+	mo    int64
+	gui   atomic.Int64 // UnixNano lần cuối app gửi dữ liệu
+	nhan  atomic.Int64 // UnixNano lần cuối app nhận dữ liệu
+	chieu atomic.Int32 // 1 = gửi (app→đích), 2 = nhận (đích→app)
+}
+
+func (ti *thangItem) asKetNoi(now int64) ketNoi {
+	g := ti.gui.Load()
+	if g == 0 {
+		g = ti.mo
+	}
+	n := ti.nhan.Load()
+	if n == 0 {
+		n = ti.mo
+	}
+	gd := time.Duration(now - g)
+	nd := time.Duration(now - n)
+	if gd < 0 {
+		gd = 0
+	}
+	if nd < 0 {
+		nd = 0
+	}
+	if ti.chieu.Load() == 1 && nd <= gd { // vừa gửi câu hỏi, chưa nhận gì → chờ trả lời
+		nd = gd + time.Nanosecond
+	}
+	return ketNoi{coInfo: true, gui: gd, nhan: nd}
+}
+
+type thangConn struct {
+	net.Conn
+	ts    *atomic.Int64
+	chieu *atomic.Int32
+	dir   int32
+}
+
+func (t *thangConn) Read(p []byte) (int, error) {
+	n, err := t.Conn.Read(p)
+	if n > 0 {
+		t.ts.Store(time.Now().UnixNano())
+		t.chieu.Store(t.dir)
+	}
+	return n, err
+}
+
+func (t *thangConn) CloseWrite() error {
+	if cw, ok := t.Conn.(closeWriter); ok {
+		return cw.CloseWrite()
+	}
+	return t.Conn.Close()
+}
+
+func (w *W) log(f string, a ...interface{}) {
+	if w.logf != nil {
+		w.logf(f, a...)
+	}
+}
+
+func (w *W) stopping() bool {
+	if w.stopCh == nil {
+		return false
+	}
+	select {
+	case <-w.stopCh:
+		return true
+	default:
+		return false
+	}
+}
+
+// sleepCu: ngủ tối đa d, dừng sớm ngay khi tắt hoặc direct bật lên.
+func (w *W) sleepCu(d time.Duration) bool {
+	end := time.Now().Add(d)
+	for {
+		if w.direct.Load() || w.stopping() {
+			return false
+		}
+		rem := time.Until(end)
+		if rem <= 0 {
+			return true
+		}
+		step := rem
+		if step > 200*time.Millisecond {
+			step = 200 * time.Millisecond
+		}
+		t := time.NewTimer(step)
+		if w.stopCh != nil {
+			select {
+			case <-w.stopCh:
+				t.Stop()
+				return false
+			case <-t.C:
+			}
+		} else {
+			<-t.C
+		}
+	}
+}
+
+func uidMin() uint32 {
+	if s := os.Getenv("CBPX_UID_MIN"); s != "" {
+		if v, err := strconv.ParseUint(s, 10, 32); err == nil {
+			return uint32(v)
+		}
+	}
+	return 10000
+}
+
+func (w *W) proxyIPSet() map[string]bool {
+	m := make(map[string]bool, len(w.conf.IPs))
+	for _, s := range w.conf.IPs {
+		if ip := net.ParseIP(s); ip != nil {
+			if ip4 := ip.To4(); ip4 != nil {
+				m[ip4.String()] = true
+			} else {
+				m[ip.String()] = true
+			}
+		}
+	}
+	return m
+}
+
+func (w *W) laUngVien(k ketNoi, umin uint32, pxIPs map[string]bool) bool {
+	if k.uid < umin || !laCongKhai(k.dst) {
+		return false
+	}
+	ds := k.dst.String()
+	if ip4 := k.dst.To4(); ip4 != nil {
+		ds = ip4.String()
+	}
+	if pxIPs[ds] {
+		return false
+	}
+	if _, ok := w.bat.Load(k.sport); ok {
+		return false
+	}
+	return true
+}
+
+func (w *W) setCuCach(c string) {
+	w.mu.Lock()
+	w.st.CuCach = c
+	w.mu.Unlock()
+}
+
+// themLuatCu: thêm 1 luật REJECT tcp-reset theo bộ 4 (IPv4 / IPv4-mapped) vào CBPXF, tối đa 120 luật.
+func (w *W) themLuatCu(k ketNoi) bool {
+	ip4 := k.dst.To4()
+	if ip4 == nil {
+		return false
+	}
+	w.cuIptMu.Lock()
+	defer w.cuIptMu.Unlock()
+	if w.direct.Load() || w.stopping() || len(w.cuIptRules) >= 120 {
+		return false
+	}
+	if len(w.cuIptRules) == 0 {
+		if _, err := ipt(iptBin, "-S", CH_FIL); err != nil {
+			ipt(iptBin, "-N", CH_FIL)
+			ipt(iptBin, append([]string{"-A", CH_FIL}, markArg()...)...)
+		}
+		if _, err := ipt(iptBin, "-C", "OUTPUT", "-j", CH_FIL); err != nil {
+			ipt(iptBin, "-I", "OUTPUT", "1", "-j", CH_FIL)
+		}
+	}
+	spec := []string{"-p", "tcp", "-d", ip4.String() + "/32",
+		"--sport", strconv.Itoa(int(k.sport)),
+		"--dport", strconv.Itoa(int(k.dport)),
+		"-j", "REJECT", "--reject-with", "tcp-reset"}
+	if _, err := ipt(iptBin, append([]string{"-A", CH_FIL}, spec...)...); err != nil {
+		return false
+	}
+	w.cuIptRules = append(w.cuIptRules, spec)
+	if w.cuIptTimer != nil {
+		w.cuIptTimer.Stop()
+	}
+	w.cuIptTimer = time.AfterFunc(6*time.Minute, w.xoaCuIpt)
+	return true
+}
+
+// dongCu: tìm và đóng kết nối TCP cũ của app (không qua cbproxy) theo luật rảnh.
+func (w *W) dongCu() {
+	if !w.conf.dns() || !w.rulesReady.Load() || w.direct.Load() || w.stopping() {
+		return
+	}
+	if !w.cuChay.CompareAndSwap(false, true) {
+		return
+	}
+	defer w.cuChay.Store(false)
+
+	w.xoaCuIpt()
+	umin := uidMin()
+	pxIPs := w.proxyIPSet()
+	start := time.Now()
+	cach := "diag"
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("CBPX_CU"))) {
+	case "proc":
+		w.dongCuIpt(umin, pxIPs, start)
+		return
+	case "ipt":
+		cach = "ipt"
+	}
+
+	deadline := start.Add(30 * time.Second)
+	prev := make(map[[48]byte]bool)
+	daXuLy := make(map[[48]byte]bool)
+	var closed int64
+	emptyStreak := 0
+
+	for turn := 0; ; turn++ {
+		if w.direct.Load() || w.stopping() {
+			break
+		}
+		cuoi := !time.Now().Before(deadline)
+		ds4, err4 := lietKe(syscall.AF_INET)
+		if err4 != nil {
+			w.dongCuIpt(umin, pxIPs, start)
+			return
+		}
+		ds6, err6 := lietKe(syscall.AF_INET6)
+		if err6 != nil && !errors.Is(err6, syscall.EAFNOSUPPORT) && !errors.Is(err6, syscall.EPROTONOSUPPORT) && !errors.Is(err6, syscall.ENOENT) {
+			w.dongCuIpt(umin, pxIPs, start)
+			return
+		}
+		all := append(ds4, ds6...)
+
+		nextPrev := make(map[[48]byte]bool)
+		candCount := 0
+		turnClosed := 0
+		for _, k := range all {
+			if daXuLy[k.id] || !w.laUngVien(k, umin, pxIPs) {
+				continue
+			}
+			candCount++
+			if !prev[k.id] {
+				nextPrev[k.id] = true
+				continue
+			}
+			if !cuoi && !nenDong(k) {
+				nextPrev[k.id] = true
+				continue
+			}
+			if w.direct.Load() || w.stopping() {
+				break
+			}
+			if cach == "diag" {
+				if err := dongKetNoi(k); err != nil {
+					if khongChoDong(err) {
+						cach = "ipt"
+					} else {
+						continue
+					}
+				} else {
+					closed++
+					turnClosed++
+					atomic.AddInt64(&w.st.Cu, 1)
+					continue
+				}
+			}
+			daXuLy[k.id] = true
+			if w.themLuatCu(k) {
+				closed++
+				turnClosed++
+				atomic.AddInt64(&w.st.Cu, 1)
+			}
+		}
+		prev = nextPrev
+		if turnClosed > 0 {
+			w.setCuCach(cach)
+			w.save()
+		}
+
+		if cuoi || w.direct.Load() || w.stopping() {
+			break
+		}
+		if candCount == 0 {
+			emptyStreak++
+			if time.Since(start) >= 3*time.Second && emptyStreak >= 3 {
+				break
+			}
+		} else {
+			emptyStreak = 0
+		}
+		step := time.Second
+		if turn < 6 {
+			step = 500 * time.Millisecond
+		}
+		if rem := time.Until(deadline); rem <= 0 {
+			continue
+		} else if rem < step {
+			step = rem
+		}
+		if !w.sleepCu(step) {
+			break
+		}
+	}
+
+	w.setCuCach(cach)
+	w.save()
+	w.log("kết nối cũ: đóng %d (cách %s, %.1fs)", closed, cach, time.Since(start).Seconds())
+}
+
+// dongCuIpt: đường dự phòng khi netlink lỗi hẳn — đọc /proc 2 lượt (không có tcp_info),
+// thêm luật REJECT tcp-reset theo đúng bộ 4 (chỉ IPv4 / IPv4-mapped, tối đa 120 luật) vào CBPXF.
+func (w *W) dongCuIpt(umin uint32, pxIPs map[string]bool, start time.Time) {
+	if w.direct.Load() || w.stopping() {
+		return
+	}
+	type bo4 struct {
+		ip    string
+		sport uint16
+		dport uint16
+	}
+	ds1, err := lietKeProc()
+	if err != nil {
+		w.setCuCach("ipt")
+		w.save()
+		w.log("kết nối cũ: không đọc được danh sách kết nối (cách ipt)")
+		return
+	}
+	prev4 := make(map[bo4]bool)
+	for _, k := range ds1 {
+		if !w.laUngVien(k, umin, pxIPs) {
+			continue
+		}
+		if ip4 := k.dst.To4(); ip4 != nil {
+			prev4[bo4{ip: ip4.String(), sport: k.sport, dport: k.dport}] = true
+		}
+	}
+	if !w.sleepCu(500 * time.Millisecond) {
+		return
+	}
+	ds2, err := lietKeProc()
+	if err != nil {
+		w.setCuCach("ipt")
+		w.save()
+		w.log("kết nối cũ: không đọc được danh sách kết nối (cách ipt)")
+		return
+	}
+	seen := make(map[bo4]bool)
+	var added int64
+	for _, k := range ds2 {
+		if w.direct.Load() || w.stopping() {
+			break
+		}
+		if !w.laUngVien(k, umin, pxIPs) {
+			continue
+		}
+		ip4 := k.dst.To4()
+		if ip4 == nil {
+			continue
+		}
+		key := bo4{ip: ip4.String(), sport: k.sport, dport: k.dport}
+		if seen[key] || !prev4[key] {
+			continue
+		}
+		seen[key] = true
+		if w.themLuatCu(k) {
+			added++
+			atomic.AddInt64(&w.st.Cu, 1)
+		}
+	}
+	w.setCuCach("ipt")
+	w.save()
+	w.log("kết nối cũ: đóng %d (cách ipt, %.1fs)", added, time.Since(start).Seconds())
+}
+
+// xoaCuIpt: xoá đúng các luật bộ 4 đã thêm vào CBPXF bằng -D.
+func (w *W) xoaCuIpt() {
+	w.cuIptMu.Lock()
+	if w.cuIptTimer != nil {
+		w.cuIptTimer.Stop()
+		w.cuIptTimer = nil
+	}
+	rules := w.cuIptRules
+	w.cuIptRules = nil
+	w.cuIptMu.Unlock()
+	for _, spec := range rules {
+		ipt(iptBin, append([]string{"-D", CH_FIL}, spec...)...)
+	}
+}
+
+// dongThang: đóng các kết nối đi thẳng qua cbproxy mở từ lúc direct khi proxy sống lại.
+func (w *W) dongThang() {
+	if !w.conf.dns() || w.direct.Load() || w.stopping() {
+		return
+	}
+	if !w.thangChay.CompareAndSwap(false, true) {
+		return
+	}
+	defer w.thangChay.Store(false)
+
+	start := time.Now()
+	deadline := start.Add(30 * time.Second)
+	var closed int64
+
+	for turn := 0; ; turn++ {
+		if w.direct.Load() || w.stopping() {
+			break
+		}
+		cuoi := !time.Now().Before(deadline)
+		now := time.Now().UnixNano()
+		remain := 0
+		w.thang.Range(func(key, _ interface{}) bool {
+			if w.direct.Load() || w.stopping() {
+				return false
+			}
+			ti := key.(*thangItem)
+			if cuoi || nenDong(ti.asKetNoi(now)) {
+				w.thang.Delete(ti)
+				ti.c.Close()
+				ti.up.Close()
+				closed++
+				atomic.AddInt64(&w.st.Cu, 1)
+			} else {
+				remain++
+			}
+			return true
+		})
+		if remain == 0 || cuoi || w.direct.Load() || w.stopping() {
+			break
+		}
+		step := time.Second
+		if turn < 6 {
+			step = 500 * time.Millisecond
+		}
+		if rem := time.Until(deadline); rem <= 0 {
+			continue
+		} else if rem < step {
+			step = rem
+		}
+		if !w.sleepCu(step) {
+			break
+		}
+	}
+	if closed > 0 {
+		w.save()
+		w.log("kết nối thẳng cũ: đóng %d (%.1fs)", closed, time.Since(start).Seconds())
+	}
+}
+
 func worker(conf Conf, dir string) int {
 	logf := func(f string, a ...interface{}) {
 		fmt.Fprintf(os.Stderr, time.Now().Format("01-02 15:04:05 ")+f+"\n", a...)
@@ -1153,7 +1640,7 @@ func worker(conf Conf, dir string) int {
 		logf("không mở được cổng %d: %v", conf.Local, err)
 		return 3
 	}
-	w := &W{conf: conf, dir: dir, wake: make(chan struct{}, 1)}
+	w := &W{conf: conf, dir: dir, wake: make(chan struct{}, 1), stopCh: make(chan struct{}), logf: logf}
 	if conf.dns() {
 		dialPrimary := func(ctx context.Context, host string, port int) (net.Conn, error) {
 			to := dnsDefPrimaryTO
@@ -1206,6 +1693,9 @@ func worker(conf Conf, dir string) int {
 	}
 	w.rulesReady.Store(true)
 	w.syncDNS(true)
+	if conf.dns() && !w.direct.Load() {
+		go w.dongCu()
+	}
 	w.mu.Lock()
 	w.st.Rules = true
 	w.mu.Unlock()
@@ -1216,6 +1706,8 @@ func worker(conf Conf, dir string) int {
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	go func() {
 		<-sig
+		w.stopOnce.Do(func() { close(w.stopCh) })
+		w.xoaCuIpt()
 		if w.dns != nil {
 			w.dns.Close()
 		}
@@ -1246,6 +1738,7 @@ func worker(conf Conf, dir string) int {
 			time.Sleep(5 * time.Second)
 			n++
 			if n%3 == 0 && !rulesOn() {
+				w.xoaCuIpt()
 				w.dnsMu.Lock()
 				err := rulesUp(&conf, w.dnsPort)
 				recheck := false
@@ -1267,6 +1760,9 @@ func worker(conf Conf, dir string) int {
 						w.triggerDNSCheck()
 					}
 					logf("iptables bị xoá → đã gắn lại")
+					if conf.dns() && !w.direct.Load() {
+						go w.dongCu()
+					}
 				}
 			}
 			w.save()

@@ -92,7 +92,7 @@ def main():
 
         # _px_state trả thêm dns và dns_ban
         pc.ashell = lambda name, cmd, port=None, timeout=20: types.SimpleNamespace(
-            stdout='{"mode":"proxy","beat":1000,"ver":"02.01a","dns":true,"dns_ban":3}\nNOW=1005\n'
+            stdout='{"mode":"proxy","beat":1000,"ver":"02.01b","dns":true,"dns_ban":3}\nNOW=1005\n'
         )
         st_pc = pc._px_state({"name": "cp_vpn", "port": 16384})
         ck("phonectl _px_state trả thêm dns và dns_ban",
@@ -170,7 +170,7 @@ def main():
         ck("realtools real_px_apply máy proxy riêng → conf không có khoá dns",
            ok_rc and "dns" not in rt_confs[-1], rt_confs[-1:])
 
-        st_rt = rt.real_px_state(lambda cmd, t=20: '{"mode":"proxy","beat":2000,"ver":"02.01a","dns":true,"dns_ban":7}\nNOW=2005\n')
+        st_rt = rt.real_px_state(lambda cmd, t=20: '{"mode":"proxy","beat":2000,"ver":"02.01b","dns":true,"dns_ban":7}\nNOW=2005\n')
         ck("realtools real_px_state trả thêm dns và dns_ban",
            isinstance(st_rt, dict) and st_rt.get("dns") is True and st_rt.get("dns_ban") == 7, st_rt)
 

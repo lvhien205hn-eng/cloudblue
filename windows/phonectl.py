@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010208 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010209 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -7666,9 +7666,9 @@ def _root_keep(p, port=None):
 # iptables (nat OUTPUT) bắt mọi kết nối TCP của app → proxy SOCKS5 / HTTP của khách. Proxy chết / sai → máy tự đi mạng thường,
 # lành thì quay lại. UDP 443 (QUIC) chặn để app chuyển sang TCP. Trạng thái công khai /data/local/tmp/cbproxy.json (adb thường đọc,
 # không có mật khẩu). Cấu hình (có mật khẩu) chỉ nằm ở phones.json của máy chủ + trong máy của chính khách — KHÔNG lên web.
-CBPX_FILE = ("cbproxy-x86_64", "35bf9af64cb528cccb5152908a1f9059")
-CBPX_FILE_ARM64 = ("cbproxy-arm64", "8997884b919aaeef43b8b20d5601fa3a")   # 05/12 · dựng từ cbproxy/main.go (Go 1.24.7, GOARCH=arm64) cho máy thật ARM64
-CBPX_VER = "02.01a"                       # 02/01r8 · #186 hỏi tên miền cũng đi qua IP mới
+CBPX_FILE = ("cbproxy-x86_64", "37ea56176ecac275a2037cfd35f07ff8")
+CBPX_FILE_ARM64 = ("cbproxy-arm64", "7d40905f9f33c0c9848dd8f7be75e5bd")   # 05/12 · dựng từ cbproxy/main.go (Go 1.24.7, GOARCH=arm64) cho máy thật ARM64
+CBPX_VER = "02.01b"                       # 02/01r9 · #185 đổi IP là đóng kết nối cũ đang rảnh (trang mở lại ra IP mới ngay); 02/01r8 · #186 hỏi tên miền cũng đi qua IP mới
 CBPX_DEV = "/data/adb/cbproxy"
 CBPX_PUB = "/data/local/tmp/cbproxy.json"
 _PX_HOST = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")

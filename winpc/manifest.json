@@ -3,9 +3,9 @@
  "files": {
   "agent/cbgamejava.py": "f1c3a828f0b31e3e10482ce228b2969f864188ab6366c6833f284b6ba82e6719",
   "agent/cbpc.cmd": "466e346f0683a34b37d794dee3c7372828f616264ee313d35153e7990524e49f",
-  "agent/pcagent.py": "2977b86b348474940910ffe2e98032f9bc36bbd349c3bad92379e74b0365bb0a",
+  "agent/pcagent.py": "7821f5a37f322b5ec0171aea01a5ef06af332a5c15fbe6bdfdf01f4a5ad47023",
   "agent/pcremote.py": "975c4256068318ecdd0c54f19bd1e59dcb4c4ac4d9631bb06b8a480217f142b6",
-  "agent/pcvpn.py": "aa683c2ef3dbbad7cdc9d49b2b2037aa26fa358823f4d9cf0b44e3e30cb44dcf",
+  "agent/pcvpn.py": "3152ae3c9b464f3c0a856e63e16e8beab47e3a021977248e9c2e79adc7074a7d",
   "agent/watch.cmd": "675a88201f21bc46e8883a5cec3455c0d9fec43f34d6707b5201010eef5b143b",
   "lib/cbcore.py": "2e80c65e35a725efe2a89bd778c3a94420cacb5e31d24b4b636d184cac13c148",
   "lib/cbrec.py": "d1b8fe22cab0cbfea7f19d8c2efb6b4abd70be8696488883f4377b15ee2008cc",
@@ -32,9 +32,9 @@
   "CAI-DAT.cmd": "27c94610547e0ef1a6189dfb07eaa148f269bd125ed1f96169649f8fa18d90de",
   "agent/cbgamejava.py": "f1c3a828f0b31e3e10482ce228b2969f864188ab6366c6833f284b6ba82e6719",
   "agent/cbpc.cmd": "466e346f0683a34b37d794dee3c7372828f616264ee313d35153e7990524e49f",
-  "agent/pcagent.py": "2977b86b348474940910ffe2e98032f9bc36bbd349c3bad92379e74b0365bb0a",
+  "agent/pcagent.py": "7821f5a37f322b5ec0171aea01a5ef06af332a5c15fbe6bdfdf01f4a5ad47023",
   "agent/pcremote.py": "975c4256068318ecdd0c54f19bd1e59dcb4c4ac4d9631bb06b8a480217f142b6",
-  "agent/pcvpn.py": "aa683c2ef3dbbad7cdc9d49b2b2037aa26fa358823f4d9cf0b44e3e30cb44dcf",
+  "agent/pcvpn.py": "3152ae3c9b464f3c0a856e63e16e8beab47e3a021977248e9c2e79adc7074a7d",
   "agent/watch.cmd": "675a88201f21bc46e8883a5cec3455c0d9fec43f34d6707b5201010eef5b143b",
   "boot/winpeshl.ini": "df803083d1620a7830dea8883404fb50cb7a63562d46c2009551a96281e8ec6a",
   "cb_build.py": "c2556c755faf7e7759c6f75bcfb11b32634f51baef3f5927832c8b1a910f1e67",
@@ -59,5 +59,5 @@
   "pe/start.cmd": "fb7b89eafc3df010800db0179c9eda44165d18fd53d58caf71b09e44316ab19c",
   "tao-iso.ps1": "d6192da56c03c69477e325076ca8bb5143985e67b6a45e6a7b8f2ac416adda20"
  },
- "ver": "02.01c"
+ "ver": "02.01d"
 }

@@ -36,6 +36,15 @@ web / app ──POST /cpapi/<máy>/proxy {do:set, url, kind}──▶ cpapi.py (
   đi thẳng có lọc địa chỉ nội bộ/giả (`dns_ban`), trong khi đường chính vẫn chạy nền tối đa 4 giây để cập nhật đệm (TTL đầy đủ) và giữ
   kết nối ấm cho câu sau. Chặn AAAA/SVCB/HTTPS bằng NOERROR rỗng, đệm TTL và gộp câu trùng. Khi chuyển sang chế độ đi thẳng thì tự xả
   `CBPXD`/`CBPX6D`; khi bật lại có tự kiểm nền ghi vào trạng thái `dns` (`qua` / `mot_phan` / `khong`), `dns_q`, `dns_ban`.
+- **02/01 · đóng kết nối cũ (`02.01b`)**: chỉ bật khi conf có `"dns": true` (**Thay đổi IP máy**; proxy riêng `dns: false` giữ nguyên).
+  Khi bật xong, khi phục hồi từ chế độ đi thẳng về proxy, hoặc khi gắn lại iptables bị xoá, cbproxy gỡ luật cũ (nếu có) rồi chạy nền quét
+  kết nối TCP đang mở của app (`uid >= 10000`, đổi được qua `CBPX_UID_MIN`) ra địa chỉ Internet công khai không đi qua cbproxy bằng netlink
+  `SOCK_DIAG` / `SOCK_DESTROY` (tối đa 30 giây, chỉ đóng kết nối thấy ≥ 2 lượt liên tiếp và đã nhận xong và yên ≥ 1 giây, hoặc cả hai chiều yên
+  ≥ 3 giây — không cắt giữa chừng khi đang tải). Nếu nhân không cho `SOCK_DESTROY` (`EINVAL` / `EOPNOTSUPP` / `EPERM` / `EACCES`) thì giữ
+  nguyên vòng quét `SOCK_DIAG` cùng luật rảnh đó và chuyển sang chặn từng kết nối rảnh bằng luật `REJECT --reject-with tcp-reset` theo đúng
+  bộ 4 (IPv4 / IPv4-mapped, tối đa 120 luật) trong chuỗi `CBPXF`, tự gỡ sau 6 phút tính từ luật cuối cùng hoặc khi đổi chế độ; chỉ khi
+  `SOCK_DIAG` lỗi hẳn mới đọc `/proc/net/tcp*` 2 lượt (thử riêng hai nhánh bằng `CBPX_CU=ipt|proc`). Kết nối đi thẳng qua cbproxy mở trong
+  lúc `direct` cũng được đóng theo cùng luật rảnh khi proxy sống lại; trạng thái ghi thêm `cu` và `cu_cach` (`diag` / `ipt`).
 
 ## Lệnh trên máy chủ
 

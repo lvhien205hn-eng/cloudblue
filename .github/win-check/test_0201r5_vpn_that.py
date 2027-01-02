@@ -53,8 +53,8 @@ def tra_khi_tat(luu=None, nuoc=True):
 
 
 class FakeCbVpnCtl:
-    VPN_VER = "02.01b"
-    VPN_CTL = "02/01r8"
+    VPN_VER = "02.01c"
+    VPN_CTL = "02/01r9"
     CONG_SOCKS = 12099
     CONG_API = 12098
 
@@ -668,8 +668,8 @@ finally:
 # ---------------------------------------------------------------------------
 print("== 5) sua-may-that.py ==", flush=True)
 smt_src = open(os.path.join(ROOT, "realphone", "sua-may-that.py"), encoding="utf-8").read()
-ck('sua-may-that.py có ("windows/cbvpnctl.py", "cbvpnctl.py", \'VPN_CTL = "02/01r8"\', None) trong FILES',
-   '("windows/cbvpnctl.py", "cbvpnctl.py", \'VPN_CTL = "02/01r8"\', None)' in smt_src)
+ck('sua-may-that.py có ("windows/cbvpnctl.py", "cbvpnctl.py", \'VPN_CTL = "02/01r9"\', None) trong FILES',
+   '("windows/cbvpnctl.py", "cbvpnctl.py", \'VPN_CTL = "02/01r9"\', None)' in smt_src)
 ck('sua-may-that.py có "cbvpnctl.py": "cpapi.py" trong NEW_WITH',
    '"cbvpnctl.py": "cpapi.py"' in smt_src)
 
