@@ -125,6 +125,7 @@ func lenhThu(csv string, cc string, song, toi, tai int) {
 		if n++; toi > 0 && n > toi {
 			break
 		}
+		m := m
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
