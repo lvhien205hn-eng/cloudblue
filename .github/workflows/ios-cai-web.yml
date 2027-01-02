@@ -17,6 +17,9 @@ jobs:
   cai:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    env:
+      CAI_THAT: ${{ contains(github.ref_name, 'that') && '1' || '0' }}
+      URL_CAI: ${{ contains(github.ref_name, 'that') && 'https://cloudblue.vn/ios' || 'https://localhost:8443/ios.html' }}
     strategy:
       fail-fast: false
       matrix:
@@ -54,6 +57,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
+        if: env.CAI_THAT != '1'
         with:
           go-version: "1.24"
           cache-dependency-path: ios-app/ci/mock/go.sum
@@ -62,9 +66,11 @@ jobs:
           xcodebuild -version
           brew install xcodegen
       - name: Dựng máy chủ giả lập cbmock
+        if: env.CAI_THAT != '1'
         working-directory: ios-app/ci/mock
         run: go build -o "$RUNNER_TEMP/cbmock" .
       - name: Tạo chứng chỉ thử HTTPS
+        if: env.CAI_THAT != '1'
         run: bash ios-app/ci/chung-chi.sh "$RUNNER_TEMP/certs"
       - name: Chọn máy ảo iOS, đổi ngôn ngữ, nạp chứng chỉ và đặt thanh trạng thái
         env:
@@ -92,19 +98,24 @@ jobs:
           xcrun simctl boot "$SIM_UDID" || true
           xcrun simctl bootstatus "$SIM_UDID" -b
 
-          xcrun simctl keychain "$SIM_UDID" add-root-cert "$RUNNER_TEMP/certs/ca.pem"
+          if [ "$CAI_THAT" != "1" ]; then
+            xcrun simctl keychain "$SIM_UDID" add-root-cert "$RUNNER_TEMP/certs/ca.pem"
+          fi
           xcrun simctl status_bar "$SIM_UDID" override \
             --time 9:41 \
             --batteryState charged \
             --batteryLevel 100 \
             --wifiBars 3 \
             --cellularBars 4
-      - name: Chạy cbmock ở nền
+      - name: Tạo thư mục ảnh
         run: |
-          set -euo pipefail
           SHOTS="$RUNNER_TEMP/shots"
           mkdir -p "$SHOTS"
           echo "SHOTS_DIR=$SHOTS" >> "$GITHUB_ENV"
+      - name: Chạy cbmock ở nền
+        if: env.CAI_THAT != '1'
+        run: |
+          set -euo pipefail
           "$RUNNER_TEMP/cbmock" \
             -addr 127.0.0.1:8443 \
             -ctl 127.0.0.1:8442 \
@@ -113,8 +124,8 @@ jobs:
             -site "$PWD/blueroblox-site" \
             -clip "$PWD/ios-app/ci/clip.h264" \
             -tone "$PWD/ios-app/ci/tone.ogg" \
-            -log "$SHOTS/mock.jsonl" \
-            > "$SHOTS/cbmock.log" 2>&1 &
+            -log "$SHOTS_DIR/mock.jsonl" \
+            > "$SHOTS_DIR/cbmock.log" 2>&1 &
           echo "MOCK_PID=$!" >> "$GITHUB_ENV"
           for _ in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8442/__log >/dev/null 2>&1; then
@@ -124,7 +135,7 @@ jobs:
             sleep 0.5
           done
           echo "::error::cbmock khong phan hoi tren cong 8442"
-          tail -n 100 "$SHOTS/cbmock.log" || true
+          tail -n 100 "$SHOTS_DIR/cbmock.log" || true
           exit 1
       - name: Sinh dự án Xcode bằng XcodeGen
         working-directory: ios-app
@@ -140,6 +151,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee "$SHOTS_DIR/xcodebuild-build.log"
       - name: Làm nóng kho chứng chỉ của máy ảo
+        if: env.CAI_THAT != '1'
         run: |
           xcrun simctl openurl "$SIM_UDID" "https://localhost:8443/play.html?nong=1" || true
           OK=0
@@ -161,6 +173,14 @@ jobs:
           if [ "$OK" -ne 1 ]; then
             echo "::warning::Het 150s lam nong kho chung chi ma chua thay /play.html duoc tai (page=0), van tiep tuc chay bai thu."
           fi
+      - name: Làm nóng Safari với trang thật
+        if: env.CAI_THAT == '1'
+        run: |
+          CODE=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$URL_CAI" || true)
+          echo "HTTP $URL_CAI -> ${CODE:-000}" || true
+          xcrun simctl openurl "$SIM_UDID" "$URL_CAI" || true
+          sleep 25 || true
+          xcrun simctl terminate "$SIM_UDID" com.apple.mobilesafari || true
       - name: Chạy bài thử cài từ Safari (CaiWebTests)
         env:
           NN: ${{ matrix.nn }}
@@ -169,7 +189,8 @@ jobs:
           TEST_RUNNER_CB_CAI=1 \
           TEST_RUNNER_CB_SHOTS="$SHOTS_DIR" \
           TEST_RUNNER_CB_NN="$NN" \
-          TEST_RUNNER_CB_URL_CAI="https://localhost:8443/ios.html" \
+          TEST_RUNNER_CB_URL_CAI="$URL_CAI" \
+          TEST_RUNNER_CB_THAT="$CAI_THAT" \
           xcodebuild test-without-building \
             -project ios-app/CloudBlue.xcodeproj \
             -scheme CloudBlue \
