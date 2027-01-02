@@ -31,7 +31,7 @@ MUST = {
     "windows/vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
     "windows/vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
     "windows/maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
-    "windows/cbvpnctl.py": ("def kiem_vpnds(", "CBVPN_FILE = (", "def san_sang(", "def _giai_nen_an_toan(", "def _tai_file("),
+    "windows/cbvpnctl.py": ("CBVPN_FILE = (", "def san_sang(", "def _giai_nen_an_toan(", "def _tai_file(", "def kiem_vpnds(", "def chia_se_tu_dong("),
     "windows/sua-tat-ca.py": ("def node_fix(", "def relay_step(", "MUST = {", "def gen_of(", "cloudblue-sua-tat-ca", "def handoff_real_server(", "def cleanup_stray_real_files(", "def procs_unknown(", "def dedupe_cloudphoned("),
     # === CLOUD THẬT / MÁY THẬT (thư mục realphone/ + windows/real*.py — độc lập 100%) ===
     "realphone/real_api.py": ("def vpnds_get(", "def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def _macro_wake_real(", "def _macro_input(", "def real_keep_apps_one(", "cloudblue-sua-may-that"),
