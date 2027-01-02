@@ -18,12 +18,13 @@ import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.Switch;
+import android.widget.Space;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -38,7 +39,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** 02/01 · #173–#177 · 🌍 THAY ĐỔI IP MÁY — giống hệt hộp #vpdlg trên web (blueroblox-site/play.html).
- *  Điện thoại: GET/POST cpapi <id>/vpn (+ host.job chờ việc). Máy PC: host.pc({"do":"vpn","v":"get|dat|doi|cai|tat",…}, 70). */
+ *  Điện thoại: GET/POST cpapi <id>/vpn (+ host.job chờ việc). Máy PC: host.pc({"do":"vpn","v":"get|dat|doi|cai|tat",…}, 70).
+ *  02/01r7 · #180: 2 nút chọn nhanh « Vào web Roblox » / « Ngẫu nhiên », tổng số IP, ghi chú web Roblox từng nước.
+ *  02/01r7 · #181: bỏ công tắc « rớt VPN thì ngắt mạng » — VPN rớt thì máy luôn tự về mạng thường. */
 final class IpTool {
     interface Host {
         String phoneId();
@@ -60,18 +63,20 @@ final class IpTool {
     private final SharedPreferences sp;
 
     private Dialog dlg;
-    private LinearLayout cardBox, bodyBox, minsBox, listBox;
-    private TextView cdView;
+    private LinearLayout cardBox, bodyBox, quickBox, minsBox, listBox;
+    private TextView cdView, sumTv;
     private Button[] xoayBtns;
     private Button[] phutBtns;
-    private Switch ngatSw;
     private EditText qIn;
 
     private String pid = "";
     private JSONObject st = null;
     private final List<JSONObject> nuoc = new ArrayList<>();
     private final List<Cell> cells = new ArrayList<>();
-    private String lastListSig = "";
+    private final List<String> chonNhanh = new ArrayList<>();         // 02/01r7 · #180: lựa chọn nhanh máy chủ cho dùng (máy chủ cũ: rỗng → ẩn nút)
+    private final List<Cell> quicks = new ArrayList<>();
+    private int tong = 0;                                             // 02/01r7 · #180: tổng số IP dùng được
+    private String lastListSig = "", lastQuickSig = "";
     private String errMsg = null;
     private int loiN = 0;
     private boolean errTam = false;
@@ -79,9 +84,8 @@ final class IpTool {
     private String pickCc = "";
     private String xoay = "giu";
     private int phut = 15;
-    private boolean ngat = false;
     private boolean touched = false;
-    private boolean muteUi = false;
+    private String boPid = "";                                        // 02/01r7 · #181: máy đã được gỡ chế độ ngắt mạng cũ trong lượt mở hộp này
     private int gen = 0;
 
     private static final class Cell {
@@ -97,6 +101,54 @@ final class IpTool {
             this.cc = cc; this.loai = loai; this.vpn = vpn; this.tor = tor; this.ms = ms;
             this.root = root; this.subTv = subTv; this.ckTv = ckTv; this.spin = spin;
         }
+    }
+
+    /** 02/01r7 · #180: lựa chọn nhanh dùng thay mã nước. « code » CHỈ để gửi máy chủ, không bao giờ hiện ra màn hình. */
+    private static final class Spec {
+        final String code, ic, t, d, tag, conn, name, loi;
+
+        Spec(String code, String ic, String t, String d, String tag, String conn, String name, String loi) {
+            this.code = code; this.ic = ic; this.t = t; this.d = d; this.tag = tag; this.conn = conn; this.name = name; this.loi = loi;
+        }
+    }
+
+    /** XR = vào web Roblox (nước nào cũng được, ưu tiên nhanh) · XA = ngẫu nhiên · mã nước thường / rỗng → null. */
+    private static Spec spec(String code) {
+        String c = code == null ? "" : code.trim().toUpperCase(Locale.ROOT);
+        if ("XR".equals(c)) return new Spec(c, "🎮",
+                Ui.L("🎮 Vào web Roblox", "🎮 Open Roblox web"),
+                Ui.L("Tự chọn IP vào được, ưu tiên nhanh", "Picks a working, fast IP"),
+                Ui.L("🎮 vào được web Roblox", "🎮 opens Roblox web"),
+                Ui.L("Đang tìm IP vào được web Roblox…", "Finding an IP that opens Roblox web…"),
+                Ui.L("IP vào được web Roblox", "a Roblox-ready IP"),
+                Ui.L("Chưa tìm được IP vào web Roblox, thử lại sau ít phút.", "Couldn't find an IP that opens Roblox web. Try again in a few minutes."));
+        if ("XA".equals(c)) return new Spec(c, "🎲",
+                Ui.L("🎲 Ngẫu nhiên", "🎲 Random"),
+                Ui.L("Mỗi lần một nước khác", "A different country each time"),
+                Ui.L("🎲 ngẫu nhiên", "🎲 random"),
+                Ui.L("Đang nối một nước ngẫu nhiên…", "Connecting to a random country…"),
+                Ui.L("nước ngẫu nhiên", "a random country"),
+                Ui.L("Chưa nối được, thử lại giúp mình.", "Couldn't connect. Please try again."));
+        return null;
+    }
+
+    /** 02/01r7 · #180: mã nước THẬT đang dùng; rỗng khi khách chọn nhanh mà máy chủ còn đang tìm. */
+    private static String realCc(JSONObject j) {
+        String c = j == null ? "" : j.optString("cc", "").trim().toUpperCase(Locale.ROOT);
+        return spec(c) != null ? "" : c;
+    }
+
+    /** 02/01r7 · #180: lựa chọn nhanh đang dùng (trường chon); khách chọn nước thường → null. */
+    private static Spec chonOf(JSONObject j) {
+        if (j == null) return null;
+        Spec s = spec(j.optString("chon", ""));
+        return s != null ? s : spec(j.optString("cc", ""));          // phòng máy chủ lùi bản: mã đặc biệt còn nằm ở cc
+    }
+
+    /** 02/01r7 · #180: 1894 → « 1.894 » (tiếng Anh « 1,894 »). */
+    static String fmtNum(long n) {
+        String s = String.format(Locale.US, "%,d", Math.max(0L, n));
+        return Ui.vi() ? s.replace(',', '.') : s;
     }
 
     IpTool(Activity a, Host host) {
@@ -128,6 +180,8 @@ final class IpTool {
 
     static String flagEmoji(String cc) {
         if (cc == null || cc.length() != 2) return "🌐";
+        Spec sp = spec(cc);
+        if (sp != null) return sp.ic;                                 // 02/01r7 · #180: không có cờ cho lựa chọn nhanh
         char c0 = Character.toUpperCase(cc.charAt(0)), c1 = Character.toUpperCase(cc.charAt(1));
         if (c0 < 'A' || c0 > 'Z' || c1 < 'A' || c1 > 'Z') return "🌐";
         return new String(Character.toChars(0x1F1E6 + (c0 - 'A')))
@@ -136,7 +190,7 @@ final class IpTool {
 
     static String countryNameLang(String cc, boolean en) {
         String c = cc == null ? "" : cc.trim().toUpperCase(Locale.ROOT);
-        if (c.isEmpty()) return "";
+        if (c.isEmpty() || spec(c) != null) return "";                // 02/01r7 · #180: không để lộ mã lựa chọn nhanh
         try {
             String n = new Locale("", c).getDisplayCountry(en ? Locale.ENGLISH : VI_LOC);
             if (n != null && !n.trim().isEmpty() && !n.equalsIgnoreCase(c)) return n;
@@ -168,8 +222,12 @@ final class IpTool {
         return String.format(Locale.ROOT, "%d:%02d", m, r);
     }
 
-    static String errText(String ma, String raw) {
+    static String errText(String ma, String raw) { return errText(ma, raw, ""); }
+
+    static String errText(String ma, String raw, String chon) {
         String m = ma == null ? "" : ma.trim().toLowerCase(Locale.ROOT);
+        Spec sp = spec(chon);                                         // 02/01r7 · #180: 🎮 / 🎲 không gắn với 1 nước → không báo « nước này hết máy »
+        if (sp != null && "het_may".equals(m)) return sp.loi;
         if ("het_may".equals(m))
             return Ui.L("Nước này hiện tạm hết máy trống, hãy chọn nước khác hoặc thử lại sau ít phút.",
                     "No servers are available in this country right now — pick another country or try again in a few minutes.");
@@ -188,6 +246,7 @@ final class IpTool {
         if (raw != null && !raw.trim().isEmpty()) {
             String t = raw.trim();
             String lo = t.toLowerCase(Locale.ROOT);
+            if (sp != null && (lo.contains("het_may") || lo.contains("hết máy"))) return sp.loi;
             if (lo.contains("het_may") || lo.contains("hết máy"))
                 return Ui.L("het_may".equals(lo)
                         ? "Nước này hiện tạm hết máy trống, hãy chọn nước khác hoặc thử lại sau ít phút." : t,
@@ -320,14 +379,19 @@ final class IpTool {
             pid = curId;
             st = null;
             nuoc.clear();
+            chonNhanh.clear();
+            tong = 0;
             touched = false;
             pickCc = "";
         }
         errMsg = null;
         loiN = 0;
         errTam = false;
+        boPid = "";
         lastListSig = "";
+        lastQuickSig = "";
         cells.clear();
+        quicks.clear();
 
         LinearLayout root = Ui.col(a, 10);
         root.setFocusableInTouchMode(true);
@@ -347,6 +411,12 @@ final class IpTool {
 
         // Thân tuỳ chọn + danh sách nước (ẩn khi lỗi / tạm tắt / đang chuẩn bị lần đầu)
         bodyBox = Ui.col(a, 10);
+
+        // 02/01r7 · #180: chọn nhanh « Vào web Roblox » / « Ngẫu nhiên » (máy chủ cũ không có chon_nhanh → ẩn cả hàng)
+        quickBox = Ui.row(a, 8);
+        quickBox.setBaselineAligned(false);
+        quickBox.setVisibility(View.GONE);
+        bodyBox.addView(quickBox, Ui.fill());
 
         // Tự đổi IP
         TextView rotH = Ui.text(a, Ui.L("Tự đổi IP", "Auto IP rotation"), 12.5f, Ui.MUTED, true);
@@ -400,30 +470,6 @@ final class IpTool {
         minsBox.addView(minsRow, Ui.fill());
         bodyBox.addView(minsBox, Ui.fill());
 
-        // Công tắc ngắt mạng khi rớt VPN
-        LinearLayout swRow = Ui.row(a, 10);
-        swRow.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(12), Ui.dp(10));
-        swRow.setBackground(Ui.round(Ui.CARD2, 14, Ui.LINE));
-        swRow.setMinimumHeight(Ui.dp(52));
-        LinearLayout swCol = Ui.col(a, 2);
-        swCol.addView(Ui.text(a, Ui.L("Rớt VPN thì ngắt mạng (không lộ IP thật)", "Block Internet if VPN drops (no real IP leak)"), 13.5f, Ui.FG, true), Ui.fill());
-        swCol.addView(Ui.text(a, Ui.L("Tắt: VPN rớt thì máy tự dùng mạng thường, không mất mạng", "Off: if VPN drops, the phone falls back to normal network without losing Internet"), 12f, Ui.MUTED, false), Ui.fill());
-        swRow.addView(swCol, Ui.weight(1));
-        ngatSw = new Switch(a);
-        ngatSw.setMinWidth(Ui.dp(48));
-        ngatSw.setMinHeight(Ui.dp(44));
-        ngatSw.setOnCheckedChangeListener((btn, checked) -> {
-            if (muteUi) return;
-            if (busy) { paintControls(); return; }
-            ngat = checked;
-            saveCfg();
-        });
-        swRow.addView(ngatSw, Ui.wrap());
-        swRow.setOnClickListener(v -> {
-            if (!busy && ngatSw.isEnabled()) ngatSw.toggle();
-        });
-        bodyBox.addView(swRow, Ui.fill());
-
         // Ô tìm nước (không dấu, tên Việt + Anh + mã 2 chữ)
         qIn = Ui.input(a, Ui.L("Tìm nước…", "Search country…"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         qIn.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
@@ -435,6 +481,11 @@ final class IpTool {
         });
         bodyBox.addView(qIn, Ui.fill());
 
+        // 02/01r7 · #180: tổng số IP + số nước (ẩn khi máy chủ cũ không báo)
+        sumTv = Ui.text(a, "", 12f, Ui.MUTED, false);
+        sumTv.setVisibility(View.GONE);
+        bodyBox.addView(sumTv, Ui.fill());
+
         // Danh sách nước 2 nhóm
         listBox = Ui.col(a, 8);
         bodyBox.addView(listBox, Ui.fill());
@@ -442,8 +493,8 @@ final class IpTool {
 
         // Lưu ý cuối hộp (chép nguyên văn của web)
         TextView note = Ui.text(a, Ui.L(
-                "Miễn phí. Máy chủ do tình nguyện viên khắp thế giới góp: đừng đăng nhập ngân hàng, ví tiền khi đang bật. Nhóm chậm hơn có thể bị vài trang web chặn. Game dùng UDP vẫn đi mạng thường để không bị lag. Nguồn: VPN Gate (Đại học Tsukuba, Nhật Bản) và mạng Tor.",
-                "Free. Servers are run by volunteers worldwide: do not sign into banks or wallets while on. The slower group may be blocked by some websites. UDP games still use the normal network to avoid lag. Sources: VPN Gate (University of Tsukuba, Japan) and the Tor network."
+                "Web Roblox không mở được bằng mạng Việt Nam nên cần IP nước ngoài. Miễn phí. Máy chủ do tình nguyện viên khắp thế giới góp: đừng đăng nhập ngân hàng, ví tiền khi đang bật. Nhóm chậm hơn có thể bị vài trang web chặn. Game dùng UDP vẫn đi mạng thường để không bị lag. VPN rớt thì máy tự về mạng thường, không mất điều khiển. Nguồn: VPN Gate (Đại học Tsukuba, Nhật Bản) và mạng Tor.",
+                "The Roblox website doesn't open on Vietnamese networks, so it needs a foreign IP. Free. Servers are run by volunteers worldwide: do not sign into banks or wallets while on. The slower group may be blocked by some websites. UDP games still use the normal network to avoid lag. If the VPN drops, the machine goes back to the normal network and you keep control of it. Sources: VPN Gate (University of Tsukuba, Japan) and the Tor network."
         ), 12f, Ui.MUTED, false);
         root.addView(note, Ui.fill());
 
@@ -458,12 +509,15 @@ final class IpTool {
         d.show();
 
         paintCard();
+        renderQuick();
+        renderSum();
         if (!nuoc.isEmpty()) renderList();
+        else syncListState();
         load(false);
     }
 
     private void paintControls() {
-        if (xoayBtns == null || phutBtns == null || ngatSw == null || minsBox == null) return;
+        if (xoayBtns == null || phutBtns == null || minsBox == null) return;
         boolean dis = busy || errMsg != null || (st != null && ((st.has("bat") && !st.optBoolean("bat", true)) || st.optBoolean("dang_bat", false)));
         for (int i = 0; i < xoayBtns.length; i++) {
             boolean on = XOAY_KEYS[i].equals(xoay);
@@ -480,11 +534,6 @@ final class IpTool {
             phutBtns[i].setEnabled(!dis);
             phutBtns[i].setAlpha(dis ? 0.5f : 1f);
         }
-        muteUi = true;
-        ngatSw.setChecked(ngat);
-        ngatSw.setEnabled(!dis);
-        ngatSw.setAlpha(dis ? 0.5f : 1f);
-        muteUi = false;
     }
 
     private void paintCard() {
@@ -541,9 +590,12 @@ final class IpTool {
             return;
         }
 
-        String cc = st.optString("cc", "").toUpperCase(Locale.ROOT);
-        String nm = countryName(cc);
-        String fl = flagEmoji(cc);
+        // 02/01r7 · #180: tên + cờ theo nước THẬT; khách chọn nhanh mà chưa có nước thì dùng tên + biểu tượng của lựa chọn, không hiện mã
+        Spec sp = chonOf(st);
+        String cc = realCc(st);
+        boolean tim = sp != null && cc.isEmpty();
+        String nm = tim ? sp.t.substring(sp.t.indexOf(' ') + 1) : countryName(cc);
+        String fl = tim ? sp.ic : flagEmoji(cc);
         String ip = st.optString("ip", "").trim();
         String loai = st.optString("loai", "");
         double ms = st.optDouble("ms", 0);
@@ -557,7 +609,9 @@ final class IpTool {
             cardBox.setBackground(Ui.round(Ui.CARD2, 14, Ui.LINE));
             top.addView(miniSpin(), new LinearLayout.LayoutParams(Ui.dp(20), Ui.dp(20)));
             top.addView(Ui.text(a, fl, 24f, Ui.FG, false), Ui.wrap());
-            info.addView(Ui.text(a, Ui.L("Đang nối ", "Connecting to ") + nm + "…", 15f, Ui.FG, true), Ui.fill());
+            String tl = tim ? sp.conn : cc.isEmpty() ? Ui.L("Đang nối…", "Connecting…") : Ui.L("Đang nối ", "Connecting to ") + nm + "…";
+            info.addView(Ui.text(a, tl, 15f, Ui.FG, true), Ui.fill());
+            if (sp != null && !tim) info.addView(badge(sp.tag, Ui.SKY), Ui.wrap());
         } else if ("loi".equals(trang)) {
             cardBox.setBackground(Ui.round(Ui.alpha(Ui.WAIT, Ui.LIGHT ? 24 : 36), 14, Ui.WAIT));
             top.addView(Ui.text(a, fl, 24f, Ui.FG, false), Ui.wrap());
@@ -565,7 +619,8 @@ final class IpTool {
             titleRow.addView(Ui.text(a, nm, 15f, Ui.FG, true), Ui.wrap());
             if (!loai.isEmpty()) titleRow.addView(tagBadge(isFast), Ui.wrap());
             info.addView(titleRow, Ui.fill());
-            String et = errText(st.optString("ma", ""), st.optString("loi", ""));
+            if (sp != null) info.addView(badge(sp.tag, Ui.SKY), Ui.wrap());
+            String et = errText(st.optString("ma", ""), st.optString("loi", ""), st.optString("chon", ""));
             if (et.isEmpty()) et = Ui.L("Chưa nối được", "Connection failed");
             info.addView(Ui.text(a, et + " · " + Ui.L("đang tự thử lại", "retrying automatically"), 13f, Ui.WAIT, false), Ui.fill());
         } else {
@@ -591,6 +646,7 @@ final class IpTool {
                 meta.addView(msTv, Ui.wrap());
             }
             if (!loai.isEmpty()) meta.addView(tagBadge(isFast), Ui.wrap());
+            if (sp != null) meta.addView(badge(sp.tag, Ui.SKY), Ui.wrap());
             info.addView(meta, Ui.fill());
         }
 
@@ -622,8 +678,11 @@ final class IpTool {
     }
 
     private TextView tagBadge(boolean isFast) {
-        int col = isFast ? Ui.OK : Ui.WAIT;
-        TextView t = Ui.text(a, isFast ? Ui.L("Nhanh", "Fast") : Ui.L("Chậm hơn", "Slower"), 11.5f, col, true);
+        return badge(isFast ? Ui.L("Nhanh", "Fast") : Ui.L("Chậm hơn", "Slower"), isFast ? Ui.OK : Ui.WAIT);
+    }
+
+    private TextView badge(String s, int col) {
+        TextView t = Ui.text(a, s, 11.5f, col, true);
         t.setPadding(Ui.dp(8), Ui.dp(2), Ui.dp(8), Ui.dp(3));
         t.setBackground(Ui.round(Ui.alpha(col, 36), 99, 0));
         return t;
@@ -649,6 +708,75 @@ final class IpTool {
         return wDp >= 600f ? 3 : 2;
     }
 
+    /** 02/01r7 · #180: 2 nút chọn nhanh chia đôi chiều ngang; chỉ dựng lại khi máy chủ đổi danh sách, lúc hỏi lại chỉ tô trạng thái. */
+    private void renderQuick() {
+        if (quickBox == null) return;
+        String sig = chonNhanh.toString();
+        if (!sig.equals(lastQuickSig)) {
+            lastQuickSig = sig;
+            quickBox.removeAllViews();
+            quicks.clear();
+            for (int i = 0; i < chonNhanh.size(); i++) {
+                Spec sp = spec(chonNhanh.get(i));
+                if (sp != null) quickBox.addView(buildQuick(sp), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            }
+        }
+        quickBox.setVisibility(quicks.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private View buildQuick(Spec sp) {
+        final String code = sp.code;
+        LinearLayout b = Ui.row(a, 8);
+        b.setPadding(Ui.dp(10), Ui.dp(8), Ui.dp(10), Ui.dp(8));
+        b.setMinimumHeight(Ui.dp(56));
+        b.setBackground(Ui.round(Ui.CARD2, 12, Ui.LINE));
+        b.setClickable(true);
+        b.setFocusable(true);
+
+        LinearLayout tx = Ui.col(a, 2);                               // chữ dài thì xuống dòng, không cắt
+        tx.addView(Ui.text(a, sp.t, 13.5f, Ui.FG, true), Ui.fill());
+        tx.addView(Ui.text(a, sp.d, 11.5f, Ui.MUTED, false), Ui.fill());
+        b.addView(tx, Ui.weight(1));
+
+        TextView ck = Ui.text(a, "✓", 15f, Ui.OK, true);
+        ck.setVisibility(View.GONE);
+        b.addView(ck, Ui.wrap());
+
+        ProgressBar spn = miniSpin();
+        spn.setVisibility(View.GONE);
+        b.addView(spn, new LinearLayout.LayoutParams(Ui.dp(18), Ui.dp(18)));
+
+        b.setOnClickListener(v -> {
+            if (busy) return;
+            doAction("dat", code, false);
+        });
+        quicks.add(new Cell(code, "", 0, 0, 0, b, null, ck, spn));
+        return b;
+    }
+
+    /** 02/01r7 · #180: « 1.894 IP · 52 nước · Gõ “roblox” để chỉ xem nước vào được web Roblox. » (máy chủ cũ không có tong / rbx → rỗng). */
+    private String sumText() {
+        StringBuilder b = new StringBuilder();
+        if (tong > 0) {
+            String ip = fmtNum(tong), n = fmtNum(nuoc.size());
+            b.append(Ui.L(ip + " IP · " + n + " nước", ip + " IPs · " + n + " countries"));
+        }
+        for (int i = 0; i < nuoc.size(); i++) {
+            if (nuoc.get(i).optInt("rbx", 0) != 1) continue;
+            if (b.length() > 0) b.append(" · ");
+            b.append(Ui.L("Gõ “roblox” để chỉ xem nước vào được web Roblox.", "Type “roblox” to see only countries that can open the Roblox website."));
+            break;
+        }
+        return b.toString();
+    }
+
+    private void renderSum() {
+        if (sumTv == null) return;
+        String s = sumText();
+        if (!s.equals(sumTv.getText().toString())) sumTv.setText(s);
+        sumTv.setVisibility(s.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
     private void renderList() {
         if (listBox == null) return;
         String q = norm(qIn == null ? "" : qIn.getText().toString());
@@ -659,7 +787,7 @@ final class IpTool {
             JSONObject x = nuoc.get(i);
             sig.append(x.optString("cc")).append(',').append(x.optString("loai")).append(',')
                     .append(x.optInt("vpn")).append(',').append(x.optInt("tor")).append(',')
-                    .append(Math.round(x.optDouble("ms", 0))).append(';');
+                    .append(Math.round(x.optDouble("ms", 0))).append(',').append(x.optInt("rbx", 0)).append(';');
         }
         String newSig = sig.toString();
         if (newSig.equals(lastListSig) && listBox.getChildCount() > 0) {
@@ -676,7 +804,9 @@ final class IpTool {
             String cc = x.optString("cc", "").toUpperCase(Locale.ROOT);
             if (cc.isEmpty()) continue;
             if (!q.isEmpty()) {
-                boolean match = cc.toLowerCase(Locale.ROOT).contains(q)
+                boolean match = "roblox".equals(q) || "web roblox".equals(q)
+                        ? x.optInt("rbx", 0) == 1                     // 02/01r7 · #180: gõ « roblox » → chỉ nước vào được web Roblox
+                        : cc.toLowerCase(Locale.ROOT).contains(q)
                         || norm(countryNameLang(cc, false)).contains(q)
                         || norm(countryNameLang(cc, true)).contains(q);
                 if (!match) continue;
@@ -713,13 +843,12 @@ final class IpTool {
     private void addGrid(List<JSONObject> items, int cols) {
         for (int i = 0; i < items.size(); i += cols) {
             LinearLayout r = Ui.row(a, 8);
+            r.setBaselineAligned(false);
             for (int c = 0; c < cols; c++) {
                 int idx = i + c;
-                if (idx < items.size()) {
-                    r.addView(buildCell(items.get(idx)), Ui.weight(1));
-                } else {
-                    r.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
-                }
+                // 02/01r7 · #180: ô có dòng « không vào web Roblox » cao hơn → cả hàng cao bằng nhau (chỗ trống dùng Space: View thường có thể kéo giãn hàng)
+                r.addView(idx < items.size() ? buildCell(items.get(idx)) : new Space(a),
+                        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
             }
             listBox.addView(r, Ui.fill());
         }
@@ -752,6 +881,8 @@ final class IpTool {
         sub.setSingleLine(true);
         sub.setEllipsize(TextUtils.TruncateAt.END);
         tx.addView(sub, Ui.fill());
+        if (x.optInt("rbx", 0) == -1)                                 // 02/01r7 · #180: đã thử, IP nước này không mở được web Roblox
+            tx.addView(Ui.text(a, Ui.L("không vào web Roblox", "can't open Roblox web"), 11f, Ui.alpha(Ui.MUTED, 200), false), Ui.fill());
         cell.addView(tx, Ui.weight(1));
 
         TextView ck = Ui.text(a, "✓", 15f, Ui.OK, true);
@@ -770,24 +901,35 @@ final class IpTool {
         return cell;
     }
 
+    private void paintPick(Cell c, boolean act) {
+        boolean spin = busy && c.cc.equals(pickCc);
+        if (c.act != act) {
+            c.act = act;
+            c.root.setSelected(act);
+            c.root.setBackground(act
+                    ? Ui.round(Ui.alpha(Ui.BLUE, Ui.LIGHT ? 24 : 44), 12, Ui.SKY)
+                    : Ui.round(Ui.CARD2, 12, Ui.LINE));
+        }
+        c.root.setEnabled(!busy);
+        c.root.setAlpha(busy ? 0.55f : 1f);
+        c.spin.setVisibility(spin ? View.VISIBLE : View.GONE);
+        c.ckTv.setVisibility(!spin && act ? View.VISIBLE : View.GONE);
+    }
+
     private void syncListState() {
-        String curCc = (st != null && st.optBoolean("on", false)) ? st.optString("cc", "").toUpperCase(Locale.ROOT) : "";
+        boolean on = st != null && st.optBoolean("on", false);
+        Spec cur = on ? chonOf(st) : null;
+        for (int i = 0; i < quicks.size(); i++) {
+            Cell c = quicks.get(i);
+            paintPick(c, cur != null && cur.code.equals(c.cc));
+        }
+        String curCc = on ? realCc(st) : "";
         for (int i = 0; i < cells.size(); i++) {
             Cell c = cells.get(i);
             boolean act = !curCc.isEmpty() && curCc.equals(c.cc);
-            boolean spin = busy && c.cc.equals(pickCc);
-            if (c.act != act) {
-                c.act = act;
-                c.root.setBackground(act
-                        ? Ui.round(Ui.alpha(Ui.BLUE, Ui.LIGHT ? 24 : 44), 12, Ui.SKY)
-                        : Ui.round(Ui.CARD2, 12, Ui.LINE));
-            }
+            paintPick(c, act);
             String s = cellSub(c.loai, c.vpn, c.tor, c.ms, act);
             if (!s.equals(c.subTv.getText().toString())) c.subTv.setText(s);
-            c.root.setEnabled(!busy);
-            c.root.setAlpha(busy ? 0.55f : 1f);
-            c.spin.setVisibility(spin ? View.VISIBLE : View.GONE);
-            c.ckTv.setVisibility(!spin && act ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -859,11 +1001,43 @@ final class IpTool {
                 while (it.hasNext()) { String k = it.next(); out.put(k, old.opt(k)); }
             }
             if (patch != null) {
+                if (patch.has("on")) out.remove("chon");              // 02/01r7 · #180: trạng thái mới không có « chon » = khách đã chọn nước thường
                 Iterator<String> it = patch.keys();
                 while (it.hasNext()) { String k = it.next(); out.put(k, patch.opt(k)); }
             }
         } catch (Exception ignored) { }
         return out;
+    }
+
+    /** Cài đặt gửi kèm « dat » / « cai ». 02/01r7 · #181: « ngat » LUÔN false — VPN rớt thì máy về mạng thường, không mất điều khiển. */
+    private static JSONObject withCfg(JSONObject body, String x, int p) throws Exception {
+        return body.put("xoay", x).put("phut", p).put("ngat", false);
+    }
+
+    /** 02/01r7 · #181: máy còn giữ chế độ ngắt mạng do bản cũ bật → lặng lẽ tắt giúp, mỗi máy 1 lần trong 1 lượt mở hộp. */
+    private void boNgat(String curPid) {
+        if (busy || st == null || !st.optBoolean("on", false) || !Boolean.TRUE.equals(st.opt("ngat")) || curPid.equals(boPid)) return;
+        boPid = curPid;
+        final String sx = xoay;
+        final int sp_ = phut;
+        bg(() -> callApi(true, false, withCfg(new JSONObject().put("do", "cai"), sx, sp_)), new Done() {
+            @Override public void ok(JSONObject j) { }
+            @Override public void fail(Exception e) { }
+        });
+    }
+
+    /** 02/01r7 · #180: chon_nhanh + tong chỉ có ở lần đọc kèm danh sách nước; lần đọc gọn (nuoc=0) không có thì giữ số đang hiện. */
+    private void readQuick(JSONObject j, boolean noList) {
+        JSONArray cn = j.optJSONArray("chon_nhanh");
+        if (cn != null || !noList) {
+            chonNhanh.clear();
+            for (int i = 0; cn != null && i < cn.length(); i++) {
+                Spec sp = spec(cn.optString(i));
+                if (sp != null && !chonNhanh.contains(sp.code)) chonNhanh.add(sp.code);
+            }
+        }
+        int t = Math.max(0, j.optInt("tong", 0));
+        if (t > 0 || !noList) tong = t;
     }
 
     private void load(final boolean noList) {
@@ -890,9 +1064,11 @@ final class IpTool {
                     if ("giu".equals(x) || "phien".equals(x) || "phut".equals(x)) xoay = x;
                     int ph = st.optInt("phut", 0);
                     if (ph >= 5) phut = ph;
-                    if (st.has("ngat") && st.opt("ngat") instanceof Boolean) ngat = st.optBoolean("ngat");
                 }
+                readQuick(st, noList);
+                boNgat(curPid);
                 paintCard();
+                renderQuick();
                 JSONArray arr = !noList ? st.optJSONArray("nuoc") : null;
                 if (arr != null) {
                     nuoc.clear();
@@ -904,6 +1080,7 @@ final class IpTool {
                 } else {
                     syncListState();
                 }
+                renderSum();
                 pollSched();
             }
 
@@ -940,18 +1117,18 @@ final class IpTool {
         return Ui.L("Không đọc được: ", "Couldn't read it: ") + (raw.isEmpty() ? Api.friendly(e) : raw);
     }
 
-    private String formatActErr(Exception e) {
+    private String formatActErr(Exception e, String chon) {
         if (e instanceof Api.ApiError) {
             int code = ((Api.ApiError) e).status;
             String raw = e.getMessage() == null ? "" : e.getMessage();
             if (code == 403) return err403Msg();
             if (code == 409 && isOld409(raw)) return old409Msg();
-            String t = errText("", raw);
+            String t = errText("", raw, chon);
             if (!t.isEmpty()) return t;
         } else if (e instanceof java.io.IOException) {
             return Api.friendly(e);
         } else {
-            String t = errText("", e.getMessage());
+            String t = errText("", e.getMessage(), chon);
             if (!t.isEmpty()) return t;
         }
         return Ui.L("Không đổi được IP.", "Couldn't change IP.");
@@ -966,11 +1143,7 @@ final class IpTool {
         syncListState();
         final String sx = xoay;
         final int sp_ = phut;
-        final boolean sn = ngat;
-        bg(() -> {
-            JSONObject body = new JSONObject().put("do", "cai").put("xoay", sx).put("phut", sp_).put("ngat", sn);
-            return callApi(true, false, body);
-        }, new Done() {
+        bg(() -> callApi(true, false, withCfg(new JSONObject().put("do", "cai"), sx, sp_)), new Done() {
             @Override public void ok(JSONObject j) {
                 busy = false;
                 if (j != null && !j.optBoolean("ok", true)) {
@@ -986,10 +1159,16 @@ final class IpTool {
 
             @Override public void fail(Exception e) {
                 busy = false;
-                Ui.toast(a, Ui.L("Không lưu được: ", "Couldn't save: ") + formatActErr(e));
+                Ui.toast(a, Ui.L("Không lưu được: ", "Couldn't save: ") + formatActErr(e, ""));
                 if (isOpen()) { paintControls(); syncListState(); }
             }
         });
+    }
+
+    /** 02/01r7 · #180: tên báo cho khách — nước thật máy chủ trả về, chưa có thì nước vừa bấm / tên lựa chọn nhanh (không bao giờ là mã). */
+    private static String doneName(String real, String picked) {
+        Spec sp = spec(picked);
+        return !real.isEmpty() ? countryName(real) : sp != null ? sp.name : countryName(picked);
     }
 
     private void doAction(final String what, final String cc, boolean confirmed) {
@@ -1017,12 +1196,13 @@ final class IpTool {
         syncListState();
 
         final String selCc = pickCc, sx = xoay, base = host.base();
+        final String chon = "dat".equals(what) ? selCc : st == null ? "" : st.optString("chon", "");      // 02/01r7 · #180: để báo lỗi đúng câu cho 🎮 / 🎲
         final int sp_ = phut;
-        final boolean sn = ngat, pcMode = host.isPc();
+        final boolean pcMode = host.isPc();
 
         bg(() -> {
             JSONObject body = new JSONObject().put("do", what);
-            if ("dat".equals(what)) body.put("cc", selCc).put("xoay", sx).put("phut", sp_).put("ngat", sn);
+            if ("dat".equals(what)) withCfg(body.put("cc", selCc), sx, sp_);
             JSONObject j = callApi(true, false, body);
             if (!pcMode && j != null && !j.optString("job").isEmpty()) {
                 String jmsg = host.job(base, j.optString("job"));
@@ -1037,11 +1217,11 @@ final class IpTool {
                 touched = false;
                 if (pcMode) {
                     if (j != null && !j.optBoolean("ok", true)) {
-                        String em = errText(j.optString("ma", ""), j.optString("loi", j.optString("error", "")));
+                        String em = errText(j.optString("ma", ""), j.optString("loi", j.optString("error", "")), chon);
                         Ui.toast(a, em.isEmpty() ? Ui.L("Không đổi được IP.", "Couldn't change IP.") : em);
                     } else if (j != null) {
                         st = merge(st, j);
-                        String nm = countryName(j.optString("cc", doneCc));
+                        String nm = doneName(realCc(j), doneCc);
                         String ip = j.optString("ip", "").trim();
                         String ipTxt = ip.isEmpty() ? "" : " (" + ip + ")";
                         if ("dat".equals(what)) Ui.toast(a, Ui.L("Đã đổi IP sang " + nm + ipTxt + ".", "IP changed to " + nm + ipTxt + "."));
@@ -1050,8 +1230,8 @@ final class IpTool {
                     }
                 } else if (j != null && j.optBoolean("_job_done", false)) {
                     String jmsg = j.optString("_msg", "");
-                    if ("dat".equals(what)) {
-                        String nm = countryName(doneCc);
+                    if ("dat".equals(what) && !(spec(doneCc) != null && Srv.hasVi(jmsg))) {      // 02/01r7 · #180: chọn nhanh → câu của máy chủ đã ghi sẵn nước thật
+                        String nm = doneName("", doneCc);
                         Matcher m = IPV4_RX.matcher(jmsg);
                         String ipTxt = m.find() ? " (" + m.group(1) + ")" : "";
                         Ui.toast(a, Ui.L("Đã đổi IP sang " + nm + ipTxt + ".", "IP changed to " + nm + ipTxt + "."));
@@ -1059,7 +1239,7 @@ final class IpTool {
                         Ui.toast(a, jmsg.isEmpty() ? Ui.L("Đã cập nhật IP.", "IP updated.") : jmsg);
                     }
                 } else if (j != null && !j.optBoolean("ok", true)) {
-                    String em = errText(j.optString("ma", ""), j.optString("loi", j.optString("error", "")));
+                    String em = errText(j.optString("ma", ""), j.optString("loi", j.optString("error", "")), chon);
                     Ui.toast(a, em.isEmpty() ? Ui.L("Không đổi được IP.", "Couldn't change IP.") : em);
                 }
                 if (isOpen()) load(!nuoc.isEmpty());
@@ -1069,7 +1249,7 @@ final class IpTool {
             @Override public void fail(Exception e) {
                 busy = false;
                 pickCc = "";
-                Ui.toast(a, formatActErr(e));
+                Ui.toast(a, formatActErr(e, chon));
                 if (isOpen()) load(!nuoc.isEmpty());
                 else { paintControls(); syncListState(); }
             }

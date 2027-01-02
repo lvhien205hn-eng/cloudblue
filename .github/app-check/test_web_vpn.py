@@ -809,7 +809,7 @@ with sync_playwright() as p:
     # 2) Tổng số + ghi chú rbx === 1 + ghi chú rbx === -1 + ghi chú cuối khung
     sum_txt = p1.locator("#vp-sum").inner_text()
     ck("Dòng tổng hiện đúng « 1.894 IP · 14 nước » và câu ghi chú web Roblox",
-       "1.894 IP · 14 nước" in sum_txt and "Nước nào không ghi chú thì vào được web Roblox." in sum_txt, sum_txt)
+       "1.894 IP · 14 nước" in sum_txt and "Gõ “roblox” để chỉ xem nước vào được web Roblox." in sum_txt, sum_txt)
     zz_small = p1.locator('#vp-lists .vp-ct[data-cc="ZZ"] small').inner_text()
     ck("Ô nước rbx === -1 có ghi chú « không vào web Roblox »", "không vào web Roblox" in zz_small, zz_small)
     note_txt = p1.locator("#vp-note").inner_text()
@@ -888,7 +888,11 @@ with sync_playwright() as p:
     p1.wait_for_timeout(200)
     c_loi_xr = p1.locator("#vp-card").inner_text()
     ck("Lỗi khi nối XR (cc rỗng): thẻ có lớp .err, không lộ chữ XR",
-       p1.locator("#vp-card.err").count() == 1 and "hết máy" in c_loi_xr.lower() and not re.search(r"\bX[RA]\b", c_loi_xr), c_loi_xr)
+       p1.locator("#vp-card.err").count() == 1 and "Chưa tìm được IP vào web Roblox, thử lại sau ít phút" in c_loi_xr and "hết máy" not in c_loi_xr.lower()
+       and not re.search(r"\bX[RA]\b", c_loi_xr), c_loi_xr)
+    cau = p1.evaluate("""() => [["het_may","","XR"],["het_may","","XA"],["","Chưa tìm được IP vào web Roblox, thử lại sau ít phút.",""],["","Chưa nối được, thử lại giúp mình.",""],["","het_may","XR"],["het_may","","JP"],["het_may","",null]].map(a => vpErrText(a[0], a[1], a[2]))""")
+    ck("vpErrText: 🎮 / 🎲 có câu riêng, nước thường vẫn « tạm hết máy trống »",
+       cau[:5] == ["Chưa tìm được IP vào web Roblox, thử lại sau ít phút.", "Chưa nối được, thử lại giúp mình.", "Chưa tìm được IP vào web Roblox, thử lại sau ít phút.", "Chưa nối được, thử lại giúp mình.", "Chưa tìm được IP vào web Roblox, thử lại sau ít phút."] and all("Nước này hiện tạm hết máy trống" in x for x in cau[5:]), cau)
     c1.close()
 
     # 7) Kiểm tiếng Anh cho toàn bộ #180 (chọn nhanh, tổng số phẩy, rbx, trạng thái nối/đã nối, ghi chú)
@@ -909,7 +913,7 @@ with sync_playwright() as p:
        and "A different country each time" in en2_txt
        and "🎮 opens Roblox web" in en2_txt
        and "1,894 IPs · 14 countries" in en2_txt
-       and "Countries without a note can open the Roblox website." in en2_txt
+       and "Type “roblox” to see only countries that can open the Roblox website." in en2_txt
        and "can't open Roblox web" in en2_txt
        and "The Roblox website doesn't open on Vietnamese networks, so it needs a foreign IP." in en2_txt
        and vn2 is None
@@ -921,6 +925,8 @@ with sync_playwright() as p:
     ck("Tiếng Anh đang nối XA (cc rỗng): « Connecting to a random country… »",
        "Connecting to a random country…" in p_en2.locator("#vp-card").inner_text(),
        p_en2.locator("#vp-card").inner_text())
+    cau = p_en2.evaluate("""() => [["het_may","","XR"],["het_may","","XA"],["","Chưa tìm được IP vào web Roblox, thử lại sau ít phút.",""],["","Chưa nối được, thử lại giúp mình.",""]].map(a => vpErrText(a[0], a[1], a[2]))""")
+    ck("vpErrText tiếng Anh cho 🎮 / 🎲 (kể cả câu tiếng Việt của máy chủ)", cau == ["Couldn't find an IP that opens Roblox web. Try again in a few minutes.", "Couldn't connect. Please try again."] * 2, cau)
     c_en2.close()
 
     # 8) Chế độ xem thử TEST (không truyền ?api=) có dữ liệu giả chon_nhanh, tong, rbx

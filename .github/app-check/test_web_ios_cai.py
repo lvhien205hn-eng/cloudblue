@@ -124,7 +124,7 @@ def setup_routes(context, port, supabase_payload="[]", fake_ios_img=None):
         url = route.request.url
         parsed = urllib.parse.urlparse(url)
         if parsed.hostname == "127.0.0.1" and parsed.port == port:
-            if fake_ios_img and parsed.path.startswith("/ios/"):
+            if fake_ios_img and parsed.path.startswith("/ios-hinh/"):
                 res = fake_ios_img(parsed.path)
                 if res is not None:
                     status, ctype, body = res
@@ -300,9 +300,9 @@ def test_d_hinh(browser, port):
     svg_ok = make_svg_img(400, 240)
 
     def fake_img(path):
-        if path == "/ios/26-1-vi.webp":
+        if path == "/ios-hinh/26-1-vi.webp":
             return (200, "image/svg+xml", svg_ok)
-        if path == "/ios/26-2-vi.webp":
+        if path == "/ios-hinh/26-2-vi.webp":
             return (404, "text/plain", b"not found")
         return None
 
