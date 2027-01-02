@@ -324,6 +324,8 @@ jobs:
         run: python3 .github/win-check/test_0101r1_adb_off.py
       - name: "01/01r1 — #151 Máy thật: real_daemon chọn máy tắt ADB theo danh sách game · settings.data.real_adb_off · sua-may-that 01/01r3"
         run: python3 .github/win-check/test_0101r1_adb_off_daemon.py
+      - name: "02/01r3 — #170 #171 Máy thật: tắt sạch dấu Gỡ lỗi USB còn lại trong bộ nhớ (persist.adb.tcp.port / persist.sys.usb.config, cbguard 02.01r1)"
+        run: python3 .github/win-check/test_0201r3_adb_sach.py
       - name: "01/01r3 — #152 Máy thật: giữ RAM trống S9/S9+ (cbguard --ram: tắt app rác, đóng app nền nặng, xả hồ đệm hình, nén RAM nguội, bật lại được)"
         run: python3 .github/win-check/test_0101r3_ram.py
       - name: "01/01r3 — #152 Máy thật: real_daemon · settings.data.real_ram · restore_lite · sua-may-that 01/01r3"

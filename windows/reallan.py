@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122701
+# cb-gen: 2027010203
 """
 reallan.py — 14/12d · Tích hợp kết nối LAN (OTG / Ethernet / ADB TCP-IP) cho Box Phone Farm P30 (CloudBlue Máy Thật).
 
@@ -1355,11 +1355,25 @@ def connect_lan_target(target: str, adb_exe: str = None, home: str = None, run_f
 
 
 def try_persist_lan_adb(sh_fn, port: int = DEFAULT_PORT) -> dict:
-    """17/12r4 · #214: Trước khi reboot máy LAN, thử đặt `setprop persist.adb.tcp.port <port>` (và ghi `/data/adb/cb_lan_adb` nếu có root)
-    rồi đọc lại → `{'status': 'ok'|'no', 'persist': bool, 'persist_port': str, 'cb_lan_adb': str}`."""
+    """17/12r4 · #214 · 02/01r3 · #170: Trước khi reboot máy LAN, kiểm đĩa trước (nếu cổng 5555 đã nằm trên đĩa thì không setprop để khỏi lộ lại trong bộ nhớ),
+    rồi ghi cờ `/data/adb/cb_lan_adb` nếu có root và đọc lại → `{'status': 'ok'|'no', 'persist': bool, 'persist_port': str, 'cb_lan_adb': str, 'disk': bool}`."""
     p = max(1, min(65535, int(port or DEFAULT_PORT)))
+    disk_ok = False
+    if p == 5555:
+        try:
+            dr = sh_fn('echo @@disk=$(su -c "grep -c persist.adb.tcp.port..5555 /data/property/persistent_properties" 2>/dev/null)', 10)
+            draw = str(dr[1] if isinstance(dr, tuple) else (dr or ""))
+        except Exception:
+            draw = ""
+        for ln in draw.splitlines():
+            m = re.match(r"\s*@@disk=(.*)$", ln)
+            if m:
+                dv = m.group(1).strip()
+                disk_ok = dv.isdigit() and int(dv) >= 1
+                break
+    set_part = "" if disk_ok else f"setprop persist.adb.tcp.port {p} 2>/dev/null; "
     cmd = (
-        f"setprop persist.adb.tcp.port {p} 2>/dev/null; "
+        f"{set_part}"
         f"if su -c id 2>/dev/null | grep -q uid=0; then "
         f"su -c 'mkdir -p /data/adb && echo {p} > /data/adb/cb_lan_adb && chmod 644 /data/adb/cb_lan_adb' 2>/dev/null; fi; "
         "echo @@p=$(getprop persist.adb.tcp.port 2>/dev/null); "
@@ -1377,12 +1391,13 @@ def try_persist_lan_adb(sh_fn, port: int = DEFAULT_PORT) -> dict:
             kv[m.group(1)] = m.group(2).strip()
     p_val = kv.get("p", "")
     f_val = kv.get("f", "")
-    ok = (p_val.isdigit() and 1 <= int(p_val) <= 65535) or (f_val.isdigit() and 1 <= int(f_val) <= 65535)
+    ok = disk_ok or (p_val.isdigit() and 1 <= int(p_val) <= 65535) or (f_val.isdigit() and 1 <= int(f_val) <= 65535)
     return {
         "status": "ok" if ok else "no",
         "persist": bool(ok),
         "persist_port": p_val,
         "cb_lan_adb": f_val,
+        "disk": bool(disk_ok),
     }
 
 

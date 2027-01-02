@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026123103
+# cb-gen: 2027010203
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -2369,14 +2369,15 @@ def play_msg(app, say, model="", en=False):
 
 # ---------------- 17/12r4 · #214: Chẩn đoán giữ cổng ADB LAN qua khởi động lại (CHỈ ĐỌC) ----------------
 def real_lan_persist_diag(sh) -> dict:
-    """17/12r4 · #214: Chỉ đọc `persist.adb.tcp.port`, `service.adb.tcp.port`, `persist.sys.usb.config`
-    và cờ `/data/adb/cb_lan_adb` (nếu đọc được) → `{persist: bool, why: str, ...}`.
+    """17/12r4 · #214 · 02/01r3 · #170: Chỉ đọc `persist.adb.tcp.port`, `service.adb.tcp.port`, `persist.sys.usb.config`,
+    cờ `/data/adb/cb_lan_adb` và trên đĩa `/data/property/persistent_properties` → `{persist: bool, why: str, disk: bool, ...}`.
     Tuyệt đối KHÔNG chạy lệnh ghi."""
     cmd = (
         "echo @@persist=$(getprop persist.adb.tcp.port 2>/dev/null); "
         "echo @@service=$(getprop service.adb.tcp.port 2>/dev/null); "
         "echo @@usb=$(getprop persist.sys.usb.config 2>/dev/null); "
-        "echo @@flag=$(cat /data/adb/cb_lan_adb 2>/dev/null)"
+        "echo @@flag=$(cat /data/adb/cb_lan_adb 2>/dev/null); "
+        'echo @@disk=$(su -c "grep -c persist.adb.tcp.port..5555 /data/property/persistent_properties" 2>/dev/null)'
     )
     try:
         r = sh(cmd, 15)
@@ -2389,6 +2390,7 @@ def real_lan_persist_diag(sh) -> dict:
             "service_port": "",
             "usb_config": "",
             "cb_lan_adb": "",
+            "disk": False,
         }
     kv = {}
     for ln in raw.splitlines():
@@ -2399,8 +2401,10 @@ def real_lan_persist_diag(sh) -> dict:
     s_port = kv.get("service", "")
     usb_cfg = kv.get("usb", "")
     flag_v = kv.get("flag", "")
+    disk_v = kv.get("disk", "")
     p_ok = p_port.isdigit() and 1 <= int(p_port) <= 65535
     f_ok = flag_v.isdigit() and 1 <= int(flag_v) <= 65535
+    disk_ok = disk_v.isdigit() and int(disk_v) >= 1
     if p_ok and f_ok:
         persist = True
         why = f"Giữ cổng ADB LAN tốt (persist.adb.tcp.port={p_port} · /data/adb/cb_lan_adb={flag_v})"
@@ -2410,6 +2414,9 @@ def real_lan_persist_diag(sh) -> dict:
     elif f_ok:
         persist = True
         why = f"Giữ cổng ADB LAN qua cờ /data/adb/cb_lan_adb={flag_v} (cbguard tự bật sau reboot)"
+    elif disk_ok:
+        persist = True
+        why = "Giữ cổng ADB LAN trên đĩa (đã ẩn khỏi bộ nhớ)"
     else:
         persist = False
         why = (
@@ -2423,6 +2430,7 @@ def real_lan_persist_diag(sh) -> dict:
         "service_port": s_port,
         "usb_config": usb_cfg,
         "cb_lan_adb": flag_v,
+        "disk": bool(disk_ok),
     }
 
 
