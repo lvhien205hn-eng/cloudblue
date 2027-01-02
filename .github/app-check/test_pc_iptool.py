@@ -700,8 +700,8 @@ try:
         gui_di = [c[2] for c in d.cp.calls if c[0] == "POST"]
         ck(f"bấm « {nut} » → gửi đúng 1 lệnh dat cc={code}, ngat:False", gui_di == [{"do": "dat", "cc": code, "xoay": "giu", "phut": 15, "ngat": False}], gui_di)
         ck(f"« {nut} » đang đổi: ô bấm hiện ⏳, nút kia khoá và rê chuột không sáng", giua == {"quay": "⏳", "khoa": "arrow", "nen": B.CARD}, giua)
-        ck(f"« {nut} » câu báo: « {dang[:24]}… » rồi « ✓ Đã đổi IP sang {ten} (203.0.113.10). »",
-           d.noi[0] == dang and d.noi[-1] == f"✓ Đã đổi IP sang {ten} (203.0.113.10).", d.noi)
+        ck(f"« {nut} » câu báo: « {dang[:24]}… » rồi câu của máy chủ có tên nước thật",
+           d.noi[0] == dang and d.noi[-1].startswith("✓ Đã đổi sang IP Nhật Bản · 45 ms"), d.noi)
         q, k = d.vp_qtiles[code], d.vp_qtiles[khac]; the = chu(d.vp_card)
         ck(f"« {nut} » xong: nút viền xanh + ✓, nút kia không; thẻ ghi nước thật Nhật Bản + nhãn « {CHU_180[code]['tag'][0]} »",
            q["st_l"].kw["text"] == "✓" and q["fr"].kw["highlightbackground"] == B.SEL_RING and q["fr"].kw["highlightthickness"] == 2

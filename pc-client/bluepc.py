@@ -12449,7 +12449,7 @@ class ToolsDlg(Dlg):
                     msg = self.cp.wait_job(j["job"], lambda m: self.app.ui(lambda m=m: self.alive and v == self.vp_viec and self._vp_is_cur(pid) and self.say(self.vp_msg, m, WARN)))
                     def ok_job(msg=msg):
                         if not self.alive or v != self.vp_viec or not self._vp_is_cur(pid): return
-                        if what == "dat":
+                        if what == "dat" and not (sp and msg):            # 🎮 / 🎲: câu của máy chủ đã ghi sẵn nước thật
                             nm = sp["name"] if sp else vp_name(pick_cc)
                             ip_m = re.search(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b", str(msg or ""))
                             ip_txt = f" ({ip_m.group(1)})" if ip_m else ""

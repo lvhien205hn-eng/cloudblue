@@ -7197,7 +7197,7 @@ async function vpDo(what, cc) {
       const r = await watchJob(j.job, L("Thay đổi IP", "Change IP"), () => {});
       if (r) {
         if (r.state === "done") {
-          if (what === "dat") {
+          if (what === "dat" && !(VP_SPEC[VP.pickCc] && !r.cc && r.msg)) {      // 🎮 / 🎲: câu của máy chủ đã ghi sẵn nước thật
             const rCc = String(r.cc || "").toUpperCase();
             const nm = (rCc && !VP_SPEC[rCc]) ? vpName(rCc) : (!VP_SPEC[VP.pickCc] ? vpName(VP.pickCc) : ((vpSpecMeta(VP.pickCc) || {}).name || ""));
             const ipM = String(r.msg || "").match(/\b(\d{1,3}(?:\.\d{1,3}){3})\b/);
