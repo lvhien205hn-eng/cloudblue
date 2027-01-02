@@ -836,7 +836,7 @@ class PcVpn:
             sv = self._read_saved()
             if sv.get("on"):
                 tt = self.goi("GET", "/tt", timeout=3)
-                if tt.get("ok"):
+                if tt.get("ok") and (str(tt.get("ver") or "") == VPN_VER or not self._has_pins()):   # khác bản → bat() tắt bản cũ, bật bản mới
                     self._fail_cnt = 0
                     self._next_try = 0.0
                     return

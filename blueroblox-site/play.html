@@ -6536,7 +6536,6 @@ function vpRenderList() {
     const fastParts = [];
     if (x.vpn) fastParts.push(`${x.vpn} IP`);
     if (x.ms > 0) fastParts.push(`~${Math.round(x.ms)} ms`);
-    if (x.mbps > 0) fastParts.push(`${Math.round(x.mbps)} Mbps`);
     const sub = x.loai === "nhanh" ? fastParts.join(" · ") : `${x.tor || 0} IP`;
     const tail = spin ? '<span class="vp-st"><span class="vp-spin" aria-hidden="true"></span></span>' : act ? '<span class="vp-st vp-ck" aria-hidden="true">✓</span>' : "";
     return `<button type="button" class="vp-ct${act ? " on" : ""}" data-cc="${esc(cc)}" aria-pressed="${act ? "true" : "false"}"${VP.busy ? " disabled" : ""}>${vpFlagHtml(cc, "")}<span class="vp-cn"><b>${esc(nm)}</b><small>${esc(sub)}</small></span>${tail}</button>`;

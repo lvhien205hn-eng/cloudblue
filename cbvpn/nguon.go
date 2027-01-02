@@ -134,6 +134,9 @@ func (n *nguonThat) Close() {
 		n.tor.Close()
 	}
 	n.bgWg.Wait()
+	if n.ds != nil {
+		n.ds.dongLuu()
+	}
 }
 
 func (n *nguonThat) TT() map[string]any {

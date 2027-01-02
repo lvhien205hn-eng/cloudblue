@@ -126,8 +126,16 @@ def _conf_path(home):
     return os.path.join(_vpn_dir(home), "conf.json")
 
 
+_sha_nho = {}                # {đường dẫn: (cỡ, mốc sửa, mã)} — vòng canh 60 giây không phải đọc lại cả file
+
+
 def _fsha256(fp):
     try:
+        st = os.stat(fp)
+        dau = (st.st_size, getattr(st, "st_mtime_ns", st.st_mtime))
+        cu = _sha_nho.get(fp)
+        if cu and cu[0] == dau:
+            return cu[1]
         h = hashlib.sha256()
         with open(fp, "rb") as f:
             while True:
@@ -135,7 +143,8 @@ def _fsha256(fp):
                 if not b:
                     break
                 h.update(b)
-        return h.hexdigest()
+        _sha_nho[fp] = (dau, h.hexdigest())
+        return _sha_nho[fp][1]
     except OSError:
         return ""
 

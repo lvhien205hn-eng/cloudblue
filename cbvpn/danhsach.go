@@ -80,6 +80,16 @@ type vgDanhSach struct {
 	choTai     chan struct{}
 	log        func(string, ...any)
 	rng        *rand.Rand
+
+	luuMu   sync.Mutex // mỗi lúc chỉ 1 lượt ghi tệp (bản cũ không đè bản mới)
+	luuDong bool       // đã tắt → thôi ghi
+}
+
+// dongLuu chờ lượt ghi tệp đang chạy xong rồi cấm ghi tiếp.
+func (d *vgDanhSach) dongLuu() {
+	d.luuMu.Lock()
+	d.luuDong = true
+	d.luuMu.Unlock()
 }
 
 func vgDanhSachMoi(dir string, log func(string, ...any)) *vgDanhSach {
@@ -399,6 +409,11 @@ func (d *vgDanhSach) docTep() {
 func (d *vgDanhSach) luuTep() error {
 	p := d.duongDan()
 	if p == "" {
+		return nil
+	}
+	d.luuMu.Lock()
+	defer d.luuMu.Unlock()
+	if d.luuDong {
 		return nil
 	}
 	if err := os.MkdirAll(d.dir, 0755); err != nil {

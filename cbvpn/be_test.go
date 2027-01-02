@@ -155,5 +155,4 @@ func TestNguonChiNhanhKhongTraDuongCham(t *testing.T) {
 		t.Fatalf("không cờ thì vẫn phải trả đường chậm: %v", err)
 	}
 	lr.Close()
-	time.Sleep(120 * time.Millisecond) // chờ lượt ghi vpngate.json chạy ngầm xong rồi mới xoá thư mục thử
 }
