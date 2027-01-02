@@ -407,3 +407,31 @@ func TestTunDNSQuaCardAo(t *testing.T) {
 		}
 	}
 }
+
+// Đồng hồ của ngăn xếp mạng phải luôn tăng: 2 lần đọc liền nhau không bao giờ bằng nhau (bằng nhau = độ trễ 0 = bản gVisor cũ đứng vĩnh viễn).
+func TestDongHoMangLuonTang(t *testing.T) {
+	d := dongHoMoi()
+	var wg sync.WaitGroup
+	for k := 0; k < 4; k++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			cu := d.NowMonotonic()
+			for i := 0; i < 20000; i++ {
+				m := d.NowMonotonic()
+				if !m.After(cu) {
+					t.Errorf("đồng hồ đứng lại: %v rồi %v", cu, m)
+					return
+				}
+				cu = m
+			}
+		}()
+	}
+	wg.Wait()
+	a, t0 := d.NowMonotonic(), time.Now()
+	time.Sleep(120 * time.Millisecond)
+	that, do := time.Since(t0), d.NowMonotonic().Sub(a)
+	if lech := do - that; lech < -25*time.Millisecond || lech > 25*time.Millisecond {
+		t.Fatalf("đồng hồ chạy sai nhịp: %v so với %v", do, that)
+	}
+}

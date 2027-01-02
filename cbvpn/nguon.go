@@ -751,6 +751,20 @@ func (n *nguonThat) Mo(ctx context.Context, cc string, tranh map[string]bool) (L
 		tatCaLoiNhanh = false
 	}
 
+	// Bể đang có sẵn đường nhanh cùng nước để dùng chung → không lấy đường chậm, không lùi sang Tor.
+	if chiNhanh(ctx) {
+		if duPhong != nil {
+			duPhong.Close()
+		}
+		if ctx.Err() != nil {
+			return nil, loiMa("qua_gio", "Nối lâu quá, thử lại giúp mình.")
+		}
+		if coBiTranh && duPhong == nil {
+			return nil, loiMa("het_ip_moi", "Nước này chưa có IP khác, máy đang giữ IP hiện tại.")
+		}
+		return nil, loiMa("het_may", "Nước này đang hết máy rảnh, thử lại sau ít phút hoặc chọn nước khác.")
+	}
+
 	// Nếu chỉ có dự phòng: ctx khách hết hạn thì trả dự phòng ngay; ngược lại có Tor thì thử Tor (<= 20s) trước.
 	if duPhong != nil {
 		if ctx.Err() != nil {

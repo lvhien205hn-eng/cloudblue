@@ -147,6 +147,7 @@ func tunStackMoi(ql *QuanLy, dns *boDNS, mtu int, out func([]byte), logFn func(s
 		logFn = func(string, ...any) {}
 	}
 	st := stack.New(stack.Options{
+		Clock: dongHoMoi(),
 		NetworkProtocols: []stack.NetworkProtocolFactory{
 			ipv4.NewProtocol,
 			ipv6.NewProtocol,

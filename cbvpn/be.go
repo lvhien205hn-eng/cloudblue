@@ -14,6 +14,15 @@ import (
 
 const beToiDaMoiNuoc = 12
 
+// beChoNhanh: đã có sẵn đường nhanh cùng nước để dùng chung thì chỉ chờ mở đường riêng chừng này.
+const beChoNhanh = 12 * time.Second
+
+// khoaChiNhanh: cờ trong ctx báo cho Nguon.Mo « chỉ nhận đường VPN đạt ngưỡng nhanh » — không lùi sang Tor / đường chậm,
+// vì bể đang có sẵn 1 đường nhanh cùng nước còn chỗ: dùng chung đường đó tốt hơn là có IP riêng mà chậm.
+type khoaChiNhanh struct{}
+
+func chiNhanh(ctx context.Context) bool { return ctx.Value(khoaChiNhanh{}) != nil }
+
 // Duong là 1 đường ra trong bể, có đếm số máy khách đang dùng.
 type Duong struct {
 	lr   LoiRa
@@ -141,7 +150,9 @@ func (b *Be) chonDuongChungLocked(cc string, tranh map[string]bool, ttMap map[*D
 		if tranh != nil && tranh[tt.IP] {
 			continue
 		}
-		if chon == nil || d.dung < chon.dung {
+		// Đường VPN (nhanh) trước, rồi mới tới đường ít người dùng hơn.
+		if chon == nil || (tt.Loai == "vpn") != (ttMap[chon].Loai == "vpn") && tt.Loai == "vpn" ||
+			(tt.Loai == "vpn") == (ttMap[chon].Loai == "vpn") && d.dung < chon.dung {
 			chon = d
 		}
 	}
@@ -153,6 +164,24 @@ func (b *Be) chonDuongChungLocked(cc string, tranh map[string]bool, ttMap map[*D
 		}
 	}
 	return chon
+}
+
+// moMoiLocked giữ 1 chỗ trong bể rồi nhờ nguồn mở đường mới. Vào và ra đều đang giữ b.mu (nhả khoá trong lúc mở).
+func (b *Be) moMoiLocked(ctx context.Context, cc string, tranh map[string]bool) (LoiRa, error) {
+	b.dangMo++
+	b.dangMoCC[cc]++
+	b.mu.Unlock()
+
+	lr, err := b.nguon.Mo(ctx, cc, tranh)
+
+	b.mu.Lock()
+	b.dangMo--
+	if b.dangMoCC[cc] > 1 {
+		b.dangMoCC[cc]--
+	} else {
+		delete(b.dangMoCC, cc)
+	}
+	return lr, err
 }
 
 func loiCoTheGomChung(err error) bool {
@@ -234,6 +263,7 @@ func (b *Be) Lay(ctx context.Context, cc string, tranh map[string]bool) (*Duong,
 
 	// Gom tranh của người gọi + IP của mọi đường cùng nước đang mở để mở ra IP khác nhau.
 	tranhMo := make(map[string]bool, len(tranh)+soCC)
+	nhanhChung := false // có đường VPN nhanh cùng nước còn chỗ → chỉ mở đường riêng khi nó cũng nhanh
 	for ip, v := range tranh {
 		if v {
 			tranhMo[ip] = true
@@ -247,26 +277,21 @@ func (b *Be) Lay(ctx context.Context, cc string, tranh map[string]bool) (*Duong,
 		if tt.CC == cc && tt.IP != "" {
 			tranhMo[tt.IP] = true
 		}
-	}
-
-	b.dangMo++
-	b.dangMoCC[cc]++
-	b.mu.Unlock()
-
-	lr, err := b.nguon.Mo(ctx, cc, tranhMo)
-
-	b.mu.Lock()
-	b.dangMo--
-	if b.dangMoCC[cc] > 1 {
-		b.dangMoCC[cc]--
-	} else {
-		delete(b.dangMoCC, cc)
-	}
-	if err != nil {
-		if b.daDong || !loiCoTheGomChung(err) {
-			b.mu.Unlock()
-			return nil, err
+		if tt.CC == cc && tt.Loai == "vpn" && d.dung < b.moiHam && !tranh[tt.IP] {
+			nhanhChung = true
 		}
+	}
+
+	var lr LoiRa
+	var err error
+	if nhanhChung {
+		cNhanh, huy := context.WithTimeout(context.WithValue(ctx, khoaChiNhanh{}, true), beChoNhanh)
+		lr, err = b.moMoiLocked(cNhanh, cc, tranhMo)
+		huy()
+	} else {
+		lr, err = b.moMoiLocked(ctx, cc, tranhMo)
+	}
+	if err != nil && !b.daDong && loiCoTheGomChung(err) {
 		// Mở mới không được vì het_may / het_ip_moi / qua_gio / mang → thử dùng chung đường cùng nước còn chỗ.
 		ttMap = b.layTTDayDuLocked(ttMap)
 		if !b.daDong {
@@ -274,7 +299,13 @@ func (b *Be) Lay(ctx context.Context, cc string, tranh map[string]bool) (*Duong,
 				b.mu.Unlock()
 				return chung, nil
 			}
+			if nhanhChung && ctx.Err() == nil {
+				// Đường nhanh định dùng chung vừa chết / vừa đầy → mở như thường (kể cả Tor).
+				lr, err = b.moMoiLocked(ctx, cc, tranhMo)
+			}
 		}
+	}
+	if err != nil {
 		b.mu.Unlock()
 		return nil, err
 	}

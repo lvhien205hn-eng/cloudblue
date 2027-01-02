@@ -34,6 +34,7 @@ type vnet struct {
 // newVnet: ip = địa chỉ trong đường hầm; out = gửi 1 gói IP ra đường VPN.
 func newVnet(ip netip.Addr, dns []netip.Addr, mtu int, out func([]byte)) (*vnet, error) {
 	st := stack.New(stack.Options{
+		Clock:              dongHoMoi(),
 		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol},
 		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol, icmp.NewProtocol4},
 	})
