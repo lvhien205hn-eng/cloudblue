@@ -630,7 +630,7 @@ spec = importlib.util.spec_from_file_location("sua_may_that_2312r1", os.path.joi
 sua = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sua)
 ck("6b. sua-may-that.py VER == '23/12r1', cb-gen >= 2026122301, FILES đòi GUARD_VER = '23.12r1', có dòng nhật ký 23/12r1",
-   sua.VER in ("23/12r1", "23/12r2", "26/12r1", "27/12r1", "29/12r1", "29/12r2", "30/12r1", "30/12r2", "30/12r3", "30/12r4", "31/12r1", "31/12r2", "31/12r3", "31/12r4", "01/01r1", "01/01r2", "01/01r3", "01/01r4", "01/01r6", "01/01r7", "01/01r8", "02/01r5", "02/01r1", "02/01r2")
+   sua.VER in ("23/12r1", "23/12r2", "26/12r1", "27/12r1", "29/12r1", "29/12r2", "30/12r1", "30/12r2", "30/12r3", "30/12r4", "31/12r1", "31/12r2", "31/12r3", "31/12r4", "01/01r1", "01/01r2", "01/01r3", "01/01r4", "01/01r6", "01/01r7", "01/01r8", "02/01r5", "02/01r6", "02/01r1", "02/01r2")
    and sua.gen_of(SUA_SRC.encode()) >= 2026122301
    and any(("windows/realphone.py", "realphone.py", f'GUARD_VER = "{v}"', "cloudphoned") in sua.FILES for v in ("01.01r3", "01.01r4"))
    and "#        23/12r1 — " in SUA_SRC,

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010104 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010206 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -5158,11 +5158,11 @@ def _cf_turn_sync_sb(force=False):
         pass
     try:
         mo = _cf_month(now)
-        with urllib.request.urlopen(urllib.request.Request(SB + "/rest/v1/cloud_nodes?select=metrics", headers=hdr), timeout=6) as r:
+        with urllib.request.urlopen(urllib.request.Request(SB + "/rest/v1/cloud_nodes?select=cf:metrics-%3Eroutes-%3Ecf_bw", headers=hdr), timeout=6) as r:
             ns = json.loads(r.read().decode("utf-8", "replace"))
         tot = 0.0
         for nd in (ns or []):
-            cfb = ((nd.get("metrics") or {}).get("routes") or {}).get("cf_bw")
+            cfb = nd.get("cf") if "cf" in nd else ((nd.get("metrics") or {}).get("routes") or {}).get("cf_bw")      # 02/01r6: chỉ hỏi đúng ô này (trước: cả số đo 75 KB mỗi phút mỗi server)
             if isinstance(cfb, dict) and cfb.get("m") == mo:
                 tot += max(0.0, float(cfb.get("gb") or 0.0))
         _CF_SB_CACHE["fleet_gb"] = tot

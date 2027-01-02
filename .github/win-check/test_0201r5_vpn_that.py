@@ -42,6 +42,16 @@ def load(name, relpath):
 # ---------------------------------------------------------------------------
 # 1. cbvpnctl giả theo đúng hợp đồng chung.txt
 # ---------------------------------------------------------------------------
+def tra_khi_tat(luu=None, nuoc=True):
+    """02/01r6: cbvpn chưa chạy thì cbvpnctl.trang THẬT vẫn trả ok=True. Bản giả cũ trả ok=False nên che mất lỗi « máy thật không tự bật được công cụ »
+       → dùng luôn hàm thật (chỉ thay đường hỏi tiến trình)."""
+    import importlib.util as _iu
+    sp = _iu.spec_from_file_location("cbvpnctl_that", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "windows", "cbvpnctl.py"))
+    m = _iu.module_from_spec(sp); sp.loader.exec_module(m)
+    m.goi = lambda *a, **k: {"ok": False, "ma": "tat", "loi": "chưa chạy"}
+    return m.trang("", "may", luu=luu, nuoc=nuoc)
+
+
 class FakeCbVpnCtl:
     VPN_VER = "02.01a"
     VPN_CTL = "02/01r5"
@@ -123,7 +133,7 @@ class FakeCbVpnCtl:
 
     def trang(self, home, ten, luu=None, nuoc=True):
         if not self.running:
-            return {"ok": False, "ma": "tat", "loi": "chưa chạy"}
+            return tra_khi_tat(luu, nuoc)
         m = self.mays.get(ten)
         res = {
             "ok": True, "on": bool(m), "cc": (m or {}).get("cc", ""),
@@ -344,6 +354,20 @@ for _ in range(3):
     req("GET", f"/cpapi/{REAL_PID}/vpn")
 time.sleep(0.1)
 ck("GET /vpn khi tắt giãn ≥ 15s: lan_ip_cho chỉ gọi đúng 1 lần", len(lan_calls) == 1, lan_calls)
+# 3b1. 02/01r6: máy ĐANG bật đổi IP mà cbvpn vừa chết / máy chủ vừa khởi động lại → vẫn báo đúng nước, « đang nối » + tự bật lại
+fake_vpn.running = False
+cp._vpn_boot_t = 0.0
+_luu0 = cp.realtools.real_vpn_get
+cp.realtools.real_vpn_get = lambda *a, **k: {"cc": "JP", "xoay": "phien", "phut": 30, "ngat": False}
+n_ss = len(fake_vpn.san_sang_calls)
+try:
+    st, j = req("GET", f"/cpapi/{REAL_PID}/vpn?nuoc=0")
+    time.sleep(0.15)
+finally:
+    cp.realtools.real_vpn_get = _luu0
+ck("GET /vpn khi máy đang bật mà cbvpn vừa chết → on, đúng nước, trang=noi, dang_bat, tự bật lại",
+   st == 200 and j.get("on") is True and j.get("cc") == "JP" and j.get("trang") == "noi" and j.get("dang_bat") is True and j.get("bat") is True
+   and len(fake_vpn.san_sang_calls) == n_ss + 1, (j, len(fake_vpn.san_sang_calls) - n_ss))
 
 # 3b2. GET khi tiến trình đang chạy (5 lần liên tiếp) KHÔNG gọi adb / sh / lan_ip_cho
 fake_vpn.running = True
@@ -571,6 +595,64 @@ ck("mở lại sau ≥ 60 giây không ai xem → gọi mo()",
    st_mod._vpn_mo_if_new(ph_real, "SER_STREAM_1", False, False, now=1300.0) is True)
 time.sleep(0.1)
 ck("cbvpnctl.mo được gọi đúng 2 lần", len(fake_vpn.mo_calls) == 2, fake_vpn.mo_calls)
+
+# 02/01r6 — đi qua đúng Session.run() thật (dừng ngay sau đoạn mở phiên): trước đây mark_seen chạy trước nên « Mỗi lần mở máy » không bao giờ đổi IP
+import asyncio
+import tempfile
+
+
+def mo_phien(lop, sr, cu=None):
+    """Chạy phần đầu của run() như lúc khách mở máy; trả về True nếu có báo cbvpnctl.mo."""
+    class _Dung(Exception):
+        pass
+
+    def _dung(*a, **k):
+        raise _Dung()
+    ss = lop.__new__(lop)
+    ss.pid = "rd_" + sr; ss.phone = {"real": True, "real_serial": sr, "port": 0}; ss.serial = sr; ss.is_preview = False
+    ss.closed = False; ss.t_hello = time.time(); ss.link = types.SimpleNamespace(kind="ws", send_nowait=lambda *a: None)
+    ss.os = "win"; ss.hello = {}; ss.me = {"uid": "u" * 8}; ss.name = sr
+    st_mod.SESSIONS.pop(ss.pid, None)
+    if cu is not None:
+        st_mod.SESSIONS[ss.pid] = cu
+    n0 = len(fake_vpn.mo_calls); giu = st_mod.route_note; st_mod.route_note = _dung
+    try:
+        asyncio.run(ss.run())
+    except _Dung:
+        pass
+    finally:
+        st_mod.route_note = giu; st_mod.SESSIONS.pop(ss.pid, None)
+    time.sleep(0.1)
+    return len(fake_vpn.mo_calls) > n0
+
+
+_lop = [c for c in vars(st_mod).values() if isinstance(c, type) and "run" in vars(c) and "_awake_keep" in vars(c)][0]
+_tm = tempfile.mkdtemp(prefix="cbvpn_xem_"); _vf0, _st0 = st_mod.VIEW_F, st_mod.SELFTEST
+st_mod.VIEW_F = os.path.join(_tm, "viewers.json"); st_mod.SELFTEST = False
+try:
+    st_mod._VPN_SEEN.clear(); st_mod._SEEN_REAL.clear()
+    ck("run() thật: mở máy lần đầu → có báo cbvpn", mo_phien(_lop, "SER_RUN") is True, fake_vpn.mo_calls)
+    ck("run() thật: mở lại ngay → không báo", mo_phien(_lop, "SER_RUN") is False, fake_vpn.mo_calls)
+    st_mod._VPN_SEEN["SER_RUN"] = st_mod._SEEN_REAL["SER_RUN"] = time.time() - 75
+    ck("run() thật: 75 giây không ai xem rồi mở lại → có báo (lỗi cũ: không bao giờ báo)", mo_phien(_lop, "SER_RUN") is True, fake_vpn.mo_calls)
+    st_mod.write_seen(); st_mod._VPN_SEEN.clear(); st_mod._SEEN_REAL.clear()          # dịch vụ phát hình bật lại: bộ nhớ trống, chỉ còn file
+
+    async def _mot_vong():
+        giu = asyncio.sleep
+
+        async def _ngu(_s):
+            raise asyncio.CancelledError()
+        st_mod.asyncio.sleep = _ngu
+        try:
+            await st_mod.seen_loop()
+        except asyncio.CancelledError:
+            pass
+        finally:
+            st_mod.asyncio.sleep = giu
+    asyncio.run(_mot_vong())
+    ck("dịch vụ vừa bật lại, khách tự nối lại → KHÔNG tính là lần mở mới", mo_phien(_lop, "SER_RUN") is False, (fake_vpn.mo_calls, dict(st_mod._SEEN_REAL)))
+finally:
+    st_mod.VIEW_F, st_mod.SELFTEST = _vf0, _st0
 
 
 # ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122205 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010206 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -4990,11 +4990,11 @@ def _cf_turn_sync_sb(force=False):
         pass
     try:
         mo = _cf_month(now)
-        with urllib.request.urlopen(urllib.request.Request(SB + "/rest/v1/cloud_nodes?select=metrics", headers=hdr), timeout=6) as r:
+        with urllib.request.urlopen(urllib.request.Request(SB + "/rest/v1/cloud_nodes?select=cf:metrics-%3Eroutes-%3Ecf_bw", headers=hdr), timeout=6) as r:
             ns = json.loads(r.read().decode("utf-8", "replace"))
         tot = 0.0
         for nd in (ns or []):
-            cfb = ((nd.get("metrics") or {}).get("routes") or {}).get("cf_bw")
+            cfb = nd.get("cf") if "cf" in nd else ((nd.get("metrics") or {}).get("routes") or {}).get("cf_bw")      # 02/01r6: chỉ hỏi đúng ô này (trước: cả số đo 75 KB mỗi phút mỗi server)
             if isinstance(cfb, dict) and cfb.get("m") == mo:
                 tot += max(0.0, float(cfb.get("gb") or 0.0))
         _CF_SB_CACHE["fleet_gb"] = tot
@@ -6042,9 +6042,9 @@ class Session:
             self.link.send_nowait(S_ERROR, json.dumps({"code": "BUSY", "msg": "Đang mở máy ở kết nối khác."}).encode())
             await self.link.close(); return
         _vpn_had_old = bool(old and not old.closed)
+        _vpn_mo_if_new(self.phone, self.serial, self.is_preview, _vpn_had_old)      # 02/01r6: phải hỏi TRƯỚC mark_seen (mark_seen ghi « đang có người xem » → lúc nào cũng thành phiên cũ, « Mỗi lần mở máy » không đổi IP)
         SESSIONS[self.pid] = self
         mark_seen(self.phone, write=True)                    # máy có người xem → phonectl idle không cho ngủ
-        _vpn_mo_if_new(self.phone, self.serial, self.is_preview, _vpn_had_old)
         if old and old is not self: await old.kick()
         _rt = route_note("v", self.link)                     # 03/12m: sổ đường nối (thẻ máy chủ trên web admin)
         os_note(self.os)
@@ -7399,7 +7399,10 @@ def write_seen():
 
 async def seen_loop():
     try:
-        with open(VIEW_F, encoding="utf-8") as f: _SEEN.update({str(k): float(v) for k, v in (json.load(f).get("seen") or {}).items()})
+        with open(VIEW_F, encoding="utf-8") as f: _vf = json.load(f)
+        _SEEN.update({str(k): float(v) for k, v in (_vf.get("seen") or {}).items()})
+        for k, v in (_vf.get("real") or {}).items():              # 02/01r6: nhớ cả máy thật — dịch vụ vừa bật lại, khách tự nối lại thì không bị tính là « mở máy lần mới » (không đổi IP)
+            _SEEN_REAL[str(k)] = max(float(v), float(_SEEN_REAL.get(str(k)) or 0))
     except Exception:
         pass                   # chưa có file / hỏng → bắt đầu trống
     while True:

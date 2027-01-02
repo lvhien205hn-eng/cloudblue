@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010101 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010206 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -896,8 +896,14 @@ def sb(method, path, body=None, extra=None):
 def get_pending(status):
     return sb("GET", f"cloud_phones?status=eq.{status}&select=*&order=created_at.asc") or []
 
+def _q_mine():
+    """02/01r6: lọc « máy của server này » ngay trong câu hỏi gửi Supabase. Trước đây cứ 15 giây mỗi server tải về TẤT CẢ máy của mọi server
+       (200 KB một lần × 17 server ≈ 18 GB mỗi ngày, 70% băng thông Supabase) rồi mới bỏ phần không phải của mình."""
+    n = "%22" + urllib.parse.quote(NODE_ID, safe="") + "%22"
+    return f"&or=(node.eq.{n},node.is.null)" if PRIMARY else f"&node=eq.{urllib.parse.quote(NODE_ID, safe='')}"
+
 def get_renew():
-    return sb("GET", "cloud_phones?pending_renew_days=gt.0&status=in.(active,expired)&select=*") or []
+    return sb("GET", "cloud_phones?pending_renew_days=gt.0&status=in.(active,expired)" + _q_mine() + "&select=*") or []
 
 def get_upgrade():
     return sb("GET", "cloud_phones?or=(pending_ram.not.is.null,pending_cpu.not.is.null)&status=eq.active&select=*") or []
@@ -917,7 +923,7 @@ def do_upgrade(row):
         print("lỗi nâng cấp:", (r.stdout or "")[-300:], (r.stderr or "")[-300:])
 
 def get_live():
-    return sb("GET", "cloud_phones?status=in.(active,expired)&select=*") or []
+    return sb("GET", "cloud_phones?status=in.(active,expired)" + _q_mine() + "&select=*") or []
 
 _dup_note = {}; _dup_said = {}; _ghost_said = {}
 LIVE_ST = "pending,creating,active,expired,cancelling"          # trạng thái "còn sống" — giống chỉ mục chặn trùng của SQL v23

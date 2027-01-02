@@ -422,6 +422,14 @@ with sync_playwright() as p:
        "23 IP" in page.locator('#vp-lists .vp-ct[data-cc="JP"] small').inner_text()
        and "máy" not in page.locator('#vp-lists .vp-ct[data-cc="JP"] small').inner_text(),
        page.locator('#vp-lists .vp-ct[data-cc="JP"] small').inner_text())
+    # web-3.99: thấy trên máy thật — Thái Lan còn 2 máy VPN nhưng ghi « 0 IP », Romania ghi « ~3 ms » (số nguồn tự khai)
+    nh = page.evaluate("""() => { const giu = VP.nuoc; VP.nuoc = [
+      {cc:'RO',loai:'nhanh',vpn:1,tor:44,ms:3,mbps:50},{cc:'KR',loai:'nhanh',vpn:30,tor:0,ms:90,mbps:9},
+      {cc:'TH',loai:'cham',vpn:2,tor:0,ms:90,mbps:0.1},{cc:'DE',loai:'cham',vpn:0,tor:382}];
+      vpRenderList(); const o = {}; document.querySelectorAll('#vp-lists .vp-ct').forEach(e => o[e.dataset.cc] = e.querySelector('small').textContent);
+      VP.nuoc = giu; vpRenderList(); return o; }""")
+    ck("Ô nước ghi đúng số IP (TH 2 IP, không phải 0) và không ghi độ trễ tự khai dưới 30 ms",
+       nh == {"RO": "1 IP", "KR": "30 IP · ~90 ms", "TH": "2 IP", "DE": "382 IP"}, nh)
     shot(page, "vpn-dt.png")
     shot(page, "vpn-dt2.png")
 
