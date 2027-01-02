@@ -621,9 +621,10 @@ def main():
               view: document.body.dataset.view,
               activeId: document.activeElement ? document.activeElement.id : ""
             })""")
-            ck('(f4) UA Safari iPhone thường: sau 400 ms document.activeElement VẪN là #le',
+            # 02/01 · #178: điện thoại không tự bật bàn phím nữa (che mất nút « Tiếp tục với Google »)
+            ck('(f4) UA Safari iPhone thường: sau 400 ms KHÔNG tự chọn ô Email (bàn phím không che nút Google)',
                f_web["IOSAPP"] is False
-               and f_web["view"] == "v-login" and f_web["activeId"] == "le",
+               and f_web["view"] == "v-login" and f_web["activeId"] != "le",
                f_web)
             ctx_web.close()
 

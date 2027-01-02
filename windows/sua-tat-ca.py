@@ -507,7 +507,9 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "01/01r8"
+#        02/01r6 — 📉 GIẢM 70% BĂNG THÔNG SUPABASE: cloudphoned chỉ hỏi máy của CHÍNH server này (trước đây 15 giây một lần tải về mọi máy của mọi server,
+#                 200 KB × 17 server ≈ 18 GB/ngày → vượt hạn mức, từ 27/01/2027 Supabase sẽ chặn cả web). bluestream chỉ hỏi đúng ô lưu lượng 1.1.1.1.
+VER = "02/01r6"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -534,25 +536,27 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12z", "cloud
          ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12j"', None),
          ("cpapi.py", "cpapi.py", "cpapi bản 10/12j", "cpapi"),
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
-         ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None)]              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
+         ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),
+         ("windows/cbvpnctl.py", "cbvpnctl.py", 'VPN_CTL = "02/01r5"', None)]              # 02/01r5 · #173: THAY ĐỔI IP MÁY (cbvpn) — cài kèm cpapi, xem NEW_WITH
 #              # 03/12k · file MỚI (thay VPS trung chuyển bằng SSH) — cài kèm cpapi, xem NEW_WITH
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
-MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
+MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def vpn_feature_on("),
         "bluestream.py": ("sess.last_rx = time.time()", "def rtc_ev(", "def rtc_mob(", "def rtc_capk(", "if time.time() - self.last_rx <= 15:", "def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "def hr_us(", "class PtsMap", "class TsGrid", "def _rtc_fall_mem(", "DIMS_UP_LAG_S = ", "def cmd_jar_ok(", "def _ask_key(", "RTC_RS_CUT = ", "def over_next(", "self._over_tick(n, key, bool(fm))", "class NemuSource", "def nemu_lib(", "def nemu_acquire(", "def _rtc_step(", "def _seam_start("),
-        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _is_real_node_row(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all("),
+        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _q_mine(", "def _is_real_node_row(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all("),
         "panel.py": ("def ask_identity(", "def handoff_admin("),
-        "phonectl.py": ("def gfx_boot_fix(", "def keep_put(", "CB_TUNE_NEED", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan(", "KEEP_UP_SH = (", "crash_hold() {", "own_stop() {", "def cao_tick(", "CAO_SH = r"),
+        "phonectl.py": ("def gfx_boot_fix(", "def keep_put(", "CB_TUNE_NEED", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan(", "KEEP_UP_SH = (", "crash_hold() {", "own_stop() {", "def cao_tick(", "CAO_SH = r", "def cmd_vpn("),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
         "vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
         "vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
-        "maythat.py": ("def check_all(", "def plan_of(", "def list_devs(")}
+        "maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
+        "cbvpnctl.py": ("CBVPN_FILE = (", "def san_sang(", "def _giai_nen_an_toan(", "def _tai_file(")}
 GEN_RX = re.compile(rb"cb-gen:\s*(\d{8,12})")
 def gen_of(data):
     """Số đời ghi trong file máy chủ (dòng "cb-gen: <số>") — file cũ chưa có dòng này = 0."""
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
-NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
+NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py", "cbvpnctl.py": "cpapi.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
 MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12z", "bluestream": "bản 06/12g: lệnh tại chỗ cho bộ nén", "cpapi": "cpapi bản 10/12j"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}

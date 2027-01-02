@@ -17,7 +17,7 @@ PAYLOAD = {                                                       # file phần 
     "lib": ["cbsys.py", "cbcore.py", "cbrec.py"],
     "pe": ["cb_pe.py", "start.cmd"],
     "os": ["cb_provision.py", "provision.cmd", "cb_stage.py", "unattend.tpl.xml", "wallpaper.jpg"],
-    "agent": ["pcagent.py", "pcremote.py", "watch.cmd", "cbpc.cmd"],
+    "agent": ["pcagent.py", "pcremote.py", "pcvpn.py", "watch.cmd", "cbpc.cmd"],
 }
 UPDATE_DIRS = ("agent", "lib", "os", "pe")
 LINUX_PAYLOAD = ["grubx64.efi", "grub.cfg", "cb-install.sh", "cb-post.sh", "cbagent.py", "cbremote.py", "cbcap.py"]  # 22.11c (+ agent Linux 22.11e, điều khiển từ xa 22.11f) · CachyOS: GRUB (dựng trên GitHub CI) + menu + bộ cài không người → cb\linux

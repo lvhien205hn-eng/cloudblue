@@ -62,6 +62,7 @@
 #    · (23.12a) #15 ảnh nền thương hiệu cho máy PC / VPS ảo hoá MỚI: bản kê thêm mục "media" (os/wallpaper.jpg|png ≤ 6 MB), media_sync kiểm
 #      sha256 + đầu tệp JPEG/PNG và chép cả phân vùng cứu hộ; nhận máy mới qua logs\wall.json theo dấu phần cứng hw (đăng ký lần đầu hoặc
 #      identity.json mới ghi ≤ 6 giờ), áp nền 1 lần bằng tác vụ CloudBluePC Wall (S-1-5-32-545, LeastPrivilege) rồi xoá tác vụ; máy cũ không đụng.
+#    · (02.01a) #173 🌍 « THAY ĐỔI IP MÁY » cho VPS Windows (agent/pcvpn.py): quản lý cbvpn tun, tự bật lại khi chết (canh), gắn socket agent vào card vật lý (gan_card).
 #  Máy cho thuê KHÔNG giữ khoá bí mật nào của hệ thống: chỉ khoá công khai của web + mã riêng của chính máy này.
 #
 #  Lệnh tại máy (PowerShell Admin):   C:\CloudBluePC\cbpc.cmd status | reinstall <bản> [all|disk|system] | enroll | log
@@ -81,9 +82,14 @@ from cbsys import BUS_EXTERNAL, WIN, WinSys                                    #
 
 try: import cbgamejava as GJ                                                     # noqa: E402
 except Exception: GJ = None
+try: import pcvpn                                                                # noqa: E402
+except Exception: pcvpn = None
 
-AGENT_VER = "23.12a"
+AGENT_VER = "02.01a"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
+if pcvpn is not None:
+    try: pcvpn.gan_card(BASE)
+    except Exception: pass
 UPDATE_REL = re.compile(r"^(agent|lib|os|pe)/[A-Za-z0-9_.-]{1,60}\.(py|cmd|xml|json|txt|pem|ini)$")
 UPDATE_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/"       # chỉ nhận bản cập nhật từ kho này
 LINUX_REL = re.compile(r"^linux/[A-Za-z0-9_.-]{1,60}\.(sh|cfg|py|service)$")        # 22.11d · bộ cài CachyOS trên phân vùng cứu hộ (mục "linux" của bản kê)
@@ -3081,6 +3087,7 @@ def cmd_run(argv):
     secure(ag, log)
     if WIN: cf_start(ag, log)                                         # 07.12a: ⚖️ cân CPU giữa 2 CPU (luồng nền, ~1 phút / lần)
     if WIN: hl_start(ag, log)                                         # 07.12c: 🩺 sức khoẻ máy (đọc nhật ký sập 10 phút / lần, GPU 1 phút / lần)
+    if WIN and pcvpn is not None: vpn_start(ag, log)                  # 02.01a: 🌍 canh công cụ đổi IP (luồng nền, ~30 giây / lần)
     t_sec = time.time()
     while True:
         try: nap = ag.tick()
@@ -3093,6 +3100,19 @@ def cmd_run(argv):
         if since > 6 * 3600 or ag.sec_now or (since > 300 and ag.ident and ag.fail == 0 and vga_pending()):     # driver VGA còn chờ mạng → máy có mạng rồi thì cài nốt
             ag.sec_now = False; secure(ag, log); t_sec = time.time()                   # 21.11h: shop vừa đổi công tắc quyền Admin → làm ngay
         time.sleep(max(1, min(900, nap)))
+
+
+def vpn_start(ag, log):
+    """02.01a · luồng nền canh công cụ đổi IP (pcvpn.canh) mỗi ~30 giây, không làm chậm nhịp báo cáo."""
+    vp = pcvpn.PcVpn(BASE, log, tai=ag.net.get)
+
+    def loop():
+        while True:
+            time.sleep(30)
+            try: vp.canh()
+            except Exception: pass
+    try: threading.Thread(target=loop, name="pcvpn", daemon=True).start()
+    except Exception as e: log("[vpn] không chạy được luồng canh: %r" % (e,))
 
 
 def cf_start(ag, log):
@@ -3177,6 +3197,8 @@ def cmd_selfcheck(argv):
     i = ag.info()
     assert i.get("host") and i.get("os_ver") and len(ag.calc_hw()) == 64
     assert C.CORE_VER and cbrec.REC_VER
+    import pcvpn as _vp
+    assert _vp.VPN_VER and hasattr(_vp, "PcVpn") and hasattr(_vp, "gan_card")
     rs = os.path.join(HERE, "pcremote.py")                          # chương trình điều khiển từ xa đi kèm cũng phải tự thử đạt
     if os.path.isfile(rs):
         r = subprocess.run([sys.executable, "-I", "-B", rs, "selfcheck"], capture_output=True, timeout=60, creationflags=0x08000000 if WIN else 0)

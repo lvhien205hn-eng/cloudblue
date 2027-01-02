@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026122902
-"""realclone.py — 🧬 Clone tab cho máy thật Samsung đã root (Android 9 / 10). #129 · 29/12/2026.
+# cb-gen: 2027010202
+"""realclone.py — 🧬 Clone tab cho máy thật Samsung đã root (Android 9 / 10). #129 · 29/12/2026 · #167 · 02/01/2027.
 
 Vì sao trước đây bấm bản clone chỉ hiện « Bản clone đang khởi động » mãi:
   `pm create-user --managed` tạo « hồ sơ Công việc ». Trên bo đã mở khoá, Samsung (Knox) chặn KHỞI ĐỘNG mọi hồ sơ Công việc
@@ -10,24 +10,27 @@ Cách làm ở đây:
     tự chạy lại sau khi máy khởi động, tạo được nhiều hồ sơ;
   · hồ sơ kiểu cũ CHƯA từng chạy (không có dữ liệu) → làm lại kiểu mới, giữ đủ app; hồ sơ cũ ĐÃ từng chạy → giữ nguyên dữ liệu,
     gỡ nó khỏi danh sách canh rồi khởi động;
-  · hồ sơ mới không kéo theo các app shop đã tắt ở máy chính (Facebook, OneDrive, Maps…) → nhẹ máy, không nhảy màn chào.
+  · hồ sơ mới không kéo theo các app shop đã tắt ở máy chính (Facebook, OneDrive, Maps…) → nhẹ máy, không nhảy màn chào;
+  · #167 (02/01/2027): khách gỡ hết app trong bản clone mà hồ sơ vẫn nằm lại rỗng (màn chính bày Chrome / CH Play mang số clone, tốn RAM)
+    → `clean` tự bỏ hồ sơ rỗng chắc chắn (2 lần đọc không còn app khách, không còn tệp dữ liệu, không có tài khoản — đọc ở `dumpsys content` vì Samsung giấu ở `dumpsys account`, không đứng trên cùng);
+    `dropall` bỏ hết mọi hồ sơ CloneTab* khi khách bấm « Xoá hết bản clone ».
 
   script(do, n, pkg)              → đoạn sh chạy bằng root trên máy (hàm thuần)
-  parse(text)                     → {ok, end, busy, users: [{u, name, flags, run, new, init}], done, limit, nopkg, made, redo, fixed, gone, why}
+  parse(text)                     → {ok, end, busy, users: [{u, name, flags, run, new, init}], done, limit, nopkg, made, redo, fixed, gone, keep, why}
   run(sh, do, n, pkg, timeout)    → parse(...) sau khi gửi script xuống máy; sh(cmd, timeout) → (mã, chữ)
   cap(text)                       → số bản clone tối đa từ chữ của CAP_SH (0 = không phải loại máy này → dùng cách cũ)
 
-An toàn: chỉ đụng hồ sơ tên CloneTab*, không đụng người dùng 0, không khởi động lại máy, không xoá hồ sơ đã có dữ liệu.
+An toàn: chỉ đụng hồ sơ tên CloneTab*, không đụng người dùng 0, không khởi động lại máy, không xoá hồ sơ còn app / dữ liệu / tài khoản của khách (trừ khi khách bấm bỏ).
 """
 import base64
 import re
 
-REALCLONE_VER = "29.12v2"
+REALCLONE_VER = "02.01v3"
 CLONE_MAX = 3                       # Android 10 chạy cùng lúc tối đa 4 người dùng = máy chính + 3 hồ sơ
 FLAG_DUAL = 0x20000000
 FLAG_INIT = 0x10
 FLAGS_NEW = 0x20 | FLAG_DUAL        # hồ sơ Công việc + dấu Dual App
-DOS = ("fix", "make", "drop", "list")
+DOS = ("fix", "make", "drop", "list", "clean", "dropall")
 _PKG_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$")
 
 # app không cần trong bản clone, ngoài các app shop đã tắt sẵn ở máy chính
@@ -130,6 +133,43 @@ used() {
   done
   return 1
 }
+# app khách (không phải app hệ thống) trong hồ sơ $1: 0 = có · 1 = đọc được, không có app nào · 2 = đọc hỏng (pm bận / mất dịch vụ)
+third() {
+  o=$(P pm list packages -3 --user "$1")
+  case "$o" in *package:*) return 0 ;; '') return 1 ;; esac
+  return 2
+}
+# số tài khoản (Google…) đang đăng nhập trong hồ sơ $1. Samsung giấu hết ở `dumpsys account` nên đọc `dumpsys content`:
+# « Accounts: N » = tổng cả máy, mỗi tài khoản một dòng « Account <tên> u<mã hồ sơ> <loại> ». Không đọc được / số dòng không khớp tổng → « ? » (coi như có)
+acc() {
+  t=$(P dumpsys content | tr -d '\r')
+  n=$(echo "$t" | sed -n 's/^ *Accounts: *\([0-9][0-9]*\) *$/\1/p' | head -n 1)
+  case "$n" in '') echo '?'; return ;; 0) echo 0; return ;; esac
+  k=$(echo "$t" | grep -cE '^ *Account .* u[0-9]+ [^ ]+ *$')
+  [ "$k" -ge "$n" ] || { echo '?'; return; }
+  echo "$t" | grep -cE "^ *Account .* u$1 [^ ]+ *\$"
+}
+# hồ sơ RỖNG CHẮC CHẮN: 2 lần đọc đều không có app khách, vẫn đọc được app hệ thống của hồ sơ, không còn tệp dữ liệu của app khách nào
+empty() {
+  third "$1"; [ $? = 1 ] || return 1
+  P pm list packages --user "$1" | grep -q '^package:' || return 1
+  used "$1" "$(P pm list packages -3 -u --user 0 | sed -n 's/^package://p')" && return 1
+  sleep 1
+  third "$1"; [ $? = 1 ]
+}
+# app của hồ sơ $1 đang đứng trên cùng (khách đang nhìn)
+front() { P dumpsys activity activities | grep 'ResumedActivity' | grep -q " u$1 "; }
+# #167 · bỏ hồ sơ rỗng: khách đã gỡ hết app trong bản clone mà hồ sơ còn nằm lại → màn chính bày Chrome + CH Play mang số clone, tốn RAM
+sweep() {
+  for l in $(users | cut -d' ' -f1); do
+    empty "$l" || continue
+    if [ "$(acc "$l")" != 0 ]; then echo "KEEP $l tk"; continue; fi
+    if front "$l"; then echo "KEEP $l xem"; continue; fi
+    P pm remove-user "$l" >/dev/null
+    k=0; while [ $k -lt 10 ] && users | grep -q "^$l "; do sleep 1; k=$((k+1)); done
+    users | grep -q "^$l " || echo "GONE $l"
+  done
+}
 fix() {
   L=$(users)
   [ -n "$L" ] || return 0
@@ -162,15 +202,28 @@ drop() {
   for l in $(users | cut -d' ' -f1); do
     S "pm uninstall --user $l $PKG"
     # hồ sơ không còn app nào của khách → bỏ hẳn cho nhẹ máy
-    o=$(P pm list packages -3 --user "$l")
-    case "$o" in *package:*) ;; *Error*|*Exception*|*ailure*|*error*) ;; *) P pm remove-user "$l" >/dev/null; echo "GONE $l" ;; esac
+    third "$l"; [ $? = 1 ] || continue
+    sleep 1
+    third "$l"; [ $? = 1 ] || continue
+    P pm remove-user "$l" >/dev/null
+    echo "GONE $l"
+  done
+}
+dropall() {
+  # #167 · khách bấm « Xoá hết bản clone » → bỏ mọi hồ sơ CloneTab*
+  for l in $(users | cut -d' ' -f1); do
+    P pm remove-user "$l" >/dev/null
+    k=0; while [ $k -lt 10 ] && users | grep -q "^$l "; do sleep 1; k=$((k+1)); done
+    users | grep -q "^$l " || echo "GONE $l"
   done
 }
 echo CBC_BEGIN
 [ "$DO" = list ] || lock
 case "$DO" in
-  fix) fix ;;
+  fix) sweep; fix ;;
+  clean) sweep ;;
   drop) drop ;;
+  dropall) dropall ;;
   make)
     if [ -z "$PKG" ] || ! P pm path "$PKG" | grep -q '^package:'; then echo NOPKG
     else
@@ -186,6 +239,7 @@ case "$DO" in
         up "$u" || echo "NOSTART $u"
         i=$((i+1))
       done
+      sweep
       settings put global package_verifier_enable 0 >/dev/null 2>&1
       count; echo "DONE $C"
     fi ;;
@@ -197,7 +251,7 @@ echo CBC_END
 
 
 def script(do, n=1, pkg="") -> str:
-    """Đoạn sh chạy bằng root. do: fix (chữa + bật mọi hồ sơ clone) · make (có đủ n bản clone của pkg) · drop (bỏ bản clone của pkg) · list."""
+    """Đoạn sh chạy bằng root. do: fix (dọn rỗng + chữa + bật mọi hồ sơ clone) · make (có đủ n bản clone của pkg) · drop (bỏ bản clone của pkg) · clean (bỏ hồ sơ rỗng) · dropall (xoá hết hồ sơ clone) · list."""
     if do not in DOS: raise ValueError("việc không hợp lệ: " + str(do)[:20])
     pkg = str(pkg or "")
     if pkg and not _PKG_RE.match(pkg): raise ValueError("tên gói không hợp lệ")
@@ -207,7 +261,7 @@ def script(do, n=1, pkg="") -> str:
     n = max(1, min(CLONE_MAX, n))
     return (_SH.replace("__DO__", do).replace("__N__", str(n)).replace("__PKG__", pkg).replace("__MAX__", str(CLONE_MAX))
             .replace("__SKIP__", " ".join(SKIP)).replace("__FLAGS__", str(FLAGS_NEW))
-            .replace("__WAIT__", "0" if do == "fix" else "150")).lstrip("\n")
+            .replace("__WAIT__", "0" if do in ("fix", "clean") else "150")).lstrip("\n")
 
 
 def command(do, n=1, pkg="") -> str:
@@ -218,7 +272,7 @@ def command(do, n=1, pkg="") -> str:
 
 def parse(text) -> dict:
     """Hàm thuần: chữ script in ra → dict. ok = chạy tới cuối và mọi hồ sơ clone đều đang chạy."""
-    r = {"ok": False, "end": False, "busy": False, "users": [], "done": 0, "limit": 0, "nopkg": False, "made": 0, "redo": 0, "fixed": 0, "gone": 0, "why": ""}
+    r = {"ok": False, "end": False, "busy": False, "users": [], "done": 0, "limit": 0, "nopkg": False, "made": 0, "redo": 0, "fixed": 0, "gone": 0, "keep": 0, "why": ""}
     for l in str(text or "").replace("\r", "").splitlines():
         l = l.strip()
         m = re.fullmatch(r"USER (\d+) (CloneTab\d*) ([0-9a-fA-F]+) ([01])", l)
@@ -234,6 +288,7 @@ def parse(text) -> dict:
         elif l.startswith("REDO "): r["redo"] += 1
         elif l.startswith("FIXED "): r["fixed"] += 1
         elif l.startswith("GONE "): r["gone"] += 1
+        elif re.fullmatch(r"KEEP \d+( [a-z]+)?", l): r["keep"] += 1
         elif l.startswith("WHY "): r["why"] = l[4:].strip()[:200]
         elif l == "CBC_END": r["end"] = True
     r["ok"] = r["end"] and all(x["run"] for x in r["users"])
@@ -243,7 +298,7 @@ def parse(text) -> dict:
 def run(sh, do, n=1, pkg="", timeout=0) -> dict:
     """Gửi xuống máy + đọc kết quả. Không ném lỗi vì máy; chỉ ValueError khi gọi sai."""
     cmd = command(do, n, pkg)
-    if not timeout: timeout = {"make": 240 + 90 * CLONE_MAX, "fix": 300, "drop": 300}.get(do, 40)
+    if not timeout: timeout = {"make": 240 + 90 * CLONE_MAX, "fix": 300, "drop": 300, "clean": 150, "dropall": 150}.get(do, 40)
     try: res = sh(cmd, timeout)
     except Exception as e: return dict(parse(""), why=str(e)[:200])
     return parse(res[1] if isinstance(res, (tuple, list)) else res)
@@ -256,6 +311,14 @@ def cap(text) -> int:
 
 # 10 phút 1 lần (lúc kiểm cbguard): đọc nhẹ xem có hồ sơ clone nào chưa chạy không — chỉ khi có mới gửi script chữa
 IDLE_SH = "pm list users 2>/dev/null | grep 'UserInfo{[0-9]*:CloneTab'; echo CBC_L"
+# #167 · đọc nhẹ 1 lệnh: vừa kiểm hồ sơ chưa chạy vừa đếm app khách của từng hồ sơ CloneTab (máy không có clone chỉ chạy đúng 1 lệnh pm)
+IDLE2_SH = (
+    "U=$(pm list users 2>/dev/null | grep 'UserInfo{[0-9]*:CloneTab'); "
+    "[ -n \"$U\" ] && printf '%s\\n' \"$U\"; "
+    "for i in $(printf '%s\\n' \"$U\" | sed -n 's/.*UserInfo{\\([0-9][0-9]*\\):CloneTab.*/\\1/p'); do "
+    "echo \"CBC_N $i $(pm list packages -3 --user \"$i\" 2>&1 | grep -c .)\"; "
+    "done; echo CBC_L"
+)
 
 
 def need_fix(text) -> bool:
@@ -263,3 +326,14 @@ def need_fix(text) -> bool:
     s = str(text or "")
     if "CBC_L" not in s: return False
     return any(re.search(r"UserInfo\{\d+:CloneTab\d*:[0-9a-fA-F]+\}", l) and not re.search(r"\}\s*running\b", l) for l in s.replace("\r", "").splitlines())
+
+
+def empties(text) -> list:
+    """Hàm thuần: danh sách mã hồ sơ CloneTab (int) có `CBC_N <mã> 0`; thiếu CBC_L → []."""
+    s = str(text or "")
+    if "CBC_L" not in s: return []
+    out = []
+    for l in s.replace("\r", "").splitlines():
+        m = re.fullmatch(r"CBC_N (\d+) 0", l.strip())
+        if m: out.append(int(m.group(1)))
+    return out

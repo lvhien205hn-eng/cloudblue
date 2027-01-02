@@ -40,7 +40,7 @@ def guard(route):
 
 SRC = open(PLAY, encoding="utf-8").read()
 print("— mã nguồn")
-ck('const VER = "web-3.54" trở lên', re.search(r'^const VER = "web-3\.(5[4-9]|[6-9]\d)";', SRC, re.M) is not None)
+ck('const VER = "web-3.54" trở lên', re.search(r'^const VER = "web-3\.(5[4-9]|[6-9]\d|\d{3,})";', SRC, re.M) is not None)
 ck("nút Siêu nét KHÔNG còn chỉ máy PC (class pc-only)", '<button type="button" data-q="uhd">Siêu nét</button>' in SRC and 'data-q="uhd" class="pc-only"' not in SRC)
 ck("HELLO dùng qWire (Siêu nét điện thoại = {q:'hd', uhd:1}) + rs=1 sau khi đổi độ phân giải · WELCOME xoá cờ rs",
    "...(PREVIEW ? { q: \"eco\" } : qWire(P.q))" in SRC and "P.rs ? { rs: 1 } : {}" in SRC and "if (t === T.WELCOME) { P.rs = 0;" in SRC)

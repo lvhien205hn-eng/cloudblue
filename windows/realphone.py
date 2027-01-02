@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010201
+# cb-gen: 2027010203
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -1409,7 +1409,7 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     tiến trình riêng chết liên tục → tự bật lại như cũ; khởi động lại máy thì Android tự bật ADB như thường. AOM: 0 tắt · 1 theo danh sách · 2 luôn tắt ADB.
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "01.01r4"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "02.01r1"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
@@ -1425,6 +1425,7 @@ GUARD_VER = "01.01r4"  # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả 
                        # 01.01r2 · #151: bo ROM MOD S9+ có dịch vụ cb_guard (cb_rommod.sh guard) cứ ~5 giây bật lại Gỡ lỗi USB → đang tắt thì dừng dịch vụ đó (ctl.stop) + giữ hộ « Mở khoá OEM », thôi tắt thì cho chạy lại (ctl.start)
                        # 01.01r3 · #152–#157: giữ RAM trống trên S9 / S9+ Android 10 (tiến trình riêng --ram): tắt app rác Samsung / nhà mạng chạy ngầm (ghi sổ, bật lại được), đóng app hệ thống nặng nằm nền, lúc không chơi game thì xả hồ đệm hình + nén RAM nguội
                        # 01.01r4 · #159: nén sâu hơn khi không ai chạm máy (≥ 15 giây), xả Buffers, page-cluster 0, tắt hình nền động Samsung khi màn chính là CloudBlue Home, xem nhanh mỗi 10 giây
+                       # 02.01r1 · #170/#171: tắt sạch sâu dấu ADB còn lại trong bộ nhớ (persist.adb.tcp.port, persist.sys.usb.config, development_settings_enabled) bằng resetprop -n; giữ nguyên trên đĩa (persistent_properties) để khởi động lại vẫn nối được cổng 5555 (AOD, mốc /data/adb/cbguard.aoh)
 REAL_GAME_STAB_VER = "15.12f"
 ANTICHEAT_SDCARD_JUNK = (
     "TWRP", "OrangeFox", "Fox", "PBRP", "SHRP", "Magisk",
@@ -2152,6 +2153,7 @@ BAT_FULL = 1               # 26/12r1 · #71: cloudphoned / real_daemon đặt th
 GUARD_BAT = "/data/adb/cbguard.bat"   # mốc « cbguard đang ghim pin » (để BAT=0 / gỡ cbguard biết mà trả lại số thật)
 GUARD_AOS = "/data/adb/cbguard.aos"      # 01/01r1 · #151: « pid boot_id » của tiến trình adbd riêng khi đang tắt Gỡ lỗi USB
 GUARD_AOE = "/data/adb/cbguard.aoenv"    # biến môi trường của adbd gốc (để adbd riêng có PATH của Magisk)
+GUARD_AOH = "/data/adb/cbguard.aoh"      # 02/01r3 · #170/#171: cờ đang giấu dấu ADB còn lại trong bộ nhớ (đĩa vẫn giữ cổng 5555 + adb)
 GUARD_RPID = "/data/adb/cbguard.rpid"    # 01/01r3 · #152: tiến trình con --ram (giữ RAM trống), chạy từng lượt rồi thoát
 GUARD_LITE = "/data/adb/cb_lite_off"     # sổ gói hệ thống cbguard đã tắt, mỗi dòng « d:gói » (pm disable-user) hoặc « u:gói » (pm uninstall -k --user 0) — để bật lại đúng những gói đó
 GUARD_RAMBOOT = "/data/adb/post-fs-data.d/cbram.sh"   # đặt ngưỡng app nền rỗng của Samsung (30 → 8) lúc khởi động
@@ -2244,9 +2246,12 @@ _GUARD_AO_SH = r"""# ===== 01.01r1 · #151: TAT THAT « Go loi USB » khi may co
 # may chu van dieu khien qua 1 tien trinh adbd rieng o cong 5555 tren day LAN. Co su co la tra lai nhu cu. =====
 AOM=__AOM__
 AOP="__AOP__"
+AOD=__AOD__
 AOS=$R/data/adb/cbguard.aos
 AOE=$R/data/adb/cbguard.aoenv
-rgs=; AO=0; AP=; AOG=; AOX=0; AOC=0; AOF=0; AOW=0; AOB=; AOR=0; AOK=0; AOQ=0; AOZ=0
+AOH=$R/data/adb/cbguard.aoh
+PPF=$R/data/property/persistent_properties
+rgs=; AO=0; AP=; AOG=; AOX=0; AOC=0; AOF=0; AOW=0; AOB=; AOR=0; AOK=0; AOQ=0; AOZ=0; AOHW=0; AOHX=0; AOL=240
 ao_boot() { bi=; read bi < $R/proc/sys/kernel/random/boot_id 2>/dev/null; }
 ad_ok() {
   case "$1" in ''|*[!0-9]*) return 1 ;; esac
@@ -2331,6 +2336,10 @@ ao_run() {
   fi
 }
 ao_spawn() {
+  if [ "$(getprop persist.adb.tcp.port)" != 5555 ]; then
+    command -v resetprop >/dev/null 2>&1 && resetprop -n persist.adb.tcp.port 5555 2>/dev/null
+    [ "$(getprop persist.adb.tcp.port)" = 5555 ] || setprop persist.adb.tcp.port 5555
+  fi
   ao_boot
   for k in 1 0; do
     ao_run $k; i=0
@@ -2345,11 +2354,57 @@ ao_spawn() {
   done
   return 1
 }
+ao_disk() {
+  grep -q 'persist.adb.tcp.port..5555' "$PPF" 2>/dev/null && grep -q 'persist.sys.usb.config..[a-z_,]*adb' "$PPF" 2>/dev/null
+}
+ao_keep_disk() {
+  ao_disk && return 0
+  setprop persist.adb.tcp.port 5555
+  setprop persist.sys.usb.config mtp,adb
+  ao_disk
+}
+ao_hide() {
+  [ "$AOD" = 1 ] && [ "$AO" = 1 ] || return 0
+  command -v resetprop >/dev/null 2>&1 || return 0
+  hf=0; [ -f "$AOH" ] || hf=1
+  if [ "$1" = du ] || [ ! -f "$AOH" ]; then
+    if [ ! -f "$AOH" ] && [ "$n" -lt "$AOHX" ]; then return 1; fi
+    if ! ao_keep_disk; then
+      [ "$AOHW" = 1 ] || { AOHW=1; lg "chua giau duoc: cau hinh cong 5555 chua nam tren dia"; }
+      AOHX=$((n + 1200))
+      rm -f "$AOH"
+      return 1
+    fi
+  fi
+  if [ ! -f "$AOH" ]; then
+    [ -n "$bi" ] || ao_boot
+    echo "$bi" > "$AOH"
+  fi
+  [ -z "$(getprop persist.adb.tcp.port)" ] || resetprop -n persist.adb.tcp.port "" 2>/dev/null
+  case "$(getprop persist.sys.usb.config)" in *adb*) resetprop -n persist.sys.usb.config mtp 2>/dev/null ;; esac
+  if [ "$1" = du ]; then
+    [ "$(settings get global development_settings_enabled 2>/dev/null)" = 0 ] || settings put global development_settings_enabled 0
+  fi
+  [ -z "$(getprop persist.adb.tcp.port)" ] || resetprop --delete persist.adb.tcp.port 2>/dev/null
+  AOHW=0; AOHX=0
+  [ "$hf" = 1 ] && lg "da xoa dau ADB con lai trong bo nho (dia giu nguyen de khoi dong lai van noi duoc)"
+  return 0
+}
+ao_show() {
+  [ -f "$AOH" ] || return 0
+  rm -f "$AOH"
+  setprop persist.adb.tcp.port 5555
+  case "$(getprop persist.sys.usb.config)" in *adb*) ;; *) setprop persist.sys.usb.config mtp,adb ;; esac
+}
 ao_clean() {
   ao_rom stop; [ -n "$rgs" ] && ao_oem
   [ "$(settings get global adb_enabled 2>/dev/null)" = 0 ] || settings put global adb_enabled 0
   [ "$(settings get global adb_allowed_connection_time 2>/dev/null)" = 0 ] || settings put global adb_allowed_connection_time 0
-  case "$(getprop persist.sys.usb.config)" in *adb*) ;; *) setprop persist.sys.usb.config mtp,adb ;; esac
+  if [ "$AOD" = 1 ]; then
+    if [ "$AO" = 1 ]; then ao_hide du; else ao_keep_disk; fi
+  else
+    case "$(getprop persist.sys.usb.config)" in *adb*) ;; *) setprop persist.sys.usb.config mtp,adb ;; esac
+  fi
   ao_sys && { lg "dich vu adbd cua he thong tu bat lai -> dung"; stop adbd 2>/dev/null; }
   [ -z "$(getprop service.adb.tcp.port)" ] || setprop service.adb.tcp.port ""
 }
@@ -2366,12 +2421,13 @@ ao_on() {
   [ "$(settings get global adb_wifi_enabled 2>/dev/null)" = 1 ] && settings put global adb_wifi_enabled 0
   settings put global adb_enabled 0
   ao_quiet; ao_clean
-  if ao_spawn; then AO=1; AOC=$n; AOF=0; AOW=0; AOR=0; AOZ=0; lg "da tat Go loi USB; tien trinh dieu khien rieng $AP"; return 0; fi
-  ao_off "khong bat duoc tien trinh dieu khien rieng"; AOX=$((n + 3600))
+  if ao_spawn; then AO=1; AOC=$n; AOF=0; AOW=0; AOR=0; AOZ=0; lg "da tat Go loi USB; tien trinh dieu khien rieng $AP"; ao_hide du; return 0; fi
+  ao_off "khong bat duoc tien trinh dieu khien rieng"; AOX=$((n + AOL)); AOL=$((AOL * 2)); [ $AOL -gt 3600 ] && AOL=3600
   return 1
 }
 ao_off() {
   lg "tra lai Go loi USB nhu cu ($1)"
+  ao_show
   a=$AP; AO=0; AP=; AOK=0; AOQ=0; rm -f "$AOS"
   if ad_ok "$a"; then kill "$a" 2>/dev/null; sleep 0.5; ad_ok "$a" && kill -9 "$a" 2>/dev/null; fi
   if lan_up || [ -f "$LF" ]; then setprop service.adb.tcp.port 5555; fi
@@ -2385,9 +2441,10 @@ ao_init() {
   if [ -f "$AOS" ]; then
     ao_boot; pa=; pb=
     read pa pb _z < "$AOS" 2>/dev/null
-    if [ "$pb" = "$bi" ] && ad_ok "$pa"; then AO=1; AP=$pa; AOC=0; return 0; fi
+    if [ "$pb" = "$bi" ] && ad_ok "$pa"; then AO=1; AP=$pa; AOC=0; AOF=1; return 0; fi
     rm -f "$AOS"
   fi
+  ao_show
   ao_rom start
   return 0
 }
@@ -2397,11 +2454,19 @@ ao_tick() {
       AOR=$((AOR + 1)); lg "tien trinh dieu khien rieng da dung -> bat lai (lan $AOR)"
       ao_quiet
       if [ $AOR -gt 5 ] || ! ao_spawn; then ao_off "tien trinh dieu khien rieng chet lien tuc"; AOX=$((n + 3600)); return; fi
+      ao_hide
     fi
     [ $((n % 10)) -eq 0 ] || return
     if [ "$AOM" = 0 ]; then
       [ $n -ge 20 ] || [ -n "$CBG_ONCE" ] || return
       ao_off "da tat trong cau hinh"; return
+    fi
+    if [ "$AOD" = 1 ]; then
+      ao_hide
+    elif [ -f "$AOH" ]; then
+      lg "tat che do giu sach dau ADB -> tra lai nhu cu"
+      ao_show
+      [ "$(settings get global development_settings_enabled 2>/dev/null)" = "1" ] || settings put global development_settings_enabled 1
     fi
     if ao_want; then AOZ=0
     else
@@ -2412,8 +2477,8 @@ ao_tick() {
     if lan_up; then AOW=0; else AOW=$((AOW + 1)); [ $AOW -ge 3 ] && { ao_off "mat mang day"; return; }; fi
     [ $((n % 60)) -eq 0 ] || return
     ao_clean
-    if ao_conn; then AOC=$n; AOF=1; AOR=0
-    elif [ $AOF = 0 ] && [ $((n - AOC)) -ge 240 ]; then ao_off "may chu khong noi lai duoc trong 2 phut"; AOX=$((n + 7200))
+    if ao_conn; then AOC=$n; AOF=1; AOR=0; AOL=240
+    elif [ $AOF = 0 ] && [ $((n - AOC)) -ge 240 ]; then ao_off "may chu khong noi lai duoc trong 2 phut"; AOX=$((n + 1200))
     elif [ $((n - AOC)) -ge 1200 ]; then ao_off "10 phut khong co may chu noi vao"; fi
     return
   fi
@@ -3412,6 +3477,50 @@ def adb_off_mode(v) -> int:
         return 0
 
 
+def adb_sach_mode(v=1) -> int:
+    """02/01r3 · #170/#171: tắt sạch sâu dấu ADB còn lại trong bộ nhớ 1 = bật, 0 = tắt (None / sai kiểu = 1; True = 1; False = 0; số > 0 = 1)."""
+    if v is None:
+        return 1
+    if isinstance(v, bool):
+        return 1 if v else 0
+    if isinstance(v, float):
+        return (1 if v > 0 else 0) if v == v else 1
+    try:
+        return 1 if int(v) > 0 else 0
+    except (TypeError, ValueError):
+        return 1
+
+
+def adb_signs(v: str) -> list:
+    """02/01r3 · #170/#171 · Hàm thuần: chuỗi đo AOV (9 cột phân cách bằng '|') → danh sách tên dấu ADB còn lộ, đúng thứ tự cột.
+    Thiếu cột / sai kiểu → coi cột đó rỗng (không lộ)."""
+    if not isinstance(v, str) or not v:
+        return []
+    cols = [c.strip() for c in v.split("|")]
+    if len(cols) < 9:
+        cols.extend([""] * (9 - len(cols)))
+    out = []
+    if cols[0] == "running":
+        out.append("init.svc.adbd")
+    if "adb" in cols[1]:
+        out.append("sys.usb.config")
+    if "adb" in cols[2]:
+        out.append("sys.usb.state")
+    if "adb" in cols[3]:
+        out.append("persist.sys.usb.config")
+    if cols[4] not in ("", "0", "-1"):
+        out.append("service.adb.tcp.port")
+    if cols[5] not in ("", "0", "-1"):
+        out.append("persist.adb.tcp.port")
+    if cols[6] == "1":
+        out.append("adb_enabled")
+    if cols[7] == "1":
+        out.append("adb_wifi_enabled")
+    if cols[8] == "1":
+        out.append("development_settings_enabled")
+    return out
+
+
 def adb_off_pkgs(v) -> str:
     r"""01/01r1 · #151: danh sách tên gói (list / tuple / set hoặc chuỗi cách nhau bằng khoảng trắng, phẩy, chấm phẩy) → chuỗi 'a.b c.d':
     chỉ giữ tên gói Android hợp lệ (re.fullmatch [A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+, ≤ 120 ký tự), bỏ trùng, giữ thứ tự, tối đa 40 gói. Sai kiểu → ''."""
@@ -3475,7 +3584,7 @@ def ram_swap_gb(v=None) -> int:
 
 
 def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None, page_lock=None, bat_full=None,
-                 adb_off=0, adb_pkgs=(), ram=None, ram_keep=(), ram_gb=None) -> str:
+                 adb_off=0, adb_pkgs=(), ram=None, ram_keep=(), ram_gb=None, adb_sach=1) -> str:
     """Hàm thuần: nội dung cbguard.sh. S10 (root qua recovery) khởi động lại vào recovery để giữ Magisk."""
     try:
         pct = int(perf_pct)
@@ -3492,6 +3601,7 @@ def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None, page_lock=N
     rb = "reboot,recovery" if model_root_via_recovery(model) else "reboot,cbguard"
     aom = adb_off_mode(adb_off)
     aop = adb_off_pkgs(adb_pkgs) if aom == 1 else ""
+    aod = adb_sach_mode(adb_sach)
     ramm = ram_on_mode(ram)
     rkp = adb_off_pkgs(ram_keep)
     rao = ram_swap_gb(ram_gb) if ramm == 1 else 0
@@ -3509,6 +3619,7 @@ def guard_script(perf_pct=PERF_PCT, model: str = "", nobat_pct=None, page_lock=N
         .replace("__RAB__", str(rao * 1073741824))
         .replace("__AOM__", str(aom))
         .replace("__AOP__", aop)
+        .replace("__AOD__", str(aod))
         .replace("__VER__", GUARD_VER)
         .replace("__PCT__", str(pct))
         .replace("__NBP__", str(nbp))
@@ -4537,7 +4648,7 @@ def magisk_apk_fetch(dirs, get=None, log=None) -> str:
 
 
 def parse_guard_status(out: str) -> dict:
-    """Hàm thuần: kết quả lệnh kiểm cbguard → {'alive': bool, 'ver': str, 'pct': int, 'nb': int, 'pg': int} (+ 'bat': int từ 26.12r1; 'ao': int, 'aop': str, 'ao_on': bool khi có dòng AOM=, từ 01.01r1; 'ram': int, 'rkp': str khi có dòng RAMM=, từ 01.01r3)."""
+    """Hàm thuần: kết quả lệnh kiểm cbguard → {'alive': bool, 'read': bool, 'ver': str, 'pct': int, 'nb': int, 'pg': int} (+ 'bat': int từ 26.12r1; 'ao': int, 'aop': str, 'ao_on': bool, 'ao_hid': bool khi có dòng AOM=; 'aod': int khi có dòng AOD=; 'ao_ro': list khi có dòng AOV=; 'ram': int, 'rkp': str khi có dòng RAMM=, từ 01.01r3)."""
     s = out or ""
     m = re.search(r"cbguard ([0-9][0-9A-Za-z.]*)", s)
     p = re.search(r"^PCT=(\d+)\s*$", s, re.M)
@@ -4545,10 +4656,13 @@ def parse_guard_status(out: str) -> dict:
     pg = re.search(r"^PG=(\d+)\s*$", s, re.M)
     bt = re.search(r"^BAT=(\d+)\s*$", s, re.M)
     ao = re.search(r"^AOM=(\d+)\s*$", s, re.M)
+    aod = re.search(r"^AOD=(\d+)\s*$", s, re.M)
+    aov = re.search(r"^AOV=(.*)$", s, re.M)
     rm = re.search(r"^RAMM=(\d+)\s*$", s, re.M)
     rao = re.search(r"^RAO=(\d+)\s*$", s, re.M)
     st = {
         "alive": "GUARD_OK" in s,
+        "read": "GUARD_ST" in s,
         "ver": m.group(1) if m else "",
         "pct": int(p.group(1)) if p else 0,
         "nb": int(nb.group(1)) if nb else 0,
@@ -4561,6 +4675,11 @@ def parse_guard_status(out: str) -> dict:
         st["ao"] = int(ao.group(1))
         st["aop"] = ap.group(1).strip() if ap else ""
         st["ao_on"] = bool(re.search(r"^AO_RUN\s*$", s, re.M))
+        st["ao_hid"] = bool(re.search(r"^AO_HID\s*$", s, re.M))
+    if aod:
+        st["aod"] = int(aod.group(1))
+    if aov:
+        st["ao_ro"] = adb_signs(aov.group(1).rstrip("\r"))
     if rm:
         rk = re.search(r'^RKP="([^"]*)"\s*$', s, re.M)
         st["ram"] = int(rm.group(1))
@@ -5191,6 +5310,7 @@ class Dev:
 
     adb_off = None       # 01/01r1 · #151: None = giữ nguyên chế độ đang có trên máy · 0/1/2 do real_daemon đặt trước khi gọi install_guard()
     adb_off_pkgs = ()    # danh sách gói game cấm ADB (chỉ dùng khi adb_off == 1)
+    adb_sach = None      # 02/01r3 · #170/#171: None = giữ nguyên giá trị AOD đang có trên máy · 0/1 do real_daemon đặt trước khi gọi install_guard()
     ram_on = None        # 01/01r3 · #152: None = giữ nguyên chế độ đang có trên máy (chưa có thì theo RAM_ON) · 0/1 do real_daemon đặt trước khi gọi install_guard()
     ram_keep = ()        # gói chủ shop dặn giữ lại (không tắt / gỡ khi giữ RAM trống)
     ram_gb = None        # 01/01r4 · #161: số GB RAM ảo thêm; None = giữ nguyên số đang có trên máy (chưa có thì RAM_SWAP_GB)
@@ -5600,9 +5720,12 @@ class Dev:
             f"grep -m1 \"^PCT=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^NBP=\" {GUARD_DEV} 2>/dev/null; "
             f"grep -m1 \"^PG=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^BAT=\" {GUARD_DEV} 2>/dev/null; "
             f"grep -m1 \"^AOM=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^AOP=\" {GUARD_DEV} 2>/dev/null; "
+            f"grep -m1 \"^AOD=\" {GUARD_DEV} 2>/dev/null; "
             f"grep -m1 \"^RAMM=\" {GUARD_DEV} 2>/dev/null; grep -m1 \"^RKP=\" {GUARD_DEV} 2>/dev/null; "
             f"grep -m1 \"^RAO=\" {GUARD_DEV} 2>/dev/null; "
-            f"[ -f {GUARD_AOS} ] && echo AO_RUN; echo GUARD_ST'",
+            f"[ -f {GUARD_AOS} ] && echo AO_RUN; [ -f {GUARD_AOH} ] && echo AO_HID; "
+            f"echo \"AOV=$(getprop init.svc.adbd)|$(getprop sys.usb.config)|$(getprop sys.usb.state)|$(getprop persist.sys.usb.config)|$(getprop service.adb.tcp.port)|$(getprop persist.adb.tcp.port)|$(settings get global adb_enabled 2>/dev/null)|$(settings get global adb_wifi_enabled 2>/dev/null)|$(settings get global development_settings_enabled 2>/dev/null)\"; "
+            f"echo GUARD_ST'",
             timeout=15,
         )
         return parse_guard_status(out)
@@ -5645,8 +5768,12 @@ class Dev:
         want_bat = _bat_mode(bat_full)
         st = self.guard_status()
         self.last_guard = st
+        if self.adb_off is None and st.get("read") is False:
+            self.log("[realphone] chưa đọc được trạng thái cbguard — bỏ qua để không ghi đè chế độ tắt ADB")
+            return False
         want_ao = st.get("ao", 0) if self.adb_off is None else adb_off_mode(self.adb_off)
         want_ap = (st.get("aop", "") if self.adb_off is None else adb_off_pkgs(self.adb_off_pkgs)) if want_ao == 1 else ""
+        want_aod = st.get("aod", 1) if self.adb_sach is None else adb_sach_mode(self.adb_sach)
         want_ram = st.get("ram", ram_on_mode(None)) if self.ram_on is None else ram_on_mode(self.ram_on)
         if not RAM_ON:
             want_ram = 0
@@ -5654,10 +5781,11 @@ class Dev:
         want_rao = (st.get("rao", ram_swap_gb(None)) if self.ram_gb is None else ram_swap_gb(self.ram_gb)) if want_ram == 1 else 0
         if (st["alive"] and st["ver"] == GUARD_VER and st["pct"] == want_pct and st["nb"] == want_nb and st.get("pg") == want_pg
                 and st.get("bat", want_bat) == want_bat and st.get("ao", want_ao) == want_ao and st.get("aop", want_ap) == want_ap
+                and st.get("aod", want_aod) == want_aod
                 and st.get("ram", want_ram) == want_ram and st.get("rkp", want_rk) == want_rk and st.get("rao", want_rao) == want_rao):
             return True
         model = model or self._resolve_model(self.model)
-        body = guard_script(want_pct, model, want_nb, want_pg, want_bat, want_ao, want_ap, want_ram, want_rk, want_rao)
+        body = guard_script(want_pct, model, want_nb, want_pg, want_bat, want_ao, want_ap, want_ram, want_rk, want_rao, want_aod)
         src = self._b64_in(base64.b64encode(body.encode("utf-8")).decode("ascii"))     # 30/12r3: dài quá mức Windows nhận thì tự gửi từng khúc
         if not src:
             self.log("[realphone] chưa gửi được cbguard vào máy (adb chập chờn) — lượt sau thử lại")
@@ -6121,7 +6249,7 @@ class Dev:
             f"{src} | base64 -d > {tmp} && CBG_ONCE=1 sh {tmp} </dev/null >/dev/null 2>&1; "
             f"[ -f {GUARD_BAT} ] && dumpsys battery reset >/dev/null 2>&1; "
             f"swapoff {GUARD_RAMSW} >/dev/null 2>&1; "
-            f"rm -f {tmp} {GUARD_PID} {GUARD_WPID} {GUARD_LPID} {GUARD_RPID} {GUARD_BAT} {GUARD_AOS} {GUARD_AOE} {GUARD_RAMBOOT} {GUARD_RAMSW} /data/adb/cbguard.fifo /data/adb/cbguard.pq /data/adb/cbguard.net /data/adb/cbguard.netrb /data/adb/cbguard.rv /data/adb/cbguard.rc /data/adb/cbguard.rs /data/adb/cbguard.rb /data/adb/cbguard.rt /data/adb/cbguard.sw {GUARD_DEV}; echo GR_OK'",
+            f"rm -f {tmp} {GUARD_PID} {GUARD_WPID} {GUARD_LPID} {GUARD_RPID} {GUARD_BAT} {GUARD_AOS} {GUARD_AOE} {GUARD_AOH} {GUARD_RAMBOOT} {GUARD_RAMSW} /data/adb/cbguard.fifo /data/adb/cbguard.pq /data/adb/cbguard.net /data/adb/cbguard.netrb /data/adb/cbguard.rv /data/adb/cbguard.rc /data/adb/cbguard.rs /data/adb/cbguard.rb /data/adb/cbguard.rt /data/adb/cbguard.sw {GUARD_DEV}; echo GR_OK'",
             timeout=60,
         )
         self._sh("su -c 'pm set-user-restriction no_factory_reset 0'", timeout=20)

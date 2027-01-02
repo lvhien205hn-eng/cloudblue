@@ -34,7 +34,7 @@ ck("#kb mặc định vẫn ẩn (opacity 0, 2px, chữ 16px để iPhone không
    rule and all(k in rule.group(1) for k in ("opacity:0", "width:2px", "font-size:16px")))
 ck("ô dán trong hộp thoại vẫn đặt text như cũ", ".msheet textarea{" in PLAY and "-webkit-user-select:text;user-select:text}" in PLAY)
 ck("VER ≥ web-3.49 · 12/12c (giữ ghi chú web-3.48 · 11/12j + web-3.47 · 11/12g + web-3.46 · 11/12f + web-3.45 · 11/12a cho bài kiểm cũ)",
-   re.search(r'const VER = "web-3\.(49|[5-9]\d)";', PLAY) and "web-3.49 · 12/12c" in PLAY and "web-3.48 · 11/12j" in PLAY
+   re.search(r'const VER = "web-3\.(49|[5-9]\d|\d{3,})";', PLAY) and "web-3.49 · 12/12c" in PLAY and "web-3.48 · 11/12j" in PLAY
    and "web-3.47 · 11/12g" in PLAY and "web-3.46 · 11/12f" in PLAY and "web-3.45 · 11/12a" in PLAY)
 
 # ---- 11/12g · #92: thanh gõ nhìn thấy được trên iPhone / iPad
@@ -88,7 +88,7 @@ ck("hộp chạm đang mở → body.kbdlg + thôi xoay; wantRot trả false khi
    'document.body.classList.add("kbdlg"); if (isRot()) fitApp();' in tb
    and 'if (document.body.classList.contains("kbdlg")) return false;' in PLAY)
 ck("đóng hộp (dlg.hidden) → bỏ kbdlg + fitApp xoay lại (MutationObserver thuộc tính hidden)",
-   'if ($("dlg").hidden && document.body.classList.contains("kbdlg")) { document.body.classList.remove("kbdlg"); fitApp(); }' in PLAY
+   re.search(r'if \(\$\("dlg"\)\.hidden\) \{\s*if \(document\.body\.classList\.contains\("kbdlg"\)\) \{ document\.body\.classList\.remove\("kbdlg"\); fitApp\(\); \}', PLAY)
    and '.observe($("dlg"), { attributes: true, attributeFilter: ["hidden"] });' in PLAY)
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

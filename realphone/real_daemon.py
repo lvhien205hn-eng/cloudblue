@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2027010201 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010206 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -896,8 +896,14 @@ def sb(method, path, body=None, extra=None):
 def get_pending(status):
     return sb("GET", f"cloud_phones?status=eq.{status}&select=*&order=created_at.asc") or []
 
+def _q_mine():
+    """02/01r6: lọc « máy của server này » ngay trong câu hỏi gửi Supabase. Trước đây cứ 15 giây mỗi server tải về TẤT CẢ máy của mọi server
+       (200 KB một lần × 17 server ≈ 18 GB mỗi ngày, 70% băng thông Supabase) rồi mới bỏ phần không phải của mình."""
+    n = "%22" + urllib.parse.quote(NODE_ID, safe="") + "%22"
+    return f"&or=(node.eq.{n},node.is.null)" if PRIMARY else f"&node=eq.{urllib.parse.quote(NODE_ID, safe='')}"
+
 def get_renew():
-    return sb("GET", "cloud_phones?pending_renew_days=gt.0&status=in.(active,expired)&select=*") or []
+    return sb("GET", "cloud_phones?pending_renew_days=gt.0&status=in.(active,expired)" + _q_mine() + "&select=*") or []
 
 def get_upgrade():
     return sb("GET", "cloud_phones?or=(pending_ram.not.is.null,pending_cpu.not.is.null)&status=eq.active&select=*") or []
@@ -917,7 +923,7 @@ def do_upgrade(row):
         print("lỗi nâng cấp:", (r.stdout or "")[-300:], (r.stderr or "")[-300:])
 
 def get_live():
-    return sb("GET", "cloud_phones?status=in.(active,expired)&select=*") or []
+    return sb("GET", "cloud_phones?status=in.(active,expired)" + _q_mine() + "&select=*") or []
 
 _dup_note = {}; _dup_said = {}; _ghost_said = {}
 LIVE_ST = "pending,creating,active,expired,cancelling"          # trạng thái "còn sống" — giống chỉ mục chặn trùng của SQL v23
@@ -3638,12 +3644,47 @@ def real_adb_off_for(d):
     return real_adb_off_plan(s.get("real_adb_off"), did, REAL_ADB_OFF, REAL_ADB_OFF_PKGS)
 
 
+def real_adb_sach_plan(raw, dev_id=""):
+    """02/01r3 · #170/#171 · Hàm thuần: settings.data.real_adb_off.sach → 0/1 (tắt sạch sâu dấu ADB trong bộ nhớ).
+    Thiếu / None / sai kiểu → 1; bool → 0/1; số → > 0; list/tuple → 1 nếu str(dev_id) có trong danh sách, không thì 0."""
+    if not isinstance(raw, dict):
+        return 1
+    v = raw.get("sach")
+    if v is None:
+        return 1
+    if isinstance(v, bool):
+        return 1 if v else 0
+    if isinstance(v, (int, float)):
+        return (1 if v > 0 else 0) if v == v else 1
+    if isinstance(v, (list, tuple)):
+        did = "" if dev_id is None else str(dev_id)
+        return 1 if (did and any(x is not None and str(x) == did for x in v)) else 0
+    return 1
+
+
+def real_adb_sach_for(d):
+    """02/01r3 · #170/#171: chế độ tắt sạch sâu dấu ADB của máy d lúc này; None = chưa đọc được cấu hình web."""
+    s = _real_settings_data()
+    if not isinstance(s, dict) or not s:
+        return None
+    did = "" if not isinstance(d, dict) or d.get("id") is None else str(d.get("id"))
+    return real_adb_sach_plan(s.get("real_adb_off"), did)
+
+
 def real_adb_off_changed(d, sr):
-    """#151: cấu hình web vừa đổi so với lần kiểm trước của máy này → kiểm cbguard ngay (60 giây thay vì 10 phút)."""
+    """#151 · #170: cấu hình web vừa đổi so với lần kiểm trước của máy này → kiểm cbguard ngay (60 giây thay vì 10 phút)."""
     try:
         old = (_rl.get("ao_done") or {}).get(sr)
         new = real_adb_off_for(d)
-        return old is not None and new is not None and old != new
+        if old is not None and new is not None and old != new:
+            return True
+        _fs = globals().get("real_adb_sach_for")
+        if callable(_fs):
+            old_s = (_rl.get("ao_sach_done") or {}).get(sr)
+            new_s = _fs(d)
+            if old_s is not None and new_s is not None and old_s != new_s:
+                return True
+        return False
     except Exception:
         return False
 
@@ -4616,6 +4657,10 @@ def _real_loop():
         except Exception as e: print("   máy thật: lỗi tải CloudBlue GSF Helper:", e)
         try: real_tick()
         except Exception as e: print("lỗi máy thật:", e)
+        if time.time() - float(_rl.get("vpn_watch_t") or 0) >= 60:
+            _rl["vpn_watch_t"] = time.time()
+            try: real_vpn_watch_tick()
+            except Exception as e: print("   máy thật: lỗi vòng canh VPN/proxy:", e)
         _real["kick"].wait(30)
         _real["kick"].clear()
 
@@ -4763,7 +4808,15 @@ def real_wipe(sr):
             pass
     try:
         import realtools as _rt
+        _rt.real_px_store_set(REAL_PROXY_F, sr, None)
+        _rt.real_vpn_set(REAL_VPN_F, sr, None)
         _rt.real_rootall_set(REAL_ROOTALL_F, sr, False)
+    except Exception:
+        pass
+    try:
+        _vpn = _get_cbvpnctl()
+        if _vpn is not None:
+            _vpn.bo(HOME, sr)
     except Exception:
         pass
     _, o_id, _ = real_adb(sr, "shell", "su -c id", timeout=15)
@@ -4940,6 +4993,134 @@ REAL_CHECK_S = max(60.0, _f("REAL_CHECK_S", 120))                     # 08/12: 2
 REAL_ROOT_MIN_BAT = int(_f("REAL_ROOT_MIN_BAT", 50))                  # 08/12: pin dưới mức này chưa tự root (flash cần pin)
 REAL_BUSY_F = os.path.join(HOME, "logs", "real-busy.json")       # 05/12: cpapi ghi cờ bận (VD reboot) để real_tick / real_auto_tick không đụng
 REAL_ROOTALL_F = os.path.join(HOME, "logs", "real-rootall.json") # 05/12 · F: cờ root toàn máy của máy thật (cpapi ghi, cloudphoned đồng bộ mỗi ~30 giây + xoá khi dọn)
+REAL_PROXY_F = os.path.join(HOME, "logs", "real-proxy.json")     # 02/01r5 · #173: proxy + VPN của máy thật
+REAL_VPN_F = os.path.join(HOME, "logs", "real-vpn.json")         # 02/01r5 · #173: cài đặt Thay đổi IP máy theo serial
+
+
+def _get_cbvpnctl():
+    """02/01r5 · #173: Tải mô-đun cbvpnctl (nếu có); không có → None."""
+    m = globals().get("cbvpnctl")
+    if m is not None:
+        return m
+    try:
+        for _d in (HOME, os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"),
+                   os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "windows"),
+                   os.path.dirname(os.path.abspath(__file__))):
+            if os.path.isfile(os.path.join(_d, "cbvpnctl.py")) and _d not in sys.path:
+                sys.path.insert(0, _d)
+        import cbvpnctl as _m
+        globals()["cbvpnctl"] = _m
+        return _m
+    except Exception:
+        return None
+
+
+def real_vpn_watch_tick(seen=None, now=None):
+    """02/01r5 · #173: Vòng canh ~60 giây cho Thay đổi IP máy + proxy riêng của máy thật:
+    - Gọi cbvpnctl.canh(HOME, can, lan_ip).
+    - Với từng máy đang nối (state == 'device'):
+      • Có VPN đã lưu: cbproxy không alive (vừa khởi động lại) hoặc crashed > 30 phút hoặc IP LAN máy chủ đổi
+        → đảm bảo cbvpn biết máy (GET /may → on=false thì POST /dat) rồi real_px_apply lại; giãn ≥ 3 phút / máy / lần.
+      • Có proxy riêng của khách (không phải VPN): cbproxy không alive → real_px_apply lại; giãn ≥ 3 phút / máy / lần."""
+    import realtools as _rt
+    t_now = time.time() if now is None else float(now)
+    vpn = _get_cbvpnctl()
+    vpn_ready = bool(
+        vpn is not None
+        and (
+            vpn.da_phat_hanh()
+            if hasattr(vpn, "da_phat_hanh")
+            else bool(
+                (getattr(vpn, "CBVPN_FILE", (None, "1"))[1])
+                and (getattr(vpn, "CBTOR_FILE", (None, "1"))[1])
+            )
+        )
+    )
+    vpn_map = _rt.real_vpn_all(REAL_VPN_F)
+    px_map = _rt.real_px_store_all(REAL_PROXY_F)
+    can = bool(vpn_map)
+    if seen is None:
+        seen = real_list()
+    lan_ip = None
+    if can and vpn_ready:
+        # Ưu tiên máy đang có VPN để tìm IP mạng nhà của máy chủ
+        cand_srs = [s for s in vpn_map if (seen.get(s) or {}).get("state") == "device"]
+        cand_srs += [s for s, info in seen.items() if s not in cand_srs and (info or {}).get("state") == "device"]
+        for sr_c in cand_srs:
+            sh_c = lambda c, t=15, _s=sr_c: real_adb(_s, "shell", c, timeout=t)[1]
+            lip = _rt.lan_ip_cho(sh_c)
+            if lip:
+                lan_ip = lip
+                break
+    if vpn is not None and vpn_ready:
+        try:
+            vpn.canh(HOME, can, lan_ip)
+        except Exception as e:
+            print("   máy thật: lỗi cbvpnctl.canh:", e)
+    re_t = _rl.setdefault("vpn_re_t", {})
+    for sr, info in (seen or {}).items():
+        if not isinstance(info, dict) or info.get("state") != "device":
+            continue
+        if _rl.get("busy", {}).get(sr):
+            continue
+        luu = vpn_map.get(sr)
+        px_saved = px_map.get(sr)
+        if not luu and not px_saved:
+            continue
+        if luu and not vpn_ready:
+            # cbvpnctl chưa có mã SHA-256 ghim → không làm gì, không ghi log mỗi phút
+            continue
+        if t_now - float(re_t.get(sr) or 0) < 180:
+            continue
+        sh_d = lambda c, t=20, _s=sr: real_adb(_s, "shell", c, timeout=t)[1]
+        push_d = lambda src, dst, t=120, _s=sr: real_adb(_s, "push", src, dst, timeout=t)
+        if luu:
+            lan_now = _rt.lan_ip_cho(sh_d)
+            ip_changed = bool(lan_now and px_saved and px_saved.get("host") != lan_now)
+            stt = _rt.real_px_state(sh_d)
+            not_alive = not (isinstance(stt, dict) and stt.get("alive"))
+            crashed_long = bool(isinstance(stt, dict) and stt.get("mode") == "crashed"
+                                and float(stt.get("since") or 0) > 0
+                                and (t_now - float(stt.get("since") or 0) > 1800))
+            if not (not_alive or crashed_long or ip_changed):
+                continue
+            re_t[sr] = t_now
+            if (ip_changed or not px_saved) and vpn is not None:
+                host_use = lan_now or (px_saved or {}).get("host") or ""
+                if host_use:
+                    px_new = dict(vpn.px_cho(sr, luu.get("mk") or "", host_use))
+                    px_new["ngat"] = bool(luu.get("ngat"))
+                    _rt.real_px_store_set(REAL_PROXY_F, sr, px_new)
+                    px_saved = px_new
+            if vpn is not None:
+                try:
+                    r_m = vpn.goi(HOME, "GET", f"/may?ten={urllib.parse.quote(sr)}")
+                    may_m = (r_m.get("may") or {}) if isinstance(r_m, dict) and r_m.get("ok") else {}
+                    if not may_m.get("on"):
+                        vpn.goi(HOME, "POST", "/dat", {
+                            "may": sr,
+                            "mk": luu.get("mk") or "",
+                            "cc": luu.get("cc") or "",
+                            "xoay": luu.get("xoay") or "giu",
+                            "phut": int(luu.get("phut") or 30),
+                            "ngat": bool(luu.get("ngat")),
+                        })
+                except Exception as e:
+                    print(f"[máy thật] {sr}: lỗi khôi phục VPN ở cbvpn:", e)
+            if px_saved:
+                try:
+                    _rt.real_px_apply(sh_d, push_d, px_saved, HOME, CFG)
+                except Exception as e:
+                    print(f"[máy thật] {sr}: lỗi bật lại cbproxy VPN:", e)
+        elif px_saved and not px_saved.get("vpn"):
+            stt = _rt.real_px_state(sh_d)
+            if isinstance(stt, dict) and stt.get("alive"):
+                continue
+            re_t[sr] = t_now
+            try:
+                _rt.real_px_apply(sh_d, push_d, px_saved, HOME, CFG)
+            except Exception as e:
+                print(f"[máy thật] {sr}: lỗi bật lại proxy riêng:", e)
 ROMTOOL_DIR = (CFG.get("ROMTOOL_DIR") or "").strip() or next(
     (p for p in (os.path.join(HOME, "romtool"), os.path.join(HOME, "CloudBlue-ROM-Magisk-Tool"))
      if os.path.isfile(os.path.join(p, "romtool.py"))),
@@ -5394,8 +5575,8 @@ def real_win_heal(d, sr):
         return None
 
 def real_clone_heal(d, sr):
-    """29/12r1 · #129: 10 phút 1 lần (cùng lượt kiểm cbguard) — máy có bản clone mà hồ sơ chưa chạy (kiểu cũ bị Knox chặn trên bo đã mở khoá,
-    hoặc Android vừa dừng) → tự chữa bằng realclone: chưa có dữ liệu thì làm lại, có dữ liệu thì giữ nguyên + bật.
+    """29/12r1 · #129 · 02/01r2 · #167: 10 phút 1 lần (cùng lượt kiểm cbguard) — máy có hồ sơ clone chưa chạy thì tự chữa bằng realclone (`fix`),
+    chỉ có hồ sơ clone rỗng chắc chắn thì dọn ngay bằng `clean` (có KEEP thì 6 giờ sau mới thử lại).
     Máy không có bản clone: chỉ 1 lệnh đọc. Không bao giờ ném lỗi."""
     if not REAL_CLONE: return None
     st = _rl.setdefault("clone_st", {}).setdefault(sr, {"bad": 0.0, "wait": 0})
@@ -5404,17 +5585,25 @@ def real_clone_heal(d, sr):
         import realclone as RC
         def sh(cmd, timeout=30):
             c, o, e = real_adb(sr, "shell", cmd, timeout=timeout); return c, (o or "") + (e or "")
-        if not RC.need_fix(sh(RC.IDLE_SH, 20)[1]):
+        t = sh(getattr(RC, "IDLE2_SH", RC.IDLE_SH), 20)[1]
+        chua = RC.need_fix(t)
+        emp = getattr(RC, "empties", None)
+        rong = emp(t) if callable(emp) else []
+        if not chua and not rong:
             st["wait"] = 0; return None
+        if not chua and time.time() < st.get("giu", 0):
+            return None
         if not RC.cap(sh(RC.CAP_SH, 20)[1]):
             st["bad"] = time.time() + 6 * 3600; return None          # máy chưa root / Android khác 9–10 → cách này không áp dụng
-        if _real_viewed(sr, 120) and st["wait"] < 2:
-            st["wait"] += 1; return None                             # khách đang dùng máy → dời tối đa 2 lượt (~20 phút)
+        if chua and _real_viewed(sr, 120) and st["wait"] < 2:
+            st["wait"] += 1; return None                             # khách đang dùng máy → dời tối đa 2 lượt (~20 phút) khi cần chữa
         st["wait"] = 0
-        r = RC.run(sh, "fix")
+        r = RC.run(sh, "fix" if chua else "clean")
         if r["busy"]: return r
         if not r["ok"]: st["bad"] = time.time() + 3600
-        print(f"[máy thật] 🧬 {real_short(sr)}: bản clone — làm lại {r['redo']}, bật {r['fixed']}, đang chạy {sum(1 for x in r['users'] if x['run'])}/{len(r['users'])}"
+        if r.get("keep", 0) > 0 or (not chua and r.get("gone", 0) < len(rong)): st["giu"] = time.time() + 6 * 3600
+        gone_s = f", bỏ {r['gone']} bản clone rỗng" if r.get("gone", 0) > 0 else ""
+        print(f"[máy thật] 🧬 {real_short(sr)}: bản clone — làm lại {r['redo']}, bật {r['fixed']}{gone_s}, đang chạy {sum(1 for x in r['users'] if x['run'])}/{len(r['users'])}"
               + ("" if r["ok"] else f" · chưa xong: {r['why'] or 'mất kết nối giữa chừng'} (1 giờ sau thử lại)"), flush=True)
         return r
     except Exception as e:
@@ -5430,6 +5619,11 @@ def real_guard_job(d, sr):
         try: ao = _fa(d)
         except Exception: ao = None
     if ao is not None: dv.adb_off, dv.adb_off_pkgs = ao                # 01/01r1 · #151
+    _fs = globals().get("real_adb_sach_for"); aod = None
+    if callable(_fs):
+        try: aod = _fs(d)
+        except Exception: aod = None
+    if aod is not None: dv.adb_sach = aod                              # 02/01r3 · #170/#171
     _fr = globals().get("real_ram_for"); rm = None
     if callable(_fr):
         try: rm = _fr(d)
@@ -5437,9 +5631,11 @@ def real_guard_job(d, sr):
     if rm is not None: dv.ram_on, dv.ram_keep, dv.ram_gb = rm          # 01/01r3 · #152 · 01/01r4 · #161
     ok = dv.install_guard()
     if ok and ao is not None: _rl.setdefault("ao_done", {})[sr] = ao
+    if ok and aod is not None: _rl.setdefault("ao_sach_done", {})[sr] = aod
     if ok and rm is not None: _rl.setdefault("ram_done", {})[sr] = rm
     _lg = getattr(dv, "last_guard", None)
     if isinstance(_lg, dict) and "ao_on" in _lg: _rl.setdefault("ao_on", {})[sr] = bool(_lg.get("ao_on"))
+    if isinstance(_lg, dict) and isinstance(_lg.get("ao_ro"), list): _rl.setdefault("ao_ro", {})[sr] = list(_lg.get("ao_ro"))
     fn = getattr(dv, "power_state", None)
     if callable(fn):
         try:
@@ -5960,6 +6156,12 @@ def _real_publish_check(d, sr):
             info["adb_persist_why"] = _adb_persist_why
     if (_rl.get("ao_on") or {}).get(sr):
         info["adb_off"] = True
+        _aoro_map = _rl.get("ao_ro") or {}
+        if sr in _aoro_map and isinstance(_aoro_map[sr], list):
+            _aoro = _aoro_map[sr]
+            info["adb_sach"] = not _aoro
+            if _aoro:
+                info["adb_ro"] = ", ".join(str(x) for x in _aoro)[:160]
     if _prev_info_obj.get("need_replug"):
         info["need_replug"] = True
         if _prev_info_obj.get("need_replug_at"):
@@ -7130,11 +7332,17 @@ def real_do_wipe(d):
     """14/12j · #162 + 14/12l · #169: Xoá sạch mềm (làm trắng máy: gỡ app khách · xoá tài khoản có/không root · xoá file · đặt lại cài đặt)
        → khởi động lại nếu cần → chuẩn bị lại → tự sửa nếu còn vướng → tự kiểm → ✅ Sẵn sàng / 🧹 kèm lý do."""
     sr = d["serial"]; lb = d.get("label") or sr
-    try:                                                    # 05/12: proxy (có mật khẩu) + cờ root toàn máy của khách trước KHÔNG được sang khách sau (xoá ngay cả khi máy đang offline)
+    try:                                                    # 05/12: proxy (có mật khẩu) + VPN + cờ root toàn máy của khách trước KHÔNG được sang khách sau (xoá ngay cả khi máy đang offline)
         import realtools as _rt
-        _rt.real_px_store_set(os.path.join(HOME, "logs", "real-proxy.json"), sr, None)
+        _rt.real_px_store_set(REAL_PROXY_F, sr, None)
+        _rt.real_vpn_set(REAL_VPN_F, sr, None)
         _rt.real_rootall_set(REAL_ROOTALL_F, sr, False)
-    except Exception as e: print(f"[máy thật] {lb}: chưa xoá được proxy / rootall đã lưu: {e!r}")
+    except Exception as e: print(f"[máy thật] {lb}: chưa xoá được proxy / VPN / rootall đã lưu: {e!r}")
+    try:
+        _vpn = _get_cbvpnctl()
+        if _vpn is not None:
+            _vpn.bo(HOME, sr)
+    except Exception as e: print(f"[máy thật] {lb}: chưa báo bỏ VPN cho cbvpn: {e!r}")
     _rl["rootall_t"].pop(sr, None)
     if real_list(fresh=True).get(sr, {}).get("state") != "device":
         _rbase_set(sr, wipe_pending=True, wipe_dev=d["id"])

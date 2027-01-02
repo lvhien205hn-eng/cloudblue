@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2027010104 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2027010206 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -5158,11 +5158,11 @@ def _cf_turn_sync_sb(force=False):
         pass
     try:
         mo = _cf_month(now)
-        with urllib.request.urlopen(urllib.request.Request(SB + "/rest/v1/cloud_nodes?select=metrics", headers=hdr), timeout=6) as r:
+        with urllib.request.urlopen(urllib.request.Request(SB + "/rest/v1/cloud_nodes?select=cf:metrics-%3Eroutes-%3Ecf_bw", headers=hdr), timeout=6) as r:
             ns = json.loads(r.read().decode("utf-8", "replace"))
         tot = 0.0
         for nd in (ns or []):
-            cfb = ((nd.get("metrics") or {}).get("routes") or {}).get("cf_bw")
+            cfb = nd.get("cf") if "cf" in nd else ((nd.get("metrics") or {}).get("routes") or {}).get("cf_bw")      # 02/01r6: chỉ hỏi đúng ô này (trước: cả số đo 75 KB mỗi phút mỗi server)
             if isinstance(cfb, dict) and cfb.get("m") == mo:
                 tot += max(0.0, float(cfb.get("gb") or 0.0))
         _CF_SB_CACHE["fleet_gb"] = tot
@@ -6308,7 +6308,14 @@ class Session:
             self.link.send_nowait(S_ERROR, json.dumps({"code": "BUSY", "msg": "Đang mở máy ở kết nối khác."}).encode())
             await self.link.close(); return
         SESSIONS[self.pid] = self
+        _vpn_prev = float(_SEEN.get(str((self.phone or {}).get("port") or "")) or 0.0)
         mark_seen(self.phone, write=True)                    # máy có người xem → phonectl idle không cho ngủ
+        if not self.is_preview and (time.time() - _vpn_prev) >= 60.0 and self.name:
+            try:                                             # 02/01r5 · #173: phiên mới mở máy → báo cbvpn xoay IP theo phiên (ngầm)
+                import cbvpnctl
+                cbvpnctl.mo(B, self.name)
+            except Exception:
+                pass
         if old and old is not self: await old.kick()
         _rt = route_note("v", self.link)                     # 03/12m: sổ đường nối (thẻ máy chủ trên web admin)
         os_note(self.os)                                     # 17/12a · #205: đếm lượt mở theo OS trong logs/routes.json

@@ -1457,7 +1457,7 @@ class TestGuard(unittest.TestCase):
         self.assertIn("sys.shutdown.requested", s9)
         self.assertIn("0*thermal*|0*battery*) ;;", s9)          # tắt vì nóng / hết pin: KHÔNG đổi
         self.assertIn("settings put global adb_enabled 1", s9)
-        self.assertEqual(rp.parse_guard_status("GUARD_OK\ncbguard 05.12a\nPCT=85\nGUARD_ST"), {"alive": True, "ver": "05.12a", "pct": 85, "nb": 0, "pg": -1})   # bản cũ chưa có NBP / PG → 0 / -1 (sẽ cài lại)
+        self.assertEqual(rp.parse_guard_status("GUARD_OK\ncbguard 05.12a\nPCT=85\nGUARD_ST"), {"alive": True, "read": True, "ver": "05.12a", "pct": 85, "nb": 0, "pg": -1})   # bản cũ chưa có NBP / PG → 0 / -1 (sẽ cài lại)
         self.assertFalse(rp.parse_guard_status("cbguard 05.12a\nGUARD_ST")["alive"])
         self.assertEqual(rp.parse_guard_status("GUARD_OK\ncbguard 26.12r1\nPCT=85\nNBP=60\nPG=1\nBAT=1\nGUARD_ST")["bat"], 1)   # 26/12r1 · #71
 
@@ -1593,7 +1593,7 @@ class TestGuard(unittest.TestCase):
     @unittest.skipUnless(shutil.which("sh"), "cần sh để chạy thử script")
     def test_guard_usb_reconnect(self):
         """06/12a + 14/12d · máy chủ sập / khởi động lại → cbguard tự rút-cắm mềm USB (nhưng bỏ qua khi Box P30 chạy OTG/LAN)."""
-        self.assertIn(rp.GUARD_VER, ("14.12d", "14.12e", "14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "19.12r5", "19.12r7", "21.12r9", "21.12r10", "23.12r1", "26.12r1", "01.01r1", "01.01r2", "01.01r3", "01.01r4"))
+        self.assertIn(rp.GUARD_VER, ("14.12d", "14.12e", "14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1", "19.12r5", "19.12r7", "21.12r9", "21.12r10", "23.12r1", "26.12r1", "01.01r1", "01.01r2", "01.01r3", "01.01r4", "02.01r1"))
         self.assertIn("usb_fix", rp.guard_script(85, "SM-G973F"))
         self.assertIn("keep_lan_adb", rp.guard_script(85, "SM-G973F"))
 

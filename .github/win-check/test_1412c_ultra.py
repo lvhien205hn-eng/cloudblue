@@ -124,11 +124,11 @@ ck("vnrelay 14/12c lọc bỏ dòng 99 (cf-turn) + giữ UDP/TURN cho máy chủ
 ck("cpapi 14/12c có POST admin/cf-turn + cf_turn_probe + lưu khoá kín ở cloud_relay id=99",
    'if act == "cf-turn" and self.command == "POST":' in CPAPI and "def cf_turn_probe(" in CPAPI and "cf-turn.cloudblue.invalid" in CPAPI)
 ck("play.html web-3.62+: đệm 35/70 ms · chạm 4 ms · 2K ≥ 2560px",
-   re.search(r'const VER = "web-3\.(6[2-9]\d*|[7-9]\d+)"', PLAY) is not None and 'const RTC_JB_CAP = 35, RTC_JB_CAP_HI = 70;' in PLAY and "now - p.t >= 4" in PLAY)
+   re.search(r'const VER = "web-3\.(6[2-9]\d*|[7-9]\d+|\d{3,})"', PLAY) is not None and 'const RTC_JB_CAP = 35, RTC_JB_CAP_HI = 70;' in PLAY and "now - p.t >= 4" in PLAY)
 ck("Admin index.html có thẻ #cf-card quản lý 1.1.1.1 + cfCalc/cfAlerts + rvVpsOff (không báo đỏ r1 khi đã tắt VPS thuê ngoài)",
    'id="cf-card"' in IDX and "function rvVpsOff(" in IDX and "function cfCalc(" in IDX and "function cfAlerts(" in IDX and "cf-turn.cloudblue.invalid" in IDX)
 ck("RtcLink.java bật WebRTC-ZeroPlayoutDelay", "WebRTC-ZeroPlayoutDelay/" in RTC_JAVA)
-ck("sua-tat-ca VER == '14/12c'", sua.VER in ("14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b", "22/12c", "22/12d", "22/12e", "22/12f", "22/12g", "22/12h", "22/12i", "22/12j", "22/12k", "28/12a", "28/12b", "28/12c", "28/12d", "28/12e", "28/12f", "28/12g", "28/12h", "30/12a", "01/01r5", "01/01r6", "01/01r7", "01/01r8"), sua.VER)
+ck("sua-tat-ca VER == '14/12c'", sua.VER in ("14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f", "19/12c", "19/12d", "19/12e", "20/12b", "20/12c", "20/12d", "20/12e", "20/12f", "20/12g", "22/12a", "22/12b", "22/12c", "22/12d", "22/12e", "22/12f", "22/12g", "22/12h", "22/12i", "22/12j", "22/12k", "28/12a", "28/12b", "28/12c", "28/12d", "28/12e", "28/12f", "28/12g", "28/12h", "30/12a", "01/01r5", "01/01r6", "01/01r7", "01/01r8", "02/01r5", "02/01r6"), sua.VER)
 
 node = shutil.which("node")
 if node:

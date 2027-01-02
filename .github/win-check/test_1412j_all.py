@@ -189,7 +189,7 @@ BLUEPC = read("pc-client/bluepc.py")
 PCREM = read("winpc/agent/pcremote.py")
 
 ck("#159 Web play.html bản web-3.63+ + hộp Copy từ máy ra ngoài + nút Lấy lại từ máy",
-   re.search(r'const VER = "web-3\.(6[3-9]|[7-9]\d)"', PLAY) is not None and "Chép ra máy chính" in PLAY and "Lấy lại từ máy" in PLAY)
+   re.search(r'const VER = "web-3\.(6[3-9]|[7-9]\d|\d{3,})"', PLAY) is not None and "Chép ra máy chính" in PLAY and "Lấy lại từ máy" in PLAY)
 ck("#159 App Android ControlActivity.java có copyFromPhone gửi getclip + hộp xem/chép",
    'client.cmd("getclip")' in CTRL_JAVA and "clipOutBox" in CTRL_JAVA)
 ck("#159 App PC bluepc.py có nút Copy ra + Ctrl+Shift+C + toast khi nhận clip",

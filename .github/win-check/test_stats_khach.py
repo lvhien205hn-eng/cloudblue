@@ -35,7 +35,7 @@ ck("_adm() = me.admin (is_admin() của chính phiên, cần mã 2 bước)",
 # ========================================================================= 2
 print("2. Web play.html")
 WEB = rd("blueroblox-site", "play.html")
-ck("VER web-3.36+", re.search(r'const VER = "web-3\.(3[6-9]|[4-9]\d)"', WEB), re.search(r'const VER = "[^"]+"', WEB))
+ck("VER web-3.36+", re.search(r'const VER = "web-3\.(3[6-9]|[4-9]\d|\d{3,})"', WEB), re.search(r'const VER = "[^"]+"', WEB))
 ck("statsAdm() = số liệu máy chủ có ctl",
    'function statsAdm() { const ss = P.sst; return !!(ss && ss.ctl != null); }' in WEB)
 i = WEB.index("function tick() {"); TK = WEB[i:WEB.index("\n}\n", i) + 3]

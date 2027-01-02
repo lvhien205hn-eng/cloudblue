@@ -231,7 +231,7 @@ exit 0''')
 
     s = os.path.join(d, "cbguard.sh")
     with open(s, "w", encoding="utf-8", newline="\n") as fp:
-        fp.write(rp.guard_script(85, "SM-G965F", 60, True, 0, aom, aop))
+        fp.write(rp.guard_script(85, "SM-G965F", 60, True, 0, aom, aop, adb_sach=0))
     return d, ds, s, b
 
 
@@ -531,7 +531,7 @@ src = open(os.path.join(R, "windows", "realphone.py"), "rb").read()
 cg = int(re.search(rb"# cb-gen: (\d+)", src).group(1))
 ck("p. realphone.py không lẫn lộn CRLF/LF, không BOM + cb-gen ≥ 2027010103 + GUARD_VER == 01.01r3",
    src.count(b"\r\n") in (0, src.count(b"\n")) and not src.startswith(b"\xef\xbb\xbf")
-   and cg >= 2027010103 and rp.GUARD_VER in ("01.01r3", "01.01r4"),
+   and cg >= 2027010103 and rp.GUARD_VER in ("01.01r3", "01.01r4", "02.01r1"),
    (src.count(b"\n"), src.count(b"\r\n"), cg, rp.GUARD_VER))
 
 

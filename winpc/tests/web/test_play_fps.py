@@ -38,7 +38,7 @@ mi = SRC.index('<div class="sheet" id="menu" hidden>')
 menu_src = SRC[mi:mi + 60000]
 ck('ngăn kéo có nút data-a="fps" "Tăng FPS" (ph-only) + hàng #mf-line', 'data-a="fps"' in menu_src and ">Tăng FPS</button>" in menu_src and 'id="mf-line"' in menu_src)
 ck("bộ biểu tượng có fps", re.search(r'^\s*fps: \["#', SRC, re.M) is not None)
-ck('const VER = "web-3.58" trở lên', re.search(r'^const VER = "web-3\.(5[89]|[6-9]\d)";', SRC, re.M) is not None)
+ck('const VER = "web-3.58" trở lên', re.search(r'^const VER = "web-3\.(5[89]|[6-9]\d|\d{3,})";', SRC, re.M) is not None)
 ck("gọi đúng RPC cloudphone_set_fps { p_id, p_fps }", 'sb.rpc("cloudphone_set_fps", { p_id: id, p_fps: v })' in SRC)
 ck("máy thật ẩn nút + hàng FPS (CSS body.realm)", 'body.realm #menu [data-a="fps"],body.realm #mf-line{display:none!important}' in SRC)
 

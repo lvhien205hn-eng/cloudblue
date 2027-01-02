@@ -8,6 +8,7 @@ on:
     paths:
       - "launcher/**"
       - ".github/launcher/**"
+      - ".github/win-check/mkapk.sh"
       - "windows/wallpaper.png"
       - ".github/workflows/launcher-app.yml"
   workflow_dispatch:
@@ -66,6 +67,12 @@ jobs:
         with:
           name: cblauncher
           path: out
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Dựng app thử wintest3.apk (kiểm bản clone)
+        run: bash .github/win-check/mkapk.sh out/wintest
       - name: Bật KVM cho máy ảo Android
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -80,7 +87,7 @@ jobs:
           disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
-          script: python3 .github/launcher/test_launcher.py out/cblauncher.apk shots ${{ matrix.api }}
+          script: python3 .github/launcher/test_launcher.py out/cblauncher.apk shots ${{ matrix.api }} out/wintest/wintest3.apk
       - name: Giữ ảnh
         if: always()
         uses: actions/upload-artifact@v4

@@ -103,7 +103,7 @@ with sync_playwright() as pw:
     tap_cv(pg)
     ck("không ở màn điều khiển máy (danh sách) → không tự vào", not pg.evaluate(ST)["fs"], pg.evaluate(ST))
     pg.evaluate("() => { document.body.dataset.view = 'v-play'; }")
-    ck("bản web-3.53 trở lên", bool(re.match(r"^web-3\.(5[3-9]|[6-9]\d)$", pg.evaluate("() => typeof fsBtn === 'function' && VER") or "")))
+    ck("bản web-3.53 trở lên", bool(re.match(r"^web-3\.(5[3-9]|[6-9]\d|\d{3,})$", pg.evaluate("() => typeof fsBtn === 'function' && VER") or "")))
     ck("không lỗi JavaScript", not [e for e in errs if "WebSocket" not in e], errs)
     ctx.close()
 
