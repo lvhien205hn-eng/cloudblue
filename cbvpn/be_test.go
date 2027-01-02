@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"math/rand"
 	"sync"
 	"testing"
 	"time"
@@ -155,4 +156,44 @@ func TestNguonChiNhanhKhongTraDuongCham(t *testing.T) {
 		t.Fatalf("không cờ thì vẫn phải trả đường chậm: %v", err)
 	}
 	lr.Close()
+}
+
+// Trang nào về trước thì dùng ngay: khách chọn nước lần đầu không phải chờ trang chậm nhất.
+func TestChoCoTraVeNgayKhiCoPhanDau(t *testing.T) {
+	cu := vgTaiNguon
+	defer func() { vgTaiNguon = cu }()
+	nha := make(chan struct{})
+	vgTaiNguon = func(_ context.Context, _ *rand.Rand, nhan func([]*vgMay)) ([]*vgMay, error) {
+		dau := []*vgMay{ngTaoMay("198.51.90.1", "JP", 20, 10)}
+		nhan(dau)
+		<-nha
+		return append(dau, ngTaoMay("198.51.90.2", "KR", 20, 10)), nil
+	}
+	d := vgDanhSachMoi(t.TempDir(), nil)
+	t0 := time.Now()
+	d.choCo(context.Background())
+	if dt := time.Since(t0); dt > 600*time.Millisecond {
+		t.Fatalf("chờ quá lâu: %v", dt)
+	}
+	d.mu.Lock()
+	n := len(d.may)
+	d.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("phải có ngay 1 máy, có %d", n)
+	}
+	close(nha)
+	for i := 0; i < 100; i++ {
+		d.mu.Lock()
+		n = len(d.may)
+		tai := d.dangTai
+		d.mu.Unlock()
+		if n == 2 && !tai {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n != 2 {
+		t.Fatalf("phần sau phải được gộp thêm, có %d", n)
+	}
+	d.dongLuu()
 }

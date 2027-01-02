@@ -14,7 +14,9 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -425,7 +427,33 @@ func tunThuLai(fn func() error) error {
 	return err
 }
 
+// tunTuongLua: tường lửa Windows bỏ mất gói ICMP « cổng không mở » mà card ảo trả về khi từ chối QUIC (UDP 443), làm trình duyệt
+// phải chờ hết giờ mới dùng đường thường. Cho phép đúng loại gói đó, chỉ với địa chỉ của card ảo (đã thử thật trên Server 2022: 5 giây → 0,5 ms).
+var tunTuongLuaO sync.Once
+
+func tunTuongLua(logFn func(string, ...any)) {
+	netsh := "netsh.exe"
+	if d, err := windows.GetSystemDirectory(); err == nil {
+		netsh = filepath.Join(d, "netsh.exe")
+	}
+	chay := func(a ...string) error {
+		ctx, huy := context.WithTimeout(context.Background(), 15*time.Second)
+		defer huy()
+		c := exec.CommandContext(ctx, netsh, append([]string{"advfirewall", "firewall"}, a...)...)
+		c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+		return c.Run()
+	}
+	ten := "name=" + tunTenCard
+	if chay("show", "rule", ten) == nil {
+		return
+	}
+	if err := chay("add", "rule", ten, "dir=in", "action=allow", "protocol=icmpv4:3,3", "localip="+tunIPv4.String()); err != nil && logFn != nil {
+		logFn("tun: không thêm được luật tường lửa: %v", err)
+	}
+}
+
 func moCardWintun(ql *QuanLy, dns *boDNS, logFn func(string, ...any)) (*cardWintun, error) {
+	tunTuongLuaO.Do(func() { go tunTuongLua(logFn) })
 	// Bước 1: tạo card ảo Wintun (tên cố định, loại cố định, GUID cố định).
 	guid := tunCardGUID
 	adapter, err := wintun.CreateAdapter(tunTenCard, tunLoaiCard, &guid)

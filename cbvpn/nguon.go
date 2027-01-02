@@ -40,6 +40,7 @@ var (
 	ngHanThuSong    = 4 * time.Second
 	ngChoThuLaiSong = 1 * time.Second
 	ngMbpsChap      = 1.2
+	ngMbpsRatCham   = 0.1 // hết giờ đo mà chưa tải nổi 32 KB (khác với 0 = trang đo không trả lời đúng, chưa rõ nhanh chậm)
 	ngChoDuPhong    = 6 * time.Second
 	ngHanTorDuPhong = 20 * time.Second
 	ngHanDoMbps     = 2500 * time.Millisecond
@@ -160,6 +161,7 @@ func (n *nguonThat) TT() map[string]any {
 }
 
 // doMbps đo tốc độ tải qua cl bằng cách GET ngSpeedURL?bytes=<nbyte>, bấm giờ từ byte đầu tới byte cuối.
+// 0 = không đo được; ngMbpsRatCham = đường chậm tới mức hết giờ đo.
 func doMbps(ctx context.Context, cl *http.Client, nbyte int) float64 {
 	if cl == nil || nbyte <= 0 || ngSpeedURL == "" {
 		return 0
@@ -176,8 +178,12 @@ func doMbps(ctx context.Context, cl *http.Client, nbyte int) float64 {
 	if err != nil {
 		return 0
 	}
+	quaHan := func() bool { return errors.Is(c.Err(), context.DeadlineExceeded) && ctx.Err() == nil }
 	r, err := cl.Do(rq)
 	if err != nil {
+		if quaHan() {
+			return ngMbpsRatCham
+		}
 		return 0
 	}
 	defer r.Body.Close()
@@ -194,6 +200,9 @@ func doMbps(ctx context.Context, cl *http.Client, nbyte int) float64 {
 		}
 	}
 	if n1 == 0 {
+		if quaHan() {
+			return ngMbpsRatCham
+		}
 		return 0
 	}
 	t0 := time.Now()
@@ -207,8 +216,11 @@ func doMbps(ctx context.Context, cl *http.Client, nbyte int) float64 {
 	dur := time.Since(t0)
 
 	if err != nil && err != io.EOF {
-		if !(errors.Is(c.Err(), context.DeadlineExceeded) && tong >= ngByteToiThieuDo) {
+		if !quaHan() {
 			return 0
+		}
+		if tong < ngByteToiThieuDo {
+			return ngMbpsRatCham
 		}
 	}
 	if tong < ngByteToiThieuDo {
@@ -717,7 +729,7 @@ func (n *nguonThat) Mo(ctx context.Context, cc string, tranh map[string]bool) (L
 		rong := len(n.ds.may) == 0
 		n.ds.mu.Unlock()
 		if rong {
-			n.ds.lamMoi(ctx, false)
+			n.ds.choCo(ctx)
 		}
 		n.ds.mu.Lock()
 		if len(n.ds.may) == 0 && n.ds.loiGanNhat != nil {

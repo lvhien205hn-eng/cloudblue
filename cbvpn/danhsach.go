@@ -24,6 +24,7 @@ import (
 const (
 	vgGioiHanTai   = 6 << 20 // 6 MB mỗi trang
 	vgHanTaiTrang  = 25 * time.Second
+	vgChoHTTPS     = 4 * time.Second
 	vgHanCuDS      = 20 * time.Minute
 	vgHanGiuMay    = 24 * time.Hour
 	vgUrlChinhS    = "https://www.vpngate.net/api/iphone/"
@@ -171,7 +172,8 @@ func vgTimGuong(html string) []string {
 // vgTaiNguon tải trang chính + 2 gương ngẫu nhiên rồi gộp theo IP.
 var vgTaiNguon = vgTaiNguonThat
 
-func vgTaiNguonThat(ctx context.Context, rng *rand.Rand) ([]*vgMay, error) {
+// Trang nào về trước thì đưa ngay cho nhan (khách khỏi chờ trang chậm nhất); kết quả trả về là tất cả gộp lại.
+func vgTaiNguonThat(ctx context.Context, rng *rand.Rand, nhan func([]*vgMay)) ([]*vgMay, error) {
 	cl := vgHttpClient(vgHanTaiTrang)
 	defer cl.CloseIdleConnections()
 
@@ -183,25 +185,43 @@ func vgTaiNguonThat(ctx context.Context, rng *rand.Rand) ([]*vgMay, error) {
 	// Chạy song song: tải trang chính (https -> http) và tìm gương + tải 2 gương.
 	chChinh := make(chan kq, 1)
 	go func() {
-		s, err := vgTaiChuoi(ctx, cl, vgUrlChinhS, vgGioiHanTai)
-		var ds []*vgMay
-		if err == nil {
-			ds = docCSV(s)
+		ch := make(chan kq, 2)
+		tai := func(u string) {
+			s, err := vgTaiChuoi(ctx, cl, u, vgGioiHanTai)
+			if err != nil {
+				ch <- kq{err: err}
+				return
+			}
+			ch <- kq{ds: docCSV(s)}
 		}
-		if err != nil || len(ds) == 0 {
-			s2, err2 := vgTaiChuoi(ctx, cl, vgUrlChinhH, vgGioiHanTai)
-			if err2 == nil {
-				ds2 := docCSV(s2)
-				if len(ds2) > 0 {
-					chChinh <- kq{ds: ds2}
+		go tai(vgUrlChinhS)
+		con, daHTTP := 1, false
+		hen := time.NewTimer(vgChoHTTPS) // https chậm quá thì hỏi thêm http, trang nào có trước dùng trang đó
+		defer hen.Stop()
+		var cuoi kq
+		for con > 0 {
+			select {
+			case r := <-ch:
+				con--
+				if len(r.ds) > 0 {
+					chChinh <- r
 					return
 				}
-			}
-			if err == nil {
-				err = err2
+				cuoi = r
+				if !daHTTP {
+					daHTTP = true
+					con++
+					go tai(vgUrlChinhH)
+				}
+			case <-hen.C:
+				if !daHTTP {
+					daHTTP = true
+					con++
+					go tai(vgUrlChinhH)
+				}
 			}
 		}
-		chChinh <- kq{ds: ds, err: err}
+		chChinh <- cuoi
 	}()
 
 	chGuong := make(chan []*vgMay, 1)
@@ -246,15 +266,28 @@ func vgTaiNguonThat(ctx context.Context, rng *rand.Rand) ([]*vgMay, error) {
 		chGuong <- gop
 	}()
 
-	rChinh := <-chChinh
-	rGuong := <-chGuong
-
 	var all []*vgMay
-	all = append(all, rChinh.ds...)
-	all = append(all, rGuong...)
+	var loiChinh error
+	them := func(ds []*vgMay) {
+		if len(ds) > 0 {
+			all = append(all, ds...)
+			if nhan != nil {
+				nhan(ds)
+			}
+		}
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case r := <-chChinh:
+			loiChinh = r.err
+			them(r.ds)
+		case g := <-chGuong:
+			them(g)
+		}
+	}
 	if len(all) == 0 {
-		if rChinh.err != nil {
-			return nil, rChinh.err
+		if loiChinh != nil {
+			return nil, loiChinh
 		}
 		return nil, errors.New("không tải được danh sách VPN Gate")
 	}
@@ -338,7 +371,7 @@ func (d *vgDanhSach) lamMoi(ctx context.Context, ep bool) {
 		d.mu.Unlock()
 	}()
 
-	moi, err := vgTaiNguon(ctx, d.rng)
+	moi, err := vgTaiNguon(ctx, d.rng, func(phan []*vgMay) { d.gopDanhSach(phan, time.Now()) })
 	if err != nil {
 		d.mu.Lock()
 		d.loiGanNhat = err
@@ -350,6 +383,39 @@ func (d *vgDanhSach) lamMoi(ctx context.Context, ep bool) {
 	d.log("vpngate: cập nhật %d máy", n)
 	if err := d.luuTep(); err != nil {
 		d.log("vpngate: lỗi lưu tệp: %v", err)
+	}
+}
+
+// choCo tải danh sách nếu chưa có; có phần đầu tiên là trả về ngay (phần còn lại tải tiếp phía sau).
+func (d *vgDanhSach) choCo(ctx context.Context) {
+	coMay := func() bool {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return len(d.may) > 0
+	}
+	if coMay() {
+		return
+	}
+	xong := make(chan struct{})
+	go func() {
+		defer close(xong)
+		c, huy := context.WithTimeout(context.Background(), vgHanTaiTrang)
+		defer huy()
+		d.lamMoi(c, false)
+	}()
+	tk := time.NewTicker(40 * time.Millisecond)
+	defer tk.Stop()
+	for {
+		select {
+		case <-xong:
+			return
+		case <-ctx.Done():
+			return
+		case <-tk.C:
+			if coMay() {
+				return
+			}
+		}
 	}
 }
 

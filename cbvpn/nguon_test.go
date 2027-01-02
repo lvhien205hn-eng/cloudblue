@@ -144,7 +144,7 @@ func TestVgDanhSachGopLuuDocVaHong(t *testing.T) {
 	cuTai := vgTaiNguon
 	defer func() { vgTaiNguon = cuTai }()
 	var dem int32
-	vgTaiNguon = func(ctx context.Context, rng *rand.Rand) ([]*vgMay, error) {
+	vgTaiNguon = func(ctx context.Context, rng *rand.Rand, _ func([]*vgMay)) ([]*vgMay, error) {
 		atomic.AddInt32(&dem, 1)
 		time.Sleep(120 * time.Millisecond)
 		return []*vgMay{ngTaoMay("198.51.100.9", "JP", 30, 40)}, nil
@@ -167,7 +167,7 @@ func TestVgDanhSachGopLuuDocVaHong(t *testing.T) {
 		t.Fatalf("chưa quá 20 phút không được tải lại, thực tế %d", dem)
 	}
 	// Lỗi mạng khi ép tải lại → giữ nguyên danh sách cũ.
-	vgTaiNguon = func(ctx context.Context, rng *rand.Rand) ([]*vgMay, error) {
+	vgTaiNguon = func(ctx context.Context, rng *rand.Rand, _ func([]*vgMay)) ([]*vgMay, error) {
 		return nil, errors.New("mất mạng")
 	}
 	dsHong.lamMoi(context.Background(), true)
@@ -372,7 +372,7 @@ func TestNgDuaMoiMayLoiVaTranhIP(t *testing.T) {
 	// 5. Không có mạng (không tải được danh sách) → mang.
 	ngRong := nguonMoi(NguonConf{Dir: t.TempDir(), VPNGate: true, TorOn: false}, nil)
 	defer ngRong.Close()
-	vgTaiNguon = func(ctx context.Context, rng *rand.Rand) ([]*vgMay, error) {
+	vgTaiNguon = func(ctx context.Context, rng *rand.Rand, _ func([]*vgMay)) ([]*vgMay, error) {
 		return nil, errors.New("mất mạng")
 	}
 	_, err = ngRong.Mo(context.Background(), "JP", nil)
@@ -434,6 +434,15 @@ func TestDoMbps(t *testing.T) {
 			_, _ = w.Write(bytes.Repeat([]byte{'D'}, 10*1024))
 		case 3:
 			w.WriteHeader(500)
+		case 4: // gửi 10KB rồi treo
+			w.WriteHeader(200)
+			_, _ = w.Write(bytes.Repeat([]byte{'E'}, 10*1024))
+			if fl != nil {
+				fl.Flush()
+			}
+			<-r.Context().Done()
+		case 5: // treo từ đầu
+			<-r.Context().Done()
 		}
 	}))
 	defer srv.Close()
@@ -465,6 +474,20 @@ func TestDoMbps(t *testing.T) {
 	atomic.StoreInt32(&cheDo, 3)
 	if mb := doMbps(context.Background(), cl, 384*1024); mb != 0 {
 		t.Fatalf("HTTP 500 phải trả 0, nhận %.2f", mb)
+	}
+
+	// 4 + 5. Hết giờ mà chưa tải nổi 32KB / chưa có byte nào → « rất chậm », không được coi là chưa rõ.
+	for _, c := range []int32{4, 5} {
+		atomic.StoreInt32(&cheDo, c)
+		if mb := doMbps(context.Background(), cl, 384*1024); mb != ngMbpsRatCham {
+			t.Fatalf("chế độ %d: đường quá chậm phải trả %.2f, nhận %.2f", c, ngMbpsRatCham, mb)
+		}
+	}
+	// Khách bỏ giữa chừng thì không kết luận máy chậm.
+	ctxHuy, huy := context.WithTimeout(context.Background(), 60*time.Millisecond)
+	defer huy()
+	if mb := doMbps(ctxHuy, cl, 384*1024); mb != 0 {
+		t.Fatalf("khách huỷ giữa chừng phải trả 0, nhận %.2f", mb)
 	}
 }
 

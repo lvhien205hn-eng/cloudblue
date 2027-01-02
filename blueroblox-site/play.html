@@ -6596,7 +6596,7 @@ function vpPollSched() {
   VP.pollT = setTimeout(() => {
     if ($("vpdlg").hidden) return;
     if (VP.busy) { vpPollSched(); return; }
-    vpLoad(!prep && VP.nuoc.length > 0);
+    vpLoad(!prep && VP.nuoc.some(x => x.loai === "nhanh"));     // nhóm « Nhanh » về sau vài giây (máy chủ vừa bật) → hỏi lại cả danh sách tới khi có
   }, prep ? 3000 : 5000);
 }
 async function vpLoad(noList) {
