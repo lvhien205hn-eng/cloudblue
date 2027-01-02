@@ -10747,26 +10747,98 @@ VP_ISO = (
 )
 _VP_NAMES = {**{a[0]: (a[1], a[2]) for a in (x.split("|") for x in VP_ISO.split(";")) if len(a) == 3}, **VP_CC}
 
-# 02/01r7 · #180 + #181: thêm câu web Roblox và câu « VPN rớt thì máy tự về mạng thường »
-VP_NOTE_VI = "Web Roblox không mở được bằng mạng Việt Nam nên cần IP nước ngoài. Miễn phí. Máy chủ do tình nguyện viên khắp thế giới góp: đừng đăng nhập ngân hàng, ví tiền khi đang bật. Nhóm chậm hơn có thể bị vài trang web chặn. Game dùng UDP vẫn đi mạng thường để không bị lag. VPN rớt thì máy tự về mạng thường, không mất điều khiển. Nguồn: VPN Gate (Đại học Tsukuba, Nhật Bản) và mạng Tor."
-VP_NOTE_EN = "The Roblox website doesn't open on Vietnamese networks, so it needs a foreign IP. Free. Servers are run by volunteers worldwide: do not sign into banks or wallets while on. The slower group may be blocked by some websites. UDP games still use the normal network to avoid lag. If the VPN drops, the machine goes back to the normal network and you keep control of it. Sources: VPN Gate (University of Tsukuba, Japan) and the Tor network."
+# 02/01 · #181 · #183: lưu ý cuối hộp (đã bỏ câu đầu có tên web ngoài; giữ câu « VPN rớt thì máy tự về mạng thường »)
+VP_NOTE_VI = "Miễn phí. Máy chủ do tình nguyện viên khắp thế giới góp: đừng đăng nhập ngân hàng, ví tiền khi đang bật. Nhóm chậm hơn có thể bị vài trang web chặn. Game dùng UDP vẫn đi mạng thường để không bị lag. VPN rớt thì máy tự về mạng thường, không mất điều khiển. Nguồn: VPN Gate (Đại học Tsukuba, Nhật Bản) và mạng Tor."
+VP_NOTE_EN = "Free. Servers are run by volunteers worldwide: do not sign into banks or wallets while on. The slower group may be blocked by some websites. UDP games still use the normal network to avoid lag. If the VPN drops, the machine goes back to the normal network and you keep control of it. Sources: VPN Gate (University of Tsukuba, Japan) and the Tor network."
 
 
-VP_SPEC = ("XR", "XA")                              # 02/01r7 · #180: mã lựa chọn đặc biệt gửi thay mã nước, KHÔNG BAO GIỜ hiện ra giao diện
+VP_SPEC = ("XT", "XR", "XA")                        # 02/01r7 · #180 · #183: mã lựa chọn nhanh, KHÔNG BAO GIỜ hiện ra giao diện (XR = mã cũ của XT)
+
+
+def vp_ma(code):
+    """#183: gộp mã cũ XR về XT để so sánh / tra chữ như một."""
+    c = str(code or "").strip().upper()
+    return "XT" if c == "XR" else c
 
 
 def vp_spec_meta(code):
-    """02/01r7 · #180: chữ của nút « Vào web Roblox » / « Ngẫu nhiên » (giống vpSpecMeta trên web); mã khác → None."""
-    c = str(code or "").strip().upper()
-    if c == "XR":
-        return {"ic": "🎮", "t": L("🎮 Vào web Roblox", "🎮 Open Roblox web"), "d": L("Tự chọn IP vào được, ưu tiên nhanh", "Picks a working, fast IP"),
-                "tag": L("🎮 vào được web Roblox", "🎮 opens Roblox web"), "conn": L("Đang tìm IP vào được web Roblox…", "Finding an IP that opens Roblox web…"),
-                "name": L("IP vào được web Roblox", "a Roblox-ready IP")}
+    """02/01r7 · #180 · #183: chữ của nút « ⭐ IP tốt nhất » / « 🎲 Ngẫu nhiên » (giống vpSpecMeta trên web); mã khác → None."""
+    c = vp_ma(code)
+    if c == "XT":
+        return {"ic": "⭐", "t": L("⭐ IP tốt nhất", "⭐ Best IP"), "d": L("Nhanh, mở được nhiều web", "Fast, opens the most sites"),
+                "tag": L("⭐ tốt nhất", "⭐ best"), "conn": L("Đang tìm IP tốt nhất…", "Finding the best IP…"),
+                "name": L("IP tốt nhất", "the best IP")}
     if c == "XA":
         return {"ic": "🎲", "t": L("🎲 Ngẫu nhiên", "🎲 Random"), "d": L("Mỗi lần một nước khác", "A different country each time"),
                 "tag": L("🎲 ngẫu nhiên", "🎲 random"), "conn": L("Đang nối một nước ngẫu nhiên…", "Connecting to a random country…"),
                 "name": L("nước ngẫu nhiên", "a random country")}
     return None
+
+
+def vp_sach(s):
+    """#183: làm sạch câu của máy chủ đời cũ trước khi hiện cho khách."""
+    t = str(s or "")
+    t = re.sub(r"\s*\(vào được web [^)]*\)", "", t, flags=re.I)
+    t = re.sub(r"IP vào (?:được )?web [^\s,(]+(?=, thử lại)", "IP phù hợp", t, flags=re.I)
+    t = re.sub(r"IP vào (?:được )?web [^\s,(…]+", "IP tốt nhất", t, flags=re.I)
+    return t
+
+
+# #184: mở hộp là có danh sách nước ngay, không chờ máy chủ — ưu tiên danh sách đã lưu (14 ngày), chưa có thì dùng danh sách có sẵn
+VP_MAM_NHANH = ("JP", "KR", "TH")
+VP_MAM_CHAM = ("US", "DE", "NL", "FR", "GB", "CA", "SE", "CH", "PL", "RO", "AT", "FI", "NO", "CZ", "UA", "AU", "IN", "ID", "BR", "SG", "HK")
+VP_DS_TTL = 14 * 86400
+_vp_ds_luu_t = [0.0]
+
+
+def vp_ds_doc(now=None):
+    """#184: đọc danh sách nước đã lưu trong settings.json (khoá vp_ds); lỗi hoặc quá 14 ngày → None."""
+    try:
+        j = prefs().get("vp_ds")
+        if not isinstance(j, dict): return None
+        nuoc = j.get("nuoc")
+        if not isinstance(nuoc, list) or not nuoc: return None
+        if not all(isinstance(x, dict) and re.fullmatch(r"[A-Z]{2}", str(x.get("cc") or "")) for x in nuoc): return None
+        t = num(j.get("t"))
+        ts = time.time() if now is None else float(now)
+        if t <= 0 or ts - t >= VP_DS_TTL: return None
+        return j
+    except Exception:
+        return None
+
+
+def vp_ds_ghi(nuoc, tong=0, chon=None, now=None):
+    """#184: lưu danh sách nước chung cho mọi máy vào settings.json (khoá vp_ds), tối đa 1 lần / phút; lỗi thì bỏ qua."""
+    try:
+        if not isinstance(nuoc, list) or not nuoc: return False
+        ts = time.time() if now is None else float(now)
+        if ts - _vp_ds_luu_t[0] < 60: return False
+        ds = []
+        for x in nuoc:
+            if not isinstance(x, dict): continue
+            cc = str(x.get("cc") or "").strip().upper()
+            if not re.fullmatch(r"[A-Z]{2}", cc): continue
+            ds.append({"cc": cc, "loai": "nhanh" if x.get("loai") == "nhanh" else "cham",
+                       "vpn": int(num(x.get("vpn"))), "tor": int(num(x.get("tor"))), "ms": int(round(num(x.get("ms"))))})
+        if not ds: return False
+        ch = [c for c in dict.fromkeys(str(x or "").strip().upper() for x in (chon or [])) if c in VP_SPEC]
+        _vp_ds_luu_t[0] = ts
+        prefs({"vp_ds": {"t": int(ts), "tong": max(0, int(num(tong))), "chon": ch, "nuoc": ds}})
+        return True
+    except Exception:
+        return False
+
+
+def vp_ds_tam(now=None):
+    """#184: trả (nuoc, tong, chon) để hiện ngay khi mở hộp: ưu tiên danh sách đã lưu, chưa có thì danh sách có sẵn."""
+    j = vp_ds_doc(now=now)
+    if j:
+        tong = int(num(j.get("tong"))) if num(j.get("tong")) > 0 else 0
+        raw_ch = j.get("chon")
+        chon = [c for c in dict.fromkeys(str(x or "").strip().upper() for x in raw_ch) if c in VP_SPEC] if isinstance(raw_ch, list) else []
+        return list(j["nuoc"]), tong, chon
+    nuoc = [{"cc": c, "loai": "nhanh"} for c in VP_MAM_NHANH] + [{"cc": c, "loai": "cham"} for c in VP_MAM_CHAM]
+    return nuoc, 0, ["XR", "XA"]
 
 
 def vp_fmt_num(n):
@@ -10812,8 +10884,8 @@ def vp_fmt_cd(sec):
     return f"{h}:{m:02d}:{r:02d}" if h > 0 else f"{m}:{r:02d}"
 
 
-VP_LOI_SP = {                                       # 02/01r7 · #180: 🎮 / 🎲 không gắn với 1 nước → không báo « nước này hết máy »
-    "XR": ("Chưa tìm được IP vào web Roblox, thử lại sau ít phút.", "Couldn't find an IP that opens Roblox web. Try again in a few minutes."),
+VP_LOI_SP = {                                       # 02/01r7 · #180 · #183: ⭐ / 🎲 không gắn với 1 nước → không báo « nước này hết máy »
+    "XT": ("Chưa tìm được IP phù hợp, thử lại sau ít phút.", "No suitable IP found yet. Try again in a few minutes."),
     "XA": ("Chưa nối được, thử lại giúp mình.", "Couldn't connect. Please try again."),
 }
 
@@ -10824,7 +10896,7 @@ def vp_err_text(ma="", raw="", status=0, data=None, chon=""):
     if status == 409 and isinstance(data, dict) and data.get("old"):
         return L("Máy chủ này chưa cập nhật, thử lại sau ít phút", "This server hasn't been updated yet, try again in a few minutes")
     m = str(ma or (data.get("ma") if isinstance(data, dict) else "") or "").strip().lower()
-    sp = VP_LOI_SP.get(str(chon or "").strip().upper())
+    sp = VP_LOI_SP.get(vp_ma(chon))
     if sp and m == "het_may": return L(*sp)
     if m == "het_may":
         return L("Nước này hiện tạm hết máy trống, hãy chọn nước khác hoặc thử lại sau ít phút.",
@@ -10841,7 +10913,7 @@ def vp_err_text(ma="", raw="", status=0, data=None, chon=""):
     if m == "nuoc_la":
         return L("Nước này chưa được hỗ trợ.", "This country isn't supported.")
     if raw:
-        t = str(raw)
+        t = vp_sach(raw)
         if sp and re.search(r"het_may|hết máy", t, re.I): return L(*sp)
         if re.search(r"het_may|hết máy", t, re.I):
             return L(t, "No servers are available in this country right now — pick another country or try again in a few minutes.")
@@ -10892,7 +10964,7 @@ class ToolsDlg(Dlg):
         self.vp_busy = False; self.vp_loi_n = 0; self.vp_viec = 0; self.vp_pick_cc = ""; self.vp_xoay = "giu"; self.vp_phut = 15
         self.vp_touched = False; self.vp_poll_t = None; self.vp_cd_t = None; self.vp_gen = 0
         self.vp_tiles = {}; self._vp_grid_sig = None; self._vp_card_sig = None; self._vp_cd_lbl = None
-        self.vp_chon_nhanh = []; self.vp_tong = 0; self.vp_qtiles = {}; self._vp_quick_sig = None; self._vp_sum_txt = ""      # 02/01r7 · #180: nút chọn nhanh + tổng số IP
+        self.vp_chon_nhanh = []; self.vp_tong = 0; self.vp_that = False; self.vp_qtiles = {}; self._vp_quick_sig = None; self._vp_sum_txt = ""      # 02/01r7 · #180 · #184: nút chọn nhanh + tổng số IP + danh sách thật
         self._vp_bo = set()                              # 02/01r7 · #181: máy đã được gỡ chế độ ngắt mạng của bản cũ (1 lần / lượt mở trang)
         self.real = bool(phone.get("real_device"))      # 28/11 · SQL v70: 📱 máy thật → chỉ Cài app · Ứng dụng · Thay đổi IP máy · Khác
         tabs = [t for t in self.TABS if t[0] in self.REAL_TABS] if self.real else list(self.TABS)
@@ -10943,7 +11015,7 @@ class ToolsDlg(Dlg):
             try: cv.yview_moveto(0)
             except Exception: pass
         if self.tab not in self.loaded: self.refresh()
-        elif self.tab == "vpn": self.load_vpn(no_list=bool(self.vp_nuoc))
+        elif self.tab == "vpn": self.load_vpn(no_list=bool(self.vp_that and self.vp_nuoc))
 
     def refresh(self):
         """Đọc lại dữ liệu của thẻ đang mở (màn hình máy / danh sách app)."""
@@ -10975,7 +11047,7 @@ class ToolsDlg(Dlg):
     def _page_screen(self):
         tk = self.app.tk; pg = self.pages["screen"]
         f = self.section("Tab cửa sổ nhỏ", parent=pg)                     # 23/11 · 🗗 như Redfinger
-        self.muted(f, "Mở app (VD Roblox) rồi bấm Thu nhỏ tab: app thành cửa sổ nhỏ ngay trên màn hình máy, vẫn chạy và bấm được. "
+        self.muted(f, "Mở app (VD game) rồi bấm Thu nhỏ tab: app thành cửa sổ nhỏ ngay trên màn hình máy, vẫn chạy và bấm được. "
                       "Mở tab khác (VD bản clone) rồi thu nhỏ tiếp. Kéo thanh trên cùng của cửa sổ để dời, kéo mép để đổi cỡ.")
         self.muted(f, "Chia đôi màn hình: mở 2 app rồi bấm — 2 app chia đôi kín màn (màn dọc: trên / dưới · màn ngang: trái / phải). Game ép ngang giữ đúng tỉ lệ hình nên 2 game xếp chồng có thể còn 1 dải trống.")
         self.muted(f, "Game bị tràn viền trong cửa sổ: bấm vào cửa sổ đó rồi bấm Mở lại vừa khung (game khởi động lại, vẽ đúng cỡ cửa sổ).")
@@ -11869,7 +11941,7 @@ class ToolsDlg(Dlg):
         self.vp_card.pack(fill="x", pady=(8, 0))
         self.vp_msg = self.msg(f, pady=(6, 0))
         self.vp_body = tk.Frame(f, bg=BG); self.vp_body.pack(fill="x", pady=(8, 0))
-        self.vp_quick = tk.Frame(self.vp_body, bg=BG)                            # 02/01r7 · #180: 🎮 Vào web Roblox · 🎲 Ngẫu nhiên (_vp_render_quick chỉ gắn vào khi máy chủ có chon_nhanh)
+        self.vp_quick = tk.Frame(self.vp_body, bg=BG)                            # 02/01r7 · #180 · #183: ⭐ IP tốt nhất · 🎲 Ngẫu nhiên (_vp_render_quick chỉ gắn vào khi có chon_nhanh)
         self.vp_xoay_h = self.label(self.vp_body, L("Tự đổi IP", "Auto IP rotation"), (FONT, 10, "bold"), DIM); self.vp_xoay_h.pack(fill="x")
         self.vp_xoay_btns = {}
         xr = tk.Frame(self.vp_body, bg=BG); xr.pack(fill="x", pady=(4, 0))
@@ -11906,8 +11978,16 @@ class ToolsDlg(Dlg):
         self.vp_lists = tk.Frame(self.vp_body, bg=BG); self.vp_lists.pack(fill="x", pady=(4, 0))
         self._vp_note_lbl = self._wrap(self.label(f, L(VP_NOTE_VI, VP_NOTE_EN), self.app.f_s, DIM, wraplength=540))
         self._vp_note_lbl.pack(fill="x", pady=(12, 4))
+        if not self.vp_nuoc: self._vp_nap_tam()                                  # #184: có danh sách nước ngay khi mở hộp
         self._vp_paint_card()
+        self._vp_render_quick()
+        self._vp_render_list()
         self._vp_paint_controls()
+
+    def _vp_nap_tam(self):
+        """#184: nạp danh sách tạm (đã lưu hoặc có sẵn) khi chưa có danh sách thật của máy này."""
+        self.vp_that = False
+        self.vp_nuoc, self.vp_tong, self.vp_chon_nhanh = vp_ds_tam()
 
     def _vp_qph(self):
         try:
@@ -11946,8 +12026,8 @@ class ToolsDlg(Dlg):
         self.vp_viec += 1
         self.vp_pid = pid; self.vp_st = None; self.vp_nuoc = []; self.vp_err = None
         self.vp_busy = False; self.vp_loi_n = 0
-        self.vp_touched = False; self.vp_pick_cc = ""; self._vp_grid_sig = None; self._vp_card_sig = None
-        self.vp_chon_nhanh = []; self.vp_tong = 0
+        self.vp_touched = False; self.vp_pick_cc = ""; self._vp_grid_sig = None; self._vp_card_sig = None; self._vp_quick_sig = None
+        self.vp_chon_nhanh = []; self.vp_tong = 0; self.vp_that = False
 
     def _vp_cd_tick(self):
         self.vp_cd_t = None
@@ -11974,19 +12054,19 @@ class ToolsDlg(Dlg):
         self._vp_poll_stop()
         if not self.alive or self.tab != "vpn" or (self.vp_err and not self.vp_err.get("tam")) or (self.vp_st and self.vp_st.get("bat") is False): return
         prep = bool(self.vp_st and self.vp_st.get("dang_bat"))
-        ms = 10000 if self.vp_err else (3000 if prep else 5000)
+        ms = 10000 if self.vp_err else (2000 if (prep or self.vp_st is None) else 5000)      # #184: hỏi lại mỗi 2 giây khi công cụ đang khởi động
         def tick():
             self.vp_poll_t = None
             if not self.alive or self.tab != "vpn": return
             if self.vp_busy: self._vp_poll_sched(); return
             has_fast = any(x.get("loai") == "nhanh" for x in (self.vp_nuoc or []))
-            no_list = False if (self.vp_err and not self.vp_nuoc) else (not prep and has_fast)
+            no_list = False if (self.vp_err and not self.vp_that) else (not prep and self.vp_that and has_fast)
             self.load_vpn(no_list=no_list)
         try: self.vp_poll_t = self.win.after(ms, tick)
         except Exception: self.vp_poll_t = None
 
     def _vp_ctrl_disabled(self):
-        return bool(self.vp_busy or self.vp_err or (self.vp_st and (self.vp_st.get("bat") is False or self.vp_st.get("dang_bat"))))
+        return bool(self.vp_busy or self.vp_err or (self.vp_st and self.vp_st.get("bat") is False))      # #184: dang_bat không khoá nút
 
     def _vp_paint_controls(self):
         dis = self._vp_ctrl_disabled()
@@ -12029,7 +12109,7 @@ class ToolsDlg(Dlg):
         card = getattr(self, "vp_card", None)
         if card is None: return
         j = self.vp_st; err = self.vp_err; busy = bool(self.vp_busy)
-        hide_body = bool(err or (j and (j.get("bat") is False or j.get("dang_bat"))))
+        hide_body = bool(err or (j and j.get("bat") is False))                   # #184: dang_bat không ẩn thân hộp
         try:
             if hide_body:
                 if self.vp_body.winfo_ismapped(): self.vp_body.pack_forget()
@@ -12074,10 +12154,12 @@ class ToolsDlg(Dlg):
             card.config(highlightbackground=LINE)
             self.label(pad, L("Công cụ đang tạm tắt", "This tool is temporarily disabled"), (FONT, 10, "bold"), DIM).pack(fill="x")
             self._vp_paint_controls(); return
-        if j.get("dang_bat"):
+        if j.get("dang_bat") and not j.get("on"):                                # #184: công cụ đang khởi động vẫn chọn nước được
             card.config(highlightbackground=WARN)
-            self._wrap(self.label(pad, "⏳ " + L("Đang chuẩn bị công cụ lần đầu (~1 phút)…", "Preparing the tool for the first time (~1 minute)…"),
+            self._wrap(self.label(pad, "⏳ " + L("Công cụ đang khởi động", "The tool is starting"),
                                   (FONT, 10, "bold"), WARN, wraplength=520)).pack(fill="x")
+            self._wrap(self.label(pad, L("Cứ chọn nước, máy sẽ tự nối.", "Pick a country, it will connect by itself."),
+                                  self.app.f_s, DIM, wraplength=520)).pack(fill="x", pady=(2, 0))
             self._vp_paint_controls(); return
         if not j.get("on") or j.get("trang") == "tat":
             card.config(highlightbackground=LINE)
@@ -12190,15 +12272,13 @@ class ToolsDlg(Dlg):
         except Exception: pass
 
     def _vp_render_sum(self):
-        """02/01r7 · #180: dòng « 1.894 IP · 52 nước · Gõ “roblox”… » dưới ô tìm; máy chủ cũ không có tong / rbx → không hiện."""
+        """02/01r7 · #180 · #183: dòng « 2.063 IP · 57 nước » dưới ô tìm; không có tong → ẩn."""
         items = [x for x in self.vp_nuoc if isinstance(x, dict)] if isinstance(self.vp_nuoc, list) else []
-        parts = []
+        txt = ""
         if self.vp_tong > 0:
             a, b = vp_fmt_num(self.vp_tong), vp_fmt_num(len(items))
-            parts.append(L(f"{a} IP · {b} nước", f"{a} IPs · {b} countries"))
-        if any(num(x.get("rbx")) == 1 for x in items):
-            parts.append(L("Gõ “roblox” để chỉ xem nước vào được web Roblox.", "Type “roblox” to see only countries that can open the Roblox website."))
-        txt = " · ".join(parts); lb = getattr(self, "vp_sum", None)
+            txt = L(f"{a} IP · {b} nước", f"{a} IPs · {b} countries")
+        lb = getattr(self, "vp_sum", None)
         if lb is None or txt == self._vp_sum_txt: return
         self._vp_sum_txt = txt
         try:
@@ -12217,10 +12297,8 @@ class ToolsDlg(Dlg):
         for x in items:
             cc = str(x.get("cc") or "").upper()
             if not cc: continue
-            if q in ("roblox", "web roblox"):                            # 02/01r7 · #180: gõ « roblox » → chỉ nước vào được web Roblox
-                if num(x.get("rbx")) == 1: out.append(x)
-            elif (q in cc.lower() or (cc == "GB" and q in "vuong quoc anh")
-                  or q in vp_norm(vp_name(cc, "vi")) or q in vp_norm(vp_name(cc, "en"))):
+            if (q in cc.lower() or (cc == "GB" and q in "vuong quoc anh")
+                    or q in vp_norm(vp_name(cc, "vi")) or q in vp_norm(vp_name(cc, "en"))):
                 out.append(x)
         return out
 
@@ -12261,18 +12339,14 @@ class ToolsDlg(Dlg):
                 for w in (fr, inn, bf, bl, tx, nm_l, sub_l, st_l): w.bind("<Button-1>", click)
                 self.vp_tiles[cc] = {"fr": fr, "inn": inn, "tx": tx, "nm": nm_l, "sub_l": sub_l, "st_l": st_l,
                                      "sub": sub, "state": None}
-                if num(x.get("rbx")) == -1:                               # 02/01r7 · #180: IP nước này không mở được web Roblox
-                    nr = self._wrap(tk.Label(tx, text=L("không vào web Roblox", "can't open Roblox web"), font=(FONT, 8), fg=_mix(DIM, CARD, .78), bg=CARD,
-                                             anchor="w", justify="left"))
-                    nr.pack(fill="x"); nr.bind("<Button-1>", click); self.vp_tiles[cc]["nr"] = nr
 
     def _vp_sync_list(self):
         """Chỉ cập nhật đúng các ô có trạng thái (đang chọn / đang nối / chữ phụ / khoá) thay đổi."""
         cur_cc, cur_chon = self._vp_cur()
         by_cc = {str(x.get("cc") or "").upper(): x for x in (self.vp_nuoc or []) if isinstance(x, dict)}
         dis = bool(self.vp_busy)
-        for code, td in self.vp_qtiles.items():                           # 02/01r7 · #180: 2 nút chọn nhanh
-            state = (code == cur_chon, bool(self.vp_busy and self.vp_pick_cc == code), dis)
+        for code, td in self.vp_qtiles.items():                           # 02/01r7 · #180 · #183: 2 nút chọn nhanh (XT == XR)
+            state = (bool(cur_chon) and vp_ma(code) == vp_ma(cur_chon), bool(self.vp_busy and self.vp_pick_cc == code), dis)
             if state != td["state"]: td["state"] = state; self._vp_paint_quick(td)
         for cc, td in self.vp_tiles.items():
             act = bool(cur_cc and cc == cur_cc)
@@ -12291,7 +12365,6 @@ class ToolsDlg(Dlg):
                 td["nm"].config(bg=bg, fg="#55607a" if (dis and not act and not spin) else TXT, cursor=cur)
                 td["sub_l"].config(bg=bg, text=sub, cursor=cur)
                 td["st_l"].config(bg=bg, text=("⏳" if spin else "✓" if act else ""), fg=WARN if spin else OK, cursor=cur)
-                if td.get("nr") is not None: td["nr"].config(bg=bg, cursor=cur)
             except Exception: pass
 
     def _vp_render_list(self):
@@ -12299,8 +12372,7 @@ class ToolsDlg(Dlg):
         filt = self._vp_filtered()
         fast = [x for x in filt if isinstance(x, dict) and x.get("loai") == "nhanh"]
         slow = [x for x in filt if isinstance(x, dict) and x.get("loai") != "nhanh"]
-        ky = lambda x: (str(x.get("cc") or "").upper(), num(x.get("rbx")) == -1)      # 02/01r7 · #180: có / không dòng « không vào web Roblox » cũng phải dựng lại ô
-        sig = (tuple(ky(x) for x in fast), tuple(ky(x) for x in slow), bool(self.vp_nuoc), LANG)
+        sig = (tuple(str(x.get("cc") or "").upper() for x in fast), tuple(str(x.get("cc") or "").upper() for x in slow), bool(self.vp_nuoc), LANG)
         if sig != self._vp_grid_sig:
             self._vp_grid_sig = sig
             self._vp_build_grid(fast, slow)
@@ -12337,6 +12409,9 @@ class ToolsDlg(Dlg):
         self.vp_gen += 1
         g = self.vp_gen; pid = str(self.p.get("id") or "")
         if not pid: return
+        if not self.vp_nuoc:                                                     # #184: có danh sách nước ngay khi mở hộp / sau đổi máy
+            self._vp_nap_tam()
+            self._vp_paint_card(); self._vp_render_quick(); self._vp_render_list()
         path = "vpn?nuoc=0" if no_list else "vpn"
         def run():
             try:
@@ -12357,15 +12432,25 @@ class ToolsDlg(Dlg):
         if j.get("on") or not self.vp_touched:
             if j.get("xoay") in ("giu", "phien", "phut"): self.vp_xoay = j["xoay"]
             if num(j.get("phut")) >= 5: self.vp_phut = int(num(j.get("phut")))
-        cn, tong = j.get("chon_nhanh"), int(num(j.get("tong")))           # 02/01r7 · #180: lượt hỏi ?nuoc=0 không kèm 2 trường này → giữ cái đang có
-        if isinstance(cn, list) or not no_list:
+        cn, tong = j.get("chon_nhanh"), int(num(j.get("tong")))           # 02/01r7 · #180 · #184: ?nuoc=0 hoặc danh sách rỗng → giữ cái đang có
+        nuoc_moi = j.get("nuoc")
+        co_ds = (not no_list) and isinstance(nuoc_moi, list) and len(nuoc_moi) > 0
+        if not no_list and not co_ds:
+            pass
+        elif not no_list:
             self.vp_chon_nhanh = [c for c in dict.fromkeys(str(x or "").strip().upper() for x in cn) if c in VP_SPEC] if isinstance(cn, list) else []
-        if tong > 0 or not no_list: self.vp_tong = max(0, tong)
+            self.vp_tong = max(0, tong)
+        else:
+            if isinstance(cn, list):
+                self.vp_chon_nhanh = [c for c in dict.fromkeys(str(x or "").strip().upper() for x in cn) if c in VP_SPEC]
+            if tong > 0: self.vp_tong = tong
         self._vp_bo_ngat(pid, j)
         self._vp_paint_card()
         self._vp_render_quick()
-        if not no_list and isinstance(j.get("nuoc"), list):
-            self.vp_nuoc = j["nuoc"]
+        if co_ds:
+            self.vp_nuoc = nuoc_moi
+            self.vp_that = True
+            vp_ds_ghi(self.vp_nuoc, self.vp_tong, self.vp_chon_nhanh)
             self._vp_render_list()
         else:
             self._vp_render_sum(); self._vp_sync_list()
@@ -12386,7 +12471,7 @@ class ToolsDlg(Dlg):
             msg = vp_err_text("", raw, status=code, data=data)
         else:
             tr = vp_err_text(data.get("ma") if isinstance(data, dict) else "", raw, status=code, data=data)
-            msg = L("Không đọc được: ", "Couldn't read it: ") + (tr or raw)
+            msg = L("Không đọc được: ", "Couldn't read it: ") + (tr or vp_sach(raw))
         self.vp_err = {"status": code, "old": bool(isinstance(data, dict) and data.get("old")), "msg": msg, "tam": tam}
         self._vp_paint_card()
         if tam: self._vp_poll_sched()
@@ -12418,7 +12503,7 @@ class ToolsDlg(Dlg):
                     if not self.alive or v != self.vp_viec or not self._vp_is_cur(pid): return
                     code = e.code if isinstance(e, ApiError) else 0
                     data = e.data if isinstance(e, ApiError) else None
-                    em = vp_err_text(data.get("ma") if isinstance(data, dict) else "", str(e), status=code, data=data) or str(e)
+                    em = vp_err_text(data.get("ma") if isinstance(data, dict) else "", str(e), status=code, data=data) or vp_sach(str(e))
                     self.say(self.vp_msg, "✗ " + L("Không lưu được: ", "Couldn't save: ") + em, BAD)
                 self.app.ui(fail)
             finally:
@@ -12446,22 +12531,28 @@ class ToolsDlg(Dlg):
             try:
                 j = self.cp.json("POST", "vpn", body, timeout=60)
                 if isinstance(j, dict) and j.get("job"):
-                    msg = self.cp.wait_job(j["job"], lambda m: self.app.ui(lambda m=m: self.alive and v == self.vp_viec and self._vp_is_cur(pid) and self.say(self.vp_msg, m, WARN)))
+                    def on_prog(m):
+                        s = vp_sach(m)
+                        if EN_UI: s = EN_UI.tr(s)
+                        self.app.ui(lambda s=s: self.alive and v == self.vp_viec and self._vp_is_cur(pid) and self.say(self.vp_msg, s, WARN))
+                    msg = self.cp.wait_job(j["job"], on_prog)
                     def ok_job(msg=msg):
                         if not self.alive or v != self.vp_viec or not self._vp_is_cur(pid): return
-                        if what == "dat" and not (sp and msg):            # 🎮 / 🎲: câu của máy chủ đã ghi sẵn nước thật
+                        s = vp_sach(msg)
+                        if what == "dat" and not (sp and s):              # ⭐ / 🎲: câu của máy chủ đã ghi sẵn nước thật
                             nm = sp["name"] if sp else vp_name(pick_cc)
-                            ip_m = re.search(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b", str(msg or ""))
+                            ip_m = re.search(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b", s)
                             ip_txt = f" ({ip_m.group(1)})" if ip_m else ""
                             self.say(self.vp_msg, "✓ " + L(f"Đã đổi IP sang {nm}{ip_txt}.", f"IP changed to {nm}{ip_txt}."), OK)
                         else:
-                            self.say(self.vp_msg, "✓ " + (EN_UI.tr(msg) if EN_UI else msg or L("Đã cập nhật IP.", "IP updated.")), OK)
+                            self.say(self.vp_msg, "✓ " + (EN_UI.tr(s) if EN_UI else s or L("Đã cập nhật IP.", "IP updated.")), OK)
                     self.app.ui(ok_job)
                 elif isinstance(j, dict) and j.get("ok") is False:
                     em = vp_err_text(j.get("ma"), j.get("loi") or j.get("error"), chon=chon) or L("Không đổi được IP.", "Couldn't change IP.")
                     self.app.ui(lambda em=em: self.alive and v == self.vp_viec and self._vp_is_cur(pid) and self.say(self.vp_msg, "✗ " + em, BAD))
                 else:
-                    msg = (j.get("msg") if isinstance(j, dict) else "") or L("Đã cập nhật IP.", "IP updated.")
+                    s = vp_sach(j.get("msg") if isinstance(j, dict) else "")
+                    msg = (EN_UI.tr(s) if EN_UI else s) or L("Đã cập nhật IP.", "IP updated.")
                     self.app.ui(lambda msg=msg: self.alive and v == self.vp_viec and self._vp_is_cur(pid) and self.say(self.vp_msg, "✓ " + msg, OK))
             except Exception as e:
                 log("vpn:", str(e))
@@ -12479,7 +12570,7 @@ class ToolsDlg(Dlg):
                 def done():
                     if not self.alive or v != self.vp_viec or not self._vp_is_cur(pid): return
                     self.vp_busy = False; self.vp_pick_cc = ""; self.vp_touched = False
-                    if self.tab == "vpn": self.load_vpn(no_list=bool(self.vp_nuoc))
+                    if self.tab == "vpn": self.load_vpn(no_list=bool(self.vp_that and self.vp_nuoc))
                     else: self._vp_paint_controls(); self._vp_sync_list()
                 self.app.ui(done)
         threading.Thread(target=job, daemon=True).start()
