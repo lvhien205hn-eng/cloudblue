@@ -25,11 +25,17 @@
 # =====================================================================================================
 import base64, collections, hashlib, json, os, queue, random, re, socket, ssl, struct, subprocess, sys, threading, time, urllib.parse, zlib
 
-REMOTE_VER = "03.12a"                                             # 03.12a: đổi số bản + tạo lại manifest — bản kê 28.11g (công bố 28/11) giữ mã kiểm của pcremote.py CŨ, file này đổi ngày 01/12 mà chưa tạo lại → máy chưa lên 28.11g tải về bị "sai mã kiểm", kẹt mãi ở bản cũ (máy ảo 23.11c quay 30 khung/giây liên tục → 1920×1080 giật)
+REMOTE_VER = "02.01a"                                             # 02.01a (02/01r5 · #173): hỗ trợ lệnh macro do="vpn" (pcvpn.xu_ly), gọi pcvpn.mo() khi có khách mở máy và gắn socket vào card vật lý (pcvpn.gan_card)
 IME_ON = True                                                    # 22.11b: theo dõi ô nhập chữ → app điện thoại tự bật bàn phím (cb.json "ime": false = tắt)
 WIN = os.name == "nt"
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
+if HERE not in sys.path: sys.path.insert(0, HERE)
+try: import pcvpn                                                # noqa: E402
+except Exception: pcvpn = None
+if pcvpn is not None:
+    try: pcvpn.gan_card(BASE)
+    except Exception: pass
 MUTEX = "Global\\CloudBluePCRemote"
 
 # ---- giao thức BRS2 (docs/STREAM-PROTOCOL.md) ----
@@ -1827,6 +1833,7 @@ class Remote:
         self.sleep = time.sleep; self.prep_lock = threading.Lock()
         self.ncpu = os.cpu_count() or 1                               # 26.11a: số nhân → kiểu nén CPU + khung/giây mặc định
         self.macro = PcMacroEngine(self.io, self.log)
+        self.vpn = pcvpn.PcVpn(BASE, self.log) if pcvpn is not None else None
 
     # ---------- chuẩn bị bộ quay ----------
     def prepare(self):
@@ -1922,7 +1929,14 @@ class Remote:
         def job():
             try:
                 req = json.loads(p.decode("utf-8"))
-                res = self.macro.handle(req)
+                if isinstance(req, dict) and req.get("do") == "vpn":
+                    if self.vpn is not None:
+                        res = self.vpn.xu_ly(req)
+                    else:
+                        res = {"ok": False, "err": "UNKNOWN"}
+                        if req.get("_req") is not None: res["_req"] = req["_req"]
+                else:
+                    res = self.macro.handle(req)
                 conn.send(S_MACRO, json.dumps(res, ensure_ascii=False).encode("utf-8"))
             except Exception as e:
                 self.log("macro handle err: %r" % (e,))
@@ -1933,6 +1947,8 @@ class Remote:
         except Exception: return
         if not isinstance(req, dict): return
         self._stop()
+        if self.vpn is not None:
+            threading.Thread(target=self.vpn.mo, daemon=True).start()
         if not (self.ff and self.caps.get("enc")):                # chưa có ffmpeg / chưa dò xong → báo người xem thử lại, chuẩn bị tiếp ở luồng nền
             self.prepare_bg()
             conn.send(S_ERROR, json.dumps({"code": "OFFLINE", "msg": "Máy PC đang chuẩn bị bộ quay màn hình (lần đầu mất 1–2 phút) — thử lại sau ít phút."}, ensure_ascii=False).encode())

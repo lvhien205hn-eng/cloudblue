@@ -291,6 +291,15 @@ from playwright.sync_api import sync_playwright
 INIT_JS = """
 window.__wsCount = 0;
 window.__wsCloses = 0;
+window.__pcVpn = {
+  on: false, cc: "", ip: "", loai: "", ms: 0, mbps: 0, trang: "tat", loi: "", xoay: "giu", phut: 15, ngat: false, ke: 0,
+  mode: "", calls: [], ipSeq: 20,
+  nuoc: [
+    { cc: "JP", loai: "nhanh", vpn: 23, tor: 0, ms: 85, mbps: 42 },
+    { cc: "KR", loai: "nhanh", vpn: 15, tor: 0, ms: 92, mbps: 35 },
+    { cc: "DE", loai: "cham", vpn: 0, tor: 180, ms: 0, mbps: 0 }
+  ]
+};
 (() => {
   const OrigWS = window.WebSocket;
   window.WebSocket = function(url, proto) {
@@ -298,10 +307,48 @@ window.__wsCloses = 0;
       window.__wsCount++;
       const fake = {
         url, readyState: 1, binaryType: 'arraybuffer', _tm: 0,
-        send() {},
+        send(data) {
+          try {
+            const b = data instanceof Uint8Array ? data : (data instanceof ArrayBuffer ? new Uint8Array(data) : null);
+            if (!b || b[0] !== 0x1C) return;
+            const req = JSON.parse(new TextDecoder().decode(b.slice(1)));
+            if (req && req.do === "vpn") {
+              const st = window.__pcVpn;
+              st.calls.push(req);
+              let res;
+              if (st.mode === "unknown") {
+                res = { ok: false, err: "UNKNOWN", _req: req._req };
+              } else if (req.v === "get") {
+                res = { ok: true, on: st.on, cc: st.cc, ip: st.ip, loai: st.loai, ms: st.ms, mbps: st.mbps, trang: st.trang, loi: st.loi, xoay: st.xoay, phut: st.phut, ngat: st.ngat, ke: st.ke, bat: true, _req: req._req };
+                if (req.nuoc !== 0) res.nuoc = st.nuoc;
+              } else if (req.v === "dat") {
+                st.on = true; st.cc = String(req.cc || "JP").toUpperCase(); st.ipSeq++;
+                st.ip = "203.0.113." + st.ipSeq; st.loai = st.cc === "JP" || st.cc === "KR" ? "vpn" : "tor";
+                st.ms = 85; st.mbps = 42; st.trang = "dang"; st.xoay = req.xoay || "giu"; st.phut = req.phut || 15; st.ngat = !!req.ngat;
+                res = { ok: true, on: true, cc: st.cc, ip: st.ip, loai: st.loai, ms: st.ms, mbps: st.mbps, trang: "dang", loi: "", xoay: st.xoay, phut: st.phut, ngat: st.ngat, ke: 0, bat: true, _req: req._req };
+              } else if (req.v === "doi") {
+                st.ipSeq++; st.ip = "198.51.100." + st.ipSeq;
+                res = { ok: true, on: true, cc: st.cc, ip: st.ip, loai: st.loai, ms: st.ms, mbps: st.mbps, trang: "dang", loi: "", xoay: st.xoay, phut: st.phut, ngat: st.ngat, ke: 0, bat: true, _req: req._req };
+              } else if (req.v === "cai") {
+                st.xoay = req.xoay || st.xoay; st.phut = req.phut || st.phut; st.ngat = !!req.ngat;
+                res = { ok: true, on: st.on, cc: st.cc, ip: st.ip, loai: st.loai, ms: st.ms, mbps: st.mbps, trang: st.trang, loi: "", xoay: st.xoay, phut: st.phut, ngat: st.ngat, ke: 0, bat: true, _req: req._req };
+              } else if (req.v === "tat") {
+                st.on = false; st.cc = ""; st.ip = ""; st.trang = "tat";
+                res = { ok: true, on: false, cc: "", ip: "", loai: "", ms: 0, mbps: 0, trang: "tat", loi: "", xoay: st.xoay, phut: st.phut, ngat: st.ngat, ke: 0, bat: true, _req: req._req };
+              }
+              if (res) {
+                const enc = new TextEncoder().encode(JSON.stringify(res));
+                const out = new Uint8Array(1 + enc.length);
+                out[0] = 0x88; out.set(enc, 1);
+                setTimeout(() => { if (fake.readyState === 1 && fake.onmessage) fake.onmessage({ data: out.buffer }); }, 15);
+              }
+            }
+          } catch {}
+        },
         close() { clearInterval(this._tm); window.__wsCloses++; this.readyState = 3; if (this.onclose) this.onclose({}); },
         addEventListener() {}, removeEventListener() {}
       };
+      window.__lastWs = fake;
       setTimeout(() => {
         if (fake.onopen) fake.onopen({});
         fake._tm = setInterval(() => {
@@ -371,7 +418,12 @@ with sync_playwright() as p:
     ck("Nước không có cờ (ZZ) hiện ô tròn mã 2 chữ", page.locator('#vp-lists .vp-ct[data-cc="ZZ"] .vp-fb').inner_text().strip() == "ZZ")
     ck("Cờ TH / GB / SG đều dùng ảnh ghép (không bị rơi về ô tròn dự phòng)",
        all(page.locator(f'#vp-lists .vp-ct[data-cc="{cc}"] .vp-img').count() == 1 for cc in ("TH", "GB", "SG")))
+    ck("Ô nước nhanh hiện « 23 IP · ~85 ms · 42 Mbps » (không còn chữ 'máy')",
+       "23 IP" in page.locator('#vp-lists .vp-ct[data-cc="JP"] small').inner_text()
+       and "máy" not in page.locator('#vp-lists .vp-ct[data-cc="JP"] small').inner_text(),
+       page.locator('#vp-lists .vp-ct[data-cc="JP"] small').inner_text())
     shot(page, "vpn-dt.png")
+    shot(page, "vpn-dt2.png")
 
     # Kiểm tìm không dấu + tên Anh + mã nước
     page.fill("#vp-q", "nhat")
@@ -400,9 +452,15 @@ with sync_playwright() as p:
     # Chọn cài đặt trước khi bật (nhớ để gửi kèm lúc chọn nước) + bấm chọn Nhật Bản
     page.click('#vp-xoay [data-xoay="phut"]')
     page.wait_for_selector("#vp-mins:not([hidden])")
+    ck("Nhãn phút « Đổi sau mỗi (phút) » và 5 nút phút đều nằm trên 1 dòng",
+       "Đổi sau mỗi (phút)" in page.locator("#vp-mlbl").inner_text()
+       and len(set(round(r["y"]) for r in page.eval_on_selector_all("#vp-mins button", "bs => bs.map(b => b.getBoundingClientRect())"))) == 1)
     page.click('#vp-mins [data-phut="10"]')
     page.click('#vp-lists .vp-ct[data-cc="JP"]')
     page.wait_for_timeout(2500)
+    ck("Thông báo sau khi đổi hiện tên nước « Nhật Bản » (không phải mã JP)",
+       "Nhật Bản" in page.locator("#toast-t").inner_text() and " JP " not in page.locator("#toast-t").inner_text(),
+       page.locator("#toast-t").inner_text())
 
     dat_posts = [x for x in STATE.posts if x.get("do") == "dat"]
     ck("Bấm nước gửi đúng JSON do:'dat' kèm xoay/phut/ngat",
@@ -416,6 +474,7 @@ with sync_playwright() as p:
        page.locator('#vp-lists .vp-ct[data-cc="JP"].on .vp-ck').inner_text().strip() == "✓")
     page.evaluate("document.querySelector('#vpdlg .in').scrollTop = 0")
     shot(page, "vpn-dt-bat.png")
+    shot(page, "vpn-dt-bat2.png")
 
     # Đổi IP ngay
     old_ip = STATE.ip
@@ -509,12 +568,71 @@ with sync_playwright() as p:
     STATE.mode_409_old = False
     ctx.close()
 
-    # --- C) Kiểm máy PC (?pc=<uuid>) ẩn nút VPN ---
+    # --- C) Kiểm máy PC (?pc=<uuid>): nút VPN hiện, giao tiếp qua WebSocket S_MACRO, hộp hỏi lần đầu ---
     ctx_pc = new_ctx(1280, 800, "vi")
     page_pc = ctx_pc.new_page()
     page_pc.goto(f"{BASE}/play.html?test=1&pc={UID}&api={BASE}&ws=ws://127.0.0.1:1/v2/stream", wait_until="domcontentloaded")
     page_pc.wait_for_timeout(350)
-    ck("Chế độ máy PC (body.pcm) ẩn nút VPN", page_pc.locator('#menu [data-a="vpn"]').is_hidden())
+    page_pc.click('.bar [data-a="menu"]')
+    page_pc.wait_for_timeout(150)
+    ck("Chế độ máy PC (body.pcm) hiện nút VPN", page_pc.locator('#menu [data-a="vpn"]').is_visible())
+    page_pc.click('#menu [data-a="vpn"]')
+    page_pc.wait_for_selector("#vpdlg:not([hidden])")
+    page_pc.wait_for_selector("#vp-lists .vp-ct")
+    page_pc.wait_for_timeout(200)
+    ck("Máy PC hiện đúng câu dưới tiêu đề",
+       "Chọn nước, máy đổi IP ngay và không mất kết nối điều khiển" in page_pc.locator("#vp-sub").inner_text(),
+       page_pc.locator("#vp-sub").inner_text())
+
+    # Lần đầu bấm chọn nước trên máy PC -> hiện hộp hỏi nhỏ #dlg
+    page_pc.click('#vp-lists .vp-ct[data-cc="JP"]')
+    page_pc.wait_for_selector("#dlg:not([hidden])")
+    dlg_txt = page_pc.locator("#dlg").inner_text()
+    ck("Máy PC lần đầu hiện hộp xác nhận với nút « Đổi IP » / « Thôi »",
+       "Mọi phần mềm trong máy sẽ ra mạng bằng IP nước ngoài" in dlg_txt
+       and "Đổi IP" in page_pc.locator("#d-ok").inner_text()
+       and "Thôi" in page_pc.locator('#dlg [data-a="dno"]').inner_text(), dlg_txt)
+    page_pc.click('#dlg [data-a="dno"]')
+    page_pc.wait_for_timeout(150)
+    ck("Bấm « Thôi » không gửi lệnh dat",
+       not any(c.get("v") == "dat" for c in page_pc.evaluate("window.__pcVpn.calls")))
+
+    # Bấm lại -> chọn « Đổi IP » -> gửi C_MACRO do:"vpn", v:"dat"
+    page_pc.click('#vp-lists .vp-ct[data-cc="JP"]')
+    page_pc.wait_for_selector("#dlg:not([hidden])")
+    page_pc.click("#d-ok")
+    page_pc.wait_for_timeout(300)
+    pc_calls = page_pc.evaluate("window.__pcVpn.calls")
+    ck("Máy PC bấm « Đổi IP » gửi C_MACRO v:'dat' và đổi sang Nhật Bản",
+       any(c.get("v") == "dat" and c.get("cc") == "JP" for c in pc_calls)
+       and "Nhật Bản" in page_pc.locator("#vp-card").inner_text()
+       and "Nhật Bản" in page_pc.locator("#toast-t").inner_text(),
+       (pc_calls, page_pc.locator("#toast-t").inner_text()))
+    shot(page_pc, "vpn-pc.png")
+
+    # Tắt trên máy PC -> bật lại nước khác không hỏi lại hộp xác nhận (đã nhớ cho máy này)
+    page_pc.click("#vp-tat")
+    page_pc.wait_for_timeout(250)
+    page_pc.click('#vp-lists .vp-ct[data-cc="KR"]')
+    page_pc.wait_for_timeout(250)
+    ck("Máy PC lần 2 không hiện lại hộp hỏi, đổi thẳng sang Hàn Quốc",
+       page_pc.locator("#dlg").is_hidden() and "Hàn Quốc" in page_pc.locator("#vp-card").inner_text())
+
+    # Lỗi UNKNOWN trên máy PC
+    page_pc.evaluate("window.__pcVpn.mode = 'unknown'")
+    page_pc.click("#vp-close")
+    page_pc.evaluate("openVpn()")
+    page_pc.wait_for_timeout(250)
+    ck("Máy PC trả err:UNKNOWN hiện đúng câu chờ tự cập nhật / Ubuntu",
+       "chờ tự cập nhật" in page_pc.locator("#vp-card").inner_text() and "Ubuntu" in page_pc.locator("#vp-card").inner_text(),
+       page_pc.locator("#vp-card").inner_text())
+
+    # Tắt toàn hệ thống trên máy PC (VP.siteOff = true)
+    page_pc.click("#vp-close")
+    page_pc.evaluate("VP.siteOff = true; vpBadgePaint();")
+    page_pc.click('.bar [data-a="menu"]')
+    page_pc.wait_for_timeout(150)
+    ck("settings.data.vpn.on === false ẩn nút VPN ở máy PC", page_pc.locator('#menu [data-a="vpn"]').is_hidden())
     ctx_pc.close()
 
     # --- D) Kiểm tiếng Anh đầy đủ & chụp vpn-en.png ---
