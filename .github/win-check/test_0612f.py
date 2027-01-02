@@ -66,7 +66,7 @@ SC = fn_src(WEB, "rtcSiteChk")
 ck("rtcSiteChk: hỏi 1 lần / trang · bỏ qua khi TEST / chưa có sb · đọc settings id=1",
    SC and "if (RT.siteChk || !sb || TEST) return; RT.siteChk = true;" in SC and 'sb.from("settings").select("data").eq("id", 1).maybeSingle()' in SC, SC[:300])
 ck("rtcLine: cặp …→relay ghi 'qua VPS trong nước'", '(/relay$/.test(RT.pair) ? " = qua VPS trong nước" : "")' in fn_src(WEB, "rtcLine"))
-ck("rtcCan vẫn chặn ô lưới / xem trước / máy PC / đang vuốt", "function rtcCan() { return HAS_RTC && !PREVIEW && !TILE && P.kind !== \"pc\" && !P.sw && rtcWant() && Date.now() >= RT.nextT; }" in WEB)
+ck("rtcCan vẫn chặn ô lưới / xem trước / máy PC / đang vuốt", "function rtcCan() { return HAS_RTC && (HAS_VF || rtcDirect()) && !PREVIEW && !TILE && P.kind !== \"pc\" && (!P.sw || rtcDirect()) && rtcWant() && Date.now() >= RT.nextT; }" in WEB)
 
 if NODE:
     W = m.group(0) if m else ""

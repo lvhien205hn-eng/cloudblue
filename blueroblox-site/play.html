@@ -6682,7 +6682,7 @@ function vpNameLang(cc, lg) {
 }
 const vpName = cc => vpNameLang(cc, LANG === "en" ? "en" : "vi");
 const vpNorm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase().trim();
-const VP = { pid: "", st: null, nuoc: [], busy: false, pickCc: "", xoay: "giu", phut: 15, ngat: false, touched: false, pollT: 0, cdT: 0, gen: 0, err: null, imgReady: false, site: null, cfmRes: null };
+const VP = { pid: "", st: null, nuoc: [], busy: false, pickCc: "", xoay: "giu", phut: 15, ngat: false, touched: false, pollT: 0, cdT: 0, gen: 0, err: null, loiN: 0, imgReady: false, site: null, cfmRes: null };
 
 async function vpApi(path, opt) {
   if (P.kind !== "pc") return api(path, opt);
@@ -6941,13 +6941,13 @@ function vpLangPaint() {
 function vpPollStop() { clearTimeout(VP.pollT); VP.pollT = 0; }
 function vpPollSched() {
   vpPollStop();
-  if ($("vpdlg").hidden || VP.err || (VP.st && VP.st.bat === false)) return;
+  if ($("vpdlg").hidden || (VP.err && !VP.err.tam) || (VP.st && VP.st.bat === false)) return;
   const prep = !!(VP.st && VP.st.dang_bat);
   VP.pollT = setTimeout(() => {
     if ($("vpdlg").hidden) return;
     if (VP.busy) { vpPollSched(); return; }
     vpLoad(!prep && VP.nuoc.some(x => x.loai === "nhanh"));     // nhóm « Nhanh » về sau vài giây (máy chủ vừa bật) → hỏi lại cả danh sách tới khi có
-  }, prep ? 3000 : 5000);
+  }, VP.err ? 10000 : prep ? 3000 : 5000);
 }
 async function vpLoad(noList) {
   const g = ++VP.gen, pid = P.id;
@@ -6956,11 +6956,11 @@ async function vpLoad(noList) {
     const j = await vpApi(pid + "/vpn" + (noList ? "?nuoc=0" : ""), { method: "GET" });
     if (g !== VP.gen || P.id !== pid) return;
     if (j && j.ok === false) {
-      VP.err = { status: 0, old: false, msg: vpErrText(j.ma, j.loi || j.error) || L("Không đọc được trạng thái đổi IP.", "Couldn't read IP status.") };
+      VP.err = { status: 0, old: false, tam: false, msg: vpErrText(j.ma, j.loi || j.error) || L("Không đọc được trạng thái đổi IP.", "Couldn't read IP status.") };
       vpPaintCard();
       return;
     }
-    VP.pid = pid; VP.err = null; VP.st = j;
+    VP.pid = pid; VP.err = null; VP.loiN = 0; VP.st = j;
     if (j.on || !VP.touched) {
       if (j.xoay === "giu" || j.xoay === "phien" || j.xoay === "phut") VP.xoay = j.xoay;
       if (j.phut >= 5) VP.phut = j.phut;
@@ -6973,11 +6973,15 @@ async function vpLoad(noList) {
     vpPollSched();
   } catch (e) {
     if (g !== VP.gen || P.id !== pid) return;
+    const tam = !e.status || e.status === 408 || e.status === 429 || e.status >= 500;
+    VP.loiN++;
+    if (tam && VP.st && VP.loiN < 3) { vpPollSched(); return; }        // mạng chớp 1–2 nhịp: giữ nguyên màn hình, tự đọc lại
     const msg = e.status === 403 ? L("Chỉ chủ máy mới xem / đổi được IP của máy này.", "Only the phone's owner can view or change this phone's IP.")
       : (e.status === 409 && e.j && e.j.old) ? L("Máy chủ này chưa cập nhật, thử lại sau ít phút", "This server hasn't been updated yet, try again in a few minutes")
       : L("Không đọc được: ", "Couldn't read it: ") + jobT(e.message);
-    VP.err = { status: e.status || 0, old: !!(e.j && e.j.old), msg };
+    VP.err = { status: e.status || 0, old: !!(e.j && e.j.old), msg, tam };
     vpPaintCard();
+    if (tam) vpPollSched();
   }
 }
 function openVpn() {
@@ -6985,7 +6989,7 @@ function openVpn() {
   kbHide(); $("menu").hidden = true;
   VP.imgReady = true;
   if (VP.pid !== P.id) { VP.pid = P.id; VP.st = null; VP.nuoc = []; VP.touched = false; }
-  VP.err = null;
+  VP.err = null; VP.loiN = 0;
   vpLangPaint();
   $("vpdlg").hidden = false;
   vpPaintCard();
