@@ -1159,7 +1159,7 @@ final class IpTool {
 
             @Override public void fail(Exception e) {
                 busy = false;
-                Ui.toast(a, Ui.L("Không lưu được: ", "Couldn't save: ") + formatActErr(e));
+                Ui.toast(a, Ui.L("Không lưu được: ", "Couldn't save: ") + formatActErr(e, ""));
                 if (isOpen()) { paintControls(); syncListState(); }
             }
         });
@@ -1249,7 +1249,7 @@ final class IpTool {
             @Override public void fail(Exception e) {
                 busy = false;
                 pickCc = "";
-                Ui.toast(a, formatActErr(e));
+                Ui.toast(a, formatActErr(e, chon));
                 if (isOpen()) load(!nuoc.isEmpty());
                 else { paintControls(); syncListState(); }
             }
