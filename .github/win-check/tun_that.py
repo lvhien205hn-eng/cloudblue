@@ -163,7 +163,11 @@ def tai(byte, nha="speed.cloudflare.com", duong=""):
         return n, n * 8 / max(0.01, time.time() - t1) / 1e6
     except Exception as e: return n, "%s" % type(e).__name__
     finally: c.close()
-n_, mb = tai(6_000_000); ck("tải 6 MB qua Nhật", n_ == 6_000_000, "%s Mbps" % (round(mb, 1) if isinstance(mb, float) else mb))
+n_, mb = tai(6_000_000)
+if n_ != 6_000_000:                 # Cloudflare đôi khi trả 403 / 429 cho IP VPN → đo lại bằng kho tải của Tor Project
+    print("        trang đo Cloudflare: %s" % mb, flush=True)
+    n_, mb = tai(6_000_000, "archive.torproject.org", "/tor-package-archive/torbrowser/16.0.4/tor-expert-bundle-windows-x86_64-16.0.4.tar.gz")
+ck("tải 6 MB qua Nhật", n_ == 6_000_000, "%s Mbps" % (round(mb, 1) if isinstance(mb, float) else mb))
 
 # 9 — đổi IP
 t = time.time(); r = goi("POST", "/doi", {"may": "vps"}); ok = ck("bấm Đổi IP", r.get("ok"), "%.1fs · %s" % (time.time() - t, r.get("loi") or ""))

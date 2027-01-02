@@ -13,6 +13,7 @@ import (
 	"encoding/binary"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -30,6 +31,7 @@ func nhanhLuuBien() func() {
 	cuHanNoi := ngHanNoiMay
 	cuHanIP := ngHanHoiIP
 	cuTreTor := ngTreTorDua
+	cuTreTorNhieu := ngTreTorDuaNhieu
 	cuNghiChet := ngHanNghiChet
 	cuTach := ngTachDua
 	cuChoDP := ngChoDuPhong
@@ -44,6 +46,7 @@ func nhanhLuuBien() func() {
 		ngHanNoiMay = cuHanNoi
 		ngHanHoiIP = cuHanIP
 		ngTreTorDua = cuTreTor
+		ngTreTorDuaNhieu = cuTreTorNhieu
 		ngHanNghiChet = cuNghiChet
 		ngTachDua = cuTach
 		ngChoDuPhong = cuChoDP
@@ -514,7 +517,7 @@ func TestNhanh8DuPhongVPNVaTor(t *testing.T) {
 		muonLoai string
 	}{
 		{"DuPhongRatCham_LayTor", 0.3, "tor"},
-		{"DuPhongTamDuoc_GiuVPN", 0.7, "vpn"},
+		{"DuPhongTamDuoc_GiuVPN", 1.1, "vpn"},
 	} {
 		tc := tc
 		t.Run(tc.ten, func(t *testing.T) {
@@ -612,7 +615,7 @@ func TestNhanh8DuPhongVPNVaTor(t *testing.T) {
 		}
 		vgMo = func(ctx context.Context, m *vgMuc) (LoiRa, error) {
 			if m.IP == "198.51.108.2" {
-				return ngLoiRaGiaMbps("DE", "198.51.108.2", 40, 0.6), nil
+				return ngLoiRaGiaMbps("DE", "198.51.108.2", 40, 1.1), nil
 			}
 			<-ctx.Done()
 			return nil, ctx.Err()
@@ -626,7 +629,7 @@ func TestNhanh8DuPhongVPNVaTor(t *testing.T) {
 		}
 		defer lr.Close()
 		if lr.TT().Loai != "vpn" || lr.TT().IP != "198.51.108.2" {
-			t.Fatalf("phải trả dự phòng VPN 0.6 Mbps, nhận %+v", lr.TT())
+			t.Fatalf("phải trả dự phòng VPN 1.1 Mbps, nhận %+v", lr.TT())
 		}
 		if dur > 800*time.Millisecond {
 			t.Fatalf("phải trả ngay khi hết ngChoDuPhong (~120ms), thực tế %v", dur)
@@ -1108,6 +1111,198 @@ func TestNhanh10VgMoThatHanRiengVaCtxConHuyVanSong(t *testing.T) {
 		case <-dataCh:
 		case <-time.After(1 * time.Second):
 			t.Fatal("máy chủ OpenVPN giả không nhận được gói dữ liệu sau khi huỷ ctx con")
+		}
+	})
+}
+
+// 11. Mốc lùi mở Tor theo số máy VPN: nước >= ngNguongItMay (6) máy dùng ngTreTorDuaNhieu, ít hơn dùng ngTreTorDua.
+func TestNhanh11TreTorTheoSoMayVPN(t *testing.T) {
+	taoNhieuMay := func(cc string, so int) []*vgMay {
+		out := make([]*vgMay, 0, so)
+		for i := 1; i <= so; i++ {
+			out = append(out, ngTaoMay(fmt.Sprintf("198.%d.1.1", 50+i), cc, 20+i, 40))
+		}
+		return out
+	}
+
+	t.Run("8MayTreo_TorChiGoiSauTreTorDuaNhieu", func(t *testing.T) {
+		defer nhanhLuuBien()()
+		ngTreTorDua = 60 * time.Millisecond
+		ngTreTorDuaNhieu = 260 * time.Millisecond
+		ngHanNghiChet = 1 * time.Second
+		ngTachDua = 15 * time.Millisecond
+
+		ng := nhanhTaoNguon(t, taoNhieuMay("JP", 8)...)
+		defer ng.Close()
+
+		var t0 time.Time
+		torLucCh := make(chan time.Duration, 1)
+		torCoNuoc = func(_ *torQuanLy, cc string) bool { return cc == "JP" }
+		torMo = func(_ *torQuanLy, ctx context.Context, cc string, _ map[string]bool) (LoiRa, error) {
+			select {
+			case torLucCh <- time.Since(t0):
+			default:
+			}
+			return nhanhLoiRaTor(cc, "185.220.101.11", 3.0), nil
+		}
+		vgMo = func(ctx context.Context, m *vgMuc) (LoiRa, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+
+		t0 = time.Now()
+		lr, err := ng.Mo(context.Background(), "JP", nil)
+		if err != nil {
+			t.Fatalf("Mo lỗi: %v", err)
+		}
+		defer lr.Close()
+		if lr.TT().Loai != "tor" {
+			t.Fatalf("phải trả đường Tor, nhận %+v", lr.TT())
+		}
+		select {
+		case lucGoi := <-torLucCh:
+			if lucGoi < ngTreTorDuaNhieu-10*time.Millisecond {
+				t.Fatalf("8 máy VPN treo không được gọi Tor trước ngTreTorDuaNhieu (%v), thực tế gọi ở %v", ngTreTorDuaNhieu, lucGoi)
+			}
+			if lucGoi > 1*time.Second {
+				t.Fatalf("Tor phải được gọi ngay sau ngTreTorDuaNhieu (%v), thực tế %v", ngTreTorDuaNhieu, lucGoi)
+			}
+		default:
+			t.Fatal("torMo không được gọi")
+		}
+	})
+
+	t.Run("8May_May5XongGiuaHaiMoc_TraVPNKhongGoiTor", func(t *testing.T) {
+		defer nhanhLuuBien()()
+		ngTreTorDua = 60 * time.Millisecond
+		ngTreTorDuaNhieu = 350 * time.Millisecond
+		ngHanNghiChet = 1 * time.Second
+		ngTachDua = 10 * time.Millisecond
+
+		ng := nhanhTaoNguon(t, taoNhieuMay("JP", 8)...)
+		defer ng.Close()
+
+		var demTor int32
+		var thuTu int32
+		torCoNuoc = func(_ *torQuanLy, cc string) bool { return cc == "JP" }
+		torMo = func(_ *torQuanLy, ctx context.Context, cc string, _ map[string]bool) (LoiRa, error) {
+			atomic.AddInt32(&demTor, 1)
+			return nhanhLoiRaTor(cc, "185.220.101.12", 3.0), nil
+		}
+		vgMo = func(ctx context.Context, m *vgMuc) (LoiRa, error) {
+			k := atomic.AddInt32(&thuTu, 1)
+			if k <= 4 {
+				return nil, errors.New("4 máy đầu lỗi")
+			}
+			if k == 5 {
+				select {
+				case <-time.After(110 * time.Millisecond):
+					return ngLoiRaGiaMbps("JP", m.IP, 25, 10.0), nil
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+
+		t0 := time.Now()
+		lr, err := ng.Mo(context.Background(), "JP", nil)
+		dur := time.Since(t0)
+		if err != nil {
+			t.Fatalf("Mo lỗi: %v", err)
+		}
+		defer lr.Close()
+		if lr.TT().Loai != "vpn" {
+			t.Fatalf("phải trả đường VPN từ máy thứ 5, nhận %+v", lr.TT())
+		}
+		if dur < ngTreTorDua || dur >= ngTreTorDuaNhieu {
+			t.Fatalf("máy 5 phải xong trong khoảng (%v, %v), thực tế %v", ngTreTorDua, ngTreTorDuaNhieu, dur)
+		}
+		time.Sleep(40 * time.Millisecond)
+		if atomic.LoadInt32(&demTor) != 0 {
+			t.Fatalf("máy VPN thứ 5 xong trước ngTreTorDuaNhieu thì không được gọi Tor, thực tế gọi %d lần", demTor)
+		}
+	})
+
+	t.Run("3MayTreo_TorGoiOMocTreTorDua", func(t *testing.T) {
+		defer nhanhLuuBien()()
+		ngTreTorDua = 70 * time.Millisecond
+		ngTreTorDuaNhieu = 500 * time.Millisecond
+		ngHanNghiChet = 1 * time.Second
+		ngTachDua = 15 * time.Millisecond
+
+		ng := nhanhTaoNguon(t, taoNhieuMay("JP", 3)...)
+		defer ng.Close()
+
+		var t0 time.Time
+		torLucCh := make(chan time.Duration, 1)
+		torCoNuoc = func(_ *torQuanLy, cc string) bool { return cc == "JP" }
+		torMo = func(_ *torQuanLy, ctx context.Context, cc string, _ map[string]bool) (LoiRa, error) {
+			select {
+			case torLucCh <- time.Since(t0):
+			default:
+			}
+			return nhanhLoiRaTor(cc, "185.220.101.13", 3.0), nil
+		}
+		vgMo = func(ctx context.Context, m *vgMuc) (LoiRa, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+
+		t0 = time.Now()
+		lr, err := ng.Mo(context.Background(), "JP", nil)
+		if err != nil {
+			t.Fatalf("Mo lỗi: %v", err)
+		}
+		defer lr.Close()
+		if lr.TT().Loai != "tor" {
+			t.Fatalf("phải trả đường Tor, nhận %+v", lr.TT())
+		}
+		select {
+		case lucGoi := <-torLucCh:
+			if lucGoi < ngTreTorDua-10*time.Millisecond || lucGoi >= ngTreTorDuaNhieu/2 {
+				t.Fatalf("3 máy VPN treo phải gọi Tor ở mốc ngTreTorDua (%v), thực tế %v", ngTreTorDua, lucGoi)
+			}
+		default:
+			t.Fatal("torMo không được gọi")
+		}
+	})
+
+	t.Run("8MayLoiNhanhHet_MoTorNgay", func(t *testing.T) {
+		defer nhanhLuuBien()()
+		ngTreTorDua = 300 * time.Millisecond
+		ngTreTorDuaNhieu = 2 * time.Second
+		ngTachDua = 15 * time.Millisecond
+
+		ng := nhanhTaoNguon(t, taoNhieuMay("JP", 8)...)
+		defer ng.Close()
+
+		var demTor int32
+		torCoNuoc = func(_ *torQuanLy, cc string) bool { return cc == "JP" }
+		torMo = func(_ *torQuanLy, ctx context.Context, cc string, _ map[string]bool) (LoiRa, error) {
+			atomic.AddInt32(&demTor, 1)
+			return nhanhLoiRaTor(cc, "185.220.101.14", 3.0), nil
+		}
+		vgMo = func(ctx context.Context, m *vgMuc) (LoiRa, error) {
+			return nil, errors.New("hỏng ngay")
+		}
+
+		t0 := time.Now()
+		lr, err := ng.Mo(context.Background(), "JP", nil)
+		dur := time.Since(t0)
+		if err != nil {
+			t.Fatalf("8 máy lỗi nhanh hết phải mở Tor ngay, nhận lỗi: %v", err)
+		}
+		defer lr.Close()
+		if lr.TT().Loai != "tor" {
+			t.Fatalf("phải trả đường Tor, nhận %+v", lr.TT())
+		}
+		if dur >= ngTreTorDua {
+			t.Fatalf("8 máy lỗi nhanh hết phải mở Tor ngay không đợi ngTreTorDuaNhieu, thực tế %v", dur)
+		}
+		if atomic.LoadInt32(&demTor) != 1 {
+			t.Fatalf("torMo phải gọi đúng 1 lần, thực tế %d", demTor)
 		}
 	})
 }

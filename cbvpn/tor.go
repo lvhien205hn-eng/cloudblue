@@ -102,6 +102,7 @@ type torQuanLy struct {
 	nongCmd     *exec.Cmd
 	tat         chan struct{}
 	tatOnce     sync.Once
+	donDone     chan struct{}
 }
 
 func torQuanLyMoi(bin, dir string, bat bool, toiDa int, log func(string, ...any)) *torQuanLy {
@@ -139,7 +140,8 @@ func torQuanLyMoi(bin, dir string, bat bool, toiDa int, log func(string, ...any)
 		go q.donThuMucCu()
 	}
 	if q.bat {
-		go q.vongDon()
+		q.donDone = make(chan struct{})
+		go q.vongDon(torChuKyDon)
 	}
 	return q
 }
@@ -270,16 +272,20 @@ func (q *torQuanLy) ghiKhoiDongOK() {
 
 // ghiKhoiDongHong đếm lỗi khởi động 100% liên tiếp (gọi ngMangThuong ngoài mọi khoá). 03.01a
 func (q *torQuanLy) ghiKhoiDongHong() {
-	if !ngMangThuong() {
+	q.ghiKhoiDongHongVoi(ngMangThuong, torHanNghi)
+}
+
+func (q *torQuanLy) ghiKhoiDongHongVoi(mangThuong func() bool, hanNghi time.Duration) {
+	if mangThuong == nil || !mangThuong() {
 		return
 	}
 	now := time.Now()
 	q.mu.Lock()
 	q.loiKhoiLien++
 	if q.loiKhoiLien >= 2 {
-		q.nghiDen = now.Add(torHanNghi)
+		q.nghiDen = now.Add(hanNghi)
 		q.loiKhoiLien = 0
-		q.log("tor: 2 lần liên tiếp khởi động không xong, tạm nghỉ %s", torHanNghi)
+		q.log("tor: 2 lần liên tiếp khởi động không xong, tạm nghỉ %s", hanNghi)
 	}
 	q.mu.Unlock()
 }
@@ -511,8 +517,9 @@ func (q *torQuanLy) lamMoiNut(ctx context.Context, ep bool) {
 	q.log("tor: cập nhật %d nước có IP ra", len(moi))
 }
 
-func (q *torQuanLy) vongDon() {
-	tk := time.NewTicker(torChuKyDon)
+func (q *torQuanLy) vongDon(chuKy time.Duration) {
+	defer close(q.donDone)
+	tk := time.NewTicker(chuKy)
 	defer tk.Stop()
 	for {
 		select {
@@ -575,6 +582,9 @@ func (q *torQuanLy) Close() {
 		}
 		for _, p := range ds {
 			p.dungChuDong()
+		}
+		if q.donDone != nil {
+			<-q.donDone
 		}
 	})
 }
@@ -851,7 +861,7 @@ func (q *torQuanLy) hoanTatChuyenNuoc(ctx context.Context, p *torTienTrinh, cc s
 	// Khách huỷ giữa chừng khi tiến trình vẫn đang sống → giao goroutine nền hoàn tất để giữ tiến trình.
 	if ctx.Err() != nil {
 		if !p.daXong() && !p.quaHanKhoi.Load() && !p.loiTruocStart.Load() && !p.chuDongTat.Load() && !q.daDong() {
-			go q.hoanTatChuyenNuocNen(p, cc, ns)
+			go q.hoanTatChuyenNuocNen(p, cc, ns, torHanKhoiLanDau, torHanDieuKhien)
 			return nil, loiMa("qua_gio", "Nối lâu quá, thử lại giúp mình.")
 		}
 		p.mu.Lock()
@@ -896,9 +906,9 @@ func (q *torQuanLy) hoanTatChuyenNuoc(ctx context.Context, p *torTienTrinh, cc s
 }
 
 // hoanTatChuyenNuocNen làm nốt phần chờ sanSang + SETCONF khi khách huỷ ctx giữa chừng để tiến trình thành rảnh của nước cc.
-func (q *torQuanLy) hoanTatChuyenNuocNen(p *torTienTrinh, cc string, ns chan struct{}) {
-	han := torHanKhoiLanDau + 5*time.Second
-	if torHanKhoiLanDau <= 0 {
+func (q *torQuanLy) hoanTatChuyenNuocNen(p *torTienTrinh, cc string, ns chan struct{}, hanKhoi, hanDK time.Duration) {
+	han := hanKhoi + 5*time.Second
+	if hanKhoi <= 0 {
 		han = 95 * time.Second
 	}
 	bgCtx, huy := context.WithTimeout(context.Background(), han)
@@ -915,11 +925,11 @@ func (q *torQuanLy) hoanTatChuyenNuocNen(p *torTienTrinh, cc string, ns chan str
 		}
 	}()
 
-	err := p.choSanSang(bgCtx)
+	err := p.choSanSangHan(bgCtx, hanKhoi)
 	if err == nil {
 		cookiePath := filepath.Join(p.dataDir, "control_auth_cookie")
 		lenh := fmt.Sprintf("SETCONF ExitNodes={%s} StrictNodes=1", strings.ToLower(cc))
-		err = torDieuKhien(bgCtx, p.dieuKhien, cookiePath, lenh)
+		err = torDieuKhienHan(bgCtx, p.dieuKhien, cookiePath, hanDK, lenh)
 	}
 	if err == nil && p.daXong() {
 		err = loiMa("het_may", "Tiến trình Tor đã thoát.")
@@ -997,10 +1007,14 @@ func (q *torQuanLy) moNguoiLocked(ctx context.Context, cc string) (*torTienTrinh
 }
 
 func (p *torTienTrinh) choSanSang(ctx context.Context) error {
+	return p.choSanSangHan(ctx, torHanKhoiLanDau)
+}
+
+func (p *torTienTrinh) choSanSangHan(ctx context.Context, hanKhoiLanDau time.Duration) error {
 	var hanCh <-chan time.Time
 	var tm *time.Timer
-	if torHanKhoiLanDau > 0 {
-		tm = time.NewTimer(torHanKhoiLanDau + 5*time.Second)
+	if hanKhoiLanDau > 0 {
+		tm = time.NewTimer(hanKhoiLanDau + 5*time.Second)
 		defer tm.Stop()
 		hanCh = tm.C
 	}
@@ -1184,6 +1198,10 @@ func torDocTraLoi(br *bufio.Reader) error {
 
 // torDieuKhien nối cổng điều khiển Tor trên 127.0.0.1, xác thực bằng cookie 32 byte rồi gửi các lệnh (hạn chung 3 s). 03.01a
 func torDieuKhien(ctx context.Context, addr, cookiePath string, lenh ...string) error {
+	return torDieuKhienHan(ctx, addr, cookiePath, torHanDieuKhien, lenh...)
+}
+
+func torDieuKhienHan(ctx context.Context, addr, cookiePath string, han time.Duration, lenh ...string) error {
 	cookie, err := os.ReadFile(cookiePath)
 	if err != nil {
 		return errors.New("không đọc được tệp xác thực cổng điều khiển Tor")
@@ -1192,7 +1210,7 @@ func torDieuKhien(ctx context.Context, addr, cookiePath string, lenh ...string) 
 		return errors.New("tệp xác thực cổng điều khiển Tor sai kích thước")
 	}
 
-	c, huy := context.WithTimeout(ctx, torHanDieuKhien)
+	c, huy := context.WithTimeout(ctx, han)
 	defer huy()
 
 	d := net.Dialer{}
@@ -1297,6 +1315,16 @@ func (q *torQuanLy) layKheLocked() int {
 	}
 }
 
+type torKhoiConf struct {
+	chep          func(string, string)
+	hanKhoiDong   time.Duration
+	hanKhoiLanDau time.Duration
+	diaChiRa      func() string
+	taoLenh       func(string, string) *exec.Cmd
+	mangThuong    func() bool
+	hanNghi       time.Duration
+}
+
 // khoiDong giành khe, tạo tiến trình và đăng ký vào q.chay / q.choSan (phải đang giữ q.mu);
 // mọi bước đụng đĩa/mạng/Start chạy ngoài khoá trong goroutine khoiChay. 03.01a
 func (q *torQuanLy) khoiDong(cc string) *torTienTrinh {
@@ -1322,11 +1350,20 @@ func (q *torQuanLy) khoiDong(cc string) *torTienTrinh {
 		p.soDung = 1
 		q.chay[cc] = p
 	}
-	go p.khoiChay(cc)
+	cfg := torKhoiConf{
+		chep:          torChep,
+		hanKhoiDong:   torHanKhoiDong,
+		hanKhoiLanDau: torHanKhoiLanDau,
+		diaChiRa:      torDiaChiRa,
+		taoLenh:       torTaoLenh,
+		mangThuong:    ngMangThuong,
+		hanNghi:       torHanNghi,
+	}
+	go p.khoiChay(cc, cfg)
 	return p
 }
 
-func (p *torTienTrinh) khoiChay(ccGoc string) {
+func (p *torTienTrinh) khoiChay(ccGoc string, cfg torKhoiConf) {
 	q := p.ql
 	ketThucTruocStart := func(err error) {
 		p.loiTruocStart.Store(true)
@@ -1373,13 +1410,13 @@ func (p *torTienTrinh) khoiChay(ccGoc string) {
 	if fiMau, errMau := os.Stat(filepath.Join(mauDir, "cached-microdesc-consensus")); errMau == nil && !fiMau.IsDir() && fiMau.Size() > 0 {
 		fiKhe, errKhe := os.Stat(filepath.Join(dataDir, "cached-microdesc-consensus"))
 		if errKhe != nil || fiMau.ModTime().After(fiKhe.ModTime()) {
-			torChep(mauDir, dataDir)
+			cfg.chep(mauDir, dataDir)
 		}
 	}
 
-	p.hanKhoi = torHanKhoiDong
+	p.hanKhoi = cfg.hanKhoiDong
 	if fiKhe, errKhe := os.Stat(filepath.Join(dataDir, "cached-microdesc-consensus")); errKhe != nil || fiKhe.IsDir() || fiKhe.Size() == 0 {
-		p.hanKhoi = torHanKhoiLanDau
+		p.hanKhoi = cfg.hanKhoiLanDau
 	}
 
 	if p.daBiGiet() {
@@ -1400,8 +1437,8 @@ func (p *torTienTrinh) khoiChay(ccGoc string) {
 	if g6 := torTimGeoIP(q.bin, "geoip6"); g6 != "" {
 		fmt.Fprintf(&sb, "GeoIPv6File %s\n", torDinhDangDuongDan(g6))
 	}
-	if torDiaChiRa != nil {
-		if s := strings.TrimSpace(torDiaChiRa()); s != "" {
+	if cfg.diaChiRa != nil {
+		if s := strings.TrimSpace(cfg.diaChiRa()); s != "" {
 			if ip := net.ParseIP(s); ip != nil {
 				fmt.Fprintf(&sb, "OutboundBindAddress %s\n", ip.String())
 			}
@@ -1433,7 +1470,7 @@ func (p *torTienTrinh) khoiChay(ccGoc string) {
 		ketThucTruocStart(loiMa("het_may", "Tiến trình Tor đã tắt."))
 		return
 	}
-	cmd := torTaoLenh(q.bin, torrc)
+	cmd := cfg.taoLenh(q.bin, torrc)
 	torDatThuocTinh(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -1476,7 +1513,7 @@ func (p *torTienTrinh) khoiChay(ccGoc string) {
 			}
 			q.ghiKhoiDongOK()
 			close(p.sanSang)
-			go torChep(dataDir, filepath.Join(gocTor, "_mau"))
+			go cfg.chep(dataDir, filepath.Join(gocTor, "_mau"))
 		}
 	}
 	if tmKhoi != nil {
@@ -1500,7 +1537,7 @@ func (p *torTienTrinh) khoiChay(ccGoc string) {
 	q.mu.Unlock()
 
 	if !daSan && !chuDong && !dong {
-		q.ghiKhoiDongHong()
+		q.ghiKhoiDongHongVoi(cfg.mangThuong, cfg.hanNghi)
 	}
 	if !daSan {
 		if p.quaHanKhoi.Load() {
@@ -1831,10 +1868,14 @@ func torDialSOCKS5(ctx context.Context, socksAddr, user, pass, host string, port
 }
 
 func torTraceQua(ctx context.Context, cl *http.Client) (ip, loc string, err error) {
-	if torTraceURL == "https://www.cloudflare.com/cdn-cgi/trace" {
+	return torTraceQuaURL(ctx, cl, torTraceURL)
+}
+
+func torTraceQuaURL(ctx context.Context, cl *http.Client, traceURL string) (ip, loc string, err error) {
+	if traceURL == "https://www.cloudflare.com/cdn-cgi/trace" {
 		return traceVia(ctx, cl)
 	}
-	rq, err := http.NewRequestWithContext(ctx, "GET", torTraceURL, nil)
+	rq, err := http.NewRequestWithContext(ctx, "GET", traceURL, nil)
 	if err != nil {
 		return "", "", err
 	}
@@ -1887,6 +1928,7 @@ func (q *torQuanLy) mo(ctx context.Context, cc string, tranh map[string]bool) (L
 	moCtx, huyMo := context.WithTimeout(ctx, torHanMo)
 	defer huyMo()
 
+	traceURL := torTraceURL
 	ch := make(chan kqVong, torToiDaVong)
 	daMo := 0
 	dangChay := 0
@@ -1905,7 +1947,7 @@ func (q *torQuanLy) mo(ctx context.Context, cc string, tranh map[string]bool) (L
 			cl := httpVia(dialFn)
 			defer cl.CloseIdleConnections()
 
-			ip, loc, err := torTraceQua(moCtx, cl)
+			ip, loc, err := torTraceQuaURL(moCtx, cl, traceURL)
 			if err != nil {
 				ch <- kqVong{err: err}
 				return
@@ -1921,7 +1963,7 @@ func (q *torQuanLy) mo(ctx context.Context, cc string, tranh map[string]bool) (L
 			}
 			var ms int
 			t1 := time.Now()
-			if _, _, err2 := torTraceQua(moCtx, cl); err2 == nil {
+			if _, _, err2 := torTraceQuaURL(moCtx, cl, traceURL); err2 == nil {
 				ms = int(time.Since(t1).Milliseconds())
 				if ms <= 0 {
 					ms = 1
@@ -2034,7 +2076,7 @@ vongThu:
 			},
 		}
 		p.dangKy(lr)
-		go lr.vongCapNhatIP()
+		go lr.vongCapNhatIP(torChuKyKiemIP, traceURL)
 		return lr, nil
 	}
 
@@ -2127,8 +2169,8 @@ func (l *torLoiRa) Close() {
 }
 
 // vongCapNhatIP hỏi lại IP mỗi 10 phút vì Tor tự đổi vòng khi nút ra hỏng.
-func (l *torLoiRa) vongCapNhatIP() {
-	tk := time.NewTicker(torChuKyKiemIP)
+func (l *torLoiRa) vongCapNhatIP(chuKy time.Duration, traceURL string) {
+	tk := time.NewTicker(chuKy)
 	defer tk.Stop()
 	for {
 		select {
@@ -2141,7 +2183,7 @@ func (l *torLoiRa) vongCapNhatIP() {
 			c, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			cl := httpVia(l.Dial)
 			t0 := time.Now()
-			ip, _, err := torTraceQua(c, cl)
+			ip, _, err := torTraceQuaURL(c, cl, traceURL)
 			ms := int(time.Since(t0).Milliseconds())
 			cl.CloseIdleConnections()
 			cancel()

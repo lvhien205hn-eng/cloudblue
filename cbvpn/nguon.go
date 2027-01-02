@@ -42,32 +42,33 @@ const (
 )
 
 var (
-	ngTachDua       = 1200 * time.Millisecond
-	ngChuKyCanhSong = 45 * time.Second
-	ngHanThuSong    = 4 * time.Second
-	ngChoThuLaiSong = 1 * time.Second
-	ngChuKyXemIm    = 1 * time.Second  // nhịp xem đường có đang « gửi mà không ai trả lời » không
-	ngHanIm         = 5 * time.Second  // im chừng này là thử ngay, không đợi hết chu kỳ
-	ngGianThuIm     = 10 * time.Second // hai lần thử vì im cách nhau ít nhất chừng này
-	ngChoMangThuong = 5 * time.Second  // mạng của chính máy chủ đang rớt → chờ rồi thử lại, giữ nguyên đường ra
-	ngMbpsChap      = 1.2
-	ngMbpsTamDuoc   = 0.5 // 03.01a: dự phòng VPN đạt ngưỡng này thì giữ luôn, không thay bằng Tor
-	ngMbpsRatCham   = 0.1 // hết giờ đo mà chưa tải nổi 32 KB (khác với 0 = trang đo không trả lời đúng, chưa rõ nhanh chậm)
-	ngChoDuPhong    = 3 * time.Second
-	ngHanTorDuPhong = 20 * time.Second
-	ngHanNoiMay     = 8 * time.Second         // 03/01r1: hạn riêng bắt tay 1 máy VPN
-	ngHanHoiIP      = 6 * time.Second         // 03/01r1: hạn riêng hỏi IP ra qua đường vừa nối
-	ngTreTorDua     = 2500 * time.Millisecond // 03.01a: quá mốc này chưa có VPN đạt thì mở Tor song song
-	ngHanNghiChet   = 5 * time.Second         // 03/01r1: máy VPN chạy chừng này chưa xong mà cuộc đua dừng → phạt
-	ngHanDoMbps     = 2500 * time.Millisecond
-	ngHanDoCu       = 6 * time.Hour
-	ngHanHoiNuoc    = 10 * time.Minute
-	ngGianKiemNgam  = 15 * time.Minute
-	ngGianKiemRanh  = 15 * time.Minute // 02/01r7 · #180: chu kỳ nhịp rảnh khi Luon=true
-	ngHanKiemMay    = 20 * time.Second
-	ngHanThuRbx     = 8 * time.Second
-	ngSpeedURL      = "https://speed.cloudflare.com/__down"
-	ngRbxURL        = "https://www.roblox.com/login" // 02/01r7 · #180: biến để bài kiểm thay
+	ngTachDua        = 1200 * time.Millisecond
+	ngChuKyCanhSong  = 45 * time.Second
+	ngHanThuSong     = 4 * time.Second
+	ngChoThuLaiSong  = 1 * time.Second
+	ngChuKyXemIm     = 1 * time.Second  // nhịp xem đường có đang « gửi mà không ai trả lời » không
+	ngHanIm          = 5 * time.Second  // im chừng này là thử ngay, không đợi hết chu kỳ
+	ngGianThuIm      = 10 * time.Second // hai lần thử vì im cách nhau ít nhất chừng này
+	ngChoMangThuong  = 5 * time.Second  // mạng của chính máy chủ đang rớt → chờ rồi thử lại, giữ nguyên đường ra
+	ngMbpsChap       = 1.2
+	ngMbpsTamDuoc    = 1.0 // 03.01a: dự phòng VPN đạt ngưỡng này thì giữ luôn, không thay bằng Tor
+	ngMbpsRatCham    = 0.1 // hết giờ đo mà chưa tải nổi 32 KB (khác với 0 = trang đo không trả lời đúng, chưa rõ nhanh chậm)
+	ngChoDuPhong     = 3 * time.Second
+	ngHanTorDuPhong  = 20 * time.Second
+	ngHanNoiMay      = 8 * time.Second         // 03/01r1: hạn riêng bắt tay 1 máy VPN
+	ngHanHoiIP       = 6 * time.Second         // 03/01r1: hạn riêng hỏi IP ra qua đường vừa nối
+	ngTreTorDua      = 2500 * time.Millisecond // 03.01a: quá mốc này chưa có VPN đạt thì mở Tor song song
+	ngTreTorDuaNhieu = 8 * time.Second         // nước nhiều máy VPN (>= ngNguongItMay) thì lùi mốc mở Tor song song
+	ngHanNghiChet    = 5 * time.Second         // 03/01r1: máy VPN chạy chừng này chưa xong mà cuộc đua dừng → phạt
+	ngHanDoMbps      = 2500 * time.Millisecond
+	ngHanDoCu        = 6 * time.Hour
+	ngHanHoiNuoc     = 10 * time.Minute
+	ngGianKiemNgam   = 15 * time.Minute
+	ngGianKiemRanh   = 15 * time.Minute // 02/01r7 · #180: chu kỳ nhịp rảnh khi Luon=true
+	ngHanKiemMay     = 20 * time.Second
+	ngHanThuRbx      = 8 * time.Second
+	ngSpeedURL       = "https://speed.cloudflare.com/__down"
+	ngRbxURL         = "https://www.roblox.com/login" // 02/01r7 · #180: biến để bài kiểm thay
 	// ngRbxMacDinh: kết quả đo sẵn hôm nay khi chưa có số đo thật của nước đó (02/01r7 · #180).
 	ngRbxMacDinh = map[string]int{
 		"AT": 1, "AU": 1, "BA": 1, "BG": 1, "CA": 1, "CH": 1, "CL": 1, "CR": 1,
@@ -1499,7 +1500,11 @@ func (n *nguonThat) duaVPN(ctx context.Context, cc string, ungVien []*vgMuc, tra
 	var treTor *time.Timer
 	var treTorCh <-chan time.Time
 	if coTorDua {
-		treTor = time.NewTimer(ngTreTorDua)
+		tre := ngTreTorDua
+		if len(ungVien) >= ngNguongItMay {
+			tre = ngTreTorDuaNhieu
+		}
+		treTor = time.NewTimer(tre)
 		treTorCh = treTor.C
 	}
 	defer func() {
