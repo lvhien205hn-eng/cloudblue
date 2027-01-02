@@ -3912,6 +3912,22 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
       <div class="subtabs" role="tablist" aria-label="Mục bảo mật"><button type="button" role="tab" data-sub="alerts" class="on" aria-selected="true">🤖 Bot gác</button><button type="button" role="tab" data-sub="scan" aria-selected="false">🔎 Quét gian lận</button><button type="button" role="tab" data-sub="log" aria-selected="false">📜 Nhật ký tiền</button><button type="button" role="tab" data-sub="bans" aria-selected="false">🚫 Đã khoá</button></div>
       <div class="subpane" data-sub="alerts">
         <div class="note" id="sec-v102-note">🤖 <b>Bot gác v102</b> theo dõi realtime + quét 5 phút / lần: <b>tự khoá</b> khi khách tự cộng số dư ròng dương, cộng cho người khác không khớp hoa hồng giới thiệu, ghi trực tiếp SQL hoặc số dư âm · hoa hồng giới thiệu hợp lệ được tự học vào danh sách cho phép (không khoá oan) · cụm clone cùng thiết bị → <b>tự giữ Blue</b> · Blue phát vượt ngưỡng → <b>tự tắt Tích Blue</b> · lệch chuỗi nhật ký / lệch số dư → báo đỏ.</div>
+        <div class="gpubox" id="sec-su-box" style="margin:10px 0;padding:12px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;min-width:0">
+            <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0">
+              <b>Tài khoản mới (24 giờ qua)</b>
+              <span id="sec-su-st"></span>
+              <span class="pill bad" id="sec-su-off" hidden>Bộ chặn đăng ký ảo đang tắt</span>
+              <button class="btn sm" type="button" id="sec-su-bat" hidden>Bật lại</button>
+            </span>
+            <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button class="btn ghost sm" type="button" id="sec-su-ref" title="Làm mới" aria-label="Làm mới">↻</button>
+              <button class="btn ghost sm" type="button" id="sec-su-tog" hidden></button>
+            </span>
+          </div>
+          <div class="hint" id="sec-su-so" style="margin:0;overflow-wrap:anywhere">Đang tải…</div>
+          <div class="hint" id="sec-su-ly" style="margin:0;font-size:12px;overflow-wrap:anywhere" hidden></div>
+        </div>
         <div class="gpubox" id="sec-v102-box" style="margin:10px 0;padding:12px">
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
             <span id="sec-v102-st" class="hint" style="margin:0">Đang kiểm trạng thái SQL v102…</span>
@@ -17127,6 +17143,90 @@ async function secV102Refresh() {
   if (sel) sel.value = String((SITE && SITE.sec_autolock) || "on").toLowerCase() === "alert" ? "alert" : "on";
   await secViaLoad();
 }
+let SEC_SU = null;
+const SEC_SU_LY = {
+  QUA_NHIEU: "quá nhiều lần từ 1 mạng",
+  TEN_CAM: "tên giống shop",
+  MAIL_RAC: "mail dùng một lần",
+  MAIL_SAI: "gõ sai mail",
+  MAIL_TRUNG: "mail đã có tài khoản",
+  DANG_CHAN: "cả shop đang bị đăng ký dồn dập",
+  TAM_DUNG: "shop đang tạm dừng"
+};
+const secSuMiss = e => /Could not find the function|does not exist/i.test(String((e && e.message) || e || ""));
+function secSuRender(d) {
+  const box = $("sec-su-box"); if (!box) return;
+  SEC_SU = d && typeof d === "object" ? d : {};
+  box.hidden = false;
+  const cfg = (SEC_SU.cfg && typeof SEC_SU.cfg === "object") ? SEC_SU.cfg : {};
+  const paused = !!cfg.tam_dung;
+  const off = cfg.bat === false;
+  const st = $("sec-su-st");
+  if (st) st.innerHTML = paused ? '<span class="pill bad">Đang tạm dừng</span>' : '<span class="pill ok">Đang nhận</span>';
+  const offEl = $("sec-su-off"), batBtn = $("sec-su-bat");
+  if (offEl) offEl.hidden = !off;
+  if (batBtn) batBtn.hidden = !off;
+  const tog = $("sec-su-tog");
+  if (tog) {
+    tog.hidden = false;
+    tog.className = paused ? "btn sm" : "btn ghost sm";
+    tog.textContent = paused ? "Mở lại" : "Tạm dừng nhận tài khoản mới";
+  }
+  const ngay = (SEC_SU.ngay && typeof SEC_SU.ngay === "object") ? SEC_SU.ngay : {};
+  let gg = 0, mk = 0, tong = 0, chan = 0;
+  const ly = {};
+  for (const [k, v] of Object.entries(ngay)) {
+    const n = +v || 0;
+    const i = k.indexOf(":");
+    const cach = i >= 0 ? k.slice(0, i) : "";
+    const kq = i >= 0 ? k.slice(i + 1) : k;
+    if (kq === "ok") {
+      tong += n;
+      if (cach === "gg") gg += n;
+      else if (cach === "mk") mk += n;
+    } else if (n > 0) {
+      chan += n;
+      ly[kq] = (ly[kq] || 0) + n;
+    }
+  }
+  const so = $("sec-su-so");
+  if (so) so.textContent = `${nf(tong)} tài khoản · Google ${nf(gg)} · mật khẩu ${nf(mk)} · chặn ${nf(chan)}`;
+  const lyEl = $("sec-su-ly");
+  if (lyEl) {
+    const parts = Object.entries(ly).map(([code, n]) => `${esc(SEC_SU_LY[code] || code)} ${nf(n)}`);
+    lyEl.hidden = !chan || !parts.length;
+    lyEl.innerHTML = parts.length ? `Lý do chặn: ${parts.join(" · ")}` : "";
+  }
+}
+async function secSuLoad() {
+  const box = $("sec-su-box"); if (!box || !isAdmin()) return;
+  const { data, error } = await sb.rpc("admin_signup_watch");
+  if (error) {
+    if (secSuMiss(error)) { box.hidden = true; return; }
+    box.hidden = false;
+    const so = $("sec-su-so"); if (so) so.innerHTML = esc(errMsg(error));
+    const lyEl = $("sec-su-ly"); if (lyEl) lyEl.hidden = true;
+    return;
+  }
+  secSuRender(data);
+}
+$("sec-su-ref") && ($("sec-su-ref").onclick = () => busy($("sec-su-ref"), secSuLoad));
+$("sec-su-tog") && ($("sec-su-tog").onclick = () => {
+  const paused = !!(SEC_SU && SEC_SU.cfg && SEC_SU.cfg.tam_dung);
+  if (!paused && !confirm("Tạm dừng nhận tài khoản mới? Khách mới không tạo được tài khoản (cả Google lẫn mật khẩu). Khách cũ vẫn đăng nhập bình thường.")) return;
+  return busy($("sec-su-tog"), async () => {
+    const { data, error } = await sb.rpc("admin_signup_guard_set", { p: { tam_dung: !paused } });
+    if (error) return toast(errMsg(error), 1);
+    secSuRender(data);
+    toast(paused ? "Đã mở lại." : "Đã tạm dừng nhận tài khoản mới.");
+  });
+});
+$("sec-su-bat") && ($("sec-su-bat").onclick = () => busy($("sec-su-bat"), async () => {
+  const { data, error } = await sb.rpc("admin_signup_guard_set", { p: { bat: true } });
+  if (error) return toast(errMsg(error), 1);
+  secSuRender(data);
+  toast("Đã bật lại bộ chặn đăng ký ảo.");
+}));
 async function secViaLoad() {
   const tb = $("sec-via-tb"), cnt = $("sec-via-cnt"); if (!tb || !isAdmin()) return;
   const { data, error } = await sb.rpc("admin_money_via_list");
@@ -17143,6 +17243,7 @@ async function secViaLoad() {
 async function secAlertsLoad() {
   const tb = $("sec-al"); if (!tb) return;
   secV102Refresh();
+  secSuLoad();
   const { data, error } = await sb.rpc("admin_sec_alerts", { p_limit: 150, p_unseen: false });
   if (error || !data) { tb.innerHTML = `<tr><td colspan="4" class="hint" style="padding:14px">${V29_MISS(error) ? V29_TXT : esc(errMsg(error))}</td></tr>`; return; }
   secBadge(data.unseen);
