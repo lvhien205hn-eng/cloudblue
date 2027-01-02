@@ -1,0 +1,16 @@
+{
+  "aud" : {
+    "act" : true,
+    "has" : true,
+    "n" : 125,
+    "on" : true,
+    "peak" : 0.090400000000000008,
+    "soft" : false,
+    "st" : "running"
+  },
+  "cat" : "auto",
+  "ios" : "26.5",
+  "model" : "iPad",
+  "nat_audio" : "AVAudioSessionCategoryPlayback",
+  "ts" : "2027-01-02T13:07:08Z"
+}

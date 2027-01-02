@@ -1,0 +1,893 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild build-for-testing -project ios-app/CloudBlue.xcodeproj -scheme CloudBlue -destination id=5BE88E82-DDE6-4997-8300-42700B0FD914 -derivedDataPath /Users/runner/work/_temp/dd CODE_SIGNING_ALLOWED=NO
+
+Build settings from command line:
+    CODE_SIGNING_ALLOWED = NO
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:5BE88E82-DDE6-4997-8300-42700B0FD914, OS:26.5, name:iPhone 17 Pro Max }
+{ platform:iOS Simulator, arch:x86_64, id:5BE88E82-DDE6-4997-8300-42700B0FD914, OS:26.5, name:iPhone 17 Pro Max }
+ComputePackagePrebuildTargetDependencyGraph
+
+Prepare packages
+
+CreateBuildRequest
+
+SendProjectDescription
+
+CreateBuildOperation
+
+ComputeTargetDependencyGraph
+note: Building targets in dependency order
+note: Target dependency graph (3 targets)
+    Target 'CloudBlueUITests' in project 'CloudBlue'
+        ➜ Explicit dependency on target 'CloudBlue' in project 'CloudBlue'
+    Target 'CloudBlueTests' in project 'CloudBlue'
+        ➜ Explicit dependency on target 'CloudBlue' in project 'CloudBlue'
+    Target 'CloudBlue' in project 'CloudBlue' (no dependencies)
+
+GatherProvisioningInputs
+
+CreateBuildDescription
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/ibtool --version --output-format xml1
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc --version
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool --print-asset-tag-combinations --output-format xml1 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Assets.xcassets
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool --version --output-format xml1
+
+Build description signature: 80b20b0bbd9f64fbe072ffa65fd46e6b
+Build description path: /Users/runner/work/_temp/dd/Build/Intermediates.noindex/XCBuildData/80b20b0bbd9f64fbe072ffa65fd46e6b.xcbuilddata
+CreateBuildDirectory /Users/runner/work/_temp/dd/Build/Products
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue.xcodeproj
+    builtin-create-build-directory /Users/runner/work/_temp/dd/Build/Products
+
+CreateBuildDirectory /Users/runner/work/_temp/dd/Build/Intermediates.noindex
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue.xcodeproj
+    builtin-create-build-directory /Users/runner/work/_temp/dd/Build/Intermediates.noindex
+
+ClangStatCache /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk /Users/runner/work/_temp/dd/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue.xcodeproj
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -o /Users/runner/work/_temp/dd/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue-089aca7adec18b78579b61ca8db88505-VFS-iphonesimulator/all-product-headers.yaml
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue.xcodeproj
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue-089aca7adec18b78579b61ca8db88505-VFS-iphonesimulator/all-product-headers.yaml
+
+CreateBuildDirectory /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue.xcodeproj
+    builtin-create-build-directory /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator
+
+CreateBuildDirectory /Users/runner/work/_temp/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue.xcodeproj
+    builtin-create-build-directory /Users/runner/work/_temp/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+CreateBuildDirectory /Users/runner/work/_temp/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue.xcodeproj
+    builtin-create-build-directory /Users/runner/work/_temp/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+CreateBuildDirectory /Users/runner/work/_temp/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue.xcodeproj
+    builtin-create-build-directory /Users/runner/work/_temp/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/ProductTypeInfoPlistAdditions.plist (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/ProductTypeInfoPlistAdditions.plist
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests_const_extract_protocols.json (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests_const_extract_protocols.json
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.SwiftFileList (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.SwiftFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.SwiftConstValuesFileList (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.LinkFileList (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.LinkFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests-OutputFileMap.json (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests-OutputFileMap.json
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests.hmap (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests.DependencyStaticMetadataFileList (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests.DependencyMetadataFileList (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests.DependencyMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-project-headers.hmap (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-project-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-own-target-headers.hmap (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-own-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-generated-files.hmap (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-generated-files.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-all-target-headers.hmap (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-all-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-all-non-framework-target-headers.hmap (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/empty-CloudBlueTests.plist (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/empty-CloudBlueTests.plist
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests_const_extract_protocols.json (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests_const_extract_protocols.json
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.SwiftFileList (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.SwiftFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.SwiftConstValuesFileList (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.LinkFileList (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.LinkFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests-OutputFileMap.json (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests-OutputFileMap.json
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests.hmap (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests.DependencyStaticMetadataFileList (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests.DependencyMetadataFileList (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests.DependencyMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-project-headers.hmap (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-project-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-own-target-headers.hmap (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-own-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-generated-files.hmap (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-generated-files.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-all-target-headers.hmap (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-all-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-all-non-framework-target-headers.hmap (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue_const_extract_protocols.json (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue_const_extract_protocols.json
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.SwiftFileList (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.SwiftFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.SwiftConstValuesFileList (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.LinkFileList (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.LinkFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue-OutputFileMap.json (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue-OutputFileMap.json
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue.hmap (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue.DependencyStaticMetadataFileList (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue.DependencyMetadataFileList (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue.DependencyMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-project-headers.hmap (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-project-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-own-target-headers.hmap (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-own-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-generated-files.hmap (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-generated-files.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-all-target-headers.hmap (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-all-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-all-non-framework-target-headers.hmap (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-DebugDylibPath-normal-arm64.txt (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-DebugDylibPath-normal-arm64.txt
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-DebugDylibInstallName-normal-arm64.txt (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    write-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-DebugDylibInstallName-normal-arm64.txt
+
+MkDir /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /bin/mkdir -p /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest
+
+MkDir /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /bin/mkdir -p /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest
+
+MkDir /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /bin/mkdir -p /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns
+
+MkDir /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /bin/mkdir -p /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks
+
+MkDir /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /bin/mkdir -p /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app
+
+Ld /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/__preview.dylib normal (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios15.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -F/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -install_name @rpath/CloudBlue.debug.dylib -Xlinker -dead_strip -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue_dependency_info.dat -o /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/__preview.dylib
+
+MkDir /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_output/unthinned (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /bin/mkdir -p /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_output/unthinned
+
+MkDir /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_output/thinned (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /bin/mkdir -p /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_output/thinned
+
+GenerateAssetSymbols /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Assets.xcassets (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Assets.xcassets --compile /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_dependencies --output-partial-info-plist /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_generated_info.plist --app-icon AppIcon --compress-pngs --enable-on-demand-resources YES --development-region vi --target-device iphone --target-device ipad --minimum-deployment-target 15.0 --platform iphonesimulator --bundle-identifier vn.cloudblue.app --generate-swift-asset-symbol-extensions NO --generate-swift-asset-symbols /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources/GeneratedAssetSymbols.swift --generate-objc-asset-symbols /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources/GeneratedAssetSymbols.h --generate-asset-symbol-index /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/* com.apple.actool.compilation-results */
+/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources/GeneratedAssetSymbols.h
+/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources/GeneratedAssetSymbols.swift
+
+
+CpResource /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PrivacyInfo.xcprivacy /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/PrivacyInfo.xcprivacy (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/PrivacyInfo.xcprivacy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app
+
+CopyStringsFile /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/vi.lproj/InfoPlist.strings /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/vi.lproj/InfoPlist.strings (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copyStrings --validate --outputencoding binary --outfilename InfoPlist.strings --outdir /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/vi.lproj -- /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/vi.lproj/InfoPlist.strings
+/Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/vi.lproj/InfoPlist.strings:1:1: note: detected encoding of input file as Unicode (UTF-8) (in target 'CloudBlue' from project 'CloudBlue')
+
+CopyStringsFile /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/en.lproj/InfoPlist.strings /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/en.lproj/InfoPlist.strings (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copyStrings --validate --outputencoding binary --outfilename InfoPlist.strings --outdir /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/en.lproj -- /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/en.lproj/InfoPlist.strings
+/Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/en.lproj/InfoPlist.strings:1:1: note: detected encoding of input file as Unicode (UTF-8) (in target 'CloudBlue' from project 'CloudBlue')
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks/libXCTestSwiftSupport.dylib /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks/libXCTestBundleInject.dylib /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestBundleInject.dylib (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestBundleInject.dylib /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks/XCUnit.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCUnit.framework (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCUnit.framework /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks/XCUIAutomation.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCUIAutomation.framework (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCUIAutomation.framework /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks/XCTestSupport.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestSupport.framework (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestSupport.framework /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks/XCTestCore.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks/XCTest.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCTest.framework (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCTest.framework /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks/XCTAutomationSupport.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks/Testing.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/Testing.framework (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/Testing.framework /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks
+
+CompileStoryboard /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/LaunchScreen.storyboard (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/ibtool --errors --warnings --notices --module CloudBlue --output-partial-info-plist /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/LaunchScreen-SBPartialInfo.plist --auto-activate-custom-fonts --target-device iphone --target-device ipad --minimum-deployment-target 15.0 --output-format human-readable-text /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/LaunchScreen.storyboard --compilation-directory /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build
+
+CompileAssetCatalogVariant thinned /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Assets.xcassets (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Assets.xcassets --compile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_output/thinned --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_dependencies_thinned --output-partial-info-plist /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_generated_info.plist_thinned --app-icon AppIcon --compress-pngs --enable-on-demand-resources YES --filter-for-thinning-device-configuration iPhone18,2 --filter-for-device-os-version 26.5 --development-region vi --target-device iphone --target-device ipad --minimum-deployment-target 15.0 --platform iphonesimulator
+/* com.apple.actool.compilation-results */
+/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_generated_info.plist_thinned
+/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_output/thinned/AppIcon60x60@2x.png
+/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_output/thinned/AppIcon76x76@2x~ipad.png
+/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_output/thinned/Assets.car
+
+
+SwiftDriver CloudBlue normal arm64 com.apple.xcode.tools.swift.compiler (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-SwiftDriver -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name CloudBlue -Onone @/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios15.0-simulator -g -module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/_temp/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -F /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/_temp/dd/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/_temp/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-generated-files.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-own-target-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-project-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue-Swift.h -working-directory /Users/runner/work/cloudblue/cloudblue/ios-app -experimental-emit-module-separately -disable-cmo
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/ptrauth-8WLTJZ6WDX4UFMPOYIKDI6OX3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/ptrcheck-11MIC3ZSNKML2UUY9K2OG6HLT.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/_AvailabilityInternal-NACJLEOD6QJEKE06J4YP8MCT.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/_Builtin_stdbool-EG85VGDZUSGDDE66D7D8WKOQD.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/_SwiftConcurrencyShims-2H2SXL8X0VMDA5XTYBAW38SIW.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/_Builtin_float-407B5Y50X5TWTRV04CH9DT3VP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/_DarwinFoundation1-QKANT7NNI696MERQC5I92ODK.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/SwiftShims-BN64UKN1AGBE0ERN38L6V9MGK.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/_Builtin_limits-3DHO5L8A43WXU77XF6035A75E.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/_Builtin_stdarg-ASQ8KC8D5Y80Z0VGJZP9TJ0C6.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/DeveloperToolsSupport-7NPK97YKOQ2KFL76N2LQMNUG0.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/_Builtin_stddef-6JIZFEYOSYC9V6MOCFQXDHZ6P.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/_DarwinFoundation2-EQHADFZC2WO00FWNE6XFV92EV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/_Builtin_stdint-8IB2KJKI1O78OTB0NO1S3TUX4.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/sys_types-BZFSQO4MQXI5MQP82XRN8WAWC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/_DarwinFoundation3-5DBP7DBRWFOJDGCP329NNGYQ9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/_Builtin_stdatomic-91PN4LPPD1C3MOG5EZLASOMNY.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/_Builtin_inttypes-E6UP1W37OGTMMWTV9ZVY9HVRC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/_Builtin_intrinsics-DDEARDDYSR384EGXWB13VSNDV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/Darwin-BPOXKWAZ1YQYBIKAFZLL8NOUE.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/_Builtin_tgmath-CHJ74MN9VX0NR5NRGY4FZAXQX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/ObjectiveC-1Z5U09K4LD6DXXPL2IORAOQYO.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/MachO-E1EFUYIXBADNWU5ISYC8MW99P.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/os_object-BIPXCSE2QPWJCE7XVCTFA77HK.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/simd-EUG9CZB7L0PZDWPNQCKQYOQ4W.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/os_workgroup-72YVRPRVOW6CQUI7YIQ7FEQAU.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/Spatial-4X7CZCS7S0IW7672E927UUSN7.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/Dispatch-1XH0ONIQQX78016XGPUVMZXUJ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/dnssd-83ZDUCXH4MR1YFATWB8MKPUYK.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/XPC-EE7QFBXCA3VK4DO7341X5QW9A.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/CoreFoundation-8VGB577ULHND588DIA5MJBVAB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/os-ECLJYMZ0WESG0JV2K3VWUKYXQ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/CoreGraphics-1TO5C46R7B1ZFCMJ97TS3OT8F.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/CoreAudioTypes-Y9IGUC5HYSDHOXVJCNRN6MOC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/ImageIO-D4MX75K2J5483AGWUMDJMKI1M.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/CoreAudio-9IDZI4LMD7ZHZKCLVV1FY41AS.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/CFNetwork-6IRZZYKKA1MG05YR7D34BVTGK.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/CoreText-2N5S3QBF6COKDDG79P4N6COXV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/Security-BKKSJLQTT65HYTK1X8PME28MA.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/Foundation-2QBI69DYZTGEGQ8AVEZJSX6XX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/LocalAuthentication-3UN5RPHN96VOAO1VDTA9VXY44.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/DataDetection-B3FC2O0JXGX76PCLFOEHCO9AU.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/CoreData-4CFYFN3UB0MUCNQUB4ZQUI6L9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/CoreMIDI-4HTXM3J7WBNCMFP3SFXD2GM32.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/OpenGLES-66L8NGESOO31PESHNHY41RS65.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/AudioToolbox-A0NT90TD18WOL8V4M1YF1VG6N.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/UIUtilities-888RH7VCF9IPK8TGAD3M3YRB0.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/IOSurface-EQ9KMF0MKIBAS3XO81C0TN8RS.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/UniformTypeIdentifiers-5RLKKQUCEMKAULGOFYGQ41BN2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/FileProvider-9VT0KOWUAV7WVXU8WD7NA92TY.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/Metal-92X7PTERLWFDGIJOQPGHTL5PH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/Symbols-C27KH13IGZV0IXN9GUIKC3EP9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/CoreVideo-AGIS39H0UEER38Z0LZU41U2IF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/CoreTransferable-2G5QR1JN0HSAKELKCUCY34JWB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/CoreImage-8TBIF31ID6GQYVL4X1PB0A8Q2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/Network-EFV4Z632ENHMGPWQ8JA6JAE54.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/CoreMedia-2HIXLAD7WNG88XC6GPYR2HPHP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/UserNotifications-6AW4KFFLY078JZYNO6DZXTL1Q.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/MediaToolbox-AQSOPSQS5IM4PWSFB5JED3UAP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/AVFAudio-4QRR1D3YHBKDLL4FSKAC00ZHD.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/QuartzCore-65YNZ1N8854S9BYOI7E77KO5M.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/AVRouting-5DFR9N2W2T9EVP8MW05UZHNSL.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/UIKit-9IZBNJ632GG6LGSNPGEYGUYID.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/SwiftUICore-7JWLCFY0UM0LSG95JKXJNC1MM.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/AuthenticationServices-CFR4TQ7VG39C5BURE882QESBH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/SwiftUI-9Z65P9GNDEYAZLBGCU2VTCQVE.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/SafariServices-DLJJSY00E7U57KWYNVXQ395VC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/AVFoundation-DM8KL8IZREMXO4GXW0HGMD9WM.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/WebKit-7IG47WPTEMYA429CI62P6IGZC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/Accessibility-ANFAXBCPX2NYTKXF9Z2BYNJGE.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/ModuleCache.noindex/OSLog-AJ3SOOXYTUFDEE9E0TAJJ7BTB.pcm
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ CloudBlue (in target 'CloudBlue' from project 'CloudBlue')
+
+EmitSwiftModule normal arm64 (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftCompile normal arm64 Compiling\ Haptics.swift,\ KeyboardPatch.swift,\ Recents.swift,\ Reminders.swift,\ SheetBrowser.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Haptics.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/KeyboardPatch.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Recents.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Reminders.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/SheetBrowser.swift (in target 'CloudBlue' from project 'CloudBlue')
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Haptics.swift (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/KeyboardPatch.swift (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Recents.swift (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Reminders.swift (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/SheetBrowser.swift (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for CloudBlue (in target 'CloudBlue' from project 'CloudBlue')
+
+SwiftDriver\ Compilation\ Requirements CloudBlue normal arm64 com.apple.xcode.tools.swift.compiler (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name CloudBlue -Onone @/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios15.0-simulator -g -module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/_temp/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -F /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/_temp/dd/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/_temp/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-generated-files.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-own-target-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-project-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue-Swift.h -working-directory /Users/runner/work/cloudblue/cloudblue/ios-app -experimental-emit-module-separately -disable-cmo
+
+SwiftDriverJobDiscovery normal arm64 Compiling Haptics.swift, KeyboardPatch.swift, Recents.swift, Reminders.swift, SheetBrowser.swift (in target 'CloudBlue' from project 'CloudBlue')
+
+SwiftCompile normal arm64 Compiling\ App.swift,\ AppLock.swift,\ Bridge.swift,\ Config.swift,\ CoverView.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/App.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/AppLock.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Bridge.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Config.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/CoverView.swift (in target 'CloudBlue' from project 'CloudBlue')
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/App.swift (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/AppLock.swift (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Bridge.swift (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Config.swift (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/CoverView.swift (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftMergeGeneratedHeaders /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources/CloudBlue-Swift.h /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue-Swift.h (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-swiftHeaderTool -arch arm64 /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue-Swift.h -o /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources/CloudBlue-Swift.h
+
+SwiftDriverJobDiscovery normal arm64 Compiling App.swift, AppLock.swift, Bridge.swift, Config.swift, CoverView.swift (in target 'CloudBlue' from project 'CloudBlue')
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.swiftmodule/arm64-apple-ios-simulator.swiftmodule /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.swiftmodule (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.swiftmodule /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.swiftmodule/arm64-apple-ios-simulator.swiftmodule
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.swiftmodule/arm64-apple-ios-simulator.swiftdoc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.swiftdoc (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.swiftdoc /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.swiftmodule/arm64-apple-ios-simulator.swiftdoc
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.swiftmodule/arm64-apple-ios-simulator.abi.json /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.abi.json (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.abi.json /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.swiftmodule/arm64-apple-ios-simulator.abi.json
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.swiftsourceinfo (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.swiftsourceinfo /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo
+
+SwiftCompile normal arm64 Compiling\ Texts.swift,\ WebController.swift,\ WebNav.swift,\ GeneratedAssetSymbols.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Texts.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/WebController.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/WebNav.swift /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'CloudBlue' from project 'CloudBlue')
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Texts.swift (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/WebController.swift (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/WebNav.swift (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftDriverJobDiscovery normal arm64 Compiling Texts.swift, WebController.swift, WebNav.swift, GeneratedAssetSymbols.swift (in target 'CloudBlue' from project 'CloudBlue')
+
+SwiftDriver\ Compilation CloudBlue normal arm64 com.apple.xcode.tools.swift.compiler (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-Swift-Compilation -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name CloudBlue -Onone @/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios15.0-simulator -g -module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/_temp/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -F /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/_temp/dd/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/_temp/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-generated-files.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-own-target-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-project-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue-Swift.h -working-directory /Users/runner/work/cloudblue/cloudblue/ios-app -experimental-emit-module-separately -disable-cmo
+
+Ld /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/CloudBlue.debug.dylib normal (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios15.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/_temp/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -F/Users/runner/work/_temp/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -filelist /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.LinkFileList -install_name @rpath/CloudBlue.debug.dylib -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.swiftmodule @/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue-linker-args.resp -Xlinker -alias -Xlinker _main -Xlinker ___debug_main_executable_dylib_entry_point -o /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/CloudBlue.debug.dylib
+
+ConstructStubExecutorLinkFileList /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-ExecutorLinkFileList-normal-arm64.txt (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    construct-stub-executor-link-file-list /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/CloudBlue.debug.dylib /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor_no_swift_entry_point.a /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor.a --output /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-ExecutorLinkFileList-normal-arm64.txt
+note: Using stub executor library with Swift entry point. (in target 'CloudBlue' from project 'CloudBlue')
+
+Ld /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/CloudBlue normal (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios15.0-simulator -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -F/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -Xlinker -rpath -Xlinker @executable_path -Xlinker -rpath -Xlinker @executable_path/Frameworks -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -e ___debug_blank_executor_main -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_dylib -Xlinker /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-DebugDylibPath-normal-arm64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_instlnm -Xlinker /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-DebugDylibInstallName-normal-arm64.txt -Xlinker -filelist -Xlinker /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue-ExecutorLinkFileList-normal-arm64.txt /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/CloudBlue.debug.dylib -o /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/CloudBlue
+
+SwiftDriver CloudBlueUITests normal arm64 com.apple.xcode.tools.swift.compiler (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-SwiftDriver -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name CloudBlueUITests -Onone @/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios15.0-simulator -g -module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/_temp/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/Developer/Library/Frameworks -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/_temp/dd/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/_temp/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-generated-files.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-own-target-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-project-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests-Swift.h -working-directory /Users/runner/work/cloudblue/cloudblue/ios-app -experimental-emit-module-separately -disable-cmo
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCUIAutomation-EYO385MEFYGC4GJNK3SC8M5N1.pcm
+
+SwiftExplicitDependencyCompileModuleFromInterface arm64 /Users/runner/work/_temp/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCUIAutomation-2P43TCUT23KY7.swiftmodule
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCTest-6JSZGVXE8ZC2REZ1RDFP7TX5O.pcm
+
+SwiftExplicitDependencyCompileModuleFromInterface arm64 /Users/runner/work/_temp/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCTest-22USVHXK315D7.swiftmodule
+
+SwiftDriver CloudBlueTests normal arm64 com.apple.xcode.tools.swift.compiler (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-SwiftDriver -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name CloudBlueTests -Onone @/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.SwiftFileList -DDEBUG -plugin-path /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios15.0-simulator -g -module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/_temp/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/Developer/Library/Frameworks -parse-as-library -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/_temp/dd/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/_temp/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-generated-files.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-own-target-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-project-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests-Swift.h -working-directory /Users/runner/work/cloudblue/cloudblue/ios-app -experimental-emit-module-separately -disable-cmo
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ CloudBlueUITests (in target 'CloudBlueUITests' from project 'CloudBlue')
+
+EmitSwiftModule normal arm64 (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ CloudBlueTests (in target 'CloudBlueTests' from project 'CloudBlue')
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlueTests/CloudBlueTests.swift (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for CloudBlueUITests (in target 'CloudBlueUITests' from project 'CloudBlue')
+
+SwiftDriver\ Compilation\ Requirements CloudBlueUITests normal arm64 com.apple.xcode.tools.swift.compiler (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name CloudBlueUITests -Onone @/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios15.0-simulator -g -module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/_temp/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/Developer/Library/Frameworks -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/_temp/dd/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/_temp/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-generated-files.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-own-target-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-project-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests-Swift.h -working-directory /Users/runner/work/cloudblue/cloudblue/ios-app -experimental-emit-module-separately -disable-cmo
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for CloudBlueTests (in target 'CloudBlueTests' from project 'CloudBlue')
+
+SwiftCompile normal arm64 Compiling\ CaiWebTests.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlueUITests/CaiWebTests.swift (in target 'CloudBlueUITests' from project 'CloudBlue')
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlueUITests/CaiWebTests.swift (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftMergeGeneratedHeaders /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/DerivedSources/CloudBlueUITests-Swift.h /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests-Swift.h (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-swiftHeaderTool -arch arm64 /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests-Swift.h -o /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/DerivedSources/CloudBlueUITests-Swift.h
+
+SwiftDriverJobDiscovery normal arm64 Compiling CaiWebTests.swift (in target 'CloudBlueUITests' from project 'CloudBlue')
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests.swiftmodule/arm64-apple-ios-simulator.swiftmodule /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.swiftmodule (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.swiftmodule /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests.swiftmodule/arm64-apple-ios-simulator.swiftmodule
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests.swiftmodule/arm64-apple-ios-simulator.swiftdoc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.swiftdoc (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.swiftdoc /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests.swiftmodule/arm64-apple-ios-simulator.swiftdoc
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests.swiftmodule/arm64-apple-ios-simulator.abi.json /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.abi.json (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.abi.json /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests.swiftmodule/arm64-apple-ios-simulator.abi.json
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.swiftsourceinfo (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.swiftsourceinfo /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo
+
+SwiftDriver\ Compilation\ Requirements CloudBlueTests normal arm64 com.apple.xcode.tools.swift.compiler (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name CloudBlueTests -Onone @/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.SwiftFileList -DDEBUG -plugin-path /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios15.0-simulator -g -module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/_temp/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/Developer/Library/Frameworks -parse-as-library -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/_temp/dd/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/_temp/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-generated-files.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-own-target-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-project-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests-Swift.h -working-directory /Users/runner/work/cloudblue/cloudblue/ios-app -experimental-emit-module-separately -disable-cmo
+
+SwiftCompile normal arm64 Compiling\ CloudBlueUITests.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlueUITests/CloudBlueUITests.swift (in target 'CloudBlueUITests' from project 'CloudBlue')
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlueUITests/CloudBlueUITests.swift (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftMergeGeneratedHeaders /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/DerivedSources/CloudBlueTests-Swift.h /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests-Swift.h (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-swiftHeaderTool -arch arm64 /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests-Swift.h -o /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/DerivedSources/CloudBlueTests-Swift.h
+
+SwiftDriverJobDiscovery normal arm64 Compiling CloudBlueUITests.swift (in target 'CloudBlueUITests' from project 'CloudBlue')
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueTests.swiftmodule/arm64-apple-ios-simulator.swiftmodule /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.swiftmodule (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.swiftmodule /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueTests.swiftmodule/arm64-apple-ios-simulator.swiftmodule
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueTests.swiftmodule/arm64-apple-ios-simulator.swiftdoc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.swiftdoc (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.swiftdoc /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueTests.swiftmodule/arm64-apple-ios-simulator.swiftdoc
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueTests.swiftmodule/arm64-apple-ios-simulator.abi.json /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.abi.json (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.abi.json /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueTests.swiftmodule/arm64-apple-ios-simulator.abi.json
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueTests.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.swiftsourceinfo (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.swiftsourceinfo /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueTests.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo
+
+SwiftDriver\ Compilation CloudBlueUITests normal arm64 com.apple.xcode.tools.swift.compiler (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-Swift-Compilation -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name CloudBlueUITests -Onone @/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios15.0-simulator -g -module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/_temp/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/Developer/Library/Frameworks -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/_temp/dd/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/_temp/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-generated-files.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-own-target-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests-project-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests-Swift.h -working-directory /Users/runner/work/cloudblue/cloudblue/ios-app -experimental-emit-module-separately -disable-cmo
+
+SwiftCompile normal arm64 Compiling\ CloudBlueTests.swift /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlueTests/CloudBlueTests.swift (in target 'CloudBlueTests' from project 'CloudBlue')
+
+SwiftCompile normal arm64 /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlueTests/CloudBlueTests.swift (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    
+
+SwiftDriverJobDiscovery normal arm64 Compiling CloudBlueTests.swift (in target 'CloudBlueTests' from project 'CloudBlue')
+
+SwiftDriver\ Compilation CloudBlueTests normal arm64 com.apple.xcode.tools.swift.compiler (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-Swift-Compilation -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name CloudBlueTests -Onone @/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.SwiftFileList -DDEBUG -plugin-path /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios15.0-simulator -g -module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/_temp/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/Developer/Library/Frameworks -parse-as-library -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/_temp/dd/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/_temp/dd/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/_temp/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-generated-files.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-own-target-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests-project-headers.hmap -Xcc -I/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests-Swift.h -working-directory /Users/runner/work/cloudblue/cloudblue/ios-app -experimental-emit-module-separately -disable-cmo
+
+LinkStoryboards (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/ibtool --errors --warnings --notices --module CloudBlue --target-device iphone --target-device ipad --minimum-deployment-target 15.0 --output-format human-readable-text --link /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/LaunchScreen.storyboardc
+
+LinkAssetCatalog /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Assets.xcassets (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-linkAssetCatalog --thinned /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_output/thinned --thinned-dependencies /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_dependencies_thinned --thinned-info-plist-content /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_generated_info.plist_thinned --unthinned /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_output/unthinned --unthinned-dependencies /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_dependencies_unthinned --unthinned-info-plist-content /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_generated_info.plist_unthinned --output /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app --plist-output /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_generated_info.plist
+note: Emplaced /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/AppIcon76x76@2x~ipad.png (in target 'CloudBlue' from project 'CloudBlue')
+note: Emplaced /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/AppIcon60x60@2x.png (in target 'CloudBlue' from project 'CloudBlue')
+note: Emplaced /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Assets.car (in target 'CloudBlue' from project 'CloudBlue')
+
+ProcessInfoPlistFile /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Info.plist /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Info.plist (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-infoPlistUtility /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlue/Info.plist -producttype com.apple.product-type.application -genpkginfo /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PkgInfo -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/LaunchScreen-SBPartialInfo.plist -additionalcontentfile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/assetcatalog_generated_info.plist -o /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Info.plist
+
+CopySwiftLibs /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-swiftStdLibTool --copy --verbose --scan-executable /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/CloudBlue.debug.dylib --scan-folder /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks --scan-folder /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns --scan-folder /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/SystemExtensions --scan-folder /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Extensions --platform iphonesimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.K5vOio/Metal.xctoolchain --toolchain /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Frameworks --strip-bitcode --strip-bitcode-tool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
+Ignoring --strip-bitcode because --sign was not passed
+
+ExtractAppIntentsMetadata (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.K5vOio/Metal.xctoolchain --module-name CloudBlue --sdk-root /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk --xcode-version 17F113 --platform-family iOS --deployment-target 15.0 --bundle-identifier vn.cloudblue.app --output /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app --target-triple arm64-apple-ios15.0-simulator --binary-file /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/CloudBlue --dependency-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue_dependency_info.dat --stringsdata-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.SwiftFileList --metadata-file-list /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/Objects-normal/arm64/CloudBlue.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2027-01-02 12:53:47.607 appintentsmetadataprocessor[10119:35058] Starting appintentsmetadataprocessor export
+2027-01-02 12:53:47.704 appintentsmetadataprocessor[10119:35058] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+
+AppIntentsSSUTraining (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Info.plist --temp-dir-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/ssu --bundle-id vn.cloudblue.app --product-path /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app --extracted-metadata-path /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Metadata.appintents --metadata-file-list /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlue.build/CloudBlue.DependencyMetadataFileList --source-file /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/Info.plist --archive-ssu-assets
+2027-01-02 12:53:48.007 appintentsnltrainingprocessor[10265:35361] Parsing options for appintentsnltrainingprocessor
+2027-01-02 12:53:48.008 appintentsnltrainingprocessor[10265:35361] Starting AppIntents SSU YAML Generation
+2027-01-02 12:53:48.064 appintentsnltrainingprocessor[10265:35361] No AppShortcuts found - Skipping.
+
+ProcessInfoPlistFile /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest/Info.plist /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/empty-CloudBlueTests.plist (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-infoPlistUtility /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/empty-CloudBlueTests.plist -producttype com.apple.product-type.bundle.unit-test -expandbuildsettings -format binary -platform iphonesimulator -o /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest/Info.plist
+
+Ld /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest/CloudBlueTests normal (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios15.0-simulator -bundle -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/_temp/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -L/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F/Users/runner/work/_temp/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -iframework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -iframework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/Developer/Library/Frameworks -filelist /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.LinkFileList -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @loader_path/Frameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -dead_strip -bundle_loader /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/CloudBlue -Xlinker -object_path_lto -Xlinker /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.swiftmodule @/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests-linker-args.resp -Xlinker -needed_framework -Xlinker XCTest -framework XCTest -Xlinker -needed-lXCTestSwiftSupport -lXCTestSwiftSupport /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/CloudBlue.debug.dylib -o /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest/CloudBlueTests
+
+CopySwiftLibs /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-swiftStdLibTool --copy --verbose --scan-executable /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest/CloudBlueTests --scan-folder /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest/Frameworks --scan-folder /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest/PlugIns --scan-folder /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest/SystemExtensions --scan-folder /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest/Extensions --platform iphonesimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.K5vOio/Metal.xctoolchain --toolchain /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest/Frameworks --strip-bitcode --scan-executable /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib --strip-bitcode-tool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
+Ignoring --strip-bitcode because --sign was not passed
+
+ExtractAppIntentsMetadata (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.K5vOio/Metal.xctoolchain --module-name CloudBlueTests --sdk-root /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk --xcode-version 17F113 --platform-family iOS --deployment-target 15.0 --bundle-identifier vn.cloudblue.app.tests --output /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest --target-triple arm64-apple-ios15.0-simulator --binary-file /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest/CloudBlueTests --dependency-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests_dependency_info.dat --stringsdata-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.SwiftFileList --metadata-file-list /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/Objects-normal/arm64/CloudBlueTests.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2027-01-02 12:53:55.157 appintentsmetadataprocessor[10558:36004] Starting appintentsmetadataprocessor export
+2027-01-02 12:53:55.162 appintentsmetadataprocessor[10558:36004] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+
+AppIntentsSSUTraining (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest/Info.plist --temp-dir-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/ssu --bundle-id vn.cloudblue.app.tests --product-path /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest --extracted-metadata-path /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest/Metadata.appintents --metadata-file-list /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueTests.build/CloudBlueTests.DependencyMetadataFileList --source-file /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest/Info.plist --archive-ssu-assets
+2027-01-02 12:53:55.250 appintentsnltrainingprocessor[10568:36025] Parsing options for appintentsnltrainingprocessor
+2027-01-02 12:53:55.251 appintentsnltrainingprocessor[10568:36025] Starting AppIntents SSU YAML Generation
+2027-01-02 12:53:55.252 appintentsnltrainingprocessor[10568:36025] No AppShortcuts found - Skipping.
+
+RegisterExecutionPolicyException /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-RegisterExecutionPolicyException /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest
+
+Touch /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest (in target 'CloudBlueTests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /usr/bin/touch -c /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app/PlugIns/CloudBlueTests.xctest
+
+RegisterExecutionPolicyException /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-RegisterExecutionPolicyException /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app
+
+Validate /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-validationUtility /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app -shallow-bundle -infoplist-subpath Info.plist
+
+Touch /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app (in target 'CloudBlue' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /usr/bin/touch -c /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlue.app
+
+ProcessInfoPlistFile /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest/Info.plist /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlueUITests/Info.plist (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-infoPlistUtility /Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlueUITests/Info.plist -producttype com.apple.product-type.bundle.ui-testing -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/ProductTypeInfoPlistAdditions.plist -o /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest/Info.plist
+
+Ld /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest/CloudBlueUITests normal (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios15.0-simulator -bundle -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/_temp/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -L/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F/Users/runner/work/_temp/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator -iframework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -iframework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/Developer/Library/Frameworks -filelist /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.LinkFileList -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @loader_path/Frameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.swiftmodule @/Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests-linker-args.resp -Xlinker -needed_framework -Xlinker XCTest -framework XCTest -Xlinker -needed-lXCTestSwiftSupport -lXCTestSwiftSupport -o /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest/CloudBlueUITests
+
+ExtractAppIntentsMetadata (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.K5vOio/Metal.xctoolchain --module-name CloudBlueUITests --sdk-root /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk --xcode-version 17F113 --platform-family iOS --deployment-target 15.0 --bundle-identifier vn.cloudblue.app.uitests --output /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest --target-triple arm64-apple-ios15.0-simulator --binary-file /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest/CloudBlueUITests --dependency-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests_dependency_info.dat --stringsdata-file /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.SwiftFileList --metadata-file-list /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/Objects-normal/arm64/CloudBlueUITests.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2027-01-02 12:53:56.600 appintentsmetadataprocessor[10644:36188] Starting appintentsmetadataprocessor export
+2027-01-02 12:53:56.612 appintentsmetadataprocessor[10644:36188] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+
+CopySwiftLibs /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-swiftStdLibTool --copy --verbose --scan-executable /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest/CloudBlueUITests --scan-folder /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest/Frameworks --scan-folder /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest/PlugIns --scan-folder /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest/SystemExtensions --scan-folder /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest/Extensions --platform iphonesimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.K5vOio/Metal.xctoolchain --toolchain /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest/Frameworks --strip-bitcode --scan-executable /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib --strip-bitcode-tool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
+Ignoring --strip-bitcode because --sign was not passed
+
+AppIntentsSSUTraining (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest/Info.plist --temp-dir-path /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/ssu --bundle-id vn.cloudblue.app.uitests --product-path /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest --extracted-metadata-path /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest/Metadata.appintents --metadata-file-list /Users/runner/work/_temp/dd/Build/Intermediates.noindex/CloudBlue.build/Debug-iphonesimulator/CloudBlueUITests.build/CloudBlueUITests.DependencyMetadataFileList --source-file /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest/Info.plist --archive-ssu-assets
+2027-01-02 12:53:56.658 appintentsnltrainingprocessor[10645:36190] Parsing options for appintentsnltrainingprocessor
+2027-01-02 12:53:56.659 appintentsnltrainingprocessor[10645:36190] Starting AppIntents SSU YAML Generation
+2027-01-02 12:53:56.659 appintentsnltrainingprocessor[10645:36190] No AppShortcuts found - Skipping.
+
+MkDir /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /bin/mkdir -p /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app
+
+CopyAndPreserveArchs /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/CloudBlueUITests-Runner (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lipo /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/XCTRunner -output /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/CloudBlueUITests-Runner -extract arm64
+
+CopyPlistFile /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Info.plist /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Info.plist (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copyPlist --validate --convert xml1 --macro-expansion WRAPPEDPRODUCTNAME CloudBlueUITests-Runner --macro-expansion WRAPPEDPRODUCTBUNDLEIDENTIFIER vn.cloudblue.app.uitests.xctrunner --macro-expansion TESTPRODUCTNAME CloudBlueUITests --macro-expansion TESTPRODUCTBUNDLEIDENTIFIER vn.cloudblue.app.uitests --copy-value UIDeviceFamily /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest/Info.plist --outdir /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app -- /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Info.plist
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PkgInfo /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/PkgInfo (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/PkgInfo /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks/libXCTestSwiftSupport.dylib /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks/XCUnit.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCUnit.framework (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCUnit.framework /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks/XCUIAutomation.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCUIAutomation.framework (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCUIAutomation.framework /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks/XCTestSupport.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestSupport.framework (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestSupport.framework /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks/XCTestCore.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks/XCTest.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCTest.framework (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCTest.framework /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks/XCTAutomationSupport.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks/Testing.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/Testing.framework (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/Testing.framework /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/Frameworks
+
+RegisterExecutionPolicyException /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    builtin-RegisterExecutionPolicyException /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest
+
+Touch /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest (in target 'CloudBlueUITests' from project 'CloudBlue')
+    cd /Users/runner/work/cloudblue/cloudblue/ios-app
+    /usr/bin/touch -c /Users/runner/work/_temp/dd/Build/Products/Debug-iphonesimulator/CloudBlueUITests-Runner.app/PlugIns/CloudBlueUITests.xctest
+
+** TEST BUILD SUCCEEDED **
+

@@ -1,0 +1,16 @@
+{
+  "aud" : {
+    "act" : true,
+    "has" : true,
+    "n" : 110,
+    "on" : true,
+    "peak" : 0.088999999999999996,
+    "soft" : true,
+    "st" : "running"
+  },
+  "cat" : "auto",
+  "ios" : "18.5",
+  "model" : "iPhone",
+  "nat_audio" : "AVAudioSessionCategoryPlayback",
+  "ts" : "2027-01-02T13:05:37Z"
+}

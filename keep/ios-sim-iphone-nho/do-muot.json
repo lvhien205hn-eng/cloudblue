@@ -1,0 +1,205 @@
+{
+  "ios" : "18.5",
+  "ts" : "2027-01-02T13:05:01Z",
+  "vd0" : {
+    "avg_fps" : 46.100000000000001,
+    "elapsed_s" : 14.44,
+    "frames" : 666,
+    "ready" : true,
+    "reported_fps_avg" : 41.899999999999999,
+    "rtc_mat" : 0,
+    "samples" : [
+      {
+        "fps" : 0,
+        "frames" : 42,
+        "rtc" : true,
+        "t" : 1,
+        "vd" : 0
+      },
+      {
+        "fps" : 44,
+        "frames" : 111,
+        "rtc" : true,
+        "t" : 2,
+        "vd" : 0
+      },
+      {
+        "fps" : 50,
+        "frames" : 162,
+        "rtc" : true,
+        "t" : 3,
+        "vd" : 0
+      },
+      {
+        "fps" : 49,
+        "frames" : 235,
+        "rtc" : true,
+        "t" : 4,
+        "vd" : 0
+      },
+      {
+        "fps" : 48,
+        "frames" : 283,
+        "rtc" : true,
+        "t" : 5,
+        "vd" : 0
+      },
+      {
+        "fps" : 46,
+        "frames" : 330,
+        "rtc" : true,
+        "t" : 6,
+        "vd" : 0
+      },
+      {
+        "fps" : 48,
+        "frames" : 394,
+        "rtc" : true,
+        "t" : 7,
+        "vd" : 0
+      },
+      {
+        "fps" : 42,
+        "frames" : 444,
+        "rtc" : true,
+        "t" : 8,
+        "vd" : 0
+      },
+      {
+        "fps" : 48,
+        "frames" : 488,
+        "rtc" : true,
+        "t" : 9,
+        "vd" : 0
+      },
+      {
+        "fps" : 44,
+        "frames" : 560,
+        "rtc" : true,
+        "t" : 10,
+        "vd" : 0
+      },
+      {
+        "fps" : 45,
+        "frames" : 600,
+        "rtc" : true,
+        "t" : 11,
+        "vd" : 0
+      },
+      {
+        "fps" : 39,
+        "frames" : 643,
+        "rtc" : true,
+        "t" : 12,
+        "vd" : 0
+      }
+    ],
+    "size" : [
+      720,
+      1280
+    ],
+    "vd_param" : 0,
+    "vd_thuc" : 0
+  },
+  "vd1" : {
+    "avg_fps" : 54.799999999999997,
+    "elapsed_s" : 13.51,
+    "frames" : 741,
+    "ready" : true,
+    "reported_fps_avg" : 53.700000000000003,
+    "rtc_mat" : 0,
+    "samples" : [
+      {
+        "fps" : 0,
+        "frames" : 47,
+        "rtc" : true,
+        "t" : 1,
+        "vd" : 1
+      },
+      {
+        "fps" : 84,
+        "frames" : 98,
+        "rtc" : true,
+        "t" : 2,
+        "vd" : 1
+      },
+      {
+        "fps" : 55,
+        "frames" : 179,
+        "rtc" : true,
+        "t" : 3,
+        "vd" : 1
+      },
+      {
+        "fps" : 57,
+        "frames" : 237,
+        "rtc" : true,
+        "t" : 4,
+        "vd" : 1
+      },
+      {
+        "fps" : 58,
+        "frames" : 295,
+        "rtc" : true,
+        "t" : 5,
+        "vd" : 1
+      },
+      {
+        "fps" : 57,
+        "frames" : 352,
+        "rtc" : true,
+        "t" : 6,
+        "vd" : 1
+      },
+      {
+        "fps" : 55,
+        "frames" : 435,
+        "rtc" : true,
+        "t" : 7,
+        "vd" : 1
+      },
+      {
+        "fps" : 57,
+        "frames" : 492,
+        "rtc" : true,
+        "t" : 8,
+        "vd" : 1
+      },
+      {
+        "fps" : 55,
+        "frames" : 547,
+        "rtc" : true,
+        "t" : 9,
+        "vd" : 1
+      },
+      {
+        "fps" : 56,
+        "frames" : 602,
+        "rtc" : true,
+        "t" : 10,
+        "vd" : 1
+      },
+      {
+        "fps" : 56,
+        "frames" : 686,
+        "rtc" : true,
+        "t" : 11,
+        "vd" : 1
+      },
+      {
+        "fps" : 54,
+        "frames" : 741,
+        "rtc" : true,
+        "t" : 12,
+        "vd" : 1
+      }
+    ],
+    "size" : [
+      720,
+      1280
+    ],
+    "vd_param" : 1,
+    "vd_thuc" : 1
+  },
+  "wc" : true
+}

@@ -1,0 +1,49 @@
+{
+  "devicesAndConfigurations" : [
+    {
+      "device" : {
+        "architecture" : "arm64",
+        "deviceId" : "5BE88E82-DDE6-4997-8300-42700B0FD914",
+        "deviceName" : "iPhone 17 Pro Max",
+        "modelName" : "iPhone 17 Pro Max",
+        "osBuildNumber" : "23F77",
+        "osVersion" : "26.5",
+        "platform" : "iOS Simulator"
+      },
+      "expectedFailures" : 0,
+      "failedTests" : 0,
+      "passedTests" : 24,
+      "skippedTests" : 1,
+      "testPlanConfiguration" : {
+        "configurationId" : "1",
+        "configurationName" : "Test Scheme Action"
+      }
+    }
+  ],
+  "environmentDescription" : "CloudBlue · Built with macOS 26.7.3",
+  "expectedFailures" : 0,
+  "failedTests" : 0,
+  "finishTime" : 1798895030.055,
+  "passedTests" : 24,
+  "result" : "Passed",
+  "skippedTests" : 1,
+  "startTime" : 1798894504.096,
+  "statistics" : [
+    {
+      "subtitle" : "25 test runs",
+      "title" : "1 configuration ran with test repetitions"
+    }
+  ],
+  "testFailures" : [
+
+  ],
+  "title" : "Test - CloudBlue",
+  "topInsights" : [
+    {
+      "category" : "Longest Test Runs",
+      "impact" : "92% of duration",
+      "text" : "1 longest test run with outlier durations exceeding 2.02s (three standard deviations)"
+    }
+  ],
+  "totalTestCount" : 25
+}

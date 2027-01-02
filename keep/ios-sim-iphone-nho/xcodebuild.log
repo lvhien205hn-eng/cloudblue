@@ -1,0 +1,1174 @@
+Command line invocation:
+    /Applications/Xcode_16.4.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project ios-app/CloudBlue.xcodeproj -scheme CloudBlue -destination id=FAEF6A23-0D55-4EAC-ACE3-5FE0CA27273A -derivedDataPath /Users/runner/work/_temp/dd CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO -resultBundlePath /Users/runner/work/_temp/result.xcresult -retry-tests-on-failure -test-iterations 2
+
+Build settings from command line:
+    CODE_SIGNING_ALLOWED = NO
+
+Retrying tests on failure. Running tests repeatedly up to 2 times.
+
+Writing result bundle at path:
+	/Users/runner/work/_temp/result.xcresult
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:FAEF6A23-0D55-4EAC-ACE3-5FE0CA27273A, OS:18.5, name:iPhone SE (3rd generation) }
+{ platform:iOS Simulator, arch:x86_64, id:FAEF6A23-0D55-4EAC-ACE3-5FE0CA27273A, OS:18.5, name:iPhone SE (3rd generation) }
+2027-01-02 13:01:12.065756+0000 CloudBlue[8706:30465] [plugin] AddInstanceForFactory: No factory registered for id <CFUUID 0x600000220d00> F8BB1C28-BAE8-11D6-9C31-00039315CD46
+2027-01-02 13:01:12.827617+0000 CloudBlue[8706:31005] [default] Failed to resolve host network app id to config: bundleID: com.apple.WebKit.Networking instance ID: Optional([_EXExtensionInstanceIdentifier: 66A61F22-4CAB-420F-9649-D7C4336C5B85])
+Test Suite 'All tests' started at 2027-01-02 13:01:42.543.
+Test Suite 'CloudBlueTests.xctest' started at 2027-01-02 13:01:42.544.
+Test Suite 'CloudBlueTests' started at 2027-01-02 13:01:42.544.
+Test Case '-[CloudBlueTests.CloudBlueTests testCBAllowed]' started (Iteration 1 of 2).
+Test Case '-[CloudBlueTests.CloudBlueTests testCBAllowed]' passed (0.005 seconds).
+Test Case '-[CloudBlueTests.CloudBlueTests testCBMachineURL]' started (Iteration 1 of 2).
+Test Case '-[CloudBlueTests.CloudBlueTests testCBMachineURL]' passed (0.003 seconds).
+Test Case '-[CloudBlueTests.CloudBlueTests testCBValidID]' started (Iteration 1 of 2).
+Test Case '-[CloudBlueTests.CloudBlueTests testCBValidID]' passed (0.001 seconds).
+Test Case '-[CloudBlueTests.CloudBlueTests testKeyboardPatchInstallsOnRealWKWebView]' started (Iteration 1 of 2).
+Test Case '-[CloudBlueTests.CloudBlueTests testKeyboardPatchInstallsOnRealWKWebView]' passed (0.019 seconds).
+Test Case '-[CloudBlueTests.CloudBlueTests testNavRule]' started (Iteration 1 of 2).
+Test Case '-[CloudBlueTests.CloudBlueTests testNavRule]' passed (0.001 seconds).
+Test Case '-[CloudBlueTests.CloudBlueTests testPageStatePlaying]' started (Iteration 1 of 2).
+Test Case '-[CloudBlueTests.CloudBlueTests testPageStatePlaying]' passed (0.001 seconds).
+Test Case '-[CloudBlueTests.CloudBlueTests testParseISO8601]' started (Iteration 1 of 2).
+Test Case '-[CloudBlueTests.CloudBlueTests testParseISO8601]' passed (0.304 seconds).
+Test Case '-[CloudBlueTests.CloudBlueTests testRecentsParse]' started (Iteration 1 of 2).
+Test Case '-[CloudBlueTests.CloudBlueTests testRecentsParse]' passed (0.001 seconds).
+Test Case '-[CloudBlueTests.CloudBlueTests testRemindersPlan24hAnd3hMilestonesViAndEn]' started (Iteration 1 of 2).
+Test Case '-[CloudBlueTests.CloudBlueTests testRemindersPlan24hAnd3hMilestonesViAndEn]' passed (0.003 seconds).
+Test Case '-[CloudBlueTests.CloudBlueTests testRemindersPlanEmptyNameFallback]' started (Iteration 1 of 2).
+Test Case '-[CloudBlueTests.CloudBlueTests testRemindersPlanEmptyNameFallback]' passed (0.001 seconds).
+Test Case '-[CloudBlueTests.CloudBlueTests testRemindersPlanMax60SortedAndNoForbiddenWords]' started (Iteration 1 of 2).
+Test Case '-[CloudBlueTests.CloudBlueTests testRemindersPlanMax60SortedAndNoForbiddenWords]' passed (0.008 seconds).
+Test Case '-[CloudBlueTests.CloudBlueTests testRemindersPlanSkipsPassedExpiredAndUnder60Seconds]' started (Iteration 1 of 2).
+Test Case '-[CloudBlueTests.CloudBlueTests testRemindersPlanSkipsPassedExpiredAndUnder60Seconds]' passed (0.001 seconds).
+Test Case '-[CloudBlueTests.CloudBlueTests testSafeFilename]' started (Iteration 1 of 2).
+Test Case '-[CloudBlueTests.CloudBlueTests testSafeFilename]' passed (0.002 seconds).
+Test Case '-[CloudBlueTests.CloudBlueTests testTextsCompleteInVietnameseAndEnglish]' started (Iteration 1 of 2).
+Test Case '-[CloudBlueTests.CloudBlueTests testTextsCompleteInVietnameseAndEnglish]' passed (0.002 seconds).
+Test Suite 'CloudBlueTests' passed at 2027-01-02 13:01:43.126.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.351 (0.582) seconds
+Test Suite 'CloudBlueTests.xctest' passed at 2027-01-02 13:01:43.126.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.351 (0.582) seconds
+Test Suite 'All tests' passed at 2027-01-02 13:01:43.127.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.351 (0.584) seconds
+2027-01-02 13:01:45.709515+0000 CloudBlueUITests-Runner[10863:36716] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'All tests' started at 2027-01-02 13:01:51.293.
+Test Suite 'CloudBlueUITests.xctest' started at 2027-01-02 13:01:51.294.
+Test Suite 'CaiWebTests' started at 2027-01-02 13:01:51.294.
+Test Case '-[CloudBlueUITests.CaiWebTests test_cai_tu_safari]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2027-01-02 13:01:51.294
+    t =     0.64s Set Up
+    t =     0.64s     Setting device orientation to Portrait
+    t =     0.65s         Device orientation changed to Portrait
+    t =     0.69s         Wait for com.apple.springboard to idle
+/Users/runner/work/cloudblue/cloudblue/ios-app/CloudBlueUITests/CaiWebTests.swift:43: -[CloudBlueUITests.CaiWebTests test_cai_tu_safari] : Test skipped - Bỏ qua CaiWebTests khi CB_CAI khác 1
+    t =     0.78s Tear Down
+    t =     0.78s     Setting device orientation to Portrait
+    t =     0.79s         Wait for com.apple.springboard to idle
+Test Case '-[CloudBlueUITests.CaiWebTests test_cai_tu_safari]' skipped (0.990 seconds).
+Test Suite 'CaiWebTests' passed at 2027-01-02 13:01:52.285.
+	 Executed 1 test, with 1 test skipped and 0 failures (0 unexpected) in 0.990 (0.991) seconds
+Test Suite 'CloudBlueUITests' started at 2027-01-02 13:01:52.286.
+Test Case '-[CloudBlueUITests.CloudBlueUITests test01_mo_app]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2027-01-02 13:01:52.287
+    t =     0.04s Set Up
+    t =     0.04s     Setting device orientation to Portrait
+    t =     0.04s         Wait for com.apple.springboard to idle
+    t =     0.16s Open vn.cloudblue.app
+    t =     0.16s     Launch vn.cloudblue.app
+    t =     0.62s         Setting up automation session
+    t =     1.54s         Wait for vn.cloudblue.app to idle
+    t =     3.11s Checking existence of `"cb.state" StaticText`
+    t =     3.17s Find the "cb.state" StaticText
+    t =     3.19s Checking existence of `"cb.retry" Button`
+    t =     3.61s Checking existence of `"cb.state" StaticText`
+    t =     3.63s Find the "cb.state" StaticText
+    t =     3.66s Checking existence of `"cb.retry" Button`
+    t =     4.08s Checking existence of `"cb.state" StaticText`
+    t =     4.19s Find the "cb.state" StaticText
+    t =     4.22s Checking existence of `"cb.state" StaticText`
+    t =     4.26s Find the "cb.state" StaticText
+    t =     4.28s Checking existence of `"cb.state" StaticText`
+    t =     4.31s Find the "cb.state" StaticText
+    t =     4.39s Added attachment named '01-login'
+    t =     4.39s Waiting 10.0s for WebView (First Match) to exist
+    t =     5.43s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =     5.43s         Checking existence of `WebView (First Match)`
+    t =     5.47s Waiting 10.0s for TextField (First Match) to exist
+    t =     6.47s     Checking `Expect predicate `existsNoRetry == 1` for object TextField (First Match)`
+    t =     6.48s         Checking existence of `TextField (First Match)`
+    t =     6.50s Tap TextField (First Match)
+    t =     6.50s     Wait for vn.cloudblue.app to idle
+    t =     6.50s     Find the TextField (First Match)
+    t =     6.53s     Check for interrupting elements affecting "Email" TextField
+    t =     6.57s     Synthesize event
+    t =     6.98s     Wait for vn.cloudblue.app to idle
+    t =     7.15s Find the "Email" TextField
+    t =     7.37s Type 'thu@vidu.test' into "Email" TextField
+    t =     7.37s     Wait for vn.cloudblue.app to idle
+    t =     7.76s     Find the "Email" TextField
+    t =     8.84s     Check for interrupting elements affecting "Email" TextField
+    t =     9.20s     Synthesize event
+    t =     9.70s     Wait for vn.cloudblue.app to idle
+    t =     9.70s Waiting 10.0s for SecureTextField (First Match) to exist
+    t =    10.74s     Checking `Expect predicate `existsNoRetry == 1` for object SecureTextField (First Match)`
+    t =    10.74s         Checking existence of `SecureTextField (First Match)`
+    t =    10.77s Tap SecureTextField (First Match)
+    t =    10.77s     Wait for vn.cloudblue.app to idle
+    t =    10.78s     Find the SecureTextField (First Match)
+    t =    10.81s     Check for interrupting elements affecting "Password" SecureTextField
+    t =    10.86s     Synthesize event
+    t =    11.15s     Wait for vn.cloudblue.app to idle
+    t =    11.36s Type '<redacted>' into "Password" SecureTextField
+    t =    11.36s     Wait for vn.cloudblue.app to idle
+    t =    11.37s     Find the "Password" SecureTextField
+    t =    11.41s     Check for interrupting elements affecting "Password" SecureTextField
+    t =    11.45s     Synthesize event
+    t =    11.84s     Wait for vn.cloudblue.app to idle
+    t =    11.84s Checking existence of `"Đăng nhập" Button`
+    t =    11.88s Checking existence of `"Sign in" Button`
+    t =    11.91s Type '<redacted>' into "Password" SecureTextField
+    t =    11.91s     Wait for vn.cloudblue.app to idle
+    t =    11.91s     Find the "Password" SecureTextField
+    t =    11.96s     Check for interrupting elements affecting "Password" SecureTextField
+    t =    11.99s     Synthesize event
+    t =    12.21s     Wait for vn.cloudblue.app to idle
+    t =    12.56s Checking existence of `"Not Now" Button`
+    t =    12.62s Checking existence of `"Không phải lúc này" Button`
+    t =    12.67s Checking existence of `"Never for This Website" Button`
+    t =    12.70s Checking existence of `"Không bao giờ" Button`
+    t =    12.76s Checking existence of `"Not Now" Button`
+    t =    12.82s Checking existence of `"Không phải lúc này" Button`
+    t =    12.85s Checking existence of `"Never for This Website" Button`
+    t =    12.87s Checking existence of `"Không bao giờ" Button`
+    t =    12.90s Checking existence of `"cb.state" StaticText`
+    t =    12.94s Find the "cb.state" StaticText
+    t =    12.98s Checking existence of `"Not Now" Button`
+    t =    13.02s Checking existence of `"Không phải lúc này" Button`
+    t =    13.06s Checking existence of `"Never for This Website" Button`
+    t =    13.10s Checking existence of `"Không bao giờ" Button`
+    t =    13.13s Checking existence of `"Not Now" Button`
+    t =    13.16s Checking existence of `"Không phải lúc này" Button`
+    t =    13.18s Checking existence of `"Never for This Website" Button`
+    t =    13.20s Checking existence of `"Không bao giờ" Button`
+    t =    13.22s Checking existence of `"cb.state" StaticText`
+    t =    13.26s Find the "cb.state" StaticText
+    t =    13.30s Checking existence of `"cb.state" StaticText`
+    t =    13.34s Find the "cb.state" StaticText
+    t =    13.38s Checking existence of `"cb.state" StaticText`
+    t =    13.42s Find the "cb.state" StaticText
+    t =    13.46s Checking existence of `"cb.state" StaticText`
+    t =    13.50s Find the "cb.state" StaticText
+    t =    13.55s Waiting 6.0s for Button (First Match) to exist
+    t =    14.58s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    14.58s         Checking existence of `Button (First Match)`
+    t =    14.62s Tap Button (First Match)
+    t =    14.63s     Wait for vn.cloudblue.app to idle
+    t =    14.63s     Find the Button (First Match)
+    t =    14.67s     Check for interrupting elements affecting "🏠 Home" Button
+    t =    14.71s     Synthesize event
+    t =    15.00s     Wait for vn.cloudblue.app to idle
+    t =    15.01s Checking existence of `"cb.state" StaticText`
+    t =    15.04s Find the "cb.state" StaticText
+    t =    15.32s Checking existence of `"cb.state" StaticText`
+    t =    15.37s Find the "cb.state" StaticText
+    t =    16.24s Added attachment named '01-tab-home'
+    t =    16.24s Waiting 6.0s for Button (First Match) to exist
+    t =    17.32s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    17.33s         Checking existence of `Button (First Match)`
+    t =    17.40s Tap Button (First Match)
+    t =    17.40s     Wait for vn.cloudblue.app to idle
+    t =    17.40s     Find the Button (First Match)
+    t =    17.44s     Check for interrupting elements affecting "📱 My phones" Button
+    t =    17.48s     Synthesize event
+    t =    17.78s     Wait for vn.cloudblue.app to idle
+    t =    17.78s Checking existence of `"cb.state" StaticText`
+    t =    17.83s Find the "cb.state" StaticText
+    t =    18.73s Added attachment named '01-tab-mine'
+    t =    18.73s Waiting 6.0s for Button (First Match) to exist
+    t =    19.80s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    19.80s         Checking existence of `Button (First Match)`
+    t =    21.35s Tap Button (First Match)
+    t =    21.35s     Wait for vn.cloudblue.app to idle
+    t =    21.36s     Find the Button (First Match)
+    t =    22.55s     Check for interrupting elements affecting "👤 Account" Button
+    t =    22.70s     Synthesize event
+    t =    23.04s     Wait for vn.cloudblue.app to idle
+    t =    23.06s Checking existence of `"cb.state" StaticText`
+    t =    23.17s Find the "cb.state" StaticText
+    t =    24.08s Added attachment named '01-tab-account'
+    t =    24.09s Waiting 6.0s for Button (First Match) to exist
+    t =    25.14s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    25.14s         Checking existence of `Button (First Match)`
+    t =    25.21s Tap Button (First Match)
+    t =    25.21s     Wait for vn.cloudblue.app to idle
+    t =    25.21s     Find the Button (First Match)
+    t =    25.29s     Check for interrupting elements affecting "📱 My phones" Button
+    t =    25.33s     Synthesize event
+    t =    25.65s     Wait for vn.cloudblue.app to idle
+    t =    25.65s Checking existence of `"cb.state" StaticText`
+    t =    25.72s Find the "cb.state" StaticText
+    t =    26.19s Tear Down
+    t =    26.20s     Setting device orientation to Portrait
+    t =    26.21s         Wait for vn.cloudblue.app to idle
+    t =    26.21s     Terminate vn.cloudblue.app:11017
+Test Case '-[CloudBlueUITests.CloudBlueUITests test01_mo_app]' passed (27.268 seconds).
+Test Case '-[CloudBlueUITests.CloudBlueUITests test02_dieu_khien]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2027-01-02 13:02:19.557
+    t =     0.05s Set Up
+    t =     0.05s     Setting device orientation to Portrait
+    t =     0.06s         Wait for com.apple.springboard to idle
+    t =     0.06s Open vn.cloudblue.app
+    t =     0.07s     Launch vn.cloudblue.app
+    t =     0.68s         Setting up automation session
+    t =     1.95s         Wait for vn.cloudblue.app to idle
+    t =     3.25s Checking existence of `"cb.state" StaticText`
+    t =     3.48s Find the "cb.state" StaticText
+    t =     3.74s Checking existence of `"cb.retry" Button`
+    t =     4.24s Checking existence of `"cb.state" StaticText`
+    t =     4.50s Find the "cb.state" StaticText
+    t =     4.79s Checking existence of `"cb.retry" Button`
+    t =     5.98s Checking existence of `"cb.state" StaticText`
+    t =     6.06s Find the "cb.state" StaticText
+    t =     6.14s Checking existence of `"cb.state" StaticText`
+    t =     6.20s Find the "cb.state" StaticText
+    t =     6.25s Checking existence of `"cb.state" StaticText`
+    t =     6.37s Find the "cb.state" StaticText
+    t =     6.43s Checking existence of `"cb.state" StaticText`
+    t =     6.49s Find the "cb.state" StaticText
+    t =     6.56s Waiting 6.0s for Button (First Match) to exist
+    t =     7.59s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     7.59s         Checking existence of `Button (First Match)`
+    t =     7.65s Tap Button (First Match)
+    t =     7.65s     Wait for vn.cloudblue.app to idle
+    t =     7.65s     Find the Button (First Match)
+    t =     7.73s     Check for interrupting elements affecting "📱 My phones" Button
+    t =     7.77s     Synthesize event
+    t =     8.12s     Wait for vn.cloudblue.app to idle
+    t =     8.16s Waiting 10.0s for WebView (First Match) to exist
+    t =     9.21s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =     9.21s         Checking existence of `WebView (First Match)`
+    t =     9.23s Checking existence of `"cb.state" StaticText`
+    t =     9.32s Find the "cb.state" StaticText
+    t =     9.40s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Mở máy" OR label ==[c] "Open"'
+    t =     9.50s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Bấm để điều khiển" OR label ==[c] "Tap to control" OR label ==[c] "● Đang chạy" OR label ==[c] "● Running" OR label ==[c] "Đang chạy" OR label ==[c] "Running"'
+    t =     9.59s Checking existence of `StaticText (Element at index 0)`
+    t =     9.73s Find the StaticText (Element at index 0)
+    t =     9.98s Tap "● Running" StaticText
+    t =     9.98s     Wait for vn.cloudblue.app to idle
+    t =     9.99s     Find the "● Running" StaticText
+    t =    10.06s     Check for interrupting elements affecting "● Running" StaticText
+    t =    10.11s     Synthesize event
+    t =    10.61s     Wait for vn.cloudblue.app to idle
+    t =    10.62s Checking existence of `"cb.state" StaticText`
+    t =    11.72s Find the "cb.state" StaticText
+    t =    12.24s Checking existence of `"cb.state" StaticText`
+    t =    12.86s Find the "cb.state" StaticText
+    t =    13.23s Checking existence of `"cb.state" StaticText`
+    t =    13.38s Find the "cb.state" StaticText
+    t =    13.59s Checking existence of `"cb.state" StaticText`
+    t =    13.77s Find the "cb.state" StaticText
+    t =    14.91s Checking existence of `"cb.state" StaticText`
+    t =    15.30s Find the "cb.state" StaticText
+    t =    16.77s Checking existence of `"cb.state" StaticText`
+    t =    16.88s Find the "cb.state" StaticText
+    t =    17.95s Checking existence of `"cb.state" StaticText`
+    t =    18.04s Find the "cb.state" StaticText
+    t =    18.14s Added attachment named '02-play-portrait'
+    t =    18.16s Waiting 5.0s for WebView (First Match) to exist
+    t =    19.21s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =    19.21s         Checking existence of `WebView (First Match)`
+    t =    19.40s Tap WebView (First Match)[0.50, 0.50]
+    t =    19.40s     Wait for vn.cloudblue.app to idle
+    t =    19.40s     Find the WebView (First Match)
+    t =    19.52s     Check for interrupting elements affecting "cb.web" WebView
+    t =    19.65s     Synthesize event
+    t =    19.65s         Find the "cb.web" WebView
+    t =    19.71s         Find the "cb.web" WebView
+    t =    19.86s         Find the "cb.web" WebView
+    t =    20.30s     Wait for vn.cloudblue.app to idle
+    t =    20.68s Press "cb.web" WebView[0.50, 0.78] for 0.1 seconds, then drag to "cb.web" WebView[0.50, 0.22] with velocity of 250.00 pixels per second, and then hold for 0.0 seconds 
+    t =    20.68s     Wait for vn.cloudblue.app to idle
+    t =    20.69s     Find the "cb.web" WebView
+    t =    20.81s     Check for interrupting elements affecting "cb.web" WebView
+    t =    21.00s     Synthesize event
+    t =    21.00s         Find the "cb.web" WebView
+    t =    21.12s         Find the "cb.web" WebView
+    t =    21.22s         Find the "cb.web" WebView
+    t =    21.32s         Find the "cb.web" WebView
+    t =    21.39s         Find the "cb.web" WebView
+    t =    23.22s     Wait for vn.cloudblue.app to idle
+    t =    23.29s Setting device orientation to Landscape Left
+    t =    23.31s     Device orientation changed to Landscape Left
+    t =    23.48s     Interface orientation changed to Landscape Right
+    t =    23.50s     Wait for vn.cloudblue.app to idle
+    t =    24.99s Checking existence of `"cb.state" StaticText`
+    t =    25.03s Find the "cb.state" StaticText
+    t =    25.10s Checking existence of `"cb.state" StaticText`
+    t =    25.19s Find the "cb.state" StaticText
+    t =    25.38s Added attachment named '02-play-landscape'
+    t =    25.39s Setting device orientation to Portrait
+    t =    25.41s     Device orientation changed to Portrait
+    t =    25.46s     Interface orientation changed to Portrait
+    t =    25.47s     Wait for vn.cloudblue.app to idle
+    t =    27.03s Checking existence of `"cb.state" StaticText`
+    t =    27.12s Find the "cb.state" StaticText
+    t =    27.20s Checking existence of `"cb.state" StaticText`
+    t =    27.29s Find the "cb.state" StaticText
+    t =    27.71s Checking existence of `"cb.state" StaticText`
+    t =    27.82s Find the "cb.state" StaticText
+    t =    28.01s Added attachment named '02-play-portrait-after'
+    t =    28.01s Tear Down
+    t =    28.02s     Setting device orientation to Portrait
+    t =    28.03s         Wait for vn.cloudblue.app to idle
+    t =    28.04s     Terminate vn.cloudblue.app:12267
+Test Case '-[CloudBlueUITests.CloudBlueUITests test02_dieu_khien]' passed (63.142 seconds).
+Test Case '-[CloudBlueUITests.CloudBlueUITests test03_rot_mang]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2027-01-02 13:03:22.700
+    t =     0.05s Set Up
+    t =     0.05s     Setting device orientation to Portrait
+    t =     0.20s         Wait for com.apple.springboard to idle
+    t =     0.21s Open vn.cloudblue.app
+    t =     0.21s     Launch vn.cloudblue.app
+    t =     0.81s         Setting up automation session
+    t =     2.66s         Wait for vn.cloudblue.app to idle
+    t =     4.06s Checking existence of `"cb.state" StaticText`
+    t =     4.31s Find the "cb.state" StaticText
+    t =     4.58s Checking existence of `"cb.retry" Button`
+    t =     5.23s Checking existence of `"cb.state" StaticText`
+    t =     5.42s Find the "cb.state" StaticText
+    t =     5.86s Checking existence of `"cb.retry" Button`
+    t =     6.78s Checking existence of `"cb.state" StaticText`
+    t =     7.32s Find the "cb.state" StaticText
+    t =     7.54s Checking existence of `"cb.state" StaticText`
+    t =     7.62s Find the "cb.state" StaticText
+    t =     7.70s Checking existence of `"cb.state" StaticText`
+    t =     7.76s Find the "cb.state" StaticText
+    t =     7.82s Checking existence of `"cb.state" StaticText`
+    t =     7.87s Find the "cb.state" StaticText
+    t =     7.95s Waiting 6.0s for Button (First Match) to exist
+    t =     8.95s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     8.95s         Checking existence of `Button (First Match)`
+    t =     9.02s Tap Button (First Match)
+    t =     9.02s     Wait for vn.cloudblue.app to idle
+    t =     9.02s     Find the Button (First Match)
+    t =     9.08s     Check for interrupting elements affecting "📱 My phones" Button
+    t =     9.14s     Synthesize event
+    t =     9.46s     Wait for vn.cloudblue.app to idle
+    t =     9.59s Waiting 10.0s for WebView (First Match) to exist
+    t =    10.61s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =    10.61s         Checking existence of `WebView (First Match)`
+    t =    10.66s Checking existence of `"cb.state" StaticText`
+    t =    10.73s Find the "cb.state" StaticText
+    t =    10.78s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Mở máy" OR label ==[c] "Open"'
+    t =    10.83s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Bấm để điều khiển" OR label ==[c] "Tap to control" OR label ==[c] "● Đang chạy" OR label ==[c] "● Running" OR label ==[c] "Đang chạy" OR label ==[c] "Running"'
+    t =    10.89s Checking existence of `StaticText (Element at index 0)`
+    t =    10.95s Find the StaticText (Element at index 0)
+    t =    11.04s Tap "● Running" StaticText
+    t =    11.04s     Wait for vn.cloudblue.app to idle
+    t =    11.05s     Find the "● Running" StaticText
+    t =    11.13s     Check for interrupting elements affecting "● Running" StaticText
+    t =    11.19s     Synthesize event
+    t =    11.51s     Wait for vn.cloudblue.app to idle
+    t =    11.55s Checking existence of `"cb.state" StaticText`
+    t =    12.21s Find the "cb.state" StaticText
+    t =    12.41s Checking existence of `"cb.state" StaticText`
+    t =    12.49s Find the "cb.state" StaticText
+    t =    12.90s Checking existence of `"cb.state" StaticText`
+    t =    13.00s Find the "cb.state" StaticText
+    t =    17.64s Checking existence of `"cb.state" StaticText`
+    t =    17.73s Find the "cb.state" StaticText
+    t =    17.79s Checking existence of `"cb.state" StaticText`
+    t =    17.83s Find the "cb.state" StaticText
+    t =    18.14s Checking existence of `"cb.state" StaticText`
+    t =    18.30s Find the "cb.state" StaticText
+    t =    18.61s Checking existence of `"cb.state" StaticText`
+    t =    18.70s Find the "cb.state" StaticText
+    t =    18.80s Added attachment named '03-reconnected'
+    t =    18.80s Tear Down
+    t =    18.80s     Setting device orientation to Portrait
+    t =    18.81s         Wait for vn.cloudblue.app to idle
+    t =    18.82s     Terminate vn.cloudblue.app:15179
+Test Case '-[CloudBlueUITests.CloudBlueUITests test03_rot_mang]' passed (19.848 seconds).
+Test Case '-[CloudBlueUITests.CloudBlueUITests test04_mat_mang_luc_mo]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2027-01-02 13:03:42.548
+    t =     0.04s Set Up
+    t =     0.04s     Setting device orientation to Portrait
+    t =     0.05s         Wait for com.apple.springboard to idle
+    t =     0.06s Open vn.cloudblue.app
+    t =     0.06s     Launch vn.cloudblue.app
+    t =     0.48s         Setting up automation session
+    t =     1.65s         Wait for vn.cloudblue.app to idle
+    t =     2.93s Checking existence of `"cb.cover" Other`
+    t =     3.10s Checking existence of `"cb.retry" Button`
+    t =     3.14s Find the "cb.retry" Button
+    t =     3.69s Added attachment named '04-offline-cover'
+    t =     3.70s Checking existence of `"cb.retry" Button`
+    t =     3.81s Find the "cb.retry" Button
+    t =     3.85s Tap "cb.retry" Button
+    t =     3.85s     Wait for vn.cloudblue.app to idle
+    t =     3.85s     Find the "cb.retry" Button
+    t =     3.88s     Check for interrupting elements affecting "cb.retry" Button
+    t =     3.92s     Synthesize event
+    t =     4.23s     Wait for vn.cloudblue.app to idle
+    t =     4.23s Checking existence of `"cb.state" StaticText`
+    t =     4.51s Find the "cb.state" StaticText
+    t =     5.13s Checking existence of `"cb.state" StaticText`
+    t =     5.54s Find the "cb.state" StaticText
+    t =     5.71s Added attachment named '04-recovered'
+    t =     5.72s Tear Down
+    t =     5.72s     Setting device orientation to Portrait
+    t =     5.84s         Wait for vn.cloudblue.app to idle
+    t =     5.85s     Terminate vn.cloudblue.app:15882
+Test Case '-[CloudBlueUITests.CloudBlueUITests test04_mat_mang_luc_mo]' passed (6.893 seconds).
+Test Case '-[CloudBlueUITests.CloudBlueUITests test05_nen]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2027-01-02 13:03:49.441
+    t =     0.06s Set Up
+    t =     0.06s     Setting device orientation to Portrait
+    t =     0.07s         Wait for com.apple.springboard to idle
+    t =     0.08s Open vn.cloudblue.app
+    t =     0.08s     Launch vn.cloudblue.app
+    t =     0.39s         Setting up automation session
+    t =     1.46s         Wait for vn.cloudblue.app to idle
+    t =     2.66s Checking existence of `"cb.state" StaticText`
+    t =     3.23s Find the "cb.state" StaticText
+    t =     3.58s Checking existence of `"cb.state" StaticText`
+    t =     3.94s Find the "cb.state" StaticText
+    t =     4.00s Checking existence of `"cb.state" StaticText`
+    t =     4.06s Find the "cb.state" StaticText
+    t =     4.12s Checking existence of `"cb.state" StaticText`
+    t =     4.19s Find the "cb.state" StaticText
+    t =     4.32s Waiting 6.0s for Button (First Match) to exist
+    t =     5.34s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     5.34s         Checking existence of `Button (First Match)`
+    t =     5.39s Tap Button (First Match)
+    t =     5.39s     Wait for vn.cloudblue.app to idle
+    t =     5.39s     Find the Button (First Match)
+    t =     5.47s     Check for interrupting elements affecting "📱 My phones" Button
+    t =     5.52s     Synthesize event
+    t =     5.83s     Wait for vn.cloudblue.app to idle
+    t =     6.01s Waiting 10.0s for WebView (First Match) to exist
+    t =     7.07s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =     7.07s         Checking existence of `WebView (First Match)`
+    t =     7.11s Checking existence of `"cb.state" StaticText`
+    t =     7.15s Find the "cb.state" StaticText
+    t =     7.20s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Mở máy" OR label ==[c] "Open"'
+    t =     7.23s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Bấm để điều khiển" OR label ==[c] "Tap to control" OR label ==[c] "● Đang chạy" OR label ==[c] "● Running" OR label ==[c] "Đang chạy" OR label ==[c] "Running"'
+    t =     7.29s Checking existence of `StaticText (Element at index 0)`
+    t =     7.33s Find the StaticText (Element at index 0)
+    t =     7.39s Tap "● Running" StaticText
+    t =     7.39s     Wait for vn.cloudblue.app to idle
+    t =     7.41s     Find the "● Running" StaticText
+    t =     7.45s     Check for interrupting elements affecting "● Running" StaticText
+    t =     7.50s     Synthesize event
+    t =     7.79s     Wait for vn.cloudblue.app to idle
+    t =     7.80s Checking existence of `"cb.state" StaticText`
+    t =     8.25s Find the "cb.state" StaticText
+    t =     8.41s Checking existence of `"cb.state" StaticText`
+    t =     8.46s Find the "cb.state" StaticText
+    t =     8.74s Checking existence of `"cb.state" StaticText`
+    t =     8.77s Find the "cb.state" StaticText
+    t =     8.81s Pressing Home button
+    t =    12.28s Open vn.cloudblue.app
+    t =    12.28s     Activate vn.cloudblue.app
+    t =    12.71s         Wait for vn.cloudblue.app to idle
+    t =    12.72s Checking existence of `"cb.state" StaticText`
+    t =    12.76s Find the "cb.state" StaticText
+    t =    12.79s Checking existence of `"cb.state" StaticText`
+    t =    12.86s Find the "cb.state" StaticText
+    t =    13.17s Checking existence of `"cb.state" StaticText`
+    t =    13.20s Find the "cb.state" StaticText
+    t =    13.26s Added attachment named '05-resumed'
+    t =    13.26s Tear Down
+    t =    13.27s     Setting device orientation to Portrait
+    t =    13.27s         Wait for vn.cloudblue.app to idle
+    t =    13.28s     Terminate vn.cloudblue.app:15927
+Test Case '-[CloudBlueUITests.CloudBlueUITests test05_nen]' passed (24.316 seconds).
+Test Case '-[CloudBlueUITests.CloudBlueUITests test06_do_muot]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2027-01-02 13:04:13.758
+    t =     0.04s Set Up
+    t =     0.04s     Setting device orientation to Portrait
+    t =     0.04s         Wait for com.apple.springboard to idle
+    t =     0.05s Open vn.cloudblue.app
+    t =     0.05s     Launch vn.cloudblue.app
+    t =     0.28s         Setting up automation session
+    t =     1.59s         Wait for vn.cloudblue.app to idle
+    t =     2.77s Checking existence of `"cb.state" StaticText`
+    t =     3.34s Find the "cb.state" StaticText
+    t =     3.74s Checking existence of `"cb.state" StaticText`
+    t =     4.00s Find the "cb.state" StaticText
+    t =     4.08s Checking existence of `"cb.state" StaticText`
+    t =     4.15s Find the "cb.state" StaticText
+    t =     4.27s Checking existence of `"cb.state" StaticText`
+    t =     4.32s Find the "cb.state" StaticText
+    t =     4.37s Waiting 6.0s for Button (First Match) to exist
+    t =     5.41s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     5.41s         Checking existence of `Button (First Match)`
+    t =     5.46s Tap Button (First Match)
+    t =     5.46s     Wait for vn.cloudblue.app to idle
+    t =     5.46s     Find the Button (First Match)
+    t =     5.52s     Check for interrupting elements affecting "📱 My phones" Button
+    t =     5.57s     Synthesize event
+    t =     5.89s     Wait for vn.cloudblue.app to idle
+    t =     6.04s Waiting 10.0s for WebView (First Match) to exist
+    t =     7.09s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =     7.09s         Checking existence of `WebView (First Match)`
+    t =     7.18s Checking existence of `"cb.state" StaticText`
+    t =     7.49s Find the "cb.state" StaticText
+    t =     7.54s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Mở máy" OR label ==[c] "Open"'
+    t =     7.58s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Bấm để điều khiển" OR label ==[c] "Tap to control" OR label ==[c] "● Đang chạy" OR label ==[c] "● Running" OR label ==[c] "Đang chạy" OR label ==[c] "Running"'
+    t =     7.63s Checking existence of `StaticText (Element at index 0)`
+    t =     7.68s Find the StaticText (Element at index 0)
+    t =     7.75s Tap "● Running" StaticText
+    t =     7.75s     Wait for vn.cloudblue.app to idle
+    t =     7.75s     Find the "● Running" StaticText
+    t =     7.79s     Check for interrupting elements affecting "● Running" StaticText
+    t =     7.83s     Synthesize event
+    t =     8.12s     Wait for vn.cloudblue.app to idle
+    t =     8.15s Checking existence of `"cb.state" StaticText`
+    t =     8.48s Find the "cb.state" StaticText
+    t =     8.58s Checking existence of `"cb.state" StaticText`
+    t =     8.67s Find the "cb.state" StaticText
+    t =     8.78s Checking existence of `"cb.state" StaticText`
+    t =     8.91s Find the "cb.state" StaticText
+    t =     9.98s Checking existence of `"cb.state" StaticText`
+    t =    10.04s Find the "cb.state" StaticText
+    t =    11.10s Checking existence of `"cb.state" StaticText`
+    t =    11.13s Find the "cb.state" StaticText
+    t =    12.18s Checking existence of `"cb.state" StaticText`
+    t =    12.27s Find the "cb.state" StaticText
+    t =    13.30s Checking existence of `"cb.state" StaticText`
+    t =    13.34s Find the "cb.state" StaticText
+    t =    14.37s Checking existence of `"cb.state" StaticText`
+    t =    14.44s Find the "cb.state" StaticText
+    t =    15.53s Checking existence of `"cb.state" StaticText`
+    t =    15.57s Find the "cb.state" StaticText
+    t =    16.65s Checking existence of `"cb.state" StaticText`
+    t =    16.69s Find the "cb.state" StaticText
+    t =    17.75s Checking existence of `"cb.state" StaticText`
+    t =    17.80s Find the "cb.state" StaticText
+    t =    18.90s Checking existence of `"cb.state" StaticText`
+    t =    18.95s Find the "cb.state" StaticText
+    t =    20.02s Checking existence of `"cb.state" StaticText`
+    t =    20.07s Find the "cb.state" StaticText
+    t =    21.12s Checking existence of `"cb.state" StaticText`
+    t =    21.19s Find the "cb.state" StaticText
+    t =    22.25s Checking existence of `"cb.state" StaticText`
+    t =    22.32s Find the "cb.state" StaticText
+    t =    22.38s Checking existence of `"cb.state" StaticText`
+    t =    22.45s Find the "cb.state" StaticText
+    t =    22.53s Added attachment named '06-do-muot-vd1'
+    t =    22.54s Terminate vn.cloudblue.app:17914
+    t =    23.57s Open vn.cloudblue.app
+    t =    23.57s     Launch vn.cloudblue.app
+    t =    24.00s         Setting up automation session
+    t =    25.11s         Wait for vn.cloudblue.app to idle
+    t =    26.35s Checking existence of `"cb.state" StaticText`
+    t =    27.17s Find the "cb.state" StaticText
+    t =    27.54s Checking existence of `"cb.retry" Button`
+    t =    28.32s Checking existence of `"cb.state" StaticText`
+    t =    28.38s Find the "cb.state" StaticText
+    t =    28.43s Checking existence of `"cb.state" StaticText`
+    t =    28.49s Find the "cb.state" StaticText
+    t =    28.54s Checking existence of `"cb.state" StaticText`
+    t =    28.61s Find the "cb.state" StaticText
+    t =    28.66s Checking existence of `"cb.state" StaticText`
+    t =    28.73s Find the "cb.state" StaticText
+    t =    28.78s Waiting 6.0s for Button (First Match) to exist
+    t =    29.82s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    29.82s         Checking existence of `Button (First Match)`
+    t =    29.87s Tap Button (First Match)
+    t =    29.87s     Wait for vn.cloudblue.app to idle
+    t =    29.88s     Find the Button (First Match)
+    t =    29.92s     Check for interrupting elements affecting "📱 My phones" Button
+    t =    29.97s     Synthesize event
+    t =    30.28s     Wait for vn.cloudblue.app to idle
+    t =    30.51s Waiting 10.0s for WebView (First Match) to exist
+    t =    31.55s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =    31.55s         Checking existence of `WebView (First Match)`
+    t =    31.58s Checking existence of `"cb.state" StaticText`
+    t =    31.64s Find the "cb.state" StaticText
+    t =    31.70s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Mở máy" OR label ==[c] "Open"'
+    t =    31.82s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Bấm để điều khiển" OR label ==[c] "Tap to control" OR label ==[c] "● Đang chạy" OR label ==[c] "● Running" OR label ==[c] "Đang chạy" OR label ==[c] "Running"'
+    t =    31.89s Checking existence of `StaticText (Element at index 0)`
+    t =    31.94s Find the StaticText (Element at index 0)
+    t =    32.02s Tap "● Running" StaticText
+    t =    32.02s     Wait for vn.cloudblue.app to idle
+    t =    32.02s     Find the "● Running" StaticText
+    t =    32.07s     Check for interrupting elements affecting "● Running" StaticText
+    t =    32.12s     Synthesize event
+    t =    32.43s     Wait for vn.cloudblue.app to idle
+    t =    32.44s Checking existence of `"cb.state" StaticText`
+    t =    32.94s Find the "cb.state" StaticText
+    t =    33.07s Checking existence of `"cb.state" StaticText`
+    t =    33.19s Find the "cb.state" StaticText
+    t =    33.31s Checking existence of `"cb.state" StaticText`
+    t =    33.45s Find the "cb.state" StaticText
+    t =    34.56s Checking existence of `"cb.state" StaticText`
+    t =    34.64s Find the "cb.state" StaticText
+    t =    35.70s Checking existence of `"cb.state" StaticText`
+    t =    35.79s Find the "cb.state" StaticText
+    t =    36.86s Checking existence of `"cb.state" StaticText`
+    t =    36.95s Find the "cb.state" StaticText
+    t =    38.10s Checking existence of `"cb.state" StaticText`
+    t =    38.15s Find the "cb.state" StaticText
+    t =    39.31s Checking existence of `"cb.state" StaticText`
+    t =    39.41s Find the "cb.state" StaticText
+    t =    40.46s Checking existence of `"cb.state" StaticText`
+    t =    40.57s Find the "cb.state" StaticText
+    t =    41.66s Checking existence of `"cb.state" StaticText`
+    t =    41.74s Find the "cb.state" StaticText
+    t =    42.81s Checking existence of `"cb.state" StaticText`
+    t =    42.91s Find the "cb.state" StaticText
+    t =    43.97s Checking existence of `"cb.state" StaticText`
+    t =    44.05s Find the "cb.state" StaticText
+    t =    45.17s Checking existence of `"cb.state" StaticText`
+    t =    45.27s Find the "cb.state" StaticText
+    t =    46.33s Checking existence of `"cb.state" StaticText`
+    t =    46.45s Find the "cb.state" StaticText
+    t =    47.57s Checking existence of `"cb.state" StaticText`
+    t =    47.68s Find the "cb.state" StaticText
+    t =    47.79s Checking existence of `"cb.state" StaticText`
+    t =    47.90s Find the "cb.state" StaticText
+    t =    48.04s Added attachment named '06-do-muot-vd0'
+    t =    48.05s Added attachment named 'do-muot.json'
+    t =    48.05s Tear Down
+    t =    48.11s     Setting device orientation to Portrait
+    t =    48.12s         Wait for vn.cloudblue.app to idle
+    t =    48.15s     Terminate vn.cloudblue.app:18640
+Test Case '-[CloudBlueUITests.CloudBlueUITests test06_do_muot]' passed (49.183 seconds).
+Test Case '-[CloudBlueUITests.CloudBlueUITests test07_xoay_ngang]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2027-01-02 13:05:02.941
+    t =     0.05s Set Up
+    t =     0.05s     Setting device orientation to Portrait
+    t =     0.06s         Wait for com.apple.springboard to idle
+    t =     0.07s Open vn.cloudblue.app
+    t =     0.07s     Launch vn.cloudblue.app
+    t =     2.75s         Setting up automation session
+    t =     3.89s         Wait for vn.cloudblue.app to idle
+    t =     5.11s Checking existence of `"cb.state" StaticText`
+    t =     5.71s Find the "cb.state" StaticText
+    t =     5.90s Checking existence of `"cb.retry" Button`
+    t =     6.38s Checking existence of `"cb.state" StaticText`
+    t =     6.88s Find the "cb.state" StaticText
+    t =     7.08s Checking existence of `"cb.state" StaticText`
+    t =     7.13s Find the "cb.state" StaticText
+    t =     7.20s Checking existence of `"cb.state" StaticText`
+    t =     7.25s Find the "cb.state" StaticText
+    t =     7.32s Checking existence of `"cb.state" StaticText`
+    t =     7.38s Find the "cb.state" StaticText
+    t =     7.46s Waiting 6.0s for Button (First Match) to exist
+    t =     8.49s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     8.49s         Checking existence of `Button (First Match)`
+    t =     8.53s Tap Button (First Match)
+    t =     8.54s     Wait for vn.cloudblue.app to idle
+    t =     8.54s     Find the Button (First Match)
+    t =     8.61s     Check for interrupting elements affecting "📱 My phones" Button
+    t =     8.66s     Synthesize event
+    t =     8.99s     Wait for vn.cloudblue.app to idle
+    t =     9.21s Waiting 10.0s for WebView (First Match) to exist
+    t =    10.27s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =    10.27s         Checking existence of `WebView (First Match)`
+    t =    10.30s Checking existence of `"cb.state" StaticText`
+    t =    10.35s Find the "cb.state" StaticText
+    t =    10.41s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Mở máy" OR label ==[c] "Open"'
+    t =    10.46s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Bấm để điều khiển" OR label ==[c] "Tap to control" OR label ==[c] "● Đang chạy" OR label ==[c] "● Running" OR label ==[c] "Đang chạy" OR label ==[c] "Running"'
+    t =    10.53s Checking existence of `StaticText (Element at index 0)`
+    t =    10.60s Find the StaticText (Element at index 0)
+    t =    10.68s Tap "● Running" StaticText
+    t =    10.68s     Wait for vn.cloudblue.app to idle
+    t =    10.68s     Find the "● Running" StaticText
+    t =    10.73s     Check for interrupting elements affecting "● Running" StaticText
+    t =    10.77s     Synthesize event
+    t =    11.08s     Wait for vn.cloudblue.app to idle
+    t =    11.08s Checking existence of `"cb.state" StaticText`
+    t =    12.65s Find the "cb.state" StaticText
+    t =    12.75s Checking existence of `"cb.state" StaticText`
+    t =    13.13s Find the "cb.state" StaticText
+    t =    13.72s Checking existence of `"cb.state" StaticText`
+    t =    13.81s Find the "cb.state" StaticText
+    t =    14.03s Checking existence of `"cb.state" StaticText`
+    t =    14.04s     Interface orientation changed to Landscape Right
+    t =    14.04s     Interface orientation changed to Portrait
+    t =    14.13s     Interface orientation changed to Landscape Right
+    t =    14.48s Find the "cb.state" StaticText
+    t =    14.68s Checking existence of `"cb.state" StaticText`
+    t =    14.81s Find the "cb.state" StaticText
+    t =    15.02s Checking existence of `"cb.state" StaticText`
+    t =    15.09s Find the "cb.state" StaticText
+    t =    15.46s Checking existence of `"cb.state" StaticText`
+    t =    15.55s Find the "cb.state" StaticText
+    t =    15.71s Added attachment named '07-ngang'
+    t =    15.72s Waiting 5.0s for WebView (First Match) to exist
+    t =    16.76s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =    16.76s         Checking existence of `WebView (First Match)`
+    t =    16.90s Press WebView (First Match)[0.25, 0.50] for 0.1 seconds, then drag to WebView (First Match)[0.75, 0.50] with velocity of 250.00 pixels per second, and then hold for 0.0 seconds 
+    t =    16.90s     Wait for vn.cloudblue.app to idle
+    t =    16.91s     Find the WebView (First Match)
+    t =    17.02s     Check for interrupting elements affecting "cb.web" WebView
+    t =    17.10s     Synthesize event
+    t =    17.10s         Find the "cb.web" WebView
+    t =    17.26s         Find the "cb.web" WebView
+    t =    17.37s         Find the "cb.web" WebView
+    t =    17.62s         Find the "cb.web" WebView
+    t =    17.92s         Find the "cb.web" WebView
+    t =    19.72s     Wait for vn.cloudblue.app to idle
+    t =    19.75s Checking existence of `"cb.state" StaticText`
+    t =    19.86s     Interface orientation changed to Portrait
+    t =    19.86s     Interface orientation changed to Landscape Right
+    t =    20.08s     Interface orientation changed to Portrait
+    t =    20.41s Find the "cb.state" StaticText
+    t =    20.76s Checking existence of `"cb.state" StaticText`
+    t =    20.89s Find the "cb.state" StaticText
+    t =    21.04s Added attachment named '07-doc-lai'
+    t =    21.05s Tear Down
+    t =    21.07s     Setting device orientation to Portrait
+    t =    21.08s         Wait for vn.cloudblue.app to idle
+    t =    21.10s     Terminate vn.cloudblue.app:19582
+Test Case '-[CloudBlueUITests.CloudBlueUITests test07_xoay_ngang]' passed (22.137 seconds).
+Test Case '-[CloudBlueUITests.CloudBlueUITests test08_tieng]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2027-01-02 13:05:25.079
+    t =     0.03s Set Up
+    t =     0.03s     Setting device orientation to Portrait
+    t =     0.04s         Wait for com.apple.springboard to idle
+    t =     0.08s Open vn.cloudblue.app
+    t =     0.08s     Launch vn.cloudblue.app
+    t =     0.56s         Setting up automation session
+    t =     1.54s         Wait for vn.cloudblue.app to idle
+    t =     2.82s Checking existence of `"cb.state" StaticText`
+    t =     3.03s Find the "cb.state" StaticText
+    t =     3.17s Checking existence of `"cb.retry" Button`
+    t =     3.65s Checking existence of `"cb.state" StaticText`
+    t =     3.69s Find the "cb.state" StaticText
+    t =     3.71s Checking existence of `"cb.retry" Button`
+    t =     4.48s Checking existence of `"cb.state" StaticText`
+    t =     4.99s Find the "cb.state" StaticText
+    t =     5.30s Checking existence of `"cb.state" StaticText`
+    t =     5.38s Find the "cb.state" StaticText
+    t =     5.48s Checking existence of `"cb.state" StaticText`
+    t =     5.54s Find the "cb.state" StaticText
+    t =     5.61s Checking existence of `"cb.state" StaticText`
+    t =     5.69s Find the "cb.state" StaticText
+    t =     5.80s Waiting 6.0s for Button (First Match) to exist
+    t =     6.82s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     6.82s         Checking existence of `Button (First Match)`
+    t =     6.94s Tap Button (First Match)
+    t =     6.94s     Wait for vn.cloudblue.app to idle
+    t =     6.95s     Find the Button (First Match)
+    t =     7.04s     Check for interrupting elements affecting "📱 My phones" Button
+    t =     7.09s     Synthesize event
+    t =     7.41s     Wait for vn.cloudblue.app to idle
+    t =     7.61s Waiting 10.0s for WebView (First Match) to exist
+    t =     8.66s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =     8.66s         Checking existence of `WebView (First Match)`
+    t =     8.69s Checking existence of `"cb.state" StaticText`
+    t =     8.78s Find the "cb.state" StaticText
+    t =     8.84s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Mở máy" OR label ==[c] "Open"'
+    t =     8.88s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Bấm để điều khiển" OR label ==[c] "Tap to control" OR label ==[c] "● Đang chạy" OR label ==[c] "● Running" OR label ==[c] "Đang chạy" OR label ==[c] "Running"'
+    t =     8.93s Checking existence of `StaticText (Element at index 0)`
+    t =     8.98s Find the StaticText (Element at index 0)
+    t =     9.07s Tap "● Running" StaticText
+    t =     9.07s     Wait for vn.cloudblue.app to idle
+    t =     9.07s     Find the "● Running" StaticText
+    t =     9.12s     Check for interrupting elements affecting "● Running" StaticText
+    t =     9.16s     Synthesize event
+    t =     9.48s     Wait for vn.cloudblue.app to idle
+    t =     9.49s Checking existence of `"cb.state" StaticText`
+    t =    10.03s Find the "cb.state" StaticText
+    t =    10.28s Checking existence of `"cb.state" StaticText`
+    t =    10.59s Find the "cb.state" StaticText
+    t =    10.67s Waiting 5.0s for WebView (First Match) to exist
+    t =    11.72s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =    11.72s         Checking existence of `WebView (First Match)`
+    t =    11.76s Tap WebView (First Match)[0.50, 0.50]
+    t =    11.76s     Wait for vn.cloudblue.app to idle
+    t =    11.77s     Find the WebView (First Match)
+    t =    11.82s     Check for interrupting elements affecting "cb.web" WebView
+    t =    11.85s     Synthesize event
+    t =    11.85s         Find the "cb.web" WebView
+    t =    11.94s         Find the "cb.web" WebView
+    t =    12.09s         Find the "cb.web" WebView
+    t =    12.42s     Wait for vn.cloudblue.app to idle
+    t =    12.42s Checking existence of `"cb.state" StaticText`
+    t =    12.49s Find the "cb.state" StaticText
+    t =    12.56s Checking existence of `"cb.state" StaticText`
+    t =    12.61s Find the "cb.state" StaticText
+    t =    12.66s Checking existence of `"cb.state" StaticText`
+    t =    12.69s Find the "cb.state" StaticText
+    t =    12.76s Added attachment named 'aud.json'
+    t =    12.80s Added attachment named '08-tieng'
+    t =    12.81s Tear Down
+    t =    12.84s     Setting device orientation to Portrait
+    t =    12.84s         Wait for vn.cloudblue.app to idle
+    t =    12.85s     Terminate vn.cloudblue.app:20655
+Test Case '-[CloudBlueUITests.CloudBlueUITests test08_tieng]' passed (13.902 seconds).
+Test Case '-[CloudBlueUITests.CloudBlueUITests test09_quen_mat_khau]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2027-01-02 13:05:38.982
+    t =     0.04s Set Up
+    t =     0.04s     Setting device orientation to Portrait
+    t =     0.04s         Wait for com.apple.springboard to idle
+    t =     0.05s Open vn.cloudblue.app
+    t =     0.05s     Launch vn.cloudblue.app
+    t =     0.50s         Setting up automation session
+    t =     1.49s         Wait for vn.cloudblue.app to idle
+    t =     2.73s Checking existence of `"cb.state" StaticText`
+    t =     2.85s Find the "cb.state" StaticText
+    t =     2.90s Checking existence of `"cb.retry" Button`
+    t =     3.32s Checking existence of `"cb.state" StaticText`
+    t =     3.63s Find the "cb.state" StaticText
+    t =     3.94s Checking existence of `"cb.state" StaticText`
+    t =     4.27s Find the "cb.state" StaticText
+    t =     4.54s Checking existence of `"cb.state" StaticText`
+    t =     4.63s Find the "cb.state" StaticText
+    t =     4.71s Waiting 6.0s for Button (First Match) to exist
+    t =     5.75s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     5.75s         Checking existence of `Button (First Match)`
+    t =     5.83s Tap Button (First Match)
+    t =     5.83s     Wait for vn.cloudblue.app to idle
+    t =     5.83s     Find the Button (First Match)
+    t =     5.91s     Check for interrupting elements affecting "👤 Account" Button
+    t =     5.97s     Synthesize event
+    t =     6.29s     Wait for vn.cloudblue.app to idle
+    t =     6.39s Checking existence of `"cb.state" StaticText`
+    t =     6.68s Find the "cb.state" StaticText
+    t =     7.52s Waiting 6.0s for Button (First Match) to exist
+    t =     8.54s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     8.54s         Checking existence of `Button (First Match)`
+    t =     8.58s Waiting 6.0s for Button (First Match) to exist
+    t =     9.61s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     9.61s         Checking existence of `Button (First Match)`
+    t =     9.65s Tap Button (First Match)
+    t =     9.65s     Wait for vn.cloudblue.app to idle
+    t =     9.65s     Find the Button (First Match)
+    t =     9.74s     Check for interrupting elements affecting "🚪 Sign out ›" Button
+    t =     9.79s     Synthesize event
+    t =     9.79s         Scroll element to visible
+    t =     9.79s         Find the "🚪 Sign out ›" Button
+    t =     9.87s         Computed hit point {188, 514} after scrolling to visible
+    t =    10.16s     Wait for vn.cloudblue.app to idle
+    t =    10.67s Checking existence of `Alert (First Match)`
+    t =    10.71s Checking existence of `"cb.state" StaticText`
+    t =    10.75s Find the "cb.state" StaticText
+    t =    10.78s Waiting 8.0s for WebView (First Match) to exist
+    t =    11.80s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =    11.80s         Checking existence of `WebView (First Match)`
+    t =    11.81s Checking existence of `Button (First Match)`
+    t =    11.86s Checking existence of `Button (First Match)`
+    t =    11.89s Checking existence of `Button (First Match)`
+    t =    11.93s Find the Button (First Match)
+    t =    11.98s Tap "Forgot password?" Button
+    t =    11.98s     Wait for vn.cloudblue.app to idle
+    t =    12.00s     Find the "Forgot password?" Button
+    t =    12.04s     Check for interrupting elements affecting "Forgot password?" Button
+    t =    12.08s     Synthesize event
+    t =    12.41s     Wait for vn.cloudblue.app to idle
+    t =    12.61s Checking existence of `Button (First Match)`
+    t =    12.76s Get number of matches for: Descendants matching type TextField
+    t =    13.04s Added attachment named '09-quen-mk'
+    t =    13.04s Get all elements bound by index for: Descendants matching type TextField
+    t =    13.67s Checking existence of `TextField (Element at index 0)`
+    t =    14.09s Find the TextField (Element at index 0)
+    t =    14.37s Tap "Email" TextField
+    t =    14.37s     Wait for vn.cloudblue.app to idle
+    t =    14.38s     Find the "Email" TextField
+    t =    14.41s     Check for interrupting elements affecting "Email" TextField
+    t =    14.48s     Synthesize event
+    t =    14.77s     Wait for vn.cloudblue.app to idle
+    t =    14.78s Find the "Email" TextField
+    t =    14.84s Type 'thu@vidu.test' into "Email" TextField
+    t =    14.84s     Wait for vn.cloudblue.app to idle
+    t =    14.84s     Find the "Email" TextField
+    t =    14.88s     Check for interrupting elements affecting "Email" TextField
+    t =    14.91s     Synthesize event
+    t =    15.34s     Wait for vn.cloudblue.app to idle
+    t =    15.36s Tap Button (First Match)
+    t =    15.36s     Wait for vn.cloudblue.app to idle
+    t =    15.38s     Find the Button (First Match)
+    t =    15.52s     Check for interrupting elements affecting "Send code" Button
+    t =    15.56s     Synthesize event
+    t =    15.93s     Wait for vn.cloudblue.app to idle
+    t =    16.46s Checking existence of `Button (First Match)`
+    t =    16.52s Get number of matches for: Descendants matching type SecureTextField
+    t =    16.56s Get all elements bound by index for: Descendants matching type TextField
+    t =    16.60s Checking existence of `TextField (Element at index 0)`
+    t =    16.65s Find the TextField (Element at index 0)
+    t =    16.69s Tap "Code from email" TextField
+    t =    16.69s     Wait for vn.cloudblue.app to idle
+    t =    16.70s     Find the "Code from email" TextField
+    t =    16.74s     Check for interrupting elements affecting "Code from email" TextField
+    t =    16.80s     Synthesize event
+    t =    17.09s     Wait for vn.cloudblue.app to idle
+    t =    17.09s Find the "Code from email" TextField
+    t =    17.15s Type '123456' into "Code from email" TextField
+    t =    17.15s     Wait for vn.cloudblue.app to idle
+    t =    17.16s     Find the "Code from email" TextField
+    t =    17.21s     Check for interrupting elements affecting "Code from email" TextField
+    t =    17.30s     Synthesize event
+    t =    17.62s     Wait for vn.cloudblue.app to idle
+    t =    18.07s Get all elements bound by index for: Descendants matching type SecureTextField
+    t =    18.11s Checking existence of `SecureTextField (Element at index 0)`
+    t =    18.14s Find the SecureTextField (Element at index 0)
+    t =    18.21s Tap "New password" SecureTextField
+    t =    18.21s     Wait for vn.cloudblue.app to idle
+    t =    18.21s     Find the "New password" SecureTextField
+    t =    18.25s     Check for interrupting elements affecting "New password" SecureTextField
+    t =    18.29s     Synthesize event
+    t =    18.59s     Wait for vn.cloudblue.app to idle
+    t =    18.78s Find the "New password" SecureTextField
+    t =    18.82s Type '<redacted>' into "New password" SecureTextField
+    t =    18.82s     Wait for vn.cloudblue.app to idle
+    t =    18.82s     Find the "New password" SecureTextField
+    t =    18.86s     Check for interrupting elements affecting "New password" SecureTextField
+    t =    18.92s     Synthesize event
+    t =    19.35s     Wait for vn.cloudblue.app to idle
+    t =    19.35s Tap Button (First Match)
+    t =    19.35s     Wait for vn.cloudblue.app to idle
+    t =    19.35s     Find the Button (First Match)
+    t =    19.40s     Check for interrupting elements affecting "Change password & sign in" Button
+    t =    19.46s     Synthesize event
+    t =    19.76s     Wait for vn.cloudblue.app to idle
+    t =    20.14s Checking existence of `"Not Now" Button`
+    t =    20.18s Checking existence of `"Không phải lúc này" Button`
+    t =    20.21s Checking existence of `"Never for This Website" Button`
+    t =    20.28s Checking existence of `"Không bao giờ" Button`
+    t =    20.33s Checking existence of `"Not Now" Button`
+    t =    20.37s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    20.37s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    20.38s Checking existence of `"Không phải lúc này" Button`
+    t =    20.41s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    20.42s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    20.42s Checking existence of `"Never for This Website" Button`
+    t =    20.47s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    20.47s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    20.47s Checking existence of `"Không bao giờ" Button`
+    t =    20.51s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    20.51s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    20.51s Checking existence of `"cb.state" StaticText`
+    t =    20.61s Find the "cb.state" StaticText
+    t =    20.70s Checking existence of `"Not Now" Button`
+    t =    20.74s Checking existence of `"Không phải lúc này" Button`
+    t =    20.79s Checking existence of `"Never for This Website" Button`
+    t =    20.85s Checking existence of `"Không bao giờ" Button`
+    t =    20.91s Checking existence of `"Not Now" Button`
+    t =    20.93s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    20.93s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    20.94s Checking existence of `"Không phải lúc này" Button`
+    t =    20.97s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    20.97s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    20.97s Checking existence of `"Never for This Website" Button`
+    t =    21.01s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    21.01s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    21.02s Checking existence of `"Không bao giờ" Button`
+    t =    21.07s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    21.07s Ignoring failure to get hierarchy for remote element in process 7951 (Error getting main window kAXErrorInvalidUIElement)
+    t =    21.07s Checking existence of `"cb.state" StaticText`
+    t =    21.14s Find the "cb.state" StaticText
+    t =    21.26s Added attachment named '09-sau-doi-mk'
+    t =    21.26s Tear Down
+    t =    21.27s     Setting device orientation to Portrait
+    t =    21.27s         Wait for vn.cloudblue.app to idle
+    t =    21.28s     Terminate vn.cloudblue.app:21266
+Test Case '-[CloudBlueUITests.CloudBlueUITests test09_quen_mat_khau]' passed (22.363 seconds).
+Test Case '-[CloudBlueUITests.CloudBlueUITests test10_anh_tieng_viet]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2027-01-02 13:06:01.345
+    t =     0.04s Set Up
+    t =     0.04s     Setting device orientation to Portrait
+    t =     0.04s         Wait for com.apple.springboard to idle
+    t =     0.05s Open vn.cloudblue.app
+    t =     0.06s     Launch vn.cloudblue.app
+    t =     0.62s         Setting up automation session
+    t =     1.57s         Wait for vn.cloudblue.app to idle
+    t =     2.83s Checking existence of `"cb.state" StaticText`
+    t =     3.12s Find the "cb.state" StaticText
+    t =     3.73s Checking existence of `"cb.retry" Button`
+    t =     4.23s Checking existence of `"cb.state" StaticText`
+    t =     4.45s Find the "cb.state" StaticText
+    t =     4.54s Checking existence of `"cb.state" StaticText`
+    t =     4.62s Find the "cb.state" StaticText
+    t =     4.69s Checking existence of `"cb.state" StaticText`
+    t =     4.78s Find the "cb.state" StaticText
+    t =     4.84s Checking existence of `"cb.state" StaticText`
+    t =     4.89s Find the "cb.state" StaticText
+    t =     4.95s Waiting 6.0s for Button (First Match) to exist
+    t =     5.95s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     5.95s         Checking existence of `Button (First Match)`
+    t =     6.03s Tap Button (First Match)
+    t =     6.03s     Wait for vn.cloudblue.app to idle
+    t =     6.03s     Find the Button (First Match)
+    t =     6.10s     Check for interrupting elements affecting "👤 Tài khoản" Button
+    t =     6.15s     Synthesize event
+    t =     6.47s     Wait for vn.cloudblue.app to idle
+    t =     6.55s Checking existence of `"cb.state" StaticText`
+    t =     6.86s Find the "cb.state" StaticText
+2027-01-02 13:06:08.700992+0000 CloudBlueUITests-Runner[10863:51408] [connection] nw_protocol_socket_set_no_wake_from_sleep [C8:2] setsockopt SO_NOWAKEFROMSLEEP failed [22: Invalid argument]
+2027-01-02 13:06:08.701349+0000 CloudBlueUITests-Runner[10863:51408] [] nw_protocol_socket_set_no_wake_from_sleep setsockopt SO_NOWAKEFROMSLEEP failed [22: Invalid argument]
+    t =     7.72s Waiting 8.0s for WebView (First Match) to exist
+    t =     8.75s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =     8.75s         Checking existence of `WebView (First Match)`
+    t =     8.80s Waiting 4.0s for Button (First Match) to exist
+    t =     9.85s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     9.85s         Checking existence of `Button (First Match)`
+    t =     9.90s Find the Button (First Match)
+    t =     9.96s Tap "Tiếng Việt" Button
+    t =     9.96s     Wait for vn.cloudblue.app to idle
+    t =     9.96s     Find the "Tiếng Việt" Button
+    t =    10.02s     Check for interrupting elements affecting "Tiếng Việt" Button
+    t =    10.07s     Synthesize event
+    t =    10.37s     Wait for vn.cloudblue.app to idle
+    t =    11.89s Checking existence of `"cb.state" StaticText`
+    t =    11.93s Find the "cb.state" StaticText
+    t =    11.97s Waiting 6.0s for Button (First Match) to exist
+    t =    13.00s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    13.00s         Checking existence of `Button (First Match)`
+    t =    13.05s Tap Button (First Match)
+    t =    13.05s     Wait for vn.cloudblue.app to idle
+    t =    13.05s     Find the Button (First Match)
+    t =    13.09s     Check for interrupting elements affecting "🏠 Trang chủ" Button
+    t =    13.16s     Synthesize event
+    t =    13.46s     Wait for vn.cloudblue.app to idle
+    t =    13.46s Checking existence of `"cb.state" StaticText`
+    t =    13.52s Find the "cb.state" StaticText
+    t =    13.83s Checking existence of `"cb.state" StaticText`
+    t =    13.89s Find the "cb.state" StaticText
+    t =    14.99s Added attachment named '10-vi-trang-chu'
+    t =    15.00s Waiting 6.0s for Button (First Match) to exist
+    t =    16.04s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    16.04s         Checking existence of `Button (First Match)`
+    t =    16.07s Tap Button (First Match)
+    t =    16.07s     Wait for vn.cloudblue.app to idle
+    t =    16.07s     Find the Button (First Match)
+    t =    16.10s     Check for interrupting elements affecting "📱 Máy của tôi" Button
+    t =    16.13s     Synthesize event
+    t =    16.43s     Wait for vn.cloudblue.app to idle
+    t =    16.44s Checking existence of `"cb.state" StaticText`
+    t =    16.50s Find the "cb.state" StaticText
+    t =    16.80s Checking existence of `"cb.state" StaticText`
+    t =    16.84s Find the "cb.state" StaticText
+    t =    20.92s Added attachment named '10-vi-may-cua-toi'
+    t =    20.92s Waiting 6.0s for Button (First Match) to exist
+    t =    21.95s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    21.95s         Checking existence of `Button (First Match)`
+    t =    22.01s Tap Button (First Match)
+    t =    22.01s     Wait for vn.cloudblue.app to idle
+    t =    22.01s     Find the Button (First Match)
+    t =    22.09s     Check for interrupting elements affecting "👤 Tài khoản" Button
+    t =    22.15s     Synthesize event
+    t =    22.44s     Wait for vn.cloudblue.app to idle
+    t =    22.44s Checking existence of `"cb.state" StaticText`
+    t =    22.49s Find the "cb.state" StaticText
+    t =    22.78s Checking existence of `"cb.state" StaticText`
+    t =    22.83s Find the "cb.state" StaticText
+    t =    23.93s Added attachment named '10-vi-tai-khoan'
+    t =    23.93s Waiting 6.0s for Button (First Match) to exist
+    t =    24.94s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    24.94s         Checking existence of `Button (First Match)`
+    t =    24.98s Tap Button (First Match)
+    t =    24.98s     Wait for vn.cloudblue.app to idle
+    t =    24.98s     Find the Button (First Match)
+    t =    25.01s     Check for interrupting elements affecting "📱 Máy của tôi" Button
+    t =    25.06s     Synthesize event
+    t =    25.35s     Wait for vn.cloudblue.app to idle
+    t =    25.36s Waiting 10.0s for WebView (First Match) to exist
+    t =    26.37s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =    26.37s         Checking existence of `WebView (First Match)`
+    t =    26.39s Checking existence of `"cb.state" StaticText`
+    t =    26.45s Find the "cb.state" StaticText
+    t =    26.50s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Mở máy" OR label ==[c] "Open"'
+    t =    26.54s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Bấm để điều khiển" OR label ==[c] "Tap to control" OR label ==[c] "● Đang chạy" OR label ==[c] "● Running" OR label ==[c] "Đang chạy" OR label ==[c] "Running"'
+    t =    26.57s Checking existence of `StaticText (Element at index 0)`
+    t =    26.60s Find the StaticText (Element at index 0)
+    t =    26.67s Tap "● Đang chạy" StaticText
+    t =    26.67s     Wait for vn.cloudblue.app to idle
+    t =    26.67s     Find the "● Đang chạy" StaticText
+    t =    26.71s     Check for interrupting elements affecting "● Đang chạy" StaticText
+    t =    26.75s     Synthesize event
+    t =    27.08s     Wait for vn.cloudblue.app to idle
+    t =    27.11s Checking existence of `"cb.state" StaticText`
+    t =    27.26s Find the "cb.state" StaticText
+    t =    27.92s Checking existence of `"cb.state" StaticText`
+    t =    28.09s Find the "cb.state" StaticText
+    t =    28.41s Checking existence of `"cb.state" StaticText`
+    t =    28.53s Find the "cb.state" StaticText
+    t =    28.81s Checking existence of `"cb.state" StaticText`
+    t =    28.86s Find the "cb.state" StaticText
+2027-01-02 13:06:30.339536+0000 CloudBlueUITests-Runner[10863:61189] [connection] nw_protocol_socket_set_no_wake_from_sleep [C9:2] setsockopt SO_NOWAKEFROMSLEEP failed [22: Invalid argument]
+2027-01-02 13:06:30.339841+0000 CloudBlueUITests-Runner[10863:61189] [] nw_protocol_socket_set_no_wake_from_sleep setsockopt SO_NOWAKEFROMSLEEP failed [22: Invalid argument]
+    t =    29.13s Checking existence of `"cb.state" StaticText`
+    t =    29.16s Find the "cb.state" StaticText
+    t =    29.45s Checking existence of `"cb.state" StaticText`
+    t =    29.47s Find the "cb.state" StaticText
+2027-01-02 13:06:31.832078+0000 CloudBlueUITests-Runner[10863:61189] [connection] nw_protocol_socket_set_no_wake_from_sleep [C10:2] setsockopt SO_NOWAKEFROMSLEEP failed [22: Invalid argument]
+2027-01-02 13:06:31.832263+0000 CloudBlueUITests-Runner[10863:61189] [] nw_protocol_socket_set_no_wake_from_sleep setsockopt SO_NOWAKEFROMSLEEP failed [22: Invalid argument]
+    t =    34.53s Added attachment named '10-vi-dieu-khien'
+    t =    34.53s Terminate vn.cloudblue.app:22222
+    t =    35.54s Open vn.cloudblue.app
+    t =    35.54s     Launch vn.cloudblue.app
+    t =    38.45s         Setting up automation session
+    t =    39.54s         Wait for vn.cloudblue.app to idle
+    t =    40.74s Checking existence of `"cb.state" StaticText`
+    t =    41.35s Find the "cb.state" StaticText
+    t =    41.75s Checking existence of `"cb.retry" Button`
+    t =    42.41s Checking existence of `"cb.state" StaticText`
+    t =    42.45s Find the "cb.state" StaticText
+    t =    42.51s Checking existence of `"cb.state" StaticText`
+    t =    42.55s Find the "cb.state" StaticText
+    t =    42.59s Checking existence of `"cb.state" StaticText`
+    t =    42.63s Find the "cb.state" StaticText
+    t =    42.67s Checking existence of `"cb.state" StaticText`
+    t =    42.70s Find the "cb.state" StaticText
+    t =    42.74s Waiting 6.0s for Button (First Match) to exist
+    t =    43.78s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    43.78s         Checking existence of `Button (First Match)`
+    t =    43.87s Tap Button (First Match)
+    t =    43.87s     Wait for vn.cloudblue.app to idle
+    t =    43.87s     Find the Button (First Match)
+    t =    43.92s     Check for interrupting elements affecting "👤 Tài khoản" Button
+    t =    43.96s     Synthesize event
+    t =    44.26s     Wait for vn.cloudblue.app to idle
+    t =    44.51s Checking existence of `"cb.state" StaticText`
+    t =    44.86s Find the "cb.state" StaticText
+    t =    45.73s Waiting 6.0s for Button (First Match) to exist
+    t =    46.78s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    46.78s         Checking existence of `Button (First Match)`
+    t =    46.82s Waiting 6.0s for Button (First Match) to exist
+    t =    47.84s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    47.84s         Checking existence of `Button (First Match)`
+    t =    47.87s Tap Button (First Match)
+    t =    47.87s     Wait for vn.cloudblue.app to idle
+    t =    47.87s     Find the Button (First Match)
+    t =    47.92s     Check for interrupting elements affecting "🚪 Đăng xuất ›" Button
+    t =    47.95s     Synthesize event
+    t =    47.95s         Scroll element to visible
+    t =    47.95s         Find the "🚪 Đăng xuất ›" Button
+    t =    48.01s         Computed hit point {188, 514} after scrolling to visible
+    t =    48.29s     Wait for vn.cloudblue.app to idle
+    t =    48.79s Checking existence of `Alert (First Match)`
+    t =    48.82s Checking existence of `"cb.state" StaticText`
+    t =    48.85s Find the "cb.state" StaticText
+    t =    49.91s Added attachment named '10-vi-dang-nhap'
+    t =    49.91s Waiting 5.0s for WebView (First Match) to exist
+    t =    50.97s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =    50.97s         Checking existence of `WebView (First Match)`
+    t =    50.98s Checking existence of `Button (First Match)`
+    t =    51.00s Tear Down
+    t =    51.01s     Setting device orientation to Portrait
+    t =    51.01s         Wait for vn.cloudblue.app to idle
+    t =    51.02s     Terminate vn.cloudblue.app:24070
+Test Case '-[CloudBlueUITests.CloudBlueUITests test10_anh_tieng_viet]' passed (52.107 seconds).
+Test Suite 'CloudBlueUITests' passed at 2027-01-02 13:06:53.452.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 301.161 (301.166) seconds
+Test Suite 'CloudBlueUITests.xctest' passed at 2027-01-02 13:06:53.453.
+	 Executed 11 tests, with 1 test skipped and 0 failures (0 unexpected) in 302.151 (302.159) seconds
+Test Suite 'All tests' passed at 2027-01-02 13:06:53.453.
+	 Executed 11 tests, with 1 test skipped and 0 failures (0 unexpected) in 302.151 (302.160) seconds
+2027-01-02 13:06:54.483 xcodebuild[7994:28244] [MT] IDETestOperationsObserverDebug: 367.566 elapsed -- Testing started completed.
+2027-01-02 13:06:54.483 xcodebuild[7994:28244] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2027-01-02 13:06:54.483 xcodebuild[7994:28244] [MT] IDETestOperationsObserverDebug: 367.566 sec, +367.566 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/_temp/result.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
