@@ -49,9 +49,9 @@ _ROOTALL_SKIP = {"com.topjohnwu.magisk", "vn.cloudblue.launcher"}
 _ROOT_LIST_HIDE = {"vn.cloudblue.gsfid", "com.aefyr.sai", "com.google.android.safetycore", "com.google.android.verifier", "com.google.android.contactkeys"}
 
 # cbproxy (dựng từ cbproxy/main.go bằng Go 1.24.7)
-CBPX_FILE_X86_64 = ("cbproxy-x86_64", "ec037c9bdd3bce2d432e3de07516e79c")
-CBPX_FILE_ARM64 = ("cbproxy-arm64", "82861a911215441cd6a157d120c5933a")
-CBPX_VER = "27.11a"
+CBPX_FILE_X86_64 = ("cbproxy-x86_64", "35bf9af64cb528cccb5152908a1f9059")
+CBPX_FILE_ARM64 = ("cbproxy-arm64", "8997884b919aaeef43b8b20d5601fa3a")
+CBPX_VER = "02.01a"                       # 02/01r8 · #186 hỏi tên miền cũng đi qua IP mới
 CBPX_DEV = "/data/adb/cbproxy"
 CBPX_PUB = "/data/local/tmp/cbproxy.json"
 
@@ -954,7 +954,7 @@ def real_px_state(sh):
         k: j.get(k)
         for k in (
             "mode", "kind", "ip", "ms", "err", "since", "ok_at", "fail_at",
-            "via", "direct", "refused", "rules", "alive", "age", "ver",
+            "via", "direct", "refused", "rules", "alive", "age", "ver", "dns", "dns_ban",
         )
     }
 
@@ -982,8 +982,10 @@ def build_px_down_cmd() -> str:
         "[ -x $D/cbproxy ] && $D/cbproxy down -d $D; "
         f"rm -rf $D {CBPX_PUB}; "
         "iptables -t nat -D OUTPUT -j CBPX 2>/dev/null; iptables -t nat -F CBPX 2>/dev/null; iptables -t nat -X CBPX 2>/dev/null; "
+        "iptables -t nat -F CBPXD 2>/dev/null; iptables -t nat -X CBPXD 2>/dev/null; "
         "iptables -D OUTPUT -j CBPXF 2>/dev/null; iptables -F CBPXF 2>/dev/null; iptables -X CBPXF 2>/dev/null; "
         "ip6tables -D OUTPUT -j CBPX6 2>/dev/null; ip6tables -F CBPX6 2>/dev/null; ip6tables -X CBPX6 2>/dev/null; "
+        "ip6tables -F CBPX6D 2>/dev/null; ip6tables -X CBPX6D 2>/dev/null; "
         "echo PX_END'"
     )
 
@@ -1012,6 +1014,8 @@ def real_px_apply(sh, push_fn, px, home: str, cfg=None, bin_path=None, bin_md5=N
         "user": px.get("user") or "",
         "pass": px.get("pass") or "",
     }
+    if px.get("vpn"):
+        conf["dns"] = True  # 02/01r8 · #186: Thay đổi IP máy → hỏi tên miền cũng đi qua IP mới
     # 02/01r7 · #181: bỏ chế độ « rớt VPN thì ngắt mạng » — cbproxy luôn tự về mạng thường khi proxy / VPN rớt
     fd, cf = tempfile.mkstemp(suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as f:

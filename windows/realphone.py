@@ -6967,8 +6967,10 @@ class Dev:
                 "su -c '[ -x /data/adb/cbproxy/cbproxy ] && /data/adb/cbproxy/cbproxy down -d /data/adb/cbproxy; "
                 "rm -rf /data/adb/cbproxy /data/local/tmp/cbproxy.json; "
                 "iptables -t nat -D OUTPUT -j CBPX 2>/dev/null; iptables -t nat -F CBPX 2>/dev/null; iptables -t nat -X CBPX 2>/dev/null; "
+                "iptables -t nat -F CBPXD 2>/dev/null; iptables -t nat -X CBPXD 2>/dev/null; "
                 "iptables -D OUTPUT -j CBPXF 2>/dev/null; iptables -F CBPXF 2>/dev/null; iptables -X CBPXF 2>/dev/null; "
-                "ip6tables -D OUTPUT -j CBPX6 2>/dev/null; ip6tables -F CBPX6 2>/dev/null; ip6tables -X CBPX6 2>/dev/null; true'",
+                "ip6tables -D OUTPUT -j CBPX6 2>/dev/null; ip6tables -F CBPX6 2>/dev/null; ip6tables -X CBPX6 2>/dev/null; "
+                "ip6tables -F CBPX6D 2>/dev/null; ip6tables -X CBPX6D 2>/dev/null; true'",
                 timeout=40,
             )
         _, users_out = self._sh("pm list users")

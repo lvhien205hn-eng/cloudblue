@@ -7666,9 +7666,9 @@ def _root_keep(p, port=None):
 # iptables (nat OUTPUT) bắt mọi kết nối TCP của app → proxy SOCKS5 / HTTP của khách. Proxy chết / sai → máy tự đi mạng thường,
 # lành thì quay lại. UDP 443 (QUIC) chặn để app chuyển sang TCP. Trạng thái công khai /data/local/tmp/cbproxy.json (adb thường đọc,
 # không có mật khẩu). Cấu hình (có mật khẩu) chỉ nằm ở phones.json của máy chủ + trong máy của chính khách — KHÔNG lên web.
-CBPX_FILE = ("cbproxy-x86_64", "ec037c9bdd3bce2d432e3de07516e79c")
-CBPX_FILE_ARM64 = ("cbproxy-arm64", "82861a911215441cd6a157d120c5933a")   # 05/12 · dựng từ cbproxy/main.go (Go 1.24.7, GOARCH=arm64) cho máy thật ARM64
-CBPX_VER = "27.11a"                       # bản cbproxy trong file trên: máy đang chạy bản khác → vòng canh thay bản mới
+CBPX_FILE = ("cbproxy-x86_64", "35bf9af64cb528cccb5152908a1f9059")
+CBPX_FILE_ARM64 = ("cbproxy-arm64", "8997884b919aaeef43b8b20d5601fa3a")   # 05/12 · dựng từ cbproxy/main.go (Go 1.24.7, GOARCH=arm64) cho máy thật ARM64
+CBPX_VER = "02.01a"                       # 02/01r8 · #186 hỏi tên miền cũng đi qua IP mới
 CBPX_DEV = "/data/adb/cbproxy"
 CBPX_PUB = "/data/local/tmp/cbproxy.json"
 _PX_HOST = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
@@ -7793,7 +7793,7 @@ def _px_state(p):
     age = (int(now.group(1)) - int(j.get("beat") or 0)) if now and j.get("beat") else None
     j["age"] = age
     j["alive"] = bool(age is not None and age < 30 and j.get("mode") in ("proxy", "direct"))
-    return {k: j.get(k) for k in ("mode", "kind", "ip", "ms", "err", "since", "ok_at", "fail_at", "via", "direct", "refused", "rules", "alive", "age", "ver")}
+    return {k: j.get(k) for k in ("mode", "kind", "ip", "ms", "err", "since", "ok_at", "fail_at", "via", "direct", "refused", "rules", "alive", "age", "ver", "dns", "dns_ban")}
 
 def _px_apply(p, quiet=False):
     """Đưa máy về đúng proxy đã lưu (p["proxy"]): có → đẩy cbproxy + cấu hình, bật; không có → tắt + gỡ iptables. Trả (ok, câu báo, trạng thái)."""
@@ -7807,6 +7807,7 @@ def _px_apply(p, quiet=False):
     import tempfile
     binp = _px_local()
     conf = {"kind": px.get("kind") or "auto", "host": px["host"], "ips": ips, "port": int(px["port"]), "user": px.get("user") or "", "pass": px.get("pass") or ""}
+    if px.get("vpn"): conf["dns"] = True      # 02/01r8 · #186: Thay đổi IP máy → hỏi tên miền cũng đi qua IP mới
     # 02/01r7 · #181: bỏ chế độ « rớt VPN thì ngắt mạng » — cbproxy luôn tự về mạng thường khi proxy / VPN rớt
     fd, cf = tempfile.mkstemp(suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as f: json.dump(conf, f)
@@ -7904,7 +7905,7 @@ def _proxy_keep(p, port=None):
     if p.get("vpn"): _vpn_ensure_server(p)
     try:
         s = _px_state(p)
-        if s and s.get("alive") and s.get("ver") == CBPX_VER: return
+        if s and s.get("alive") and (s.get("ver") == CBPX_VER or not p.get("vpn")): return
         if s and s.get("alive"): print(f"   🌐 {p['name']}: cbproxy {s.get('ver') or '?'} → {CBPX_VER}", flush=True)
         if s and s.get("mode") == "crashed" and (s.get("age") or 0) < 1800: return       # vừa hỏng (VD máy không có iptables) → 30 phút mới thử lại
         ok, msg, _ = _px_apply(p, quiet=True)

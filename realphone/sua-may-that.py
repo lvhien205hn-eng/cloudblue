@@ -523,6 +523,7 @@ _ssl_ca_extra()
 #                 Bỏ hẳn « rớt VPN thì ngắt mạng »: VPN rớt → tự về mạng thường, không bao giờ mất điều khiển. #181
 #        02/01r8 — 🌐 THAY ĐỔI IP MÁY mở là dùng được ngay: bản mới tải về TRƯỚC rồi mới thay (bản cũ vẫn chạy), file đang bị giữ thì đổi tên để thay, tải hỏng thử lại sau 10 giây
 #                 (trước nghỉ cứng 10 phút), công cụ đang khởi động lại vẫn có danh sách nước đã nhớ, tên lựa chọn trung tính « IP tốt nhất » (mã XT), tình trạng công cụ báo lên admin (sw.vpn).
+#                 #186: nhà mạng trả sai địa chỉ vài tên miền (127.0.0.1) nên đã đổi IP mà trang web vẫn thiếu phần — nay hỏi tên miền cũng đi qua IP mới (cbproxy 02.01a).
 VER = "02/01r8"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))

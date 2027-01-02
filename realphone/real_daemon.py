@@ -5110,10 +5110,11 @@ def real_vpn_watch_tick(seen=None, now=None):
             ip_changed = bool(lan_now and px_saved and px_saved.get("host") != lan_now)
             stt = _rt.real_px_state(sh_d)
             not_alive = not (isinstance(stt, dict) and stt.get("alive"))
+            ver_old = bool(isinstance(stt, dict) and stt.get("alive") and stt.get("ver") != _rt.CBPX_VER)
             crashed_long = bool(isinstance(stt, dict) and stt.get("mode") == "crashed"
                                 and float(stt.get("since") or 0) > 0
                                 and (t_now - float(stt.get("since") or 0) > 1800))
-            if not (not_alive or crashed_long or ip_changed):
+            if not (not_alive or ver_old or crashed_long or ip_changed):
                 continue
             re_t[sr] = t_now
             if (ip_changed or not px_saved) and vpn is not None:

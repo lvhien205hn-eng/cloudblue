@@ -1,3 +1,5 @@
+//go:build linux
+
 // cbproxy — PROXY RIÊNG cho 1 máy Android (Cloud Phone CloudBlue). Chạy ROOT bên trong máy ảo; máy chủ đẩy vào qua adb.
 //
 // Mọi kết nối TCP của app trong máy → iptables (nat OUTPUT, REDIRECT) → cbproxy (127.0.0.1:PORT) → proxy của khách
@@ -27,7 +29,10 @@ package main
 
 import (
 	"bufio"
+	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -47,13 +52,15 @@ import (
 )
 
 const (
-	VER       = "27.11a"
+	VER       = "02.01a"
 	MARK      = 0x40000000
 	DEF_LOCAL = 12081
 	PUB_STATE = "/data/local/tmp/cbproxy.json"
 	CH_NAT    = "CBPX"
+	CH_DNS    = "CBPXD"
 	CH_FIL    = "CBPXF"
 	CH_V6     = "CBPX6"
+	CH_V6D    = "CBPX6D"
 )
 
 var DEF_DIR = "/data/adb/cbproxy"
@@ -77,11 +84,13 @@ type Conf struct {
 	Quic  *bool    `json:"block_quic"`
 	Fail  *bool    `json:"failover"`
 	Sniff *bool    `json:"sniff"`
+	DNS   *bool    `json:"dns"`
 }
 
 func (c *Conf) blockQuic() bool { return c.Quic == nil || *c.Quic }
 func (c *Conf) sniff() bool     { return c.Sniff == nil || *c.Sniff }
 func (c *Conf) failover() bool  { return c.Fail == nil || *c.Fail }
+func (c *Conf) dns() bool       { return c.DNS != nil && *c.DNS }
 
 type State struct {
 	Ver     string `json:"ver"`
@@ -102,6 +111,9 @@ type State struct {
 	Direct  int64  `json:"direct"`
 	Refused int64  `json:"refused"`
 	Sniffed int64  `json:"sniffed"` // kết nối đi theo tên miền đọc được (SNI / Host)
+	DNS     string `json:"dns"`     // "" = không dùng · "qua" = qua cbproxy · "mot_phan" · "khong"
+	DNSQ    int64  `json:"dns_q"`   // số câu hỏi DNS
+	DNSBan  int64  `json:"dns_ban"` // số câu nhà mạng trả địa chỉ sai đã bị thay
 	Rules   bool   `json:"rules"`
 	Running bool   `json:"running"`
 	Age     int64  `json:"age"`
@@ -305,15 +317,21 @@ func viaProxy(c net.Conn, kind string, t target, user, pass string) (net.Conn, e
 
 // ------------------------------------------------------------------ worker
 type W struct {
-	conf   Conf
-	dir    string
-	mu     sync.Mutex
-	st     State
-	kind   atomic.Value // "socks5" | "http"
-	direct atomic.Bool  // đang đi thẳng (proxy hỏng)
-	fails  atomic.Int32 // lỗi proxy liên tiếp (kết nối của app)
-	lastOK atomic.Int64
-	wake   chan struct{}
+	conf       Conf
+	dir        string
+	mu         sync.Mutex
+	st         State
+	kind       atomic.Value // "socks5" | "http"
+	direct     atomic.Bool  // đang đi thẳng (proxy hỏng)
+	fails      atomic.Int32 // lỗi proxy liên tiếp (kết nối của app)
+	lastOK     atomic.Int64
+	wake       chan struct{}
+	dns        *dnsSrv
+	dnsPort    int
+	dnsMu      sync.Mutex // khoá riêng cho bật/tắt chuỗi DNS iptables (không giữ cùng w.mu)
+	dnsActive  bool
+	rulesReady atomic.Bool
+	dnsCheckCh chan struct{}
 }
 
 func (w *W) Kind() string {
@@ -442,7 +460,6 @@ func (w *W) doProbe() {
 	ip, kind, ms, err := probe(w.conf, w.kinds())
 	now := time.Now().Unix()
 	w.mu.Lock()
-	defer w.mu.Unlock()
 	if err == nil {
 		w.kind.Store(kind)
 		w.direct.Store(false)
@@ -456,6 +473,8 @@ func (w *W) doProbe() {
 		w.direct.Store(true)
 		w.st.Mode, w.st.FailAt, w.st.Err = "direct", now, err.Error()
 	}
+	w.mu.Unlock()
+	w.syncDNS(false)
 }
 
 func (w *W) connFail(err error) {
@@ -467,11 +486,17 @@ func (w *W) connFail(err error) {
 		w.mu.Lock()
 		w.st.Mode, w.st.FailAt, w.st.Err = "direct", time.Now().Unix(), err.Error()
 		w.mu.Unlock()
+		go w.syncDNS(false)
 		select {
 		case w.wake <- struct{}{}:
 		default:
 		}
 	}
+}
+
+func isFakeDst(ip net.IP) bool {
+	ip4 := ip.To4()
+	return ip4 != nil && (ip4[0] == 127 || ip4[0] == 0)
 }
 
 func (w *W) handle(c net.Conn) {
@@ -481,45 +506,77 @@ func (w *W) handle(c net.Conn) {
 	if err != nil {
 		return
 	}
-	if dst.IP.IsLoopback() && dst.Port == w.conf.Local {
+	if dst.IP.IsLoopback() && (dst.Port == w.conf.Local || (w.dnsPort > 0 && dst.Port == w.dnsPort)) {
 		return
 	}
+	fake := isFakeDst(dst.IP) && (dst.Port == 80 || dst.Port == 443)
 	var up net.Conn
 	var pre []byte
-	if !w.direct.Load() {
-		t := target{dst.IP.String(), dst.Port}
-		if w.conf.sniff() && sniffPorts[dst.Port] {
+	if fake {
+		if !w.direct.Load() {
 			var host string
 			pre, host = sniffHost(c)
 			if host != "" {
-				t.host = host
 				atomic.AddInt64(&w.st.Sniffed, 1)
+				up, err = w.dialProxy(target{host, dst.Port}, 8*time.Second)
+				if err != nil {
+					w.connFail(err)
+					if _, ok := err.(*dstErr); ok || !w.conf.failover() {
+						atomic.AddInt64(&w.st.Refused, 1)
+						return
+					}
+					up = nil
+				} else {
+					w.fails.Store(0)
+					w.lastOK.Store(time.Now().Unix())
+					atomic.AddInt64(&w.st.Via, 1)
+				}
 			}
 		}
-		up, err = w.dialProxy(t, 8*time.Second)
-		if err != nil {
-			w.connFail(err)
-			if _, ok := err.(*dstErr); ok || !w.conf.failover() {
+		if up == nil {
+			// Đích 127.x / 0.x không có tên miền hợp lệ hoặc đang đi thẳng → nối thẳng đích gốc (mang dấu, không lặp)
+			up, err = dialer(10*time.Second).Dial("tcp", dst.String())
+			if err != nil {
+				return
+			}
+			atomic.AddInt64(&w.st.Direct, 1)
+		}
+	} else {
+		if !w.direct.Load() {
+			t := target{dst.IP.String(), dst.Port}
+			if w.conf.sniff() && sniffPorts[dst.Port] {
+				var host string
+				pre, host = sniffHost(c)
+				if host != "" {
+					t.host = host
+					atomic.AddInt64(&w.st.Sniffed, 1)
+				}
+			}
+			up, err = w.dialProxy(t, 8*time.Second)
+			if err != nil {
+				w.connFail(err)
+				if _, ok := err.(*dstErr); ok || !w.conf.failover() {
+					atomic.AddInt64(&w.st.Refused, 1)
+					return
+				}
+				up = nil
+			} else {
+				w.fails.Store(0)
+				w.lastOK.Store(time.Now().Unix())
+				atomic.AddInt64(&w.st.Via, 1)
+			}
+		}
+		if up == nil {
+			if !w.conf.failover() {
 				atomic.AddInt64(&w.st.Refused, 1)
 				return
 			}
-			up = nil
-		} else {
-			w.fails.Store(0)
-			w.lastOK.Store(time.Now().Unix())
-			atomic.AddInt64(&w.st.Via, 1)
+			up, err = dialer(10*time.Second).Dial("tcp", dst.String())
+			if err != nil {
+				return
+			}
+			atomic.AddInt64(&w.st.Direct, 1)
 		}
-	}
-	if up == nil {
-		if !w.conf.failover() {
-			atomic.AddInt64(&w.st.Refused, 1)
-			return
-		}
-		up, err = dialer(10*time.Second).Dial("tcp", dst.String())
-		if err != nil {
-			return
-		}
-		atomic.AddInt64(&w.st.Direct, 1)
 	}
 	defer up.Close()
 	if len(pre) > 0 {
@@ -760,11 +817,66 @@ func markArg() []string {
 	return []string{"-m", "mark", "--mark", fmt.Sprintf("0x%x/0x%x", MARK, MARK), "-j", "RETURN"}
 }
 
-func rulesUp(c *Conf) error {
+func natRedirect(chain string, match []string, port int) error {
+	a1 := append(append([]string{"-t", "nat", "-A", chain}, match...), "-j", "REDIRECT", "--to-ports", strconv.Itoa(port))
+	if out, err := ipt(iptBin, a1...); err != nil {
+		a2 := append(append([]string{"-t", "nat", "-A", chain}, match...), "-j", "DNAT", "--to-destination", fmt.Sprintf("127.0.0.1:%d", port))
+		if out2, err2 := ipt(iptBin, a2...); err2 != nil {
+			return fmt.Errorf("iptables nat: %v %s / %s", err, strings.TrimSpace(out), strings.TrimSpace(out2))
+		}
+	}
+	return nil
+}
+
+func dnsBatV6() {
+	ipt(ip6tBin, "-F", CH_V6D)
+	if _, err := ipt(ip6tBin, "-A", CH_V6D, "-p", "udp", "--dport", "53", "-j", "REJECT"); err != nil {
+		ipt(ip6tBin, "-F", CH_V6D)
+		return
+	}
+	if _, err := ipt(ip6tBin, "-A", CH_V6D, "-p", "tcp", "--dport", "53", "-j", "REJECT", "--reject-with", "tcp-reset"); err != nil {
+		ipt(ip6tBin, "-F", CH_V6D)
+	}
+}
+
+func dnsBat(dnsPort int) {
+	ipt(iptBin, "-t", "nat", "-F", CH_DNS)
+	ipt(iptBin, "-t", "nat", "-A", CH_DNS, "-d", "127.0.0.0/8", "-j", "RETURN")
+	_ = natRedirect(CH_DNS, []string{"-p", "udp", "--dport", "53"}, dnsPort)
+	_ = natRedirect(CH_DNS, []string{"-p", "tcp", "--dport", "53"}, dnsPort)
+	dnsBatV6()
+}
+
+func dnsTat() {
+	ipt(iptBin, "-t", "nat", "-F", CH_DNS)
+	ipt(ip6tBin, "-F", CH_V6D)
+}
+
+func rulesUp(c *Conf, dnsPort int) error {
 	rulesDown()
 	ipt(iptBin, "-t", "nat", "-N", CH_NAT)
+	if out, err := ipt(iptBin, append([]string{"-t", "nat", "-A", CH_NAT}, markArg()...)...); err != nil {
+		rulesDown()
+		return fmt.Errorf("iptables nat: %v %s", err, strings.TrimSpace(out))
+	}
+	useDNS := c.dns() && dnsPort > 0
+	if useDNS {
+		ipt(iptBin, "-t", "nat", "-N", CH_DNS)
+		if out, err := ipt(iptBin, "-t", "nat", "-A", CH_NAT, "-j", CH_DNS); err != nil {
+			rulesDown()
+			return fmt.Errorf("iptables nat: %v %s", err, strings.TrimSpace(out))
+		}
+		// Bắt địa chỉ giả đã nằm sẵn trong bộ nhớ đệm DNS của Android (127/8 và 0/8 cổng 443/80)
+		for _, netCIDR := range []string{"127.0.0.0/8", "0.0.0.0/8"} {
+			for _, p := range []string{"443", "80"} {
+				if err := natRedirect(CH_NAT, []string{"-d", netCIDR, "-p", "tcp", "--dport", p}, c.Local); err != nil {
+					rulesDown()
+					return err
+				}
+			}
+		}
+	}
 	var rules [][]string
-	rules = append(rules, markArg())
 	for _, n := range private4 {
 		rules = append(rules, []string{"-d", n, "-j", "RETURN"})
 	}
@@ -780,11 +892,9 @@ func rulesUp(c *Conf) error {
 		}
 	}
 	// bắt TCP về cổng của cbproxy: REDIRECT; nhân thiếu REDIRECT thì DNAT về 127.0.0.1 (cùng cách lấy đích gốc SO_ORIGINAL_DST)
-	if out, err := ipt(iptBin, "-t", "nat", "-A", CH_NAT, "-p", "tcp", "-j", "REDIRECT", "--to-ports", strconv.Itoa(c.Local)); err != nil {
-		if out2, err2 := ipt(iptBin, "-t", "nat", "-A", CH_NAT, "-p", "tcp", "-j", "DNAT", "--to-destination", fmt.Sprintf("127.0.0.1:%d", c.Local)); err2 != nil {
-			rulesDown()
-			return fmt.Errorf("iptables nat: %v %s / %s", err, strings.TrimSpace(out), strings.TrimSpace(out2))
-		}
+	if err := natRedirect(CH_NAT, []string{"-p", "tcp"}, c.Local); err != nil {
+		rulesDown()
+		return err
 	}
 	if out, err := ipt(iptBin, "-t", "nat", "-I", "OUTPUT", "1", "-j", CH_NAT); err != nil {
 		rulesDown()
@@ -801,6 +911,10 @@ func rulesUp(c *Conf) error {
 	{ // IPv6: chặn TCP ra ngoài (app tự dùng IPv4 → qua proxy); máy không có ip6tables thì các lệnh này lỗi, bỏ qua
 		ipt(ip6tBin, "-N", CH_V6)
 		ipt(ip6tBin, append([]string{"-A", CH_V6}, markArg()...)...)
+		if useDNS {
+			ipt(ip6tBin, "-N", CH_V6D)
+			ipt(ip6tBin, "-A", CH_V6, "-j", CH_V6D)
+		}
 		for _, n := range []string{"::1/128", "fe80::/10", "fc00::/7", "ff00::/8"} {
 			ipt(ip6tBin, "-A", CH_V6, "-d", n, "-j", "RETURN")
 		}
@@ -823,6 +937,8 @@ func rulesDown() {
 	}
 	ipt(iptBin, "-t", "nat", "-F", CH_NAT)
 	ipt(iptBin, "-t", "nat", "-X", CH_NAT)
+	ipt(iptBin, "-t", "nat", "-F", CH_DNS)
+	ipt(iptBin, "-t", "nat", "-X", CH_DNS)
 	for i := 0; i < 10; i++ {
 		if _, err := ipt(iptBin, "-D", "OUTPUT", "-j", CH_FIL); err != nil {
 			break
@@ -837,6 +953,8 @@ func rulesDown() {
 	}
 	ipt(ip6tBin, "-F", CH_V6)
 	ipt(ip6tBin, "-X", CH_V6)
+	ipt(ip6tBin, "-F", CH_V6D)
+	ipt(ip6tBin, "-X", CH_V6D)
 }
 
 func rulesOn() bool {
@@ -860,9 +978,169 @@ func (w *W) save() {
 	w.mu.Unlock()
 	s.Conns, s.Via, s.Direct, s.Refused = atomic.LoadInt64(&w.st.Conns), atomic.LoadInt64(&w.st.Via), atomic.LoadInt64(&w.st.Direct), atomic.LoadInt64(&w.st.Refused)
 	s.Sniffed = atomic.LoadInt64(&w.st.Sniffed)
+	if w.dns != nil {
+		s.DNSQ, s.DNSBan = w.dns.q.Load(), w.dns.ban.Load()
+	}
 	s.Beat = time.Now().Unix()
 	writeJSON(filepath.Join(w.dir, "state.json"), s, 0600)
 	writeJSON(PUB, s, 0644) // adb thường (không root) đọc được: máy chủ hỏi trạng thái mà không cần root
+}
+
+// syncDNS đồng bộ chuỗi iptables DNS theo chế độ proxy / direct; chỉ chạy iptables khi trạng thái đổi (trừ force).
+func (w *W) syncDNS(force bool) {
+	if w.dns == nil || w.dnsPort == 0 || !w.rulesReady.Load() {
+		return
+	}
+	w.dnsMu.Lock()
+	want := !w.direct.Load()
+	if !force && w.dnsActive == want {
+		w.dnsMu.Unlock()
+		return
+	}
+	if want {
+		dnsBat(w.dnsPort)
+		w.dnsActive = true
+		w.dnsMu.Unlock()
+		w.triggerDNSCheck()
+		return
+	}
+	dnsTat()
+	w.dnsActive = false
+	w.dnsMu.Unlock()
+	w.dns.closePool()
+	w.mu.Lock()
+	w.st.DNS = ""
+	w.mu.Unlock()
+	w.save()
+}
+
+func (w *W) triggerDNSCheck() {
+	if w.dnsCheckCh == nil {
+		return
+	}
+	select {
+	case w.dnsCheckCh <- struct{}{}:
+	default:
+	}
+}
+
+func (w *W) setDNSState(val string) {
+	w.mu.Lock()
+	w.st.DNS = val
+	w.mu.Unlock()
+	w.save()
+}
+
+func findPing() (string, bool) {
+	if p := strings.TrimSpace(os.Getenv("CBPX_PING")); p != "" {
+		return p, true
+	}
+	for _, d := range []string{"/system/bin", "/system/xbin", "/vendor/bin", "/bin", "/usr/bin", "/sbin"} {
+		p := filepath.Join(d, "ping")
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return p, true
+		}
+	}
+	if p, err := exec.LookPath("ping"); err == nil {
+		return p, true
+	}
+	return "", false
+}
+
+func runPing(pingCmd, name string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	var bin string
+	var args []string
+	if st, err := os.Stat(pingCmd); err == nil && !st.IsDir() {
+		bin = pingCmd
+	} else {
+		f := strings.Fields(pingCmd)
+		if len(f) == 0 {
+			return
+		}
+		bin = f[0]
+		args = append(args, f[1:]...)
+	}
+	args = append(args, "-c", "1", "-W", "1", name)
+	_ = exec.CommandContext(ctx, bin, args...).Run()
+}
+
+func randProbeName() string {
+	var b [4]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return fmt.Sprintf("%x.cbdns.test", time.Now().UnixNano()&0xffffffff)
+	}
+	return hex.EncodeToString(b[:]) + ".cbdns.test"
+}
+
+func (w *W) runDNSCheck(rearmV6 bool) {
+	if w.dns == nil || w.dnsPort == 0 || w.direct.Load() || !w.rulesReady.Load() {
+		return
+	}
+	pingCmd, ok := findPing()
+	if !ok {
+		w.setDNSState("qua")
+		return
+	}
+	if rearmV6 {
+		w.dnsMu.Lock()
+		if w.dnsActive {
+			dnsBatV6()
+		}
+		w.dnsMu.Unlock()
+	}
+	tryOnce := func() bool {
+		name := randProbeName()
+		runPing(pingCmd, name)
+		return w.dns.seenProbe(name)
+	}
+	if tryOnce() {
+		w.setDNSState("qua")
+		return
+	}
+	if w.direct.Load() {
+		return
+	}
+	time.Sleep(200 * time.Millisecond)
+	if tryOnce() {
+		w.setDNSState("qua")
+		return
+	}
+	if w.direct.Load() {
+		return
+	}
+	// Không nhận sau 2 lần → xả CBPX6D rồi thử thêm 1 lần
+	w.dnsMu.Lock()
+	if w.dnsActive {
+		ipt(ip6tBin, "-F", CH_V6D)
+	}
+	w.dnsMu.Unlock()
+	if tryOnce() {
+		w.setDNSState("mot_phan")
+		return
+	}
+	if !w.direct.Load() {
+		w.setDNSState("khong")
+	}
+}
+
+func (w *W) dnsCheckLoop() {
+	t := time.NewTicker(5 * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-w.dnsCheckCh:
+			w.runDNSCheck(false)
+		case <-t.C:
+			w.mu.Lock()
+			cur := w.st.DNS
+			w.mu.Unlock()
+			if cur != "qua" && !w.direct.Load() {
+				w.runDNSCheck(true)
+			}
+		}
+	}
 }
 
 func worker(conf Conf, dir string) int {
@@ -876,28 +1154,71 @@ func worker(conf Conf, dir string) int {
 		return 3
 	}
 	w := &W{conf: conf, dir: dir, wake: make(chan struct{}, 1)}
+	if conf.dns() {
+		dialPrimary := func(ctx context.Context, host string, port int) (net.Conn, error) {
+			to := dnsDefPrimaryTO
+			if dl, ok := ctx.Deadline(); ok {
+				rem := time.Until(dl)
+				if rem <= 0 {
+					return nil, ctx.Err()
+				}
+				if rem < to {
+					to = rem
+				}
+			}
+			c, err := w.dialProxy(target{host, port}, to)
+			if err != nil {
+				return nil, err
+			}
+			if ctx.Err() != nil {
+				c.Close()
+				return nil, ctx.Err()
+			}
+			return c, nil
+		}
+		dialSecondary := func(ctx context.Context, addr string) (net.Conn, error) {
+			return dialer(dnsDefSecondTO).DialContext(ctx, "udp4", addr)
+		}
+		ds := newDNS(dialPrimary, dialSecondary, w.direct.Load, logf)
+		if p, err := ds.listen(conf.Local); err != nil {
+			logf("không mở được cổng DNS (%d..%d): %v — chạy không DNS", conf.Local+1, conf.Local+9, err)
+		} else {
+			w.dns = ds
+			w.dnsPort = p
+			w.dnsCheckCh = make(chan struct{}, 1)
+			go w.dnsCheckLoop()
+		}
+	}
 	now := time.Now().Unix()
 	w.st = State{Ver: VER, Pid: os.Getpid(), Mode: "starting", Host: conf.Host, Port: conf.Port, Since: now}
 	w.save()
 	w.doProbe() // biết proxy sống / chết trước khi bắt app đi qua
-	if err := rulesUp(&conf); err != nil {
+	if err := rulesUp(&conf, w.dnsPort); err != nil {
 		logf("%v", err)
+		if w.dns != nil {
+			w.dns.Close()
+		}
 		w.mu.Lock()
 		w.st.Err = err.Error()
 		w.mu.Unlock()
 		w.save()
 		return 4
 	}
+	w.rulesReady.Store(true)
+	w.syncDNS(true)
 	w.mu.Lock()
 	w.st.Rules = true
 	w.mu.Unlock()
 	w.save()
-	logf("chạy: proxy %s:%d (%s) · chế độ %s · IP ra %s", conf.Host, conf.Port, w.Kind(), w.st.Mode, w.st.IP)
+	logf("chạy: proxy %s:%d (%s) · chế độ %s · IP ra %s · DNS cổng %d", conf.Host, conf.Port, w.Kind(), w.st.Mode, w.st.IP, w.dnsPort)
 
 	sig := make(chan os.Signal, 2)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	go func() {
 		<-sig
+		if w.dns != nil {
+			w.dns.Close()
+		}
 		rulesDown()
 		w.mu.Lock()
 		w.st.Mode, w.st.Rules = "off", false
@@ -925,9 +1246,26 @@ func worker(conf Conf, dir string) int {
 			time.Sleep(5 * time.Second)
 			n++
 			if n%3 == 0 && !rulesOn() {
-				if err := rulesUp(&conf); err != nil {
+				w.dnsMu.Lock()
+				err := rulesUp(&conf, w.dnsPort)
+				recheck := false
+				if err == nil && w.dns != nil && w.dnsPort > 0 {
+					if !w.direct.Load() {
+						dnsBat(w.dnsPort)
+						w.dnsActive = true
+						recheck = true
+					} else {
+						dnsTat()
+						w.dnsActive = false
+					}
+				}
+				w.dnsMu.Unlock()
+				if err != nil {
 					logf("gắn lại iptables lỗi: %v", err)
 				} else {
+					if recheck {
+						w.triggerDNSCheck()
+					}
 					logf("iptables bị xoá → đã gắn lại")
 				}
 			}

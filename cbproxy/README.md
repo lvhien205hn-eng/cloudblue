@@ -15,6 +15,7 @@ web / app ──POST /cpapi/<máy>/proxy {do:set, url, kind}──▶ cpapi.py (
                      iptables nat OUTPUT → chuỗi CBPX: bỏ qua mạng nội bộ + IP proxy + gói có dấu 0x40000000 (của chính cbproxy)
                      còn lại: TCP → REDIRECT (thiếu REDIRECT thì DNAT) → 127.0.0.1:12081 → SOCKS5 / HTTP CONNECT có user/pass
                      CBPXF: chặn UDP 443 (QUIC) để app chuyển sang TCP · CBPX6: chặn TCP IPv6 ra ngoài (app tự dùng IPv4)
+                     khi bật "dns": true → CBPXD bắt UDP/TCP 53 về cổng DNS cục bộ (Local+1..Local+9), CBPX6D từ chối DNS IPv6
 ```
 
 - **Proxy chết / sai mật khẩu** → máy tự đi mạng thường (không mất mạng), 15 giây thử lại 1 lần, sống lại thì dùng lại.
@@ -23,10 +24,18 @@ web / app ──POST /cpapi/<máy>/proxy {do:set, url, kind}──▶ cpapi.py (
   IP ra (đo qua 1.1.1.1/cdn-cgi/trace, api.ipify.org, ifconfig.me), độ trễ, lỗi, nhịp sống 5 giây.
 - **Tự bật lại**: máy bật (wait_boot / _wake_one — trước khi khách vào), khách bấm Khởi động lại (proxykeep --wait), vòng 5 phút
   (`rootfix --all` của cloudphoned). Hỏng hẳn (máy thiếu iptables…) → 30 phút mới thử lại.
-- **Không qua proxy**: UDP (gọi video, game dùng UDP), DNS (Android hỏi qua UDP 53). Đổi Android = máy mới → nhập lại proxy.
+- **Không qua proxy**: UDP khác ngoài DNS (gọi video, game dùng UDP); DNS mặc định vẫn đi thẳng (chỉ qua proxy khi cấu hình bật `"dns": true`). Đổi Android = máy mới → nhập lại proxy.
 - **27/11 · đọc tên miền**: cổng web (80, 443, 8080, 8443) → cbproxy đọc trước SNI (TLS) / dòng Host (HTTP), chờ tối đa 250 ms, rồi xin
   proxy nối theo **tên miền** (proxy tự phân giải) → kho proxy CloudBlue (`cbpool`) ra bằng IPv6 riêng của ô khi đích có IPv6. Cổng khác
   đi theo IP như cũ (không chờ). Tắt: `"sniff": false` trong conf. Máy đang chạy bản cbproxy cũ: phonectl 27/11f tự thay (vòng canh 5 phút).
+- **02/01 · DNS qua proxy (`02.01a`)**: khi conf có `"dns": true` (chỉ bật cho **Thay đổi IP máy**; mặc định tắt để giữ nguyên hành vi
+  bản cũ), cbproxy mở máy hỏi DNS cục bộ (UDP + TCP cùng số cổng `127.0.0.1:(Local+1..Local+9)`), gắn chuỗi `CBPXD` (bắt UDP/TCP 53) và
+  `CBPX6D` (từ chối DNS IPv6 để Android dùng IPv4), đồng thời bắt kết nối TCP cổng 80, 443 tới địa chỉ sai `127.x` và `0.x` (địa chỉ giả
+  còn nằm trong bộ nhớ đệm DNS của Android) rồi đọc tên miền để đi qua proxy. Dùng 2 đường: đường chính hỏi DNS-over-TCP qua proxy
+  (`1.1.1.1:53` → `8.8.8.8:53`, giữ lại tối đa 4 kết nối rảnh, tối đa 64 câu chạy cùng lúc); quá 600 ms hoặc lỗi thì hỏi đường phụ UDP
+  đi thẳng có lọc địa chỉ nội bộ/giả (`dns_ban`), trong khi đường chính vẫn chạy nền tối đa 4 giây để cập nhật đệm (TTL đầy đủ) và giữ
+  kết nối ấm cho câu sau. Chặn AAAA/SVCB/HTTPS bằng NOERROR rỗng, đệm TTL và gộp câu trùng. Khi chuyển sang chế độ đi thẳng thì tự xả
+  `CBPXD`/`CBPX6D`; khi bật lại có tự kiểm nền ghi vào trạng thái `dns` (`qua` / `mot_phan` / `khong`), `dns_q`, `dns_ban`.
 
 ## Lệnh trên máy chủ
 
